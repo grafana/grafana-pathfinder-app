@@ -15,7 +15,8 @@ export interface BlockContext {
 }
 
 export interface RuleContext extends BlockContext {
-  verifiedSelectors: ReadonlySet<string>;
+  /** `undefined` while the step index is not loaded. */
+  verifiedSelectors: ReadonlySet<string> | undefined;
 }
 
 export interface Flag {

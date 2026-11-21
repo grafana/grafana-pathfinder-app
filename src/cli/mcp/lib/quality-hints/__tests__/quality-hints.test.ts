@@ -240,6 +240,54 @@ describe('verified selectors', () => {
   });
 });
 
+describe('SELECTOR_NOT_VERIFIED', () => {
+  const verified = new Set(['[data-testid="real"]', "[data-testid='real']"]);
+  const flagged = (block: JsonBlock, set: ReadonlySet<string> | undefined = verified) =>
+    blockHints(guide(block), set).map((h) => h.code);
+  const flaggedUnloaded = (block: JsonBlock) => blockHints(guide(block)).map((h) => h.code);
+
+  it('flags a guessed selector once the index is loaded', () => {
+    const hints = blockHints(guide(interactive({ reftarget: '[data-testid="made-up"]' })), verified);
+    expect(hints.map((h) => h.code)).toContain('SELECTOR_NOT_VERIFIED');
+    expect(hints.find((h) => h.code === 'SELECTOR_NOT_VERIFIED')?.path).toMatch(/reftarget$/);
+  });
+
+  it('flags a guessed selector on a multistep step', () => {
+    expect(flagged(multistep([step({ reftarget: '[data-testid="made-up"]' }), step()]))).toContain(
+      'SELECTOR_NOT_VERIFIED'
+    );
+  });
+
+  it('does not flag a verified selector, whatever the quote style or spacing', () => {
+    expect(flagged(interactive({ reftarget: '[data-testid="real"]' }))).not.toContain('SELECTOR_NOT_VERIFIED');
+    expect(flagged(interactive({ reftarget: "[data-testid='real']" }))).not.toContain('SELECTOR_NOT_VERIFIED');
+    expect(flagged(interactive({ reftarget: '  [data-testid="real"]  ' }))).not.toContain('SELECTOR_NOT_VERIFIED');
+    const single = new Set(["[data-testid='a'], [data-testid='b']"]);
+    expect(flagged(interactive({ reftarget: '[data-testid="a"],   [data-testid="b"]' }), single)).not.toContain(
+      'SELECTOR_NOT_VERIFIED'
+    );
+  });
+
+  it('does not flag a placeholder or a navigate target', () => {
+    expect(flagged(interactive({ reftarget: '[data-testid="TODO-save"]' }))).not.toContain('SELECTOR_NOT_VERIFIED');
+    expect(flagged(interactive({ action: 'navigate', reftarget: '/dashboards' }))).not.toContain(
+      'SELECTOR_NOT_VERIFIED'
+    );
+  });
+
+  it('says nothing while the index is not loaded', () => {
+    expect(flaggedUnloaded(interactive({ reftarget: '[data-testid="made-up"]' }))).not.toContain(
+      'SELECTOR_NOT_VERIFIED'
+    );
+  });
+
+  it('leaves a text selector to TEXT_SELECTOR alone', () => {
+    const codesFor = flagged(interactive({ reftarget: 'button[aria-label="Save"]' }));
+    expect(codesFor).toContain('TEXT_SELECTOR');
+    expect(codesFor).not.toContain('SELECTOR_NOT_VERIFIED');
+  });
+});
+
 describe('runner', () => {
   it('reports only hints that are new after the edit', () => {
     const before = guide(multistep([step()]));

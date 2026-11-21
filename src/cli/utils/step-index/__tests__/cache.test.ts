@@ -437,10 +437,10 @@ describe('getStepIndex failures', () => {
 });
 
 describe('getVerifiedSelectors', () => {
-  it('answers empty at once with nothing held, builds once in the background, then serves the indexed selectors', async () => {
+  it('answers undefined at once with nothing held, builds once in the background, then serves the indexed selectors', async () => {
     const fetchMock = freshProcess();
-    expect(getVerifiedSelectors().size).toBe(0);
-    expect(getVerifiedSelectors().size).toBe(0);
+    expect(getVerifiedSelectors()).toBeUndefined();
+    expect(getVerifiedSelectors()).toBeUndefined();
     expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('package-health'))).toHaveLength(1);
 
     await getStepIndex();
@@ -454,14 +454,14 @@ describe('getVerifiedSelectors', () => {
     __resetStepIndexForTests();
     __resetRepositoryClientForTests();
     for (let i = 0; i < 3; i++) {
-      expect(getVerifiedSelectors().size).toBe(0);
+      expect(getVerifiedSelectors()).toBeUndefined();
     }
   });
 
-  it('stays empty and does not throw when the build fails', async () => {
+  it('stays undefined and does not throw when the build fails', async () => {
     freshProcess({ healthStatus: 500 });
-    expect(getVerifiedSelectors().size).toBe(0);
+    expect(getVerifiedSelectors()).toBeUndefined();
     await getStepIndex();
-    expect(getVerifiedSelectors().size).toBe(0);
+    expect(getVerifiedSelectors()).toBeUndefined();
   });
 });

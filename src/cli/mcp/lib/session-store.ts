@@ -6,6 +6,7 @@
  */
 
 import type { ContentJson, ManifestJson } from '../../../types/package.types';
+import { mergeKeptHints, type KeptHint } from './kept-hints';
 import type { GuideKind } from './quality-hints';
 
 export interface SessionArtifact {
@@ -19,8 +20,8 @@ export interface LoadedSession {
   generation: number;
   /** Declared once at creation; kept beside the artifact so it never reaches the published guide. */
   kind?: GuideKind;
-  /** Hint keys shown at a finalize review; kept beside the artifact and across later saves. */
-  reviewedHints?: string[];
+  /** Hints the author deliberately kept at finalize; stored beside the artifact and across later saves. */
+  keptHints?: KeptHint[];
 }
 
 export interface SaveResult {
@@ -68,8 +69,8 @@ export interface SessionStore {
    */
   save(token: string, artifact: SessionArtifact, ifGenerationMatch: number, kind?: GuideKind): Promise<SaveResult>;
 
-  /** Record the hint keys a finalize review showed; no-op for an absent session, no generation bump. */
-  markHintsReviewed(token: string, keys: string[]): Promise<void>;
+  /** Merge kept-hint decisions into the session, keyed by code + blockId; no-op for an absent session, no generation bump. */
+  recordKeptHints(token: string, kept: KeptHint[]): Promise<void>;
 
   /** Remove the session; idempotent. `ifGenerationMatch` is reserved for a future precondition-gated backend (in-memory ignores it). */
   delete(token: string, ifGenerationMatch?: number): Promise<void>;
@@ -162,7 +163,7 @@ export class InMemorySessionStore implements SessionStore, SessionPinStore {
       artifact: entry.artifact,
       generation: entry.generation,
       kind: entry.kind,
-      reviewedHints: entry.reviewedHints,
+      keptHints: entry.keptHints,
     };
   }
 
@@ -183,16 +184,16 @@ export class InMemorySessionStore implements SessionStore, SessionPinStore {
       artifact,
       generation: nextGeneration,
       kind: current ? current.kind : kind,
-      reviewedHints: current?.reviewedHints,
+      keptHints: current?.keptHints,
       expiresAt: this.now() + this.ttlMs,
     });
     return { generation: nextGeneration };
   }
 
-  async markHintsReviewed(token: string, keys: string[]): Promise<void> {
+  async recordKeptHints(token: string, kept: KeptHint[]): Promise<void> {
     const entry = this.liveEntry(token);
     if (entry) {
-      entry.reviewedHints = keys;
+      entry.keptHints = mergeKeptHints(entry.keptHints, kept);
     }
   }
 

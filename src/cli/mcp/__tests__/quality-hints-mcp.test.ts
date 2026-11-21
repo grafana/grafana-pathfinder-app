@@ -146,8 +146,13 @@ describe('quality hints over MCP', () => {
 
   it('keeps the kind out of the finalize resource and artifact', async () => {
     const created = await call('pathfinder_create_package', { opts: { title: 'Taught' }, kind: 'teach' });
-    await call('pathfinder_finalize_for_app_platform', { sessionToken: created.sessionToken });
-    const finalized = await call('pathfinder_finalize_for_app_platform', { sessionToken: created.sessionToken });
+    const review = await call('pathfinder_finalize_for_app_platform', { sessionToken: created.sessionToken });
+    const keep = [...review.qualityHints.guide, ...review.qualityHints.blocks].map((h: Payload) => ({
+      code: h.code,
+      ...(h.blockId ? { blockId: h.blockId } : {}),
+      reason: 'test',
+    }));
+    const finalized = await call('pathfinder_finalize_for_app_platform', { sessionToken: created.sessionToken, keep });
     expect(finalized.status).toBe('ready');
     expect(JSON.stringify(finalized.resource)).not.toContain('teach');
     expect(finalized.resource.spec).not.toHaveProperty('kind');
@@ -177,7 +182,12 @@ describe('quality hints over MCP', () => {
     await add({ type: 'divider' });
     const reviewed = await call('pathfinder_finalize_for_app_platform', { sessionToken: TOKEN });
     expect(reviewed.status).toBe('review');
-    const finalized = await call('pathfinder_finalize_for_app_platform', { sessionToken: TOKEN });
+    const keep = [...reviewed.qualityHints.guide, ...reviewed.qualityHints.blocks].map((hint: Payload) => ({
+      code: hint.code,
+      ...(hint.blockId ? { blockId: hint.blockId } : {}),
+      reason: 'test',
+    }));
+    const finalized = await call('pathfinder_finalize_for_app_platform', { sessionToken: TOKEN, keep });
     expect(finalized.status).toBe('ready');
     const { blocks, guide, more } = finalized.qualityHints;
     expect(blocks.length + guide.length).toBeGreaterThan(5);
@@ -206,12 +216,15 @@ describe('quality hints over MCP', () => {
       expect(unverified(step)).toEqual([]);
     });
 
-    it('is kept for a guessed selector', async () => {
+    it('is dropped for a guessed selector once the index is loaded, where SELECTOR_NOT_VERIFIED takes over', async () => {
       const guessed = await interactive('highlight', '[data-testid="guess"]');
-      expect(unverified(guessed)).toEqual([expect.objectContaining({ path: 'blocks[0]/reftarget' })]);
+      expect(unverified(guessed)).toEqual([]);
+      expect(guessed.qualityHints.blocks).toEqual(
+        expect.arrayContaining([expect.objectContaining({ code: 'SELECTOR_NOT_VERIFIED' })])
+      );
     });
 
-    it('is kept in stateless mode for a guessed selector and dropped for a placeholder', async () => {
+    it('is dropped in stateless mode too, with the hint for a guess and nothing for a placeholder', async () => {
       const created = await call('pathfinder_create_package', { opts: { title: 'Plain' } });
       const addStateless = (reftarget: string) =>
         call('pathfinder_manage_block', {
@@ -219,7 +232,11 @@ describe('quality hints over MCP', () => {
           artifact: created.artifact,
           opts: { type: 'interactive', action: 'highlight', reftarget, content: 'Do it' },
         });
-      expect(unverified(await addStateless('[data-testid="guess"]'))).toHaveLength(1);
+      const guessed = await addStateless('[data-testid="guess"]');
+      expect(unverified(guessed)).toEqual([]);
+      expect(guessed.qualityHints.blocks).toEqual(
+        expect.arrayContaining([expect.objectContaining({ code: 'SELECTOR_NOT_VERIFIED' })])
+      );
       expect(unverified(await addStateless('[data-testid="TODO-x"]'))).toEqual([]);
     });
 
@@ -258,23 +275,89 @@ describe('quality hints over MCP', () => {
       expect((await call('pathfinder_validate', { sessionToken: TOKEN })).status).toBe('ok');
     });
 
-    it('goes ready on the second call, lists the hints, and spends the session', async () => {
+    const keepAll = (payload: Payload, reason = 'deliberate') =>
+      [...payload.qualityHints.guide, ...payload.qualityHints.blocks].map((hint: Payload) => ({
+        code: hint.code,
+        ...(hint.blockId ? { blockId: hint.blockId } : {}),
+        reason,
+      }));
+
+    it('stays in review on an immediate second call with no edits', async () => {
       await add({ type: 'html', content: '<p>x</p>' });
-      await finalize();
+      const first = await finalize();
       const second = await finalize();
+      expect(second.status).toBe('review');
+      expect(second.qualityHints).toEqual(first.qualityHints);
+    });
+
+    it('drops a fixed hint from the review, and goes ready once the rest are decided', async () => {
+      await add({ type: 'html', content: '<p>x</p>' });
+      const first = await finalize();
+      const blockHint = first.qualityHints.blocks[0];
+      await call('pathfinder_manage_block', {
+        operation: 'remove-block',
+        sessionToken: TOKEN,
+        opts: { id: blockHint.blockId },
+      });
+      const second = await finalize();
+      expect(second.status).toBe('review');
+      expect(second.qualityHints.blocks).toEqual([]);
+      const third = await finalize({ sessionToken: TOKEN, keep: keepAll(second) });
+      expect(third.status).toBe('ready');
+      expect(third.keptHints.map((k: Payload) => k.code)).not.toContain(blockHint.code);
+    });
+
+    it('goes ready with keep, echoes keptHints beside qualityHints, and spends the session', async () => {
+      await add({ type: 'html', content: '<p>x</p>' });
+      const first = await finalize();
+      const keep = keepAll(first, '  user asked for raw html  ');
+      const second = await finalize({ sessionToken: TOKEN, keep });
       expect(second.status).toBe('ready');
       expect(second.qualityHints.blocks.length).toBeGreaterThan(0);
+      expect(second.keptHints).toEqual(keep.map((k: Payload) => ({ ...k, reason: 'user asked for raw html' })));
+      expect(JSON.stringify(second.artifact)).not.toContain('user asked for raw html');
       expect((await finalize()).code).toBe('SESSION_NOT_FOUND');
     });
 
-    it('reviews again when a hint appears after the review', async () => {
+    it('rejects an empty reason', async () => {
       await add({ type: 'html', content: '<p>x</p>' });
-      await finalize();
+      const first = await finalize();
+      const keep = keepAll(first, '   ');
+      const result = await client.callTool({
+        name: 'pathfinder_finalize_for_app_platform',
+        arguments: { sessionToken: TOKEN, keep },
+      });
+      expect(result.isError).toBe(true);
+    });
+
+    it('lists only the undecided hints after a partial keep, and remembers the decision', async () => {
+      await add({ type: 'html', content: '<p>x</p>' });
+      const first = await finalize();
+      const all = keepAll(first);
+      expect(all.length).toBeGreaterThan(1);
+      const partial = await finalize({ sessionToken: TOKEN, keep: [all[0]] });
+      expect(partial.status).toBe('review');
+      const left = [...partial.qualityHints.guide, ...partial.qualityHints.blocks];
+      expect(left).toHaveLength(all.length - 1);
+      expect(left.map((h: Payload) => h.code)).not.toContain(all[0]!.code);
+      const done = await finalize({ sessionToken: TOKEN, keep: all.slice(1) });
+      expect(done.status).toBe('ready');
+      expect(done.keptHints).toHaveLength(all.length);
+    });
+
+    it('ignores a keep entry for a hint that is not open', async () => {
+      await add({ type: 'html', content: '<p>x</p>' });
+      const result = await finalize({ sessionToken: TOKEN, keep: [{ code: 'NOT_A_HINT', reason: 'nope' }] });
+      expect(result.status).toBe('review');
+    });
+
+    it('reviews again when a hint appears after the decisions', async () => {
+      await add({ type: 'html', content: '<p>x</p>' });
+      const first = await finalize();
       await add({ type: 'divider' });
       await add({ type: 'divider' });
-      const again = await finalize();
+      const again = await finalize({ sessionToken: TOKEN, keep: keepAll(first) });
       expect(again.status).toBe('review');
-      expect((await finalize()).status).toBe('ready');
     });
 
     it('goes ready straight away with no hints', async () => {
@@ -294,9 +377,12 @@ describe('quality hints over MCP', () => {
       expect(finalized.status).toBe('ready');
     });
 
-    it('leaves stateless finalize unchanged', async () => {
+    it('leaves stateless finalize unchanged and ignores keep', async () => {
       const created = await call('pathfinder_create_package', { opts: { title: 'Plain' } });
       expect((await finalize({ artifact: created.artifact })).status).toBe('ready');
+      const kept = await finalize({ artifact: created.artifact, keep: [{ code: 'KIND_NOT_GIVEN', reason: 'x' }] });
+      expect(kept.status).toBe('ready');
+      expect(kept.keptHints).toBeUndefined();
     });
   });
 

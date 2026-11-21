@@ -36,7 +36,7 @@ export interface QualityHints {
   more?: number;
 }
 
-export function blockHints(content: ContentJson, verifiedSelectors: ReadonlySet<string> = new Set()): BlockHint[] {
+export function blockHints(content: ContentJson, verifiedSelectors?: ReadonlySet<string>): BlockHint[] {
   const hints: BlockHint[] = [];
   for (const { block, path, ...ctx } of walk(content.blocks)) {
     for (const { appliesTo, rules } of BLOCK_SUITES) {

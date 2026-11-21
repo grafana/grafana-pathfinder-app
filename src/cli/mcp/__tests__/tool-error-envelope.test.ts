@@ -89,7 +89,7 @@ function makeThrowingStore(inner: InMemorySessionStore, err: () => Error): Autho
       return inner.save(t, art, ifGen);
     },
     delete: (t) => inner.delete(t),
-    markHintsReviewed: (t, keys) => inner.markHintsReviewed(t, keys),
+    recordKeptHints: (t, kept) => inner.recordKeptHints(t, kept),
     bindMcpSessionId: (t, id) => inner.bindMcpSessionId(t, id),
     readMcpSessionPin: (t) => inner.readMcpSessionPin(t),
   };

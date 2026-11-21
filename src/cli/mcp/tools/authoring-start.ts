@@ -54,7 +54,7 @@ const AUTHORING_CONTEXT = {
     '6. Last, set guide metadata with pathfinder_manage_guide "set-manifest".',
     '7. Rarely, pathfinder_inspect {sessionToken, opts:{}} pulls the full artifact.',
     '8. Call pathfinder_validate with {sessionToken}. Fix or deliberately keep each `qualityHints` entry before finalizing.',
-    '9. Call pathfinder_finalize_for_app_platform with {sessionToken}: it returns the artifact and publish handoff, and spends the session. A `review` status lists open hints: fix or keep them, then call it again.',
+    '9. Call pathfinder_finalize_for_app_platform with {sessionToken}: it returns the artifact and publish handoff, and spends the session. `review` lists open hints: fix each or `keep: [{ code, blockId, reason }]`, then call again.',
   ],
   // Distilled from grafana/interactive-tutorials `.cursor/authoring-guide.mdc`.
   // Curate ruthlessly — every connected client pays this length on every

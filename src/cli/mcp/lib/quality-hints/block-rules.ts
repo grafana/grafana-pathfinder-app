@@ -1,4 +1,5 @@
 import type { JsonBlock } from '../../../../types/json-guide.types';
+import { isVerifiedSelector } from '../../../utils/step-index/normalize-selector';
 import {
   actionUnits,
   hasOnPage,
@@ -156,29 +157,57 @@ const leadRules: BlockRule[] = [
   },
 ];
 
+const isTextTarget = (unit: ActionUnit) => {
+  const target = reftargetOf(unit);
+  return TRANSLATED_TARGET.test(target) || (actionOf(unit) !== 'button' && PLAIN_TEXT_TARGET.test(target));
+};
+
+const isExemptTarget = (target: string) =>
+  !target || PLACEHOLDER_REFTARGET.test(target) || target.startsWith('grafana:');
+
 const textSelectorRule: BlockRule = {
   code: 'TEXT_SELECTOR',
   check: (block, ctx) =>
     actionUnits(block)
       .filter((unit) => {
         const target = reftargetOf(unit);
-        if (
-          !target ||
-          PLACEHOLDER_REFTARGET.test(target) ||
-          target.startsWith('grafana:') ||
-          ctx.verifiedSelectors.has(target)
-        ) {
-          return false;
-        }
-        return TRANSLATED_TARGET.test(target) || (actionOf(unit) !== 'button' && PLAIN_TEXT_TARGET.test(target));
+        return (
+          !isExemptTarget(target) &&
+          !(ctx.verifiedSelectors && isVerifiedSelector(ctx.verifiedSelectors, target)) &&
+          isTextTarget(unit)
+        );
       })
       .map((unit) => joinPath(unit.path, 'reftarget')),
   steer: 'Target a `grafana:` selector path or a `data-testid` instead of translated text.',
 };
 
+const selectorNotVerifiedRule: BlockRule = {
+  code: 'SELECTOR_NOT_VERIFIED',
+  check: (block, ctx) =>
+    ctx.verifiedSelectors === undefined
+      ? []
+      : actionUnits(block)
+          .filter((unit) => {
+            const target = reftargetOf(unit);
+            return (
+              !isExemptTarget(target) &&
+              actionOf(unit) !== 'navigate' &&
+              !isTextTarget(unit) &&
+              !isVerifiedSelector(ctx.verifiedSelectors!, target)
+            );
+          })
+          .map((unit) => joinPath(unit.path, 'reftarget')),
+  steer:
+    'This selector is not in the verified step index. Replace it with one from pathfinder_find_steps or a TODO- placeholder; keep it only if the user gave it.',
+};
+
 export const BLOCK_SUITES: BlockSuite[] = [
   suite('interactive, multistep and guided steps', ACTION_BLOCKS, actionRules),
-  suite('blocks with a reftarget', [...ACTION_BLOCKS, 'code-block'], [textSelectorRule, ...leadRules]),
+  suite(
+    'blocks with a reftarget',
+    [...ACTION_BLOCKS, 'code-block'],
+    [textSelectorRule, selectorNotVerifiedRule, ...leadRules]
+  ),
   suite(
     'multistep and guided',
     ['multistep', 'guided'],

@@ -1019,8 +1019,9 @@ describe('MCP server', () => {
       // connected client sees it in the tool response.
       const warnings = stepped.warnings as Array<{ code: string; path?: string }> | undefined;
       const unverified = warnings?.find((w) => w.code === 'UNVERIFIED_SELECTOR');
-      expect(unverified).toBeDefined();
-      expect(unverified?.path).toContain('reftarget');
+      expect(unverified).toBeUndefined();
+      const hints = (stepped as { qualityHints?: { blocks: Array<{ code: string; path: string }> } }).qualityHints;
+      expect(hints?.blocks.find((h) => h.code === 'SELECTOR_NOT_VERIFIED')?.path).toContain('reftarget');
     } finally {
       await close();
     }

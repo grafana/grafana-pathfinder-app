@@ -61,6 +61,8 @@ beforeEach(() => {
   gitName.mockReturnValue('Git User');
 });
 
+type Hint = { code: string; blockId?: string };
+
 describe('pathfinder_create_package author', () => {
   useStepIndexFixture();
   it('writes the supplied author and carries it through the session to finalize', async () => {
@@ -76,8 +78,17 @@ describe('pathfinder_create_package author', () => {
         opts: { type: 'markdown', id: 'md-1', content: 'Hello world' },
       });
 
-      await call('pathfinder_finalize_for_app_platform', { sessionToken: created.sessionToken });
-      const finalized = await call('pathfinder_finalize_for_app_platform', { sessionToken: created.sessionToken });
+      const review = await call('pathfinder_finalize_for_app_platform', { sessionToken: created.sessionToken });
+      const hints = review.qualityHints as { guide: Hint[]; blocks: Hint[] };
+      const keep = [...hints.guide, ...hints.blocks].map((h) => ({
+        code: h.code,
+        ...(h.blockId ? { blockId: h.blockId } : {}),
+        reason: 'test',
+      }));
+      const finalized = await call('pathfinder_finalize_for_app_platform', {
+        sessionToken: created.sessionToken,
+        keep,
+      });
       expect(finalized.status).toBe('ready');
       expect(finalized.artifact?.manifest?.author).toEqual({ name: 'Ada', team: 'Docs' });
       expect(finalized.resource?.spec.manifest?.author).toEqual({ name: 'Ada', team: 'Docs' });

@@ -7,6 +7,7 @@
  */
 
 import type { ContentJson, ManifestJson } from '../../../types/package.types';
+import type { KeptHint } from '../lib/kept-hints';
 import type { GuideKind } from '../lib/quality-hints';
 import { enforceMcpSessionPin } from '../lib/session-pin';
 import { normalizeSessionToken } from '../lib/session-token';
@@ -28,8 +29,8 @@ export type ReadInputResolution =
       sessionToken: string | undefined;
       /** Session mode only: the kind declared at creation. */
       sessionKind?: GuideKind;
-      /** Session mode only: hint keys a finalize review already showed. */
-      sessionReviewedHints?: string[];
+      /** Session mode only: hints already kept with a reason. */
+      sessionKeptHints?: KeptHint[];
     }
   | {
       ok: false;
@@ -92,7 +93,7 @@ export async function resolveReadOnlyInput(
       manifestAuthored: loaded.artifact.manifest !== undefined,
       sessionToken: token,
       sessionKind: loaded.kind,
-      sessionReviewedHints: loaded.reviewedHints,
+      sessionKeptHints: loaded.keptHints,
     };
   }
   const a = classified.artifact;

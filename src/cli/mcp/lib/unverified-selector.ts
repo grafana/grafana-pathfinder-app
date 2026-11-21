@@ -19,11 +19,11 @@ function nodeAt(content: ContentJson, path: string): Record<string, unknown> | u
   return typeof node === 'object' && node !== null ? (node as Record<string, unknown>) : undefined;
 }
 
-/** MCP acks keep `UNVERIFIED_SELECTOR` only for selectors that are neither placeholders, navigate targets, nor in the verified index. */
+/** Once the index is loaded MCP acks drop `UNVERIFIED_SELECTOR`; before that they keep it except for placeholders and navigate targets. */
 export function dropVerifiedSelectorWarnings(
   outcome: CommandOutcome,
   content: ContentJson,
-  verifiedSelectors: ReadonlySet<string>
+  loadedSelectors: ReadonlySet<string> | undefined
 ): CommandOutcome {
   if (outcome.status !== 'ok' || !outcome.warnings?.some((warning) => warning.code === 'UNVERIFIED_SELECTOR')) {
     return outcome;
@@ -33,13 +33,15 @@ export function dropVerifiedSelectorWarnings(
     if (warning.code !== 'UNVERIFIED_SELECTOR') {
       return true;
     }
+    // The SELECTOR_NOT_VERIFIED hint replaces this warning once the index is loaded.
+    if (loadedSelectors) {
+      return false;
+    }
     const node = warning.path === undefined ? undefined : nodeAt(content, warning.path);
     const reftarget = node && readJsonGuideAliasedField(node, 'reftarget');
     return !(
       typeof reftarget === 'string' &&
-      (PLACEHOLDER.test(reftarget) ||
-        verifiedSelectors.has(reftarget) ||
-        (node && readJsonGuideAliasedField(node, 'action') === 'navigate'))
+      (PLACEHOLDER.test(reftarget) || (node && readJsonGuideAliasedField(node, 'action') === 'navigate'))
     );
   });
   return kept.length > 0 ? { ...rest, warnings: kept } : rest;

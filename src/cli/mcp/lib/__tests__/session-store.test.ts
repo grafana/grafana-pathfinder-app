@@ -57,15 +57,16 @@ describe('InMemorySessionStore', () => {
       expect((await store.load(TOKEN_A))?.kind).toBe('teach');
     });
 
-    it('round-trips the reviewed hint keys without bumping the generation and keeps them across a save', async () => {
+    it('round-trips kept hints, merged by key, without bumping the generation and keeps them across a save', async () => {
       const store = new InMemorySessionStore();
       await store.save(TOKEN_A, makeArtifact('first'), SESSION_GENERATION_ABSENT);
-      await store.markHintsReviewed(TOKEN_A, ['NOOP_STEP:m']);
+      await store.recordKeptHints(TOKEN_A, [{ code: 'NOOP_STEP', blockId: 'm', reason: 'first' }]);
+      await store.recordKeptHints(TOKEN_A, [{ code: 'NOOP_STEP', blockId: 'm', reason: 'second' }]);
       const reviewed = await store.load(TOKEN_A);
-      expect(reviewed?.reviewedHints).toEqual(['NOOP_STEP:m']);
+      expect(reviewed?.keptHints).toEqual([{ code: 'NOOP_STEP', blockId: 'm', reason: 'second' }]);
       expect(reviewed?.generation).toBe(1);
       await store.save(TOKEN_A, makeArtifact('second'), 1);
-      expect((await store.load(TOKEN_A))?.reviewedHints).toEqual(['NOOP_STEP:m']);
+      expect((await store.load(TOKEN_A))?.keptHints).toEqual([{ code: 'NOOP_STEP', blockId: 'm', reason: 'second' }]);
     });
 
     it('loads no kind when none was declared', async () => {

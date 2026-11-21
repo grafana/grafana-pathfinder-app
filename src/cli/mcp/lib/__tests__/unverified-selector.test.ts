@@ -16,7 +16,7 @@ describe('dropVerifiedSelectorWarnings', () => {
     const result = dropVerifiedSelectorWarnings(
       outcome(),
       contentWith({ targetAction: 'navigate', refTarget: '/dash' }),
-      new Set()
+      undefined
     );
     expect(result).toEqual({ status: 'ok' });
   });
@@ -25,8 +25,17 @@ describe('dropVerifiedSelectorWarnings', () => {
     const result = dropVerifiedSelectorWarnings(
       outcome(),
       contentWith({ action: 'highlight', reftarget: '[data-testid="guess"]' }),
-      new Set()
+      undefined
     );
     expect(result.status === 'ok' && result.warnings).toHaveLength(1);
+  });
+
+  it('drops the warning for any selector once the index is loaded', () => {
+    const result = dropVerifiedSelectorWarnings(
+      outcome(),
+      contentWith({ action: 'highlight', reftarget: '[data-testid="guess"]' }),
+      new Set(['other'])
+    );
+    expect(result).toEqual({ status: 'ok' });
   });
 });
