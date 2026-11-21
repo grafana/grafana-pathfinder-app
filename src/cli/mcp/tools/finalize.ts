@@ -65,7 +65,7 @@ const APP_PLATFORM_KIND = 'InteractiveGuide';
 const APP_PLATFORM_RESOURCE = 'interactiveguides';
 const NAMESPACE_PLACEHOLDER = '{namespace}';
 const REVIEW_MESSAGE =
-  'Quality hints are open. Fix each listed hint with pathfinder_manage_block, or pass `keep: [{ code, blockId, reason }]` for each one you deliberately keep (omit `blockId` to keep every open hint with that `code`), then call pathfinder_finalize_for_app_platform again. Calling again without either returns this review. Nothing was saved and the session is still open.';
+  'Quality hints are open. Fix each listed hint with pathfinder_manage_block, or pass `keep: [{ code, blockId, reason }]` for each one you deliberately keep (`blockId` is required for a block hint and may be omitted only for a guide hint), then call pathfinder_finalize_for_app_platform again. Calling again without either returns this review. Nothing was saved and the session is still open.';
 
 const ArtifactSchema = ArtifactInputBase.describe(
   'STATELESS MODE. Pass an in-flight artifact directly. Pass EITHER `artifact` OR `sessionToken`, not both.'
@@ -84,7 +84,7 @@ export function registerFinalizeTool(
     'pathfinder_finalize_for_app_platform',
     {
       description:
-        'Use this tool when the user wants to publish a finished Pathfinder guide to Grafana. Validates the artifact, then returns the App Platform write payload (resource, path templates, viewer link) and a localExport fallback. The MCP does not perform the write — the controlling agent (e.g. Grafana Assistant) does. Pass `artifact` for stateless mode or `sessionToken` for session mode; the session is deleted on a successful finalize. In session mode, open `qualityHints` return `status: "review"` with nothing saved until each is fixed or listed in `keep` with a reason. Session mode checks the kind declared at pathfinder_create_package; `kind` applies only to stateless mode. Hints never fail validation or an edit, but session-mode finalize needs each open hint fixed or listed in `keep: [{ code, blockId, reason }]`; a `keep` that matches no open hint comes back in `ignoredKeep`.',
+        'Use this tool when the user wants to publish a finished Pathfinder guide to Grafana. Validates the artifact, then returns the App Platform write payload (resource, path templates, viewer link) and a localExport fallback. The MCP does not perform the write — the controlling agent (e.g. Grafana Assistant) does. Pass `artifact` for stateless mode or `sessionToken` for session mode; the session is deleted on a successful finalize. In session mode, open `qualityHints` return `status: "review"` with nothing saved until each is fixed or listed in `keep` with a reason. Session mode checks the kind declared at pathfinder_create_package; `kind` applies only to stateless mode. Hints never fail validation or an edit, but session-mode finalize needs each open hint fixed or listed in `keep: [{ code, blockId, reason }]`; a `keep` that matches no open hint, or that omits `blockId` for a block hint, comes back in `ignoredKeep`.',
       annotations: readOnly('Finalize Pathfinder artifact'),
       inputSchema: {
         artifact: ArtifactSchema,
@@ -100,7 +100,7 @@ export function registerFinalizeTool(
           .array(KeptHintSchema)
           .optional()
           .describe(
-            'SESSION MODE only. Hints you deliberately keep, each with the hint `code`, its `blockId` as shown on the hint (omit it to keep every open hint with that `code`) and a short `reason`.'
+            'SESSION MODE only. Hints you deliberately keep, each with the hint `code`, its `blockId` as shown on the hint (required for a block hint, omit it only for a guide hint) and a short `reason`.'
           ),
       },
     },
@@ -169,7 +169,7 @@ async function finalizeImpl(args: {
   if (resolved.sessionToken !== undefined && qualityHints) {
     const openHints = [...qualityHints.guide, ...qualityHints.blocks];
     const open = new Set(openHints.map(hintKey));
-    const expanded = expandKeptHints(openHints, keep ?? []);
+    const expanded = expandKeptHints(qualityHints, keep ?? []);
     ignoredKeep = expanded.ignored;
     const decisions = mergeKeptHints(resolved.sessionKeptHints, expanded.decisions).filter((kept) =>
       open.has(hintKey(kept))

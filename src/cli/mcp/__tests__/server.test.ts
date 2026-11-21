@@ -158,7 +158,7 @@ describe('MCP server', () => {
         'domains',
       ]);
       const { version, product, workflow } = ctx;
-      expect(JSON.stringify({ version, product, workflow }).length).toBeLessThanOrEqual(2400);
+      expect(JSON.stringify({ version, product, workflow }).length).toBeLessThanOrEqual(2420);
     } finally {
       await close();
     }

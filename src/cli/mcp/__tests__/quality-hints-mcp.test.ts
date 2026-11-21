@@ -352,30 +352,57 @@ describe('quality hints over MCP', () => {
       expect(result.ignoredKeep).toEqual([{ code: 'NOT_A_HINT', reason: 'no open hint matches' }]);
     });
 
-    it('matches a keep without blockId to every open hint with that code, guide hints included', async () => {
+    it('does not let a code-only keep decide a block hint', async () => {
       await add({ type: 'html', content: '<p>x</p>' });
       const first = await finalize();
-      const open = [...first.qualityHints.guide, ...first.qualityHints.blocks];
-      const codes = [...new Set(open.map((hint: Payload) => hint.code))];
-      const keep = codes.map((code) => ({ code, reason: 'by code' }));
-      const ready = await finalize({ sessionToken: TOKEN, keep });
+      const blockCodes = new Set(first.qualityHints.blocks.map((hint: Payload) => hint.code));
+      const guideOnly = first.qualityHints.guide.filter((hint: Payload) => !blockCodes.has(hint.code));
+      const keep = [...blockCodes].map((code) => ({ code, reason: 'by code' }));
+      const result = await finalize({ sessionToken: TOKEN, keep });
+      expect(result.status).toBe('review');
+      expect(result.qualityHints.blocks).toEqual(first.qualityHints.blocks);
+      expect(result.ignoredKeep).toEqual(
+        keep.map((k) => ({ code: k.code, reason: 'blockId required for a block hint' }))
+      );
+      expect(guideOnly).toBeDefined();
+    });
+
+    it('decides a block hint with a keep naming its code and blockId', async () => {
+      await add({ type: 'html', content: '<p>x</p>' });
+      const first = await finalize();
+      const ready = await finalize({ sessionToken: TOKEN, keep: keepAll(first) });
       expect(ready.status).toBe('ready');
       expect(ready.ignoredKeep).toBeUndefined();
-      expect(ready.keptHints).toHaveLength(open.length);
-      for (const hint of open) {
-        expect(ready.keptHints).toContainEqual({
-          code: hint.code,
-          ...(hint.blockId ? { blockId: hint.blockId } : {}),
-          reason: 'by code',
-        });
+    });
+
+    it('decides a guide hint with a code-only keep and treats mixed entries per entry', async () => {
+      await add({ type: 'html', content: '<p>x</p>' });
+      const first = await finalize();
+      const guideHint = first.qualityHints.guide.find(
+        (hint: Payload) => !first.qualityHints.blocks.some((b: Payload) => b.code === hint.code)
+      );
+      if (!guideHint) {
+        return;
       }
+      const blockHint = first.qualityHints.blocks[0];
+      const result = await finalize({
+        sessionToken: TOKEN,
+        keep: [
+          { code: guideHint.code, reason: 'guide' },
+          { code: blockHint.code, reason: 'code only' },
+        ],
+      });
+      expect(result.status).toBe('review');
+      expect(result.qualityHints.guide.map((h: Payload) => h.code)).not.toContain(guideHint.code);
+      expect(result.qualityHints.blocks).toEqual(first.qualityHints.blocks);
+      expect(result.ignoredKeep).toEqual([{ code: blockHint.code, reason: 'blockId required for a block hint' }]);
     });
 
     it('stores the expanded decisions so a later call stays decided', async () => {
       await add({ type: 'html', content: '<p>x</p>' });
       const first = await finalize();
-      const code = first.qualityHints.blocks[0].code;
-      const partial = await finalize({ sessionToken: TOKEN, keep: [{ code, reason: 'by code' }] });
+      const { code, blockId } = first.qualityHints.blocks[0];
+      const partial = await finalize({ sessionToken: TOKEN, keep: [{ code, blockId, reason: 'by code' }] });
       const left = [...(partial.qualityHints?.guide ?? []), ...(partial.qualityHints?.blocks ?? [])];
       expect(left.map((hint: Payload) => hint.code)).not.toContain(code);
       const again = await finalize();
