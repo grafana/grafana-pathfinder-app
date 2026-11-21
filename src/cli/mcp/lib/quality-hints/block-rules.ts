@@ -305,7 +305,7 @@ export const BLOCK_SUITES: BlockSuite[] = [
         code: 'ADJACENT_SECTIONS',
         check: (_block, ctx) => ctx.siblings[ctx.index + 1]?.type === 'section',
         steer:
-          'Put a short `markdown` block between the two sections that conceptually bridges them, summarizes, or explains.',
+          'Sections render as long vertical runs of steps, so two in a row read as one wall of steps with no visual break. Put a `markdown` block between them that recaps what the last section achieved and sets up the next. Sequential phases of one procedure are exactly where this bridge belongs; that is not a reason to keep them adjacent.',
       },
     ]
   ),
