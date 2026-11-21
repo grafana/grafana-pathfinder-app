@@ -21,6 +21,7 @@ import {
   JsonStepSchema,
 } from '../../../types/json-guide.schema';
 import { mockStepIndexFetch } from '../../../test-utils/step-index-fixtures';
+import { useStepIndexFixture } from '../../../test-utils/mcp-step-index';
 import { CONTAINER_BLOCK_TYPES } from '../../utils/block-registry';
 import { __resetRepositoryClientForTests } from '../../utils/repository-client';
 import { __resetStepIndexForTests } from '../../utils/step-index/cache';
@@ -64,6 +65,7 @@ async function callTool(client: Client, name: string, args: Record<string, unkno
 }
 
 describe('MCP server', () => {
+  useStepIndexFixture();
   it('surfaces non-empty server `instructions` on the initialize handshake (M1 layer 3)', async () => {
     const { client, close } = await spinUp();
     try {
@@ -126,6 +128,7 @@ describe('MCP server', () => {
       const ctx = await callTool(client, 'pathfinder_authoring_start');
       const step3 = (ctx.workflow as string[]).find((step) => step.startsWith('3. '));
       expect(step3).toContain('send the independent sub-tasks in one call (up to 8 queries)');
+      expect(step3).toContain('skip it for a `reference` guide');
       expect(step3).toContain('naming third-party products by the Grafana process');
       expect(step3).toContain('Gaps and weak matches: see `interactiveRules`.');
     } finally {
