@@ -36,7 +36,7 @@ export function registerValidateTool(
     'pathfinder_validate',
     {
       description:
-        'Use this tool when you need to confirm an in-flight Pathfinder authoring artifact is publishable before calling finalize. Runs the canonical Pathfinder validation pipeline (Zod + cross-file checks + condition syntax). Read-only. Pass `artifact` or `sessionToken`. Session mode checks the kind declared at pathfinder_create_package; `kind` applies only to stateless mode. Returns non-blocking `qualityHints` when there are any.',
+        'Use this tool when you need to confirm an in-flight Pathfinder authoring artifact is publishable before calling finalize. Runs the canonical Pathfinder validation pipeline (Zod + cross-file checks + condition syntax). Read-only. Pass `artifact` or `sessionToken`. Session mode checks the kind declared at pathfinder_create_package; `kind` applies only to stateless mode. Returns `qualityHints` when there are any: they never fail validation, but session-mode finalize needs each open hint fixed or listed in `keep: [{ code, blockId, reason }]`.',
       annotations: readOnly('Validate Pathfinder artifact'),
       inputSchema: {
         artifact: ArtifactSchema,

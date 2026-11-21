@@ -345,10 +345,51 @@ describe('quality hints over MCP', () => {
       expect(done.keptHints).toHaveLength(all.length);
     });
 
-    it('ignores a keep entry for a hint that is not open', async () => {
+    it('reports a keep entry for a hint that is not open as ignoredKeep', async () => {
       await add({ type: 'html', content: '<p>x</p>' });
       const result = await finalize({ sessionToken: TOKEN, keep: [{ code: 'NOT_A_HINT', reason: 'nope' }] });
       expect(result.status).toBe('review');
+      expect(result.ignoredKeep).toEqual([{ code: 'NOT_A_HINT', reason: 'no open hint matches' }]);
+    });
+
+    it('matches a keep without blockId to every open hint with that code, guide hints included', async () => {
+      await add({ type: 'html', content: '<p>x</p>' });
+      const first = await finalize();
+      const open = [...first.qualityHints.guide, ...first.qualityHints.blocks];
+      const codes = [...new Set(open.map((hint: Payload) => hint.code))];
+      const keep = codes.map((code) => ({ code, reason: 'by code' }));
+      const ready = await finalize({ sessionToken: TOKEN, keep });
+      expect(ready.status).toBe('ready');
+      expect(ready.ignoredKeep).toBeUndefined();
+      expect(ready.keptHints).toHaveLength(open.length);
+      for (const hint of open) {
+        expect(ready.keptHints).toContainEqual({
+          code: hint.code,
+          ...(hint.blockId ? { blockId: hint.blockId } : {}),
+          reason: 'by code',
+        });
+      }
+    });
+
+    it('stores the expanded decisions so a later call stays decided', async () => {
+      await add({ type: 'html', content: '<p>x</p>' });
+      const first = await finalize();
+      const code = first.qualityHints.blocks[0].code;
+      const partial = await finalize({ sessionToken: TOKEN, keep: [{ code, reason: 'by code' }] });
+      const left = [...(partial.qualityHints?.guide ?? []), ...(partial.qualityHints?.blocks ?? [])];
+      expect(left.map((hint: Payload) => hint.code)).not.toContain(code);
+      const again = await finalize();
+      const stillLeft = [...(again.qualityHints?.guide ?? []), ...(again.qualityHints?.blocks ?? [])];
+      expect(stillLeft.map((hint: Payload) => hint.code)).not.toContain(code);
+    });
+
+    it('returns ignoredKeep on ready too', async () => {
+      await add({ type: 'html', content: '<p>x</p>' });
+      const first = await finalize();
+      const keep = [...keepAll(first), { code: 'NOT_A_HINT', reason: 'nope' }];
+      const ready = await finalize({ sessionToken: TOKEN, keep });
+      expect(ready.status).toBe('ready');
+      expect(ready.ignoredKeep).toEqual([{ code: 'NOT_A_HINT', reason: 'no open hint matches' }]);
     });
 
     it('reviews again when a hint appears after the decisions', async () => {

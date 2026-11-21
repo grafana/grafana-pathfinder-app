@@ -382,7 +382,7 @@ export function registerMutationTools(
         'Adds append under the parent (reorder = remove-block + add-block). Duplicate ids → DUPLICATE_ID.',
         'Steps, choices, and hints are not individually editable or removable; cascade-remove their parent block and rebuild it instead.',
         'Call pathfinder_help({ command: <operation> }) for the `opts` interface; for add-block, call help again with the chosen block type as `subcommand`.',
-        'Returns a session ack (or the updated artifact in stateless mode); the ack may carry non-blocking `qualityHints`.',
+        'Returns a session ack (or the updated artifact in stateless mode); the ack may carry `qualityHints` (they never fail an edit).',
       ].join(' '),
       // Deliberately NOT destructive: MCP hints are per-tool (no per-operation
       // hints), and every operation here mutates an in-flight authoring
