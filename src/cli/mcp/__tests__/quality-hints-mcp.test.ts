@@ -132,6 +132,11 @@ describe('quality hints over MCP', () => {
   it('ignores a kind passed with a sessionToken', async () => {
     const created = await call('pathfinder_create_package', { opts: { title: 'Taught' }, kind: 'teach' });
     const token = created.sessionToken as string;
+    await call('pathfinder_manage_block', {
+      operation: 'add-block',
+      sessionToken: token,
+      opts: { type: 'markdown', content: '# Title\n\nIntro' },
+    });
     const validated = await call('pathfinder_validate', { sessionToken: token, kind: 'reference' });
     const codes = validated.qualityHints.guide.map((h: { code: string }) => h.code);
     expect(codes).toContain('TEACH_NO_QUIZ');
@@ -139,13 +144,23 @@ describe('quality hints over MCP', () => {
 
   it('stateless validate still takes kind', async () => {
     const created = await call('pathfinder_create_package', { opts: { title: 'Plain' } });
-    const validated = await call('pathfinder_validate', { artifact: created.artifact, kind: 'teach' });
+    const withBlock = await call('pathfinder_manage_block', {
+      operation: 'add-block',
+      artifact: created.artifact,
+      opts: { type: 'markdown', content: '# Title\n\nIntro' },
+    });
+    const validated = await call('pathfinder_validate', { artifact: withBlock.artifact, kind: 'teach' });
     const codes = validated.qualityHints.guide.map((h: { code: string }) => h.code);
     expect(codes).toContain('TEACH_NO_QUIZ');
   });
 
   it('keeps the kind out of the finalize resource and artifact', async () => {
     const created = await call('pathfinder_create_package', { opts: { title: 'Taught' }, kind: 'teach' });
+    await call('pathfinder_manage_block', {
+      operation: 'add-block',
+      sessionToken: created.sessionToken,
+      opts: { type: 'markdown', content: '# Title\n\nIntro' },
+    });
     const review = await call('pathfinder_finalize_for_app_platform', { sessionToken: created.sessionToken });
     const keep = [...review.qualityHints.guide, ...review.qualityHints.blocks].map((h: Payload) => ({
       code: h.code,
@@ -162,6 +177,11 @@ describe('quality hints over MCP', () => {
 
   it('validate without a declared kind says KIND_NOT_GIVEN', async () => {
     const created = await call('pathfinder_create_package', { opts: { title: 'Kindless' } });
+    await call('pathfinder_manage_block', {
+      operation: 'add-block',
+      sessionToken: created.sessionToken,
+      opts: { type: 'markdown', content: '# Title\n\nIntro' },
+    });
     const validated = await call('pathfinder_validate', { sessionToken: created.sessionToken });
     expect(validated.qualityHints.guide).toEqual(
       expect.arrayContaining([
@@ -291,6 +311,7 @@ describe('quality hints over MCP', () => {
     });
 
     it('drops a fixed hint from the review, and goes ready once the rest are decided', async () => {
+      await add({ type: 'markdown', content: '# Title\n\nIntro' });
       await add({ type: 'html', content: '<p>x</p>' });
       const first = await finalize();
       const blockHint = first.qualityHints.blocks[0];
@@ -447,8 +468,13 @@ describe('quality hints over MCP', () => {
 
     it('leaves stateless finalize unchanged and ignores keep', async () => {
       const created = await call('pathfinder_create_package', { opts: { title: 'Plain' } });
-      expect((await finalize({ artifact: created.artifact })).status).toBe('ready');
-      const kept = await finalize({ artifact: created.artifact, keep: [{ code: 'KIND_NOT_GIVEN', reason: 'x' }] });
+      const withBlock = await call('pathfinder_manage_block', {
+        operation: 'add-block',
+        artifact: created.artifact,
+        opts: { type: 'markdown', content: '# Title\n\nIntro' },
+      });
+      expect((await finalize({ artifact: withBlock.artifact })).status).toBe('ready');
+      const kept = await finalize({ artifact: withBlock.artifact, keep: [{ code: 'KIND_NOT_GIVEN', reason: 'x' }] });
       expect(kept.status).toBe('ready');
       expect(kept.keptHints).toBeUndefined();
     });

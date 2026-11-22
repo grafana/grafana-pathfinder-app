@@ -129,7 +129,7 @@ const actionRules: BlockRule[] = [
         .filter((unit) => PLACEHOLDER_REFTARGET.test(reftargetOf(unit)))
         .map((unit) => joinPath(unit.path, 'reftarget')),
     steer:
-      "Placeholder selector. If you haven't searched for this step yet, search it with pathfinder_find_steps in the words Grafana's UI uses. If a result covered the surrounding task, check its `nextProcedure`/`previousProcedure` for this step. Keep the placeholder only if neither has it.",
+      'Placeholder selector. Do not keep this until a further search comes back empty: look for the step in the procedures you already have, including steps labelled differently (a "Save" step may be your "Save rule and exit"); fetch the result\'s `nextProcedure` and `previousProcedure` with pathfinder_find_steps `procedureId`; and search again in the words Grafana\'s UI uses. Keep it only if all of these find nothing, and name what you tried in the keep reason.',
   },
 ];
 
