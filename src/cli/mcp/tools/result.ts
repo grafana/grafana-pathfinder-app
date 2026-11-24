@@ -21,10 +21,12 @@
  * from argv-shaped hints; see `authoring_start`'s `interfaceContract`.
  */
 
+import type { ContentJson } from '../../../types/package.types';
 import type { TreeNode } from '../../utils/package-io';
 import { ARTIFACT_ETAG_FIELD, computeArtifactEtag } from '../../utils/etag';
 import { type CommandOutcome, renderMachineJson } from '../../utils/output';
 import { spellOutcome } from '../../utils/param-spelling';
+import { buildAttention, type LocatedWarning } from '../lib/attention';
 import type { QualityHints } from '../lib/quality-hints';
 import { type ConcurrentModificationResult, type SessionTooLargeResult } from './state-bridge';
 
@@ -114,29 +116,35 @@ export function outcomeResult(
   return textResult(renderMachineJson(payload), outcome.status === 'error');
 }
 
-/**
- * Session-mode mutation ack. The full artifact stays in the session store;
- * the agent receives only the outcome, sessionToken, generation, and a compact
- * navigation summary. Agents that need the full artifact call
- * `pathfinder_inspect({ sessionToken })`.
- */
-export function sessionOutcomeResult(
-  sessionToken: string,
+/** Agents truncate long results, so `attention` leads and the tree `summary` trails. A session ack never carries the artifact body. */
+export function mutationAckResult(
   outcome: CommandOutcome,
-  generation: number | undefined,
-  summary: TreeNode[],
-  qualityHints?: QualityHints
+  content: ContentJson,
+  qualityHints: QualityHints | undefined,
+  tail: {
+    sessionToken?: string;
+    generation?: number;
+    artifact?: { content: unknown; manifest?: unknown };
+    summary: TreeNode[];
+  }
 ): ToolResult {
-  const payload: Record<string, unknown> = { ...sanitizeOutcomeForMcp(outcome), sessionToken };
-  if (generation !== undefined) {
-    payload.generation = generation;
-  }
-  if (qualityHints) {
-    payload.qualityHints = qualityHints;
-  }
-  delete payload.summary;
-  payload.summary = summary;
-  return textResult(renderMachineJson(payload), outcome.status === 'error');
+  const { sessionToken, generation, artifact, summary } = tail;
+  const {
+    status,
+    warnings,
+    summary: _outcomeSummary,
+    ...rest
+  } = sanitizeOutcomeForMcp(outcome) as CommandOutcome & { warnings?: LocatedWarning[]; summary?: unknown };
+  const attention = status === 'ok' ? buildAttention(warnings ?? [], qualityHints, content) : [];
+  const payload: Record<string, unknown> = {
+    ...(attention.length > 0 ? { attention } : {}),
+    ...(status === 'ok' ? { ...rest, status } : { status, ...rest }),
+    ...(sessionToken !== undefined ? { sessionToken } : {}),
+    ...(generation !== undefined ? { generation } : {}),
+    ...(artifact ? { artifact: { ...artifact, [ARTIFACT_ETAG_FIELD]: computeArtifactEtag(artifact) } } : {}),
+    summary,
+  };
+  return textResult(renderMachineJson(payload), status === 'error');
 }
 
 // ── Error wire shapes ────────────────────────────────────────────────────

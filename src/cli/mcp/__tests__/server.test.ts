@@ -311,7 +311,7 @@ describe('MCP server', () => {
         'add-hint',
       ]);
       expect(schema.properties?.resource).toBeUndefined();
-      expect(schema.required).toContain('operation');
+      expect(schema.properties?.operations).toBeDefined();
       expect(manage!.description).toMatch(/pathfinder_help.*add-block/);
       expect(manage!.description).toMatch(/edit-block/);
       expect(manage!.description).toMatch(/remove-block/);
@@ -319,7 +319,6 @@ describe('MCP server', () => {
       expect(manage!.description).toMatch(/add-choice/);
       expect(manage!.description).toMatch(/add-hint/);
       expect(schema.properties?.opts?.description).toMatch(/pathfinder_help/);
-      expect(schema.required).toEqual(expect.arrayContaining(['operation', 'opts']));
       for (const oldOpt of ['type', 'parentId', 'branch', 'id', 'cascade']) {
         expect(schema.properties?.[oldOpt]).toBeUndefined();
       }
@@ -918,7 +917,7 @@ describe('MCP server', () => {
       // the call succeeds in one round-trip and the agent gets a warning
       // naming the rewrite. The persisted artifact carries the embed form.
       expect(result.status).toBe('ok');
-      const warnings = result.warnings as Array<{ code: string; path?: string; message: string }> | undefined;
+      const warnings = result.attention as Array<{ code: string; message: string }> | undefined;
       const normalized = warnings?.find((w) => w.code === 'INPUT_NORMALIZED');
       expect(normalized).toBeDefined();
       expect(normalized?.message).toContain('https://www.youtube.com/embed/dQw4w9WgXcQ');
@@ -1055,11 +1054,10 @@ describe('MCP server', () => {
       // End-to-end: warning is emitted by `runAddStep`, rides on the CLI's
       // `CommandOutcome`, and the MCP forwards it via `outcomeResult` so a
       // connected client sees it in the tool response.
-      const warnings = stepped.warnings as Array<{ code: string; path?: string }> | undefined;
+      const warnings = stepped.attention as Array<{ code: string; blockId?: string }> | undefined;
       const unverified = warnings?.find((w) => w.code === 'UNVERIFIED_SELECTOR');
       expect(unverified).toBeUndefined();
-      const hints = (stepped as { qualityHints?: { blocks: Array<{ code: string; path: string }> } }).qualityHints;
-      expect(hints?.blocks.find((h) => h.code === 'UNVERIFIED_SELECTOR')?.path).toContain('reftarget');
+      expect(warnings?.find((h) => h.code === 'UNVERIFIED_SELECTOR')?.blockId).toBe('ms-1');
     } finally {
       await close();
     }
@@ -1083,7 +1081,7 @@ describe('MCP server', () => {
       // forwards it verbatim via `outcomeResult` — no transformation. This
       // assertion closes the loop end-to-end: warning emitted by the runner,
       // serialized by the renderer, surfaced through the wire.
-      const warnings = result.warnings as Array<{ code: string }> | undefined;
+      const warnings = result.attention as Array<{ code: string }> | undefined;
       expect(warnings?.[0]?.code).toBe('MULTISTEP_COMPOSITION_HINT');
     } finally {
       await close();

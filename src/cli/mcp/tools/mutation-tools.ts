@@ -15,6 +15,8 @@ import { z } from 'zod';
 import { getVerifiedSelectors } from '../../utils/step-index/cache';
 import { mutationQualityHints } from '../lib/quality-hints';
 import { dropVerifiedSelectorWarnings } from '../lib/unverified-selector';
+import { blockKeys, hintPath, ownerBlockId, type LocatedWarning } from '../lib/attention';
+import { readPackage } from '../../utils/package-io';
 
 import { parseCommandInput, variantNames, type CommandSpec } from '../../contracts';
 import { ARTIFACT_ETAG_FIELD, computeArtifactEtag } from '../../utils/etag';
@@ -26,9 +28,9 @@ import { writeAppend } from './annotations';
 import { resolveAndPinToken } from './read-input';
 import {
   concurrentModificationResult,
+  mutationAckResult,
   outcomeResult,
   sessionNotFoundResult,
-  sessionOutcomeResult,
   sessionTooLargeResult,
   withToolErrorEnvelope,
   type ToolResult,
@@ -134,6 +136,8 @@ function operationNames<K extends string>(table: Record<K, unknown>): [K, ...K[]
   return [names[0]!, ...names.slice(1)];
 }
 
+const MAX_BATCH_OPERATIONS = 20;
+
 /**
  * Stable MCP transport plus a CLI operation and its opaque parameter bag.
  * Operation-specific shape and validation belong to the command interface and
@@ -150,7 +154,23 @@ function mutationSuiteSchema<K extends string>(table: Record<K, { withhold?: rea
   });
 }
 
-const ManageBlockInputSchema = mutationSuiteSchema(MANAGE_BLOCK_OPERATIONS);
+const ManageBlockOperationSchema = z.object({
+  operation: z.enum(operationNames(MANAGE_BLOCK_OPERATIONS)),
+  opts: OptsSchema,
+});
+
+const ManageBlockInputSchema = mutationSuiteSchema(MANAGE_BLOCK_OPERATIONS)
+  .partial({ operation: true, opts: true })
+  .extend({
+    operations: z
+      .array(ManageBlockOperationSchema)
+      .min(1)
+      .max(MAX_BATCH_OPERATIONS)
+      .optional()
+      .describe(
+        `Batch: 1-${MAX_BATCH_OPERATIONS} operations applied in order, all or nothing. Pass explicit \`id\`s on blocks a later one will address. Use instead of \`operation\` + \`opts\`, never with them.`
+      ),
+  });
 const ManageGuideInputSchema = mutationSuiteSchema(MANAGE_GUIDE_OPERATIONS);
 
 /**
@@ -205,13 +225,15 @@ async function dispatchMutation(
       if (isSessionTooLarge(r)) {
         return sessionTooLargeResult(token, r);
       }
-      const verifiedSelectors = getVerifiedSelectors();
       const qualityHints =
         r.generation === undefined
           ? undefined
-          : mutationQualityHints(r.before, r.artifact.content, verifiedSelectors, r.kind);
-      const outcome = dropVerifiedSelectorWarnings(r.outcome, r.artifact.content, verifiedSelectors);
-      return sessionOutcomeResult(token, outcome, r.generation, r.summary, qualityHints);
+          : mutationQualityHints(r.before, r.artifact.content, getVerifiedSelectors(), r.kind);
+      return mutationAckResult(r.outcome, r.artifact.content, qualityHints, {
+        sessionToken: token,
+        generation: r.generation,
+        summary: r.summary,
+      });
     }
 
     // Stateless mode — unchanged behavior from before P7.
@@ -221,13 +243,14 @@ async function dispatchMutation(
       return mismatch;
     }
     const result = await withArtifact(asArtifact(artifact), runner);
-    const verifiedSelectors = getVerifiedSelectors();
     const qualityHints =
       result.outcome.status === 'ok'
-        ? mutationQualityHints(result.before, result.artifact.content, verifiedSelectors)
+        ? mutationQualityHints(result.before, result.artifact.content, getVerifiedSelectors())
         : undefined;
-    const outcome = dropVerifiedSelectorWarnings(result.outcome, result.artifact.content, verifiedSelectors);
-    return outcomeResult(outcome, result.artifact, result.summary, qualityHints);
+    return mutationAckResult(result.outcome, result.artifact.content, qualityHints, {
+      artifact: result.artifact,
+      summary: result.summary,
+    });
   });
 }
 
@@ -330,6 +353,57 @@ function mutationRunner(
   };
 }
 
+/**
+ * Runs the operations in order against one working directory. The first failure
+ * stops the run and `withArtifact` then writes nothing. A warning is located
+ * while the directory still matches the op that raised it, and dropped once a
+ * later op removes its block.
+ */
+function operationsRunner(
+  ops: ReadonlyArray<{ operation: MutationOperation; opts: Record<string, unknown> }>,
+  batch: boolean
+): (dir: string) => Promise<CommandOutcome> {
+  return async (dir) => {
+    const results: string[] = [];
+    let warnings: LocatedWarning[] = [];
+    let last: CommandOutcome | undefined;
+    for (const [index, { operation, opts }] of ops.entries()) {
+      const rejected = commandArgViolations(operation, opts);
+      const outcome = rejected ?? (await mutationRunner(operation, opts)(dir));
+      if (outcome.status !== 'ok') {
+        return batch ? { ...outcome, data: { ...outcome.data, index, operation } } : outcome;
+      }
+      const { id, parent } = outcome.data ?? {};
+      const touched = [id, parent].find((value): value is string => typeof value === 'string');
+      if (warnings.length > 0 || outcome.warnings?.length) {
+        const content = readPackage(dir).content;
+        const present = blockKeys(content);
+        warnings = warnings.filter(({ blockId }) => !blockId || present.has(blockId));
+        const kept = dropVerifiedSelectorWarnings(outcome, content, getVerifiedSelectors());
+        for (const warning of kept.status === 'ok' ? (kept.warnings ?? []) : []) {
+          const blockId = (warning.path && ownerBlockId(content, warning.path)) || touched;
+          warnings.push({
+            ...warning,
+            blockId,
+            ...(warning.path ? { path: hintPath(content, warning.path, blockId) } : {}),
+          });
+        }
+      }
+      results.push(`${index} ${operation}${touched ? ` ${touched}` : ''}`);
+      last = outcome;
+    }
+    if (!batch && last?.status === 'ok') {
+      return { ...last, warnings: warnings.length > 0 ? warnings : undefined };
+    }
+    return {
+      status: 'ok',
+      summary: `Applied ${results.length} operations`,
+      data: { results },
+      ...(warnings.length > 0 ? { warnings } : {}),
+    };
+  };
+}
+
 export function registerMutationTools(
   server: McpServer,
   options: { sessionStore: AuthoringSessionStore; mcpSessionId?: string }
@@ -346,8 +420,9 @@ export function registerMutationTools(
   }
 
   const runSuite = async (args: {
-    operation: MutationOperation;
-    opts: Record<string, unknown>;
+    operation?: MutationOperation;
+    opts?: Record<string, unknown>;
+    operations?: Array<{ operation: MutationOperation; opts: Record<string, unknown> }>;
     artifact?: {
       content: Record<string, unknown>;
       manifest?: Record<string, unknown>;
@@ -356,19 +431,28 @@ export function registerMutationTools(
     sessionToken?: string;
     expectedGeneration?: number;
   }) => {
-    // A preflight rejection still goes through `dispatchMutation` rather than
-    // returning early, so it comes back with the same envelope — tree summary
-    // included — as a rejection the runner produced. Which layer noticed the
-    // problem is not something the agent should have to account for; it needs
-    // the tree to navigate either way.
-    const rejected = commandArgViolations(args.operation, args.opts);
+    const batch = args.operations !== undefined;
+    const ops =
+      args.operations ?? (args.operation && args.opts ? [{ operation: args.operation, opts: args.opts }] : []);
+    // Rejections go through `dispatchMutation` so they carry the same envelope, tree summary included.
+    const invalid = batch
+      ? args.operation !== undefined || args.opts !== undefined
+      : args.operation === undefined || args.opts === undefined;
+    const misuse: CommandOutcome | undefined = invalid
+      ? {
+          status: 'error',
+          code: 'INVALID_OPERATIONS',
+          message:
+            'Pass `operation` with `opts`, or `operations` alone: `operations` cannot be combined with `operation` or `opts`, and `operation` needs `opts`.',
+        }
+      : undefined;
     return dispatchMutation(
       sessionStore,
       mcpSessionId,
       // Faulted mutations log e.g. `mutation:add-block`, not a suite-wide name.
-      `mutation:${args.operation}`,
+      `mutation:${batch ? 'batch' : (args.operation ?? 'none')}`,
       { artifact: args.artifact, sessionToken: args.sessionToken, expectedGeneration: args.expectedGeneration },
-      rejected ? () => rejected : mutationRunner(args.operation, args.opts)
+      misuse ? () => misuse : operationsRunner(ops, batch)
     );
   };
 
@@ -378,13 +462,13 @@ export function registerMutationTools(
     'pathfinder_manage_block',
     {
       description: [
-        'Use this tool when the user wants to add, edit, or remove a single block, or append a step, quiz choice, or challenge hint, in a Pathfinder guide.',
-        'Scope: one block at a time, addressed by id inside the guide tree. Guide-level metadata (description, category, language, targeting) is NOT a block operation — use pathfinder_manage_guide for that.',
-        'Pass `operation` as the CLI command name: "add-block" | "edit-block" | "remove-block" | "add-step" | "add-choice" | "add-hint".',
+        'Use this tool when the user wants to add, edit, or remove blocks, or append steps, quiz choices, or challenge hints, in a Pathfinder guide.',
+        'Scope: blocks addressed by id inside the guide tree. Guide-level metadata (description, category, language, targeting) is NOT a block operation — use pathfinder_manage_guide for that.',
+        'Pass `operation` as the CLI command name: "add-block" | "edit-block" | "remove-block" | "add-step" | "add-choice" | "add-hint". To do several at once, pass `operations: [{ operation, opts }, ...]` (up to 20, applied in order, all or nothing; pass explicit `id`s on any block a later operation will address) instead. Prefer one batch per section.',
         'Adds append under the parent (reorder = remove-block + add-block). Duplicate ids → DUPLICATE_ID.',
         'Steps, choices, and hints are not individually editable or removable; cascade-remove their parent block and rebuild it instead.',
         'Call pathfinder_help({ command: <operation> }) for the `opts` interface; for add-block, call help again with the chosen block type as `subcommand`.',
-        'Returns a session ack (or the updated artifact in stateless mode); the ack may carry `qualityHints` (they never fail an edit).',
+        'Returns a session ack (or the updated artifact in stateless mode). Read its `attention` list first: every warning and quality hint, with the `blockId` to fix. They never fail an edit.',
       ].join(' '),
       // Deliberately NOT destructive: MCP hints are per-tool (no per-operation
       // hints), and every operation here mutates an in-flight authoring

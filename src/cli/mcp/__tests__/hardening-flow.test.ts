@@ -37,7 +37,7 @@ interface Outcome {
   status?: string;
   code?: string;
   artifact?: { content: Record<string, unknown>; manifest?: Record<string, unknown>; __etag?: string };
-  warnings?: Array<{ code: string; message: string; path?: string }>;
+  attention?: Array<{ blockId?: string; code: string; message: string }>;
   [key: string]: unknown;
 }
 
@@ -95,7 +95,7 @@ describe('MCP hardening — end-to-end composition', () => {
         opts: { type: 'markdown', content: 'Intro' },
       });
       expect(markdownAdd.status).toBe('ok');
-      expect(markdownAdd.warnings).toBeUndefined();
+      expect(markdownAdd.attention).toBeUndefined();
       artifact = markdownAdd.artifact!;
 
       // -------- Issue #8: adding a multistep block fires the composition hint
@@ -107,7 +107,7 @@ describe('MCP hardening — end-to-end composition', () => {
         opts: { type: 'multistep', id: 'walk-1', content: 'walkthrough heading' },
       });
       expect(multistepAdd.status).toBe('ok');
-      const compositionHint = multistepAdd.warnings?.find((w) => w.code === 'MULTISTEP_COMPOSITION_HINT');
+      const compositionHint = multistepAdd.attention?.find((w) => w.code === 'MULTISTEP_COMPOSITION_HINT');
       expect(compositionHint).toBeDefined();
       artifact = multistepAdd.artifact!;
 
@@ -126,12 +126,9 @@ describe('MCP hardening — end-to-end composition', () => {
         },
       });
       expect(stepAdd.status).toBe('ok');
-      const unverified = stepAdd.warnings?.find((w) => w.code === 'UNVERIFIED_SELECTOR');
+      const unverified = stepAdd.attention?.find((w) => w.code === 'UNVERIFIED_SELECTOR');
       expect(unverified).toBeUndefined();
-      const notVerified = (
-        stepAdd as unknown as { qualityHints?: { blocks: Array<{ code: string; path: string }> } }
-      ).qualityHints?.blocks.find((h) => h.code === 'UNVERIFIED_SELECTOR');
-      expect(notVerified?.path).toContain('reftarget');
+      expect(stepAdd.attention?.find((h) => h.code === 'UNVERIFIED_SELECTOR')?.blockId).toBe('walk-1');
       const multistep = (stepAdd.artifact?.content.blocks as Array<Record<string, unknown>>).find(
         (block) => block.id === 'walk-1'
       );
@@ -163,9 +160,8 @@ describe('MCP hardening — end-to-end composition', () => {
         opts: { type: 'video', src: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
       });
       expect(videoAdd.status).toBe('ok');
-      const normalized = videoAdd.warnings?.find((w) => w.code === 'INPUT_NORMALIZED');
+      const normalized = videoAdd.attention?.find((w) => w.code === 'INPUT_NORMALIZED');
       expect(normalized).toBeDefined();
-      expect(normalized?.path).toBe('src');
       const videoBlock = (videoAdd.artifact?.content.blocks as Array<{ type: string; src?: string }>).find(
         (b) => b.type === 'video'
       );

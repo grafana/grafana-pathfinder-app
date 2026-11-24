@@ -60,8 +60,7 @@ describe('quality hints over MCP', () => {
     await server.close();
   });
 
-  const codesOf = (payload: Payload): string[] =>
-    (payload.qualityHints?.blocks ?? []).map((h: { code: string }) => h.code);
+  const codesOf = (payload: Payload): string[] => (payload.attention ?? []).map((h: { code: string }) => h.code);
 
   it('reports a single-step multistep once, not on the next unrelated add', async () => {
     await add({ type: 'multistep', id: 'ms', content: 'Do it' });
@@ -78,17 +77,17 @@ describe('quality hints over MCP', () => {
   it('flags a callout added right after a callout', async () => {
     await add({ type: 'callout', id: 'c1', title: 'A', content: 'a' });
     const second = await add({ type: 'callout', id: 'c2', title: 'B', content: 'b' });
-    expect(second.qualityHints.blocks).toEqual([expect.objectContaining({ blockId: 'c1', code: 'ADJACENT_VISUALS' })]);
+    expect(second.attention).toEqual([expect.objectContaining({ blockId: 'c1', code: 'ADJACENT_VISUALS' })]);
   });
 
-  it('leaves qualityHints out of a failed mutation and of a clean one', async () => {
+  it('leaves attention out of a failed mutation and of a clean one', async () => {
     const failed = await add({ type: 'nonsense' });
     expect(failed.status).toBe('error');
-    expect(failed.qualityHints).toBeUndefined();
-    expect((await add({ type: 'markdown', content: 'fine' })).qualityHints).toBeUndefined();
+    expect(failed.attention).toBeUndefined();
+    expect((await add({ type: 'markdown', content: 'fine' })).attention).toBeUndefined();
   });
 
-  it('puts qualityHints after the short fields and before the large ones', async () => {
+  it('puts attention first on acks, and qualityHints after the short fields on validate and finalize', async () => {
     await add({ type: 'html', content: '<p>x</p>' });
     const validated = await call('pathfinder_validate', { sessionToken: TOKEN });
     const second = await add({ type: 'html', content: '<p>y</p>' });
@@ -101,7 +100,8 @@ describe('quality hints over MCP', () => {
         expect(keys.indexOf('qualityHints')).toBeLessThan(keys.indexOf(key));
       }
     };
-    order(second, 'generation', ['summary', 'artifact']);
+    expect(Object.keys(second)[0]).toBe('attention');
+    expect(Object.keys(second).at(-1)).toBe('summary');
     order(validated, 'status', ['summary', 'artifact']);
     expect(Object.keys(finalized)).toEqual(
       expect.arrayContaining(['validation', 'qualityHints', 'appPlatform', 'resource'])
@@ -229,7 +229,7 @@ describe('quality hints over MCP', () => {
 
   describe('UNVERIFIED_SELECTOR', () => {
     const unverified = (payload: Payload) =>
-      (payload.warnings ?? []).filter((w: { code: string }) => w.code === 'UNVERIFIED_SELECTOR');
+      (payload.attention ?? []).filter((w: { code: string }) => w.code === 'UNVERIFIED_SELECTOR');
     const interactive = (action: string, reftarget: string) =>
       add({ type: 'interactive', action, reftarget, content: 'Do it' });
 
@@ -252,7 +252,7 @@ describe('quality hints over MCP', () => {
     it('is dropped for a guessed selector once the index is loaded, where UNVERIFIED_SELECTOR takes over', async () => {
       const guessed = await interactive('highlight', '[data-testid="guess"]');
       expect(unverified(guessed)).toEqual([]);
-      expect(guessed.qualityHints.blocks).toEqual(
+      expect(guessed.attention).toEqual(
         expect.arrayContaining([expect.objectContaining({ code: 'UNVERIFIED_SELECTOR' })])
       );
     });
@@ -267,7 +267,7 @@ describe('quality hints over MCP', () => {
         });
       const guessed = await addStateless('[data-testid="guess"]');
       expect(unverified(guessed)).toEqual([]);
-      expect(guessed.qualityHints.blocks).toEqual(
+      expect(guessed.attention).toEqual(
         expect.arrayContaining([expect.objectContaining({ code: 'UNVERIFIED_SELECTOR' })])
       );
       expect(unverified(await addStateless('[data-testid="TODO-x"]'))).toEqual([]);
