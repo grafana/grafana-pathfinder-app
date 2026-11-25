@@ -3,6 +3,7 @@ import { logger } from '../lib/logging';
 import { formatSlug, getInteractiveLearningUrlTitle } from './doc-page-title';
 import { canonicalContentFileUrl, CANONICAL_CONTENT_FILE } from '../lib/guide-content-file';
 import { loadBundledContent } from '../lib/bundled-package-files';
+import { isAuthoringGuideAvailable } from './authoring-guide-enablement';
 
 export interface DocPage {
   type: 'docs-page' | 'learning-journey' | 'interactive';
@@ -25,6 +26,9 @@ export function findDocPage(rawParam: string): DocPage | null {
     return null;
   }
   const { url: param, locale } = canonicalContentFileUrl(rawParam);
+  if (!isAuthoringGuideAvailable(param)) {
+    return null;
+  }
   const page = findCanonicalDocPage(param);
   return page && locale ? { ...page, locale } : page;
 }

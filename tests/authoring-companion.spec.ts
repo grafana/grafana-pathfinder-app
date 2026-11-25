@@ -2,6 +2,10 @@ import type { Locator } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { testIds } from '../src/constants/testIds';
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('grafana.openfeature.pathfinder.authoring-guide', 'true'));
+});
+
 test('the bundled lesson teaches recording and preview in the real editor', async ({ page }) => {
   test.setTimeout(180_000);
   page.setDefaultTimeout(12_000);
@@ -202,7 +206,6 @@ test('the authoring recommendation opens the floating lesson and docked editor',
   await page.getByRole('button', { name: 'Close Welcome to Grafana', exact: true }).click();
   await page.getByTestId(testIds.docsPanel.recommendationsTab).click();
   await page.getByText('Create your first interactive guide', { exact: true }).click();
-  await page.getByRole('button', { name: 'Start guide', exact: true }).click();
   if (process.env.AUTHORING_EVIDENCE) {
     await page.screenshot({ path: `${process.env.AUTHORING_EVIDENCE}/recommendation-after-click.png`, fullPage: true });
   }

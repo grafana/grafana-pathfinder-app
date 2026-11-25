@@ -14,6 +14,24 @@ The plugin uses the [OpenFeature](https://openfeature.dev/) standard with the OF
 
 ## Current feature flags
 
+### `pathfinder.authoring-guide`
+
+**Type**: Boolean
+
+**Default**: `false`
+
+Controls only the bundled **Create your first guide** lesson. The flag gates the editor buttons, home recommendation, Browse catalogue, direct links, content loading, and companion launch. Existing editor actions and other bundled guides remain available.
+
+Disabling the flag removes cached lesson recommendations and hides lesson content that a reader already loaded. It closes an open companion lesson without closing the editor or deleting its draft. Existing author-role checks still apply. This flag controls the lesson UI, not access to bundled static files.
+
+Production opt-in requires a public flag in both `flags/` and `flag-definitions.libsonnet` in `grafana/deployment_tools`. The remote default must also remain `false`. App-side registration does not create or enable that remote flag.
+
+For local tests, set `grafana.openfeature.pathfinder.authoring-guide` to `true` in local storage before loading Grafana. Remove the override and reload to restore the default.
+
+**Tracking key**: None. Authoring adoption analytics remain separate.
+
+---
+
 ### `pathfinder.package-browser`
 
 **Type**: Boolean

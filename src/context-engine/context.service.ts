@@ -6,6 +6,7 @@ import {
   compareRelevance,
 } from '../lib/recommendation-ranking';
 import { getBackendSrv, config, locationService } from '@grafana/runtime';
+import { isAuthoringGuideAvailable } from '../utils/authoring-guide-enablement';
 import {
   getDetectedDatasourceType,
   getDetectedVisualizationType,
@@ -1648,6 +1649,9 @@ export class ContextService {
       if (indexData && indexData.interactives && Array.isArray(indexData.interactives)) {
         // Filter interactives that match the current URL/path and platform
         const relevantInteractives = indexData.interactives.filter((interactive: BundledInteractive) => {
+          if (!isAuthoringGuideAvailable(interactive.id)) {
+            return false;
+          }
           if (interactive.requiresEditor && !isCurrentUserEditor()) {
             return false;
           }

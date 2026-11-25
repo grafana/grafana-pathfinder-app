@@ -10,8 +10,20 @@ import { CombinedLearningJourneyPanel } from '../docs-panel/docs-panel';
 import { useContentReset } from '../docs-panel/hooks';
 import { FloatingPanel } from './FloatingPanel';
 import { FloatingPanelContent } from './FloatingPanelContent';
+import { AUTHORING_GUIDE_FLAG } from '../../constants/authoring-guide';
+import { useBooleanFlag } from '../../utils/openfeature';
 
 export function CompanionGuidePanel({ guide }: { guide: LearningJourneyTab }) {
+  const enabled = useBooleanFlag(AUTHORING_GUIDE_FLAG, false);
+  useEffect(() => {
+    if (!enabled) {
+      closeCompanionGuide();
+    }
+  }, [enabled]);
+  return enabled ? <AuthoringCompanionContent guide={guide} /> : null;
+}
+
+function AuthoringCompanionContent({ guide }: { guide: LearningJourneyTab }) {
   const [editorReady, setEditorReady] = useState(() =>
     Boolean(document.querySelector(`[data-testid="${testIds.blockEditor.container}"]`))
   );

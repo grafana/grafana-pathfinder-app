@@ -4,8 +4,19 @@ jest.mock('../security', () => ({
 }));
 
 import { findDocPage } from './find-doc-page';
+import { getFeatureFlagValue } from './openfeature';
+
+jest.mock('./openfeature', () => ({ getFeatureFlagValue: jest.fn(() => true) }));
 
 describe('findDocPage', () => {
+  it.each(['bundled:create-your-first-guide', 'bundled:create-your-first-guide/content.json'])(
+    'rejects an authoring direct link when the flag is off (%s)',
+    (url) => {
+      jest.mocked(getFeatureFlagValue).mockReturnValueOnce(false);
+      expect(findDocPage(url)).toBeNull();
+    }
+  );
+
   it('opens a bundled authoring package without adding it to recommendation fallbacks', () => {
     expect(findDocPage('bundled:create-your-first-guide/content.json')).toEqual({
       type: 'docs-page',

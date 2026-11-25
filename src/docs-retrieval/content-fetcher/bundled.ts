@@ -7,6 +7,7 @@ import { loadBundledManifest } from '../../lib/bundled-package-files';
 import { StorageKeys } from '../../lib/user-storage';
 import { logger } from '../../lib/logging';
 import { assertExhaustive } from '../../lib/assert-exhaustive';
+import { isAuthoringGuideAvailable } from '../../utils/authoring-guide-enablement';
 
 const BUNDLED_REPOSITORY = 'bundled';
 
@@ -190,6 +191,9 @@ function loadBundledIndexed(url: string, id: string): ContentFetchResult {
  * Fetch bundled interactive content from local files
  */
 export async function fetchBundledInteractive(url: string): Promise<ContentFetchResult> {
+  if (!isAuthoringGuideAvailable(url)) {
+    return { content: null, error: 'This guide is not available.', errorType: 'not-found' };
+  }
   const ref = parseBundledUrl(url);
   switch (ref.kind) {
     case 'wysiwyg-preview':

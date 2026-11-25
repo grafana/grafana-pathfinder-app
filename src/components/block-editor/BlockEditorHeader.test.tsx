@@ -5,6 +5,17 @@ import { panelModeManager, type PanelMode } from '../../global-state/panel-mode'
 import { testIds } from '../../constants/testIds';
 import { closeCompanionGuide, getCompanionGuide } from '../../global-state/companion-guide';
 
+let mockAuthoringGuideEnabled = true;
+jest.mock('../../utils/openfeature', () => ({
+  useBooleanFlag: (flag: string, fallback: boolean) =>
+    flag === 'pathfinder.authoring-guide' ? mockAuthoringGuideEnabled : fallback,
+  getFeatureFlagValue: (flag: string, fallback: boolean) =>
+    flag === 'pathfinder.authoring-guide' ? mockAuthoringGuideEnabled : fallback,
+}));
+beforeEach(() => {
+  mockAuthoringGuideEnabled = true;
+});
+
 // Surface Grafana's Badge `color`/`icon` props as data-attributes so a color
 // regression (e.g. Draft reverting to purple) fails loudly. `text` passes through
 // unchanged, so the presence/location assertions below still exercise real markup.
@@ -63,6 +74,16 @@ describe('BlockEditorHeader: pop out / dock (in the more-actions kebab)', () => 
 
   const openKebab = () => fireEvent.click(screen.getByTestId(testIds.blockEditor.moreActionsButton));
   const popOutItem = () => screen.getByTestId('pathfinder-block-editor-toggle-popout');
+
+  it('hides only the authoring lesson when the flag is off', () => {
+    getModeSpy.mockReturnValue('sidebar');
+    mockAuthoringGuideEnabled = false;
+    render(<BlockEditorHeader {...baseProps} />);
+    openKebab();
+    expect(screen.queryByText('Create your first guide')).not.toBeInTheDocument();
+    expect(screen.getByText('New guide', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('Take tour', { exact: true })).toBeInTheDocument();
+  });
 
   it('opens the authoring lesson alongside the current editor without starting a new guide', () => {
     getModeSpy.mockReturnValue('sidebar');

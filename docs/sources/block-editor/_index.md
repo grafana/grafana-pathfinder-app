@@ -46,6 +46,8 @@ If **Create guide** is missing, check [who can use the block editor](#who-can-us
 
 ## Create your first guide with a lesson
 
+The authoring lesson is off by default and appears only on stacks with the feature enabled. The editor remains available without it.
+
 Authors can select **Create your first guide** in an empty sidebar editor or its **More actions** menu. They can also open it from the Grafana home recommendation. This action opens only the bundled authoring lesson beside the current draft. Other guides cannot use this layout.
 
 The lesson covers Markdown, recording, selector checks, show-only highlights, Preview, and draft storage. It does not publish the practice guide.

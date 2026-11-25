@@ -3,6 +3,20 @@ import { act, render, screen } from '@testing-library/react';
 import { testIds } from '../../constants/testIds';
 import type { LearningJourneyTab } from '../../types/content-panel.types';
 import { CompanionGuidePanel } from './CompanionGuidePanel';
+import { closeCompanionGuide, getCompanionGuide, openAuthoringGuide } from '../../global-state/companion-guide';
+
+let mockAuthoringGuideEnabled = true;
+jest.mock('../../utils/openfeature', () => ({
+  useBooleanFlag: (flag: string, fallback: boolean) =>
+    flag === 'pathfinder.authoring-guide' ? mockAuthoringGuideEnabled : fallback,
+  getFeatureFlagValue: (flag: string, fallback: boolean) =>
+    flag === 'pathfinder.authoring-guide' ? mockAuthoringGuideEnabled : fallback,
+}));
+beforeEach(() => {
+  mockAuthoringGuideEnabled = true;
+  closeCompanionGuide();
+});
+afterEach(closeCompanionGuide);
 
 const guide: LearningJourneyTab = {
   id: 'instructions',
@@ -32,6 +46,26 @@ jest.mock('./FloatingPanel', () => ({
 }));
 jest.mock('./FloatingPanelContent', () => ({ FloatingPanelContent: () => <div>Ready to teach authoring</div> }));
 jest.mock('@grafana/i18n', () => ({ t: (_key: string, fallback: string) => fallback }));
+
+it('closes only the lesson when its flag is disabled during authoring', () => {
+  const editor = document.createElement('div');
+  editor.dataset.testid = testIds.blockEditor.container;
+  document.body.appendChild(editor);
+  localStorage.setItem('existing-draft', 'keep the author text');
+  openAuthoringGuide();
+  try {
+    const { rerender } = render(<CompanionGuidePanel guide={guide} />);
+    expect(screen.getByText('Ready to teach authoring')).toBeInTheDocument();
+    mockAuthoringGuideEnabled = false;
+    rerender(<CompanionGuidePanel guide={guide} />);
+    expect(screen.queryByText('Ready to teach authoring')).not.toBeInTheDocument();
+    expect(getCompanionGuide()).toBeNull();
+    expect(editor.isConnected).toBe(true);
+    expect(localStorage.getItem('existing-draft')).toBe('keep the author text');
+  } finally {
+    editor.remove();
+  }
+});
 
 it('waits for editor controls before evaluating instructional steps', async () => {
   render(<CompanionGuidePanel guide={guide} />);

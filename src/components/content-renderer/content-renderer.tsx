@@ -103,6 +103,9 @@ import { selectCountingTree } from '../../lib/guide-counting-source';
 import { StorageEvents } from '../../lib/event-names';
 import { LearningPathTableOfContents } from '../LearningPaths/LearningPathTableOfContents';
 import { Prerequisites } from '../Prerequisites';
+import { AUTHORING_GUIDE_FLAG } from '../../constants/authoring-guide';
+import { isAuthoringGuideReference } from '../../utils/authoring-guide-enablement';
+import { useBooleanFlag } from '../../utils/openfeature';
 import { MarkCompleteFooter } from '../mark-complete';
 import { getUserScope } from '../../lib/user-scope';
 import { t } from '@grafana/i18n';
@@ -203,9 +206,20 @@ interface ContentRendererProps {
   containerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
-// Memoize ContentRenderer to prevent re-renders when parent re-renders
-// but content prop hasn't changed
 export const ContentRenderer = React.memo(function ContentRenderer(props: ContentRendererProps) {
+  return isAuthoringGuideReference(props.content.url) ? (
+    <FlaggedAuthoringGuideRenderer {...props} />
+  ) : (
+    <ContentRendererWithLifecycle {...props} />
+  );
+});
+
+function FlaggedAuthoringGuideRenderer(props: ContentRendererProps) {
+  const enabled = useBooleanFlag(AUTHORING_GUIDE_FLAG, false);
+  return enabled ? <ContentRendererWithLifecycle {...props} /> : null;
+}
+
+const ContentRendererWithLifecycle = React.memo(function ContentRendererWithLifecycle(props: ContentRendererProps) {
   const context = props.content.loadContext;
   const paused = useIsAlignmentPaused();
   useGuideIdentityRegistration(props.content.url, props.completion.kind === 'tracked' ? props.completion.input : null);

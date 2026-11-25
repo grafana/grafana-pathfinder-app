@@ -4,6 +4,13 @@ import { BlockEditorContent, type BlockEditorContentProps } from './BlockEditorC
 import type { BlockOperations, JsonGuide } from './types';
 import { testIds } from '../../constants/testIds';
 
+let mockAuthoringGuideEnabled = false;
+jest.mock('../../utils/openfeature', () => ({
+  getFeatureFlagValue: (_flag: string, fallback: boolean) => fallback,
+  useBooleanFlag: (flag: string, fallback: boolean) =>
+    flag === 'pathfinder.authoring-guide' ? mockAuthoringGuideEnabled : fallback,
+}));
+
 jest.mock('./BlockList', () => ({ BlockList: () => <div data-testid="mock-block-list" /> }));
 jest.mock('./BlockPreview', () => ({ BlockPreview: () => <div data-testid="mock-block-preview" /> }));
 jest.mock('./BlockJsonEditor', () => ({ BlockJsonEditor: () => <div data-testid="mock-json-editor" /> }));
@@ -56,7 +63,10 @@ function operations(selectedBlockIds: Set<string>): BlockOperations {
 function renderContent(
   selectedBlockIds: Set<string>,
   overrides: Partial<
-    Pick<BlockEditorContentProps, 'canMergeSelection' | 'onDeleteSelected' | 'onMergeToMultistep' | 'onMergeToGuided'>
+    Pick<
+      BlockEditorContentProps,
+      'hasBlocks' | 'blocks' | 'canMergeSelection' | 'onDeleteSelected' | 'onMergeToMultistep' | 'onMergeToGuided'
+    >
   > = {}
 ) {
   const props: BlockEditorContentProps = {
@@ -81,6 +91,15 @@ function renderContent(
   };
   return render(<BlockEditorContent {...props} />);
 }
+
+it.each([false, true])('gates the empty-editor lesson button without hiding existing actions (%s)', (enabled) => {
+  mockAuthoringGuideEnabled = enabled;
+  renderContent(new Set(), { hasBlocks: false, blocks: [] });
+  const button = screen.queryByRole('button', { name: 'Create your first guide' });
+  expect(Boolean(button)).toBe(enabled);
+  expect(screen.getByRole('button', { name: 'Load example guide' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Take a tour' })).toBeInTheDocument();
+});
 
 describe('BlockEditorContent selection toolbar', () => {
   it('offers a confirmed bulk delete for one selected block', () => {

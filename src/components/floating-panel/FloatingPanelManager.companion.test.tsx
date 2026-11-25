@@ -6,6 +6,9 @@ import { PANEL_MODE_CHANGE_EVENT } from '../../lib/event-names';
 import type { LearningJourneyTab } from '../../types/content-panel.types';
 import { FloatingPanelManager } from './FloatingPanelManager';
 
+jest.mock('../../utils/openfeature', () => ({
+  getFeatureFlagValue: (flag: string, fallback: boolean) => flag === 'pathfinder.authoring-guide' || fallback,
+}));
 jest.mock('../docs-panel/docs-panel', () => ({ CombinedLearningJourneyPanel: jest.fn() }));
 jest.mock('./FloatingPanelContent', () => ({ FloatingPanelContent: () => null }));
 jest.mock('../OpenFeatureProvider', () => ({

@@ -1,8 +1,19 @@
 import { JsonGuideSchema } from '../types/json-guide.schema';
+import { getFeatureFlagValue } from '../utils/openfeature';
+import { reportAppInteraction, UserInteraction } from '../lib/analytics';
+
+jest.mock('../lib/analytics', () => ({
+  reportAppInteraction: jest.fn(),
+  UserInteraction: { AuthoringGuideOpened: 'authoring_guide_opened' },
+}));
+
+jest.mock('../utils/openfeature', () => ({ getFeatureFlagValue: jest.fn() }));
 import { closeCompanionGuide, getCompanionGuide, openAuthoringGuide, subscribeCompanionGuide } from './companion-guide';
 
 beforeEach(() => {
+  jest.mocked(getFeatureFlagValue).mockReturnValue(true);
   closeCompanionGuide();
+  jest.mocked(reportAppInteraction).mockClear();
   localStorage.clear();
 });
 
@@ -20,6 +31,19 @@ it('opens only the built-in authoring lesson without changing the saved workspac
   expect({ ...localStorage }).toEqual(before);
 });
 
+it('does not launch the lesson or change a draft when the flag is off', () => {
+  jest.mocked(getFeatureFlagValue).mockReturnValue(false);
+  localStorage.setItem('existing-draft', 'keep this draft');
+  const listener = jest.fn();
+  const unsubscribe = subscribeCompanionGuide(listener);
+  openAuthoringGuide();
+  expect(getCompanionGuide()).toBeNull();
+  expect(listener).not.toHaveBeenCalled();
+  expect(reportAppInteraction).not.toHaveBeenCalled();
+  expect(localStorage.getItem('existing-draft')).toBe('keep this draft');
+  unsubscribe();
+});
+
 it('notifies subscribers when the authoring lesson opens or closes', () => {
   const listener = jest.fn();
   const unsubscribe = subscribeCompanionGuide(listener);
@@ -34,6 +58,23 @@ it('notifies subscribers when the authoring lesson opens or closes', () => {
   openAuthoringGuide();
   expect(listener).toHaveBeenCalledTimes(2);
 });
+
+it.each(['empty_editor', 'editor_menu', 'recommender'] as const)(
+  'reports one %s open per companion session, not per repeated click',
+  (source) => {
+    openAuthoringGuide(source);
+    openAuthoringGuide(source);
+    expect(reportAppInteraction).toHaveBeenCalledTimes(1);
+    expect(reportAppInteraction).toHaveBeenCalledWith(UserInteraction.AuthoringGuideOpened, {
+      guide_id: 'create-your-first-guide',
+      guide_source: 'bundled',
+      source,
+    });
+    closeCompanionGuide();
+    openAuthoringGuide(source);
+    expect(reportAppInteraction).toHaveBeenCalledTimes(2);
+  }
+);
 
 it('keeps publishing out of executable lesson actions', () => {
   openAuthoringGuide();

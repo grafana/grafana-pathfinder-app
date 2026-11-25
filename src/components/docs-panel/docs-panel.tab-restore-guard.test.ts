@@ -288,6 +288,50 @@ describe('CombinedLearningJourneyPanel — tab restoration guard (#782)', () => 
     setupRestoreMocks();
   });
 
+  it('does not switch to the editor for a stale authoring recommendation when disabled', async () => {
+    jest
+      .requireMock('../../utils/openfeature')
+      .getFeatureFlagValue.mockImplementation((flag: string) => flag !== 'pathfinder.authoring-guide');
+    const panel = new CombinedLearningJourneyPanel({}, { persistTabs: false });
+    const before = panel.state;
+    const openEditor = jest.spyOn(panel, 'openEditorTab');
+    await (panel as any).openRecommendation(
+      'bundled:create-your-first-guide',
+      'Authoring lesson',
+      'recommender',
+      undefined,
+      true
+    );
+    expect(panel.state).toBe(before);
+    expect(openEditor).not.toHaveBeenCalled();
+    expect(getCompanionGuide()).toBeNull();
+  });
+
+  it('blocks prefetched authoring content when disabled', async () => {
+    jest
+      .requireMock('../../utils/openfeature')
+      .getFeatureFlagValue.mockImplementation((flag: string) => flag !== 'pathfinder.authoring-guide');
+    const panel = new CombinedLearningJourneyPanel({}, { persistTabs: false });
+    const url = 'bundled:create-your-first-guide/content.json';
+    const tabId = await panel.openDocsPage(url, 'Authoring lesson', {
+      preparedContent: {
+        url,
+        type: 'interactive',
+        content: '{}',
+        metadata: { title: 'Authoring lesson' },
+        lastFetched: '',
+        countingSource: {
+          kind: 'pre-inlining',
+          guideJson: '{"id":"create-your-first-guide","title":"Authoring lesson","blocks":[]}',
+        },
+      },
+    });
+    const tab = panel.state.tabs.find((item) => item.id === tabId)!;
+    expect(tab.content).toBeNull();
+    expect(tab.error).toBe('This guide is not available.');
+    expect(loadDocsTabContentResult).not.toHaveBeenCalled();
+  });
+
   it.each(['bundled:create-your-first-guide', 'bundled:create-your-first-guide/content.json'])(
     'opens the authoring recommendation beside the existing editor (%s)',
     async (url) => {

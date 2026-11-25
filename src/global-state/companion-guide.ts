@@ -3,11 +3,18 @@ import manifest from '../bundled-interactives/create-your-first-guide/manifest.j
 import { COMPANION_GUIDE_CHANGE_EVENT } from '../lib/event-names';
 import { CANONICAL_CONTENT_FILE } from '../lib/guide-content-file';
 import type { LearningJourneyTab } from '../types/content-panel.types';
+import { AUTHORING_GUIDE_URI } from '../constants/authoring-guide';
+import { isAuthoringGuideAvailable } from '../utils/authoring-guide-enablement';
+import { reportAuthoringGuideOpened, type AuthoringGuideOpenSource } from '../lib/authoring-guide-analytics';
 
 let guide: LearningJourneyTab | null = null;
 
-export function openAuthoringGuide(): void {
-  const url = `bundled:create-your-first-guide/${CANONICAL_CONTENT_FILE}`;
+export function openAuthoringGuide(source: Exclude<AuthoringGuideOpenSource, 'direct_link'> = 'editor_menu'): void {
+  if (!isAuthoringGuideAvailable(AUTHORING_GUIDE_URI)) {
+    return;
+  }
+  const alreadyOpen = guide !== null;
+  const url = `${AUTHORING_GUIDE_URI}/${CANONICAL_CONTENT_FILE}`;
   guide = {
     id: 'authoring-instructions',
     type: 'interactive',
@@ -26,6 +33,9 @@ export function openAuthoringGuide(): void {
     },
   };
   document.dispatchEvent(new CustomEvent(COMPANION_GUIDE_CHANGE_EVENT, { detail: { open: true } }));
+  if (!alreadyOpen) {
+    reportAuthoringGuideOpened(url, source);
+  }
 }
 
 export function closeCompanionGuide(): void {

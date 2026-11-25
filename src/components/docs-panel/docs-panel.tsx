@@ -90,6 +90,7 @@ import { currentUserIsAdmin } from '../../utils/current-user-role';
 import { SessionProvider, useSession, ActionReplaySystem, ActionCaptureSystem } from '../../integrations/workshop';
 import { panelModeManager, requestSidebarHandoffAndWait } from '../../global-state/panel-mode';
 import { openAuthoringGuide } from '../../global-state/companion-guide';
+import { isAuthoringGuideAvailable } from '../../utils/authoring-guide-enablement';
 import { contentFileName } from '../../lib/guide-content-file';
 import { cancelCatalogActivation } from '../../global-state/package-browser';
 import { shouldOpenAsLearningJourney } from '../../utils/pathfinder-search-params';
@@ -443,6 +444,9 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     packageInfo: PackageOpenInfo | undefined,
     prepare: boolean
   ): Promise<void> {
+    if (!isAuthoringGuideAvailable(url)) {
+      return;
+    }
     if (
       ['bundled:create-your-first-guide', `bundled:create-your-first-guide/${contentFileName()}`].includes(url) &&
       isCurrentUserEditor()
@@ -452,7 +456,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
         await this.saveTabsToStorage();
         await requestSidebarHandoffAndWait();
       }
-      openAuthoringGuide();
+      openAuthoringGuide('recommender');
       return;
     }
     const { openGuideInSidebar } = await import('./utils/open-prepared-guide');
@@ -584,6 +588,14 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     }
   ): Promise<void> {
     finishGuideLoad(this.guideLoads.get(tabId), 'cancelled');
+    if (!isAuthoringGuideAvailable(url)) {
+      finishGuideLoad(options?.prefetched?.loadContext, 'cancelled');
+      this.failTab(tabId, 'This guide is not available.');
+      if (options?.rejectOnError) {
+        throw new Error('This guide is not available.');
+      }
+      return;
+    }
     const loadContext = options?.prefetched?.loadContext ?? beginGuideLoad(url);
     this.guideLoads.set(tabId, loadContext);
     if (options?.source) {
