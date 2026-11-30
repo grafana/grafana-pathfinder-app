@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/k8s"
 	sdkplugin "github.com/grafana/grafana-app-sdk/plugin"
 	"github.com/grafana/grafana-app-sdk/simple"
+	"github.com/grafana/grafana-pathfinder-app/pkg/services"
 	"k8s.io/client-go/rest"
 )
 
@@ -72,6 +75,7 @@ func privateCDNFromEnvironment() (*privateCDNClient, error) {
 }
 
 func privateCDNHandler(client *privateCDNClient, operation string) simple.AppCustomRouteHandler {
+	limiter := services.NewUserRateLimiter(20, 1, time.Now)
 	return func(ctx context.Context, w app.CustomRouteResponseWriter, req *app.CustomRouteRequest) error {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
@@ -94,6 +98,10 @@ func privateCDNHandler(client *privateCDNClient, operation string) simple.AppCus
 		}
 		if namespace != client.namespace {
 			return fail(http.StatusForbidden, "private-cdn-denied")
+		}
+		if allowed, retry := limiter.Allow(namespace + "\x00" + identity.GetSubject()); !allowed {
+			w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(retry.Seconds())))))
+			return fail(http.StatusTooManyRequests, "rate-limited")
 		}
 		if req.URL != nil && (req.URL.RawQuery != "" || req.URL.RawPath != "") {
 			return fail(http.StatusBadRequest, "invalid-request")

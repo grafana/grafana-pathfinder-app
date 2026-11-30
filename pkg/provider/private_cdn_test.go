@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	authlib "github.com/grafana/authlib/types"
@@ -192,6 +193,66 @@ func TestPrivateCDNReadsOperatorSDKEnvironment(t *testing.T) {
 	require.Equal(t, "http://pathfinder-private-cdn-signer.grafana-pathfinder-app.svc.cluster.local.:8080", client.baseURL)
 	t.Setenv(sdkplugin.EnvVarAPIAccessCAPToken, "synthetic-prefixed-cap")
 	require.Equal(t, "synthetic-prefixed-cap", privateCDNSDKEnv(sdkplugin.EnvVarAPIAccessCAPToken))
+}
+
+type privateCDNCountingTransport struct {
+	requests int
+}
+
+func (transport *privateCDNCountingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	transport.requests++
+	payload := `{"source":"private-cdn"}`
+	if req.URL.Path == "/catalogue" {
+		payload = `[]`
+	}
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(payload)), Header: make(http.Header)}, nil
+}
+
+func TestPrivateCDNRateLimit(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ operation, method, body string }{
+		{"identity", "GET", ""},
+		{"catalogue", "GET", ""},
+		{"sign", "POST", `{"guide":"` + privateCDNGuide + `","asset":"content.json"}`},
+	} {
+		t.Run(tc.operation, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				transport := &privateCDNCountingTransport{}
+				client := &privateCDNClient{namespace: "stacks-1", baseURL: "http://signer.invalid", httpClient: &http.Client{Transport: transport}}
+				handler := privateCDNHandler(client, tc.operation)
+				call := func(namespace, subject string) *httptest.ResponseRecorder {
+					t.Helper()
+					w := httptest.NewRecorder()
+					require.NoError(t, handler(privateCDNIdentity(namespace, subject, "trusted"), w, privateCDNRequest(tc.method, namespace, tc.body)))
+					return w
+				}
+				for range 20 {
+					require.Equal(t, http.StatusOK, call("stacks-1", "user:1").Code)
+				}
+				requests := transport.requests
+				if tc.operation == "identity" {
+					require.Zero(t, requests)
+				} else {
+					require.Equal(t, 20, requests)
+				}
+				limited := call("stacks-1", "user:1")
+				require.Equal(t, http.StatusTooManyRequests, limited.Code)
+				require.Equal(t, "1", limited.Header().Get("Retry-After"))
+				require.Equal(t, "no-store", limited.Header().Get("Cache-Control"))
+				require.JSONEq(t, `{"error":"rate-limited"}`, limited.Body.String())
+				require.Equal(t, requests, transport.requests)
+				require.Equal(t, http.StatusOK, call("stacks-1", "user:2").Code)
+				require.Equal(t, http.StatusForbidden, call("stacks-2", "user:1").Code)
+				client.namespace = "stacks-2"
+				require.Equal(t, http.StatusOK, call("stacks-2", "user:1").Code)
+				client.namespace = "stacks-1"
+				require.Equal(t, http.StatusTooManyRequests, call("stacks-1", "user:1").Code)
+				time.Sleep(time.Second)
+				require.Equal(t, http.StatusOK, call("stacks-1", "user:1").Code)
+				require.Equal(t, http.StatusTooManyRequests, call("stacks-1", "user:1").Code)
+			})
+		})
+	}
 }
 
 func TestPrivateCDNConfigurationFailsClosed(t *testing.T) {
