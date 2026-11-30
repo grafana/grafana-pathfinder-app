@@ -13,7 +13,7 @@ beforeEach(() => {
   jest.mocked(getFeatureFlagValue).mockReturnValue(true);
 });
 
-it.each<AuthoringGuideOpenSource>(['empty_editor', 'editor_menu', 'recommender', 'direct_link'])(
+it.each<AuthoringGuideOpenSource>(['empty_editor', 'recommender', 'direct_link'])(
   'reports only the fixed lesson identity and bounded source (%s)',
   (source) => {
     reportAuthoringGuideOpened('bundled:create-your-first-guide/content.json#private-fragment', source);

@@ -59,7 +59,7 @@ it('notifies subscribers when the authoring lesson opens or closes', () => {
   expect(listener).toHaveBeenCalledTimes(2);
 });
 
-it.each(['empty_editor', 'editor_menu', 'recommender'] as const)(
+it.each(['empty_editor', 'recommender'] as const)(
   'reports one %s open per companion session, not per repeated click',
   (source) => {
     openAuthoringGuide(source);

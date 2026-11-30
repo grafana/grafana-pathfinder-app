@@ -4,9 +4,6 @@ import type { ViewMode } from '../types';
 import { testIds } from '../../../constants/testIds';
 import { usePanelModeControls } from '../../../global-state/use-panel-mode';
 import { getHeaderStyles } from './header.styles';
-import { openAuthoringGuide } from '../../../global-state/companion-guide';
-import { AUTHORING_GUIDE_FLAG } from '../../../constants/authoring-guide';
-import { useBooleanFlag } from '../../../utils/openfeature';
 
 export interface HeaderKebabProps {
   /** Whether the Pathfinder backend API is available; gates publish shortcut + Library. */
@@ -65,7 +62,6 @@ export function HeaderKebab({
   onUnpublish,
 }: HeaderKebabProps) {
   const styles = useStyles2(getHeaderStyles);
-  const authoringGuideEnabled = useBooleanFlag(AUTHORING_GUIDE_FLAG, false);
 
   const { panelMode, handleTogglePanelMode, handleGoFullScreen } = usePanelModeControls();
 
@@ -158,9 +154,6 @@ export function HeaderKebab({
       <Menu.Item label="Download JSON" icon="download-alt" onClick={onDownload} />
       <Menu.Item label="Create GitHub PR" icon="github" onClick={onOpenGitHubPR} />
       <Menu.Divider />
-      {panelMode === 'sidebar' && authoringGuideEnabled && (
-        <Menu.Item label="Create your first guide" icon="book-open" onClick={() => openAuthoringGuide('editor_menu')} />
-      )}
       <Menu.Item label="Take tour" icon="question-circle" onClick={onOpenTour} />
     </Menu>
   );

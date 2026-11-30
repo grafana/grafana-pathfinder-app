@@ -71,7 +71,7 @@ The event has three feature-specific properties:
 
 - `guide_id`: `create-your-first-guide`.
 - `guide_source`: `bundled`.
-- `source`: `empty_editor`, `editor_menu`, `recommender`, or `direct_link`.
+- `source`: `empty_editor`, `recommender`, or `direct_link`.
 
 The companion reports once per open session. Repeated launch clicks while it remains open do not add events. URL-driven reader launches report through the shared auto-launch listener or the full-screen URL fallback, not both. Reader restoration, editor Preview, ordinary guides, and a disabled lesson do not add this event. The event does not include URL parameters, titles, guide content, selectors, or recorded values.
 

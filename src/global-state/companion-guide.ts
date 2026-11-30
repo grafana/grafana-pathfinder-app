@@ -9,7 +9,7 @@ import { reportAuthoringGuideOpened, type AuthoringGuideOpenSource } from '../li
 
 let guide: LearningJourneyTab | null = null;
 
-export function openAuthoringGuide(source: Exclude<AuthoringGuideOpenSource, 'direct_link'> = 'editor_menu'): void {
+export function openAuthoringGuide(source: Exclude<AuthoringGuideOpenSource, 'direct_link'> = 'empty_editor'): void {
   if (!isAuthoringGuideAvailable(AUTHORING_GUIDE_URI)) {
     return;
   }

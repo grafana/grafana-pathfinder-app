@@ -29,6 +29,11 @@ test('the empty-editor lesson button has its own centered row', async ({ page })
   if (process.env.AUTHORING_EVIDENCE) {
     await page.screenshot({ path: `${process.env.AUTHORING_EVIDENCE}/centered-lesson-button.png`, fullPage: true });
   }
+  await page.mouse.move(0, 0);
+  await page.getByTestId(testIds.blockEditor.moreActionsButton).click();
+  await expect(page.getByRole('menuitem', { name: 'Create your first guide', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'New guide', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Take tour', exact: true })).toBeVisible();
 });
 
 test('the bundled lesson teaches recording and preview in the real editor', async ({ page }) => {

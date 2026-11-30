@@ -20,7 +20,7 @@ The plugin uses the [OpenFeature](https://openfeature.dev/) standard with the OF
 
 **Default**: `false`
 
-Controls only the bundled **Create your first guide** lesson. The flag gates the editor buttons, home recommendation, Browse catalogue, direct links, content loading, and companion launch. Existing editor actions and other bundled guides remain available.
+Controls only the bundled **Create your first guide** lesson. The flag gates the empty-editor button, home recommendation, Browse catalogue, direct links, content loading, and companion launch. Existing editor actions and other bundled guides remain available.
 
 Disabling the flag removes cached lesson recommendations and hides lesson content that a reader already loaded. It closes an open companion lesson without closing the editor or deleting its draft. Existing author-role checks still apply. This flag controls the lesson UI, not access to bundled static files.
 

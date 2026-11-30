@@ -3,7 +3,6 @@ import { render, screen, act, fireEvent, within } from '@testing-library/react';
 import { BlockEditorHeader } from './BlockEditorHeader';
 import { panelModeManager, type PanelMode } from '../../global-state/panel-mode';
 import { testIds } from '../../constants/testIds';
-import { closeCompanionGuide, getCompanionGuide } from '../../global-state/companion-guide';
 
 let mockAuthoringGuideEnabled = true;
 jest.mock('../../utils/openfeature', () => ({
@@ -75,25 +74,14 @@ describe('BlockEditorHeader: pop out / dock (in the more-actions kebab)', () => 
   const openKebab = () => fireEvent.click(screen.getByTestId(testIds.blockEditor.moreActionsButton));
   const popOutItem = () => screen.getByTestId('pathfinder-block-editor-toggle-popout');
 
-  it('hides only the authoring lesson when the flag is off', () => {
+  it.each([false, true])('keeps the lesson out of the editor menu when its flag is %s', (enabled) => {
     getModeSpy.mockReturnValue('sidebar');
-    mockAuthoringGuideEnabled = false;
+    mockAuthoringGuideEnabled = enabled;
     render(<BlockEditorHeader {...baseProps} />);
     openKebab();
     expect(screen.queryByText('Create your first guide')).not.toBeInTheDocument();
     expect(screen.getByText('New guide', { exact: true })).toBeInTheDocument();
     expect(screen.getByText('Take tour', { exact: true })).toBeInTheDocument();
-  });
-
-  it('opens the authoring lesson alongside the current editor without starting a new guide', () => {
-    getModeSpy.mockReturnValue('sidebar');
-    closeCompanionGuide();
-    render(<BlockEditorHeader {...baseProps} />);
-    openKebab();
-    fireEvent.click(screen.getByText('Create your first guide', { exact: true }));
-    expect(getCompanionGuide()?.title).toBe('Create your first interactive guide');
-    expect(baseProps.onNewGuide).not.toHaveBeenCalled();
-    closeCompanionGuide();
   });
 
   it.each(['floating', 'fullscreen'] as const)('does not offer a companion in %s mode', (mode) => {
