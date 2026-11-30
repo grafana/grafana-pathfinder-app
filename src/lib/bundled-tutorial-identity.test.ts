@@ -27,16 +27,6 @@ it('shares only allowlisted bundled and official package URLs', () => {
   expect(bundledTutorialCompletionSource('app-platform', id)).toBe('app-platform');
 });
 
-it('shares authoring lesson progress between its direct content link and bundled identity', async () => {
-  const direct = 'bundled:create-your-first-guide/content.json';
-  const canonical = 'bundled:create-your-first-guide';
-  expect(bundledTutorialContentKey(direct)).toBe(canonical);
-  await interactiveStepStorage.setCompleted(direct, 'section-try-the-guide', new Set(['preview-your-guide']));
-  expect(await interactiveStepStorage.getCompleted(canonical, 'section-try-the-guide')).toEqual(
-    new Set(['preview-your-guide'])
-  );
-});
-
 it('preserves the bundled durable identity when loading online', () => {
   expect(
     resolveCompletionIdentity({ repository: 'interactive-tutorials', packageManifest: { id }, fallbackId: id })

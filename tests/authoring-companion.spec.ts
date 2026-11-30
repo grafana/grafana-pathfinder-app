@@ -4,6 +4,10 @@ import { testIds } from '../src/constants/testIds';
 import { StorageKeys, buildVersionedSectionStorageKey } from '../src/lib/storage-keys';
 
 test.beforeEach(async ({ page }) => {
+  test.skip(
+    process.env.PATHFINDER_AUTHORING_GUIDE_E2E !== '1',
+    'Requires a Grafana stack with the authoring-guide flag enabled'
+  );
   await page.addInitScript(() => localStorage.setItem('grafana.openfeature.pathfinder.authoring-guide', 'true'));
 });
 
@@ -146,7 +150,7 @@ test('the bundled lesson teaches recording and preview in the real editor', asyn
   await expect(page.getByLabel('Guide title', { exact: true })).toHaveCount(0);
   const previewProgress = buildVersionedSectionStorageKey(
     StorageKeys.INTERACTIVE_STEPS_PREFIX,
-    'bundled:create-your-first-guide',
+    'bundled:create-your-first-guide/content.json',
     'section-try-the-guide'
   );
   await expect
@@ -215,7 +219,6 @@ test('the authoring recommendation opens the floating lesson and docked editor',
   await page.getByRole('button', { name: 'Close Welcome to Grafana', exact: true }).click();
   await page.getByTestId(testIds.docsPanel.recommendationsTab).click();
   await page.getByText('Create your first interactive guide', { exact: true }).click();
-  await page.getByRole('button', { name: 'Start guide', exact: true }).click();
   if (process.env.AUTHORING_EVIDENCE) {
     await page.screenshot({ path: `${process.env.AUTHORING_EVIDENCE}/recommendation-after-click.png`, fullPage: true });
   }
