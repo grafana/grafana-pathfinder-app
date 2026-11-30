@@ -667,7 +667,7 @@ jobs:
       - name: Stop grafana docker
         run: docker compose down
 
-      # The server log is printed by the "Docker logs" step; uncomment this step to upload it instead. Remember Github artifacts are public on the Internet if the repository is public.
+      # The server log is printed by the "Docker logs" step. To upload it instead, make that step also write grafana-server.log, then uncomment this step. Remember Github artifacts are public on the Internet if the repository is public.
       # - name: Upload server log
       #   uses: actions/upload-artifact@v4
       #   if: ${{ always() && steps.run-tests.outcome == 'failure' }}
