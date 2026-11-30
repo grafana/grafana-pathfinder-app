@@ -1,0 +1,77 @@
+name: Plugins - Promote published version
+run-name: Promote ${{ inputs.version }} to ${{ inputs.environment }} by @${{ github.actor }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact published release version, for example 3.0.0
+        required: true
+        type: string
+      environment:
+        description: Frontend cohort to promote after backend verification
+        required: true
+        type: choice
+        options:
+          - prod-canary
+          - prod
+      sdk-ready:
+        description: SDK backend and authenticated routing verified in ALL production cluster waves; rollback recorded
+        required: true
+        default: false
+        type: boolean
+
+permissions: {}
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Verify the published release
+        id: release
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          SDK_READY: ${{ inputs.sdk-ready }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [[ "$SDK_READY" != true ]]; then
+            echo '::error::Verify backend and routing coverage before promoting the frontend.'
+            exit 1
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo '::error::Use an exact stable release version.'
+            exit 1
+          fi
+          curl --fail --silent --show-error --retry 3 --max-time 60 \
+            "https://grafana.com/api/plugins/grafana-pathfinder-app/versions/$VERSION" \
+            -o "$RUNNER_TEMP/catalog-version.json"
+          jq --exit-status --arg version "$VERSION" \
+            '.version == $version and (.packages["linux-amd64"].sha256 | length > 0)' \
+            "$RUNNER_TEMP/catalog-version.json"
+          gh api "repos/$REPOSITORY/commits/v$VERSION" > "$RUNNER_TEMP/release-commit.json"
+          {
+            echo "sha=$(jq -r '.sha' "$RUNNER_TEMP/release-commit.json")"
+            echo "timestamp=$(jq -r '.commit.committer.date' "$RUNNER_TEMP/release-commit.json")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Open the frontend deployment through Argo
+        uses: grafana/shared-workflows/actions/trigger-argo-workflow@5a212d56e9d224851dc4b3c2643bbc5bac484d5d # trigger-argo-workflow/v2.0
+        with:
+          instance: ops
+          namespace: grafana-plugins-cd
+          workflow_template: grafana-plugins-deploy
+          parameters: |
+            slug=grafana-pathfinder-app
+            version=${{ inputs.version }}
+            environment=${{ inputs.environment }}
+            prod_targets_all=false
+            auto_merge_environments=dev+ops
+            slack_channel=#pathfinder-app-release
+            commit=${{ steps.release.outputs.sha }}
+            commit_link=${{ github.server_url }}/${{ github.repository }}/commit/${{ steps.release.outputs.sha }}
+            commit_timestamp=${{ steps.release.outputs.timestamp }}

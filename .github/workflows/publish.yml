@@ -1,5 +1,5 @@
 name: Plugins - CD
-run-name: Deploy ${{ inputs.branch }} to ${{ inputs.environment }} by @${{ github.actor }}
+run-name: Publish ${{ inputs.branch }} to ${{ inputs.environment }} by @${{ github.actor }}
 
 on:
   workflow_dispatch:
@@ -15,6 +15,10 @@ on:
           - 'dev'
           - 'ops'
           - 'prod'
+      catalog-only:
+        description: Publish without Cloud deployment (always used for prod)
+        default: false
+        type: boolean
       deploy-sdk-to-dev:
         description: Also roll out the SDK backend for this dev branch publish
         default: false
@@ -38,8 +42,30 @@ env:
   SCOPES: universal
 
 jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate publication inputs
+        shell: bash
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          BRANCH: ${{ inputs.branch }}
+          WORKFLOW_REF: ${{ github.ref }}
+          CATALOG_ONLY: ${{ inputs.catalog-only }}
+          SDK_ONLY_VERSION: ${{ inputs.sdk-only-version }}
+        run: |
+          if [[ "$ENVIRONMENT" == prod && ( "$BRANCH" != main || "$WORKFLOW_REF" != refs/heads/main ) ]]; then
+            echo '::error::Production publication requires main as both workflow ref and build branch.'
+            exit 1
+          fi
+          if [[ "$CATALOG_ONLY" == true && -n "$SDK_ONLY_VERSION" ]]; then
+            echo '::error::Catalog-only publication cannot be combined with an SDK-only deployment.'
+            exit 1
+          fi
+
   cd:
     name: CD
+    needs: validate
     if: ${{ inputs.sdk-only-version == '' }}
     uses: grafana/plugin-ci-workflows/.github/workflows/cd.yml@ci-cd-workflows/v12.1.1
     permissions:
@@ -52,6 +78,7 @@ jobs:
       environment: ${{ github.event.inputs.environment }}
       docs-only: ${{ fromJSON(github.event.inputs.docs-only) }}
       scopes: universal
+      trigger-argo: ${{ inputs.environment != 'prod' && !inputs.catalog-only }}
       grafana-cloud-deployment-type: provisioned
       argo-workflow-slack-channel: '#pathfinder-app-release'
       auto-merge-environments: dev,ops
@@ -67,11 +94,11 @@ jobs:
   # pull request. See ksonnet/environments/appplugins-cd in grafana/deployment_tools.
   update-plugin-version:
     name: Update grafana-pathfinder-app in deployment_tools
-    needs: cd
+    needs: [validate, cd]
     if: >-
-      ${{ !cancelled() && (
-        (inputs.sdk-only-version != '' && needs.cd.result == 'skipped') ||
-        (needs.cd.result == 'success' && inputs.environment == 'dev' && !inputs.docs-only &&
+      ${{ !cancelled() && needs.validate.result == 'success' && (
+        (inputs.sdk-only-version != '' && !inputs.catalog-only && needs.cd.result == 'skipped') ||
+        (needs.cd.result == 'success' && inputs.environment == 'dev' && !inputs.docs-only && !inputs.catalog-only &&
           (inputs.branch == 'main' || inputs.deploy-sdk-to-dev))
       ) }}
     runs-on: ubuntu-latest

@@ -6,7 +6,7 @@ Cloud plugin promotion and rollback are governed by the [deployment_tools releas
 
 | Workflow                                                  | Trigger and responsibility                                                                        |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| [Plugins - CD](../../.github/workflows/publish.yml)       | Manual dispatch; build/catalog publication and provisioned Cloud deployment via shared CD v11.2.0 |
+| [Plugins - CD](../../.github/workflows/publish.yml)       | Manual dispatch; build/catalog publication and provisioned Cloud deployment via shared CD v12.1.1 |
 | [Tag-based release](../../.github/workflows/release.yml)  | A pushed `v*` tag builds GitHub plugin artifacts; it is not the Cloud deployment procedure        |
 | [CLI publishing](../../.github/workflows/cli-publish.yml) | Relevant PRs build/test; relevant main pushes publish the CLI container as described below        |
 
@@ -21,7 +21,7 @@ Shared CD normally leaves the main-branch version unsuffixed, uses a commit suff
 1. Prepare the version/changelog PR from current main and run required source CI. Review compatibility with the SDK backend routes, persisted settings, APIs and external content.
 2. Dispatch **Plugins - CD** with the release branch as input **branch**, **environment=dev**, **docs-only=false**. Record the exact build SHA/version and validate the affected user journey in dev under the operational guide.
 3. Merge the reviewed source PR. Check the resulting main commit and repeat relevant checks if it differs from what was tested.
-4. Follow the operational guide to dispatch main to **prod**, verify each wave and approve the production gates. The current workflow disables Playwright in CD; its success does not replace browser validation.
+4. Dispatch main to **prod** to publish the release to the catalogs without deploying it. Follow the SDK rollout order below before promoting the frontend. The current workflow disables Playwright in CD; its success does not replace browser validation.
 5. Verify tag/artifact provenance and complete GitHub release notes/publication after operational verification. Record release and deployment evidence separately.
 
 ### Tag and GitHub release responsibilities
@@ -34,9 +34,17 @@ A deliberate tag push invokes `release.yml` for artifact publication. Use that r
 
 ## Deployment environments
 
-The workflow offers `dev`, `ops` and `prod`. Dev targets dev only; ops targets ops/staging only. With the current `prod-targets-all` default, prod traverses dev → ops/staging → prod-canary → prod. Argo defaults require manual approval for prod-canary and prod. Pathfinder configures deployment PR auto-merge for dev/ops only. Follow the live run's parameters and links in `#pathfinder-app-release`.
+**Plugins - CD** offers `dev`, `ops` and `prod`. Dev and ops keep their existing deployment behavior unless **catalog-only=true**. Production always publishes without triggering deployment; the shared workflow publishes to all three catalogs with its `prod-targets-all` default. Catalog-only also suppresses the dev SDK updater.
 
-There is no fixed Pathfinder Argo workflow name: shared CD uses the `grafana-plugins-deploy` template in namespace `grafana-plugins-cd`. Workflow completion, deployment PR merge, reconciliation, and a healthy browser are separate milestones.
+### First SDK-only production release (3.0.0)
+
+1. Merge the reviewed release preparation and prerequisite PRs. Run **Plugins - CD** with workflow ref and **branch=main**, **environment=prod**, **docs-only=false**. Verify the resolved source commit, catalog version, SDK binary and manifest, archive hashes, and `v3.0.0` tag. This publishes downloadable artifacts but leaves Cloud pins unchanged.
+2. Promote that exact published version to the SDK backends in dev and ops, then validate it with the matching frontend. Earlier 2.30.0 development builds are not evidence for the final 3.0.0 artifact. Use the deployment_tools release guide for the backend pin and manifest changes.
+3. Bring up production backends in cluster-wave order **prod0 → prod1 → prod2 → prod3 → prod4**, with separate reviewed pin changes and runtime checks. Each pin activation also enables authenticated Pathfinder routing; verify both after reconciliation. Preserve the existing manifest-only resource registration.
+4. Once **all five cluster waves** have healthy backends and routing, run **Plugins - Promote published version** with **version=3.0.0**, **environment=prod-canary** and **sdk-ready=true**. Inspect and approve the Argo gate and deployment PR, then verify browser journeys and telemetry. The frontend canary cohort can span cluster waves; it is not synonymous with prod0.
+5. Repeat that promotion workflow with **environment=prod** after canary acceptance. It deploys the existing catalog version, without rebuilding, republishing or advancing other cohorts. Production approval gates and deployment PR review remain in place.
+
+The detailed checks and rollback sequence live in the [deployment_tools release guide](https://github.com/grafana/deployment_tools/blob/master/docs/grafana-pathfinder/RELEASE.md). Record the previous frontend pins, backend pins and routing state before each change. A successful Actions run means Argo was triggered; check reconciliation and the actual running build separately.
 
 ## Build process
 
