@@ -451,6 +451,9 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
       ['bundled:create-your-first-guide', `bundled:create-your-first-guide/${contentFileName()}`].includes(url) &&
       isCurrentUserEditor()
     ) {
+      if (this._tabRestorePromise) {
+        await this._tabRestorePromise.catch(() => undefined);
+      }
       this.openEditorTab();
       if (panelModeManager.getMode() !== 'sidebar') {
         await this.saveTabsToStorage();
