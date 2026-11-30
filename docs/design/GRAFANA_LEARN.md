@@ -2,7 +2,7 @@
 
 Design authority for the epic [#2518](https://github.com/grafana/grafana-pathfinder-app/issues/2518). It extends the existing docs-embedding pattern (fetch trusted Grafana docs through the `content.json` to `unstyled.html` ladder, parse the semantic HTML, route learning paths through the journey reader). It is not a new design and needs no RFC. Each implementation issue updates this note when reality changes.
 
-Status: the classifier ([#2511](https://github.com/grafana/grafana-pathfinder-app/issues/2511)) and completion identity ([#2513](https://github.com/grafana/grafana-pathfinder-app/issues/2513)) are implemented. Everything else here is design intent and may not match the code yet; verify against the code before acting on it.
+Status: the classifier ([#2511](https://github.com/grafana/grafana-pathfinder-app/issues/2511)), completion identity ([#2513](https://github.com/grafana/grafana-pathfinder-app/issues/2513)) and the presentation work in section 9 ([#2514](https://github.com/grafana/grafana-pathfinder-app/issues/2514)) are implemented. Everything else here is design intent and may not match the code yet; verify against the code before acting on it.
 
 ## 1. Scope
 
@@ -146,9 +146,20 @@ Most Learn markup already renders. All adaptations are tolerant: when a shape is
 | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Blockquote whose first paragraph holds only a bold label (Note, Tip, Caution, Warning) | Wrap as a typed callout with the existing admonition styles. Detect by structure, not by English text, except to choose the color. Other blockquotes, such as prompt examples and bold lead-ins, stay plain.    |
 | Journey cover `<dl>` with duration and level                                           | Style as a compact metadata row. Drop the duplicate title once the cover shows the table of contents.                                                                                                           |
-| Section, module and home pages that hold only a heading                                | Open at the first step (section); show a journey directory built from the home index (home).                                                                                                                    |
+| Section and module pages that hold only a heading                                      | Open at the first step ([#2512](https://github.com/grafana/grafana-pathfinder-app/issues/2512)).                                                                                                                |
+| Home page that holds only a heading and a tagline                                      | Append a journey directory built from the home index. The home stays a single document.                                                                                                                         |
 | `pre` with `language-mermaid`                                                          | Render a diagram through a lazy-loaded Mermaid library only on pages that contain one, with strict security level, sanitized output, collapsed source, and a code-block fallback if loading or rendering fails. |
 | Learning-path and interactive-guide links, tables, code, images                        | Already work through the existing link handler and parser.                                                                                                                                                      |
+
+### Presentation as built ([#2514](https://github.com/grafana/grafana-pathfinder-app/issues/2514))
+
+All of it applies to Learn URLs only, decided from `classifyDocsUrl`, so a docs or legacy learning-path page renders as before. It needs no flag: it works on the flat document that Learn pages open as today, and on a journey cover once [#2512](https://github.com/grafana/grafana-pathfinder-app/issues/2512) opens one.
+
+- Callouts: `detectLearnCallout` in `src/docs-retrieval/learn-presentation.ts`, called from `html-parser.ts`. A blockquote is a callout when its first child is a paragraph holding nothing but one bold label of at most four words, with no sentence punctuation, and at least one element follows. The label text only picks the color, among `note`, `tip`, `warning` and `caution`; any other label, including a localized one, renders as a neutral callout titled with that label. The output is the docs `admonition` markup, so the existing admonition styles apply. A bold lead-in sharing its paragraph with prose, a label with no body, and a plain quotation stay blockquotes.
+- Cover metadata: the cover's `<dl>` gets the `learn-cover-meta` class, styled in `content-html.styles.ts` as one row of label and value pairs. A cover without a `<dl>` renders as is.
+- Duplicate title: when the table of contents hero shows the cover title, `ContentProcessor` drops the cover's first `h1` through `omitLearnCoverTitle`. Without a hero, such as an empty journey, the heading stays. The table of contents component is untouched.
+- Home directory: `appendLearnHomeDirectory` in `src/docs-retrieval/content-fetcher/learn-home.ts` fetches the home `index.json` through the same gates and timeout as content and appends an ordered list of journeys to the home document. Entries sort by numeric `params.weight`, a missing weight last, array order for ties. An entry is dropped when its layout is not `journey`, it is marked `grafana.skip`, or its permalink is not a Learn journey URL on a Grafana docs host, which also removes `search`. Permalinks resolve against `https://grafana.com`. A failed, untrusted or empty index leaves the home document as published. The home keeps the `single-doc` type; it is a directory, not a journey.
+- Fixtures: published pages live under `src/docs-retrieval/__fixtures__/learn-presentation/`, and `SOURCES.json` there names each URL.
 
 ## 10. Rollout and deferred work
 
@@ -157,7 +168,7 @@ The issues, in order:
 1. [#2511](https://github.com/grafana/grafana-pathfinder-app/issues/2511): the classifier, its ratchet, and this note. No behavior change beyond the two deltas in section 3.
 2. [#2512](https://github.com/grafana/grafana-pathfinder-app/issues/2512): journey resolution behind a feature flag that defaults to off, per `docs/developer/FEATURE_FLAGS.md`.
 3. [#2513](https://github.com/grafana/grafana-pathfinder-app/issues/2513): completion identity. The flag stays off until this merges.
-4. [#2514](https://github.com/grafana/grafana-pathfinder-app/issues/2514) and [#2515](https://github.com/grafana/grafana-pathfinder-app/issues/2515): presentation and Mermaid. Neither gates journey correctness.
+4. [#2514](https://github.com/grafana/grafana-pathfinder-app/issues/2514) and [#2515](https://github.com/grafana/grafana-pathfinder-app/issues/2515): presentation (done) and Mermaid. Neither gates journey correctness.
 5. After the main line, [#2516](https://github.com/grafana/grafana-pathfinder-app/issues/2516) fetches Learn's `unstyled.html` directly, skipping the canonical page download (about 136 KB per step), with a fallback to the canonical-first path on a 404. [#2517](https://github.com/grafana/grafana-pathfinder-app/issues/2517) adds same-journey navigation in the active tab.
 
 Turning the flag on is the launch. It needs the completion work merged and a manual pass over every journey. Today's ladder fetches the canonical page first for a Learn step, then `unstyled.html`; that costs bytes, not correctness, and waits for #2516.
