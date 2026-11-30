@@ -194,6 +194,7 @@ function runPackageValidation(packageDir: string, options: ValidateOptions): Com
   const result = validatePackage(absoluteDir, {
     strict: options.strict,
     snippetCatalogIds: options.snippetCatalogIds,
+    allowStaleTranslations: options.allowStaleTranslations,
   });
 
   if (options.format === 'json') {
@@ -212,6 +213,7 @@ function runPackagesValidation(rootDir: string, options: ValidateOptions): Comma
   const results = validatePackageTree(absoluteRoot, {
     strict: options.strict,
     snippetCatalogIds: options.snippetCatalogIds,
+    allowStaleTranslations: options.allowStaleTranslations,
   });
 
   if (results.size === 0) {
@@ -433,6 +435,21 @@ export function runValidate(args: ValidateArgs): CommandOutcome {
     return manyIssuesOutcome(outcome.issues, 'package');
   }
 
+  const packageType = args.manifest?.type ?? 'guide';
+  const blockCount = Array.isArray(args.content.blocks) ? args.content.blocks.length : 0;
+  if (packageType === 'guide' && blockCount === 0) {
+    return {
+      status: 'error',
+      code: 'PACKAGE_INVALID',
+      message: `Package "${args.content.id}" of type "guide" needs at least one block`,
+      data: {
+        id: args.content.id,
+        schemaVersion: args.content.schemaVersion,
+        blocks: 0,
+      },
+    };
+  }
+
   const warnings = placeholderSelectorWarnings(args.content.blocks);
   return {
     status: 'ok',
@@ -440,7 +457,7 @@ export function runValidate(args: ValidateArgs): CommandOutcome {
     data: {
       id: args.content.id,
       schemaVersion: args.content.schemaVersion,
-      blocks: Array.isArray(args.content.blocks) ? args.content.blocks.length : 0,
+      blocks: blockCount,
     },
     ...(warnings.length > 0 ? { warnings } : {}),
   };
@@ -458,6 +475,11 @@ export const ValidateCliCommand = z.object({
     role: 'io',
   }),
   strict: z.boolean().default(false).describe('Treat warnings as errors').meta({ role: 'control' }),
+  allowStaleTranslations: z
+    .boolean()
+    .default(false)
+    .describe('Report stale translations in package sidecars as warnings instead of errors')
+    .meta({ role: 'control' }),
   // Deliberately no default: `--format` is also a root-program option, and a local
   // default would shadow it. The Commander mount inherits the root's value instead.
   format: z.enum(['text', 'json']).optional().describe('Output format: text or json').meta({ role: 'io' }),
