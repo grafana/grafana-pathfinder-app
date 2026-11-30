@@ -276,7 +276,7 @@
             },
             {
               "action": "button",
-              "reftarget": "[data-testid='block-editor-view-mode-toggle'] input[title='Preview']",
+              "reftarget": "[data-testid='block-editor-view-mode-toggle'] input[data-testid='data-testid radio-button-option preview']",
               "targetstate": "true",
               "description": "Select Preview to read your guide without the editor forms."
             }
