@@ -149,7 +149,9 @@ test('the bundled lesson teaches recording and preview in the real editor', asyn
     'bundled:create-your-first-guide',
     'section-try-the-guide'
   );
-  await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), previewProgress)).toContain('preview-your-guide');
+  await expect
+    .poll(() => page.evaluate((key) => localStorage.getItem(key), previewProgress))
+    .toContain('preview-your-guide');
   const searchAction = editor.locator('[data-targetaction="formfill"]');
   await searchAction.getByRole('button', { name: 'Show me', exact: true }).click();
   await searchAction.getByRole('button', { name: 'Do it', exact: true }).click();
