@@ -643,14 +643,31 @@ jobs:
           test-outcome: ${{ steps.run-tests.outcome }}
 
       - name: Docker logs
-        if: ${{ always() && steps.run-tests.outcome == 'failure' }}
+        # outcome is 'cancelled' when the job timeout kills the test step
+        if: ${{ always() && (steps.run-tests.outcome == 'failure' || steps.run-tests.outcome == 'cancelled') }}
         run: |
-          docker logs grafanalabs-grafanadocsplugin-app >& grafana-server.log
+          echo "::group::docker ps -a"
+          docker ps -a || true
+          echo "::endgroup::"
+          echo "::group::grafana server log (last 300 lines)"
+          docker logs --tail 300 grafana-pathfinder-app 2>&1 || true
+          echo "::endgroup::"
+
+      - name: Upload Playwright results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ always() && (steps.run-tests.outcome == 'failure' || steps.run-tests.outcome == 'cancelled') }}
+        with:
+          name: playwright-${{ matrix.GRAFANA_IMAGE.NAME }}-v${{ matrix.GRAFANA_IMAGE.VERSION }}-${{ github.run_id }}
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Stop grafana docker
         run: docker compose down
 
-      # Uncomment this step to upload the server log to Github artifacts. Remember Github artifacts are public on the Internet if the repository is public.
+      # The server log is printed by the "Docker logs" step; uncomment this step to upload it instead. Remember Github artifacts are public on the Internet if the repository is public.
       # - name: Upload server log
       #   uses: actions/upload-artifact@v4
       #   if: ${{ always() && steps.run-tests.outcome == 'failure' }}
