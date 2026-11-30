@@ -497,6 +497,37 @@ describe('quality hints over MCP', () => {
       }
     });
 
+    it('drops a stale keep even when finalize returns invalid, so editing back cannot revive it', async () => {
+      const store = new InMemorySessionStore();
+      const token = 'cccccccccccccccccccccc';
+      await store.save(
+        token,
+        { content: { id: 'seed', title: 'Seed', blocks: [{ type: 'not-a-block', id: 'html-a' }] } as never },
+        SESSION_GENERATION_ABSENT,
+        'teach'
+      );
+      await store.recordKeptHints(token, [
+        { code: 'NO_LONGER_VALID', blockId: 'html-a', reason: 'kept once', fingerprint: 'stale' },
+      ]);
+      const seeded = buildServer({ sessionStore: store });
+      const [serverT, clientT] = InMemoryTransport.createLinkedPair();
+      await seeded.connect(serverT);
+      const seededClient = new Client({ name: 'prune-test', version: '0' }, { capabilities: {} });
+      await seededClient.connect(clientT);
+      try {
+        const result = await seededClient.callTool({
+          name: 'pathfinder_finalize_for_app_platform',
+          arguments: { sessionToken: token },
+        });
+        const text = (result.content as Array<{ type: string; text: string }>).find((b) => b.type === 'text')?.text;
+        expect(JSON.parse(text ?? '{}').status).toBe('invalid');
+        expect((await store.load(token))?.keptHints).toEqual([]);
+      } finally {
+        await seededClient.close();
+        await seeded.close();
+      }
+    });
+
     it('reports a keep entry for a hint that is not open as ignoredKeep', async () => {
       await add({ type: 'html', content: '<p>x</p>' });
       const result = await finalize({ sessionToken: TOKEN, keep: [{ code: 'NOT_A_HINT', reason: 'nope' }] });

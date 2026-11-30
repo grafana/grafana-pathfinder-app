@@ -140,6 +140,12 @@ async function finalizeImpl(args: {
   }
   const content = resolved.content;
 
+  // Prune before validation can return, so a finalize that sees an edit always drops the keeps it voided.
+  const validKept = validKeptHints(content, resolved.sessionKeptHints);
+  if (resolved.sessionToken !== undefined && validKept.length !== (resolved.sessionKeptHints?.length ?? 0)) {
+    await sessionStore.recordKeptHints(resolved.sessionToken, validKept);
+  }
+
   const validation = runValidate({
     content,
     manifest: resolved.manifest,
@@ -177,7 +183,7 @@ async function finalizeImpl(args: {
     ignoredKeep = expanded.ignored;
     // A keep holds only while the block it judged is unchanged; an edited block must be re-asserted.
     const stored = mergeKeptHints(
-      validKeptHints(content, resolved.sessionKeptHints),
+      validKept,
       expanded.decisions.map((decision) => withFingerprint(content, decision))
     );
     const decisions = stored.filter((kept) => open.has(hintKey(kept)));
