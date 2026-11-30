@@ -62,18 +62,20 @@ jobs:
       # TODO: add here any other CI custom inputs you may need:
       #   https://enghub.grafana-ops.net/docs/default/component/grafana-plugins-platform/plugins-ci-github-actions/010-plugins-ci-github-actions/#customizing-the-workflows-with-inputs
 
-  # Bumps the plugin's pinned version in deployment_tools, and records its app-sdk manifest, with the
-  # grafana-pathfinder-app workflow template of the appplugins-cd Argo namespace. It opens an auto-merging
-  # pull request. See ksonnet/environments/appplugins-cd in grafana/deployment_tools.
+  # Backend pins and manifests advance through the existing appplugins-cd PR updater.
   update-plugin-version:
-    name: Update grafana-pathfinder-app in deployment_tools
+    name: Update SDK backend (${{ matrix.environment }})
     needs: cd
     if: >-
       ${{ !cancelled() && (
         (inputs.sdk-only-version != '' && needs.cd.result == 'skipped') ||
-        (needs.cd.result == 'success' && inputs.environment == 'dev' && !inputs.docs-only &&
-          (inputs.branch == 'main' || inputs.deploy-sdk-to-dev))
+        (needs.cd.result == 'success' && !inputs.docs-only &&
+          (inputs.environment != 'dev' || inputs.branch == 'main' || inputs.deploy-sdk-to-dev))
       ) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: ${{ fromJSON(inputs.environment == 'prod' && '["dev","ops","prod"]' || format('["{0}"]', inputs.environment)) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -84,10 +86,11 @@ jobs:
         env:
           ENVIRONMENT: ${{ inputs.environment }}
           DOCS_ONLY: ${{ inputs.docs-only }}
+          SDK_ONLY_VERSION: ${{ inputs.sdk-only-version }}
           PLUGIN_VERSION: ${{ inputs.sdk-only-version || fromJSON(needs.cd.outputs.plugin).version }}
         run: |
-          if [[ "$ENVIRONMENT" != dev || "$DOCS_ONLY" == true ]]; then
-            echo "::error::SDK deployment requires environment=dev and docs-only=false."
+          if [[ "$DOCS_ONLY" == true || ( -n "$SDK_ONLY_VERSION" && "$ENVIRONMENT" != dev ) ]]; then
+            echo "::error::SDK-only reuse requires environment=dev; docs-only cannot deploy a backend."
             exit 1
           fi
           version_pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
@@ -101,7 +104,7 @@ jobs:
         with:
           instance: ops
           namespace: appplugins-cd
-          workflow_template: grafana-pathfinder-app
+          workflow_template: ${{ matrix.environment == 'dev' && 'grafana-pathfinder-app' || format('grafana-pathfinder-app-{0}', matrix.environment) }}
           parameters: |
             dockertag=${{ inputs.sdk-only-version || fromJSON(needs.cd.outputs.plugin).version }}
             prCommentContext= Triggered by ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}.
