@@ -53,6 +53,7 @@ describe('mutation responses include a TreeNode[] summary', () => {
     const { client, close } = await spinUp();
     try {
       const created = await call(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'Sum1', type: 'guide' },
       });
       expect(created.status).toBe('ok');
@@ -67,6 +68,7 @@ describe('mutation responses include a TreeNode[] summary', () => {
     const { client, close } = await spinUp();
     try {
       const created = await call(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'Sum2', type: 'guide' },
       });
       let artifact = created.artifact!;
@@ -101,6 +103,7 @@ describe('mutation responses include a TreeNode[] summary', () => {
     const { client, close } = await spinUp();
     try {
       const created = await call(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'Sum3', type: 'guide' },
       });
       let artifact = created.artifact!;
@@ -133,6 +136,7 @@ describe('mutation responses include a TreeNode[] summary', () => {
     const { client, close } = await spinUp();
     try {
       const created = await call(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'Sum4', type: 'guide' },
       });
       let artifact = created.artifact!;
@@ -168,6 +172,7 @@ describe('mutation responses include a TreeNode[] summary', () => {
     const { client, close } = await spinUp();
     try {
       const created = await call(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'Sum5', type: 'guide' },
       });
       const artifact = created.artifact!;

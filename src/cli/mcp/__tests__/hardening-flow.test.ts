@@ -81,6 +81,7 @@ describe('MCP hardening — end-to-end composition', () => {
 
       // -------- Setup: fresh artifact for the authoring flow.
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'Hardening flow test', type: 'guide' },
       });
       expect(created.status).toBe('ok');

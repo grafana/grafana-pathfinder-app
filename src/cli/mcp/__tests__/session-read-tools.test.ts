@@ -56,7 +56,7 @@ async function newHarness(): Promise<{
 async function seedWithOneBlock(
   call: (n: string, a: Record<string, unknown>) => Promise<ToolPayload>
 ): Promise<string> {
-  const created = await call('pathfinder_create_package', { opts: { title: 'Reads Test' } });
+  const created = await call('pathfinder_create_package', { kind: 'reference', opts: { title: 'Reads Test' } });
   if (!created.sessionToken) {
     throw new Error('create failed');
   }
@@ -179,7 +179,10 @@ describe('pathfinder_read_session — get-manifest', () => {
     try {
       const created = await newHarness();
       try {
-        const r = await created.call('pathfinder_create_package', { opts: { title: 'Manifest Test' } });
+        const r = await created.call('pathfinder_create_package', {
+          kind: 'reference',
+          opts: { title: 'Manifest Test' },
+        });
         const m = await created.call('pathfinder_read_session', {
           operation: 'get-manifest',
           sessionToken: r.sessionToken,

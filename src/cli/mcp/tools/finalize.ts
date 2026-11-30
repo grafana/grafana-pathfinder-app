@@ -161,7 +161,8 @@ async function finalizeImpl(args: {
   const qualityHints = currentQualityHints(
     content,
     resolved.sessionToken ? resolved.sessionKind : kind,
-    getVerifiedSelectors()
+    getVerifiedSelectors(),
+    resolved.sessionToken !== undefined
   );
 
   let keptHints: KeptHint[] = [];

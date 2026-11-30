@@ -8,14 +8,14 @@ import { joinPath, walk, type GuideKind, type GuideSuite } from './suite';
 
 export { suite } from './suite';
 export type { GuideKind } from './suite';
-export { KindSchema } from './kind-schema';
+export { KindSchema, RequiredKindSchema } from './kind-schema';
 
 export const MAX_HINTS = 5;
 
+/** Stateless only: a session always carries the kind `pathfinder_create_package` required, and no stateless call is ever gated. */
 const KIND_NOT_GIVEN = {
   code: 'KIND_NOT_GIVEN',
-  steer:
-    'No guide kind was declared, so kind checks were skipped. Declare `kind` when you call pathfinder_create_package.',
+  steer: 'No guide kind was given, so kind checks were skipped. Pass `kind` to check against it.',
 };
 
 export interface BlockHint {
@@ -88,12 +88,12 @@ export function blockHints(content: ContentJson, verifiedSelectors?: ReadonlySet
   return keyedBlockHints(content, verifiedSelectors).map(({ hint }) => hint);
 }
 
-export function guideHints(content: ContentJson, kind?: GuideKind): GuideHint[] {
+export function guideHints(content: ContentJson, kind?: GuideKind, session = false): GuideHint[] {
   const suites: GuideSuite[] = kind ? [GUIDE_SUITE, KIND_SUITES[kind]] : [GUIDE_SUITE];
   const hints = suites.flatMap(({ rules }) =>
     rules.flatMap((rule) => rule.check(content).map((flag) => ({ code: rule.code, steer: rule.steer, ...flag })))
   );
-  return kind ? hints : [...hints, KIND_NOT_GIVEN];
+  return kind || session ? hints : [...hints, KIND_NOT_GIVEN];
 }
 
 export function mutationQualityHints(
@@ -114,9 +114,10 @@ export function mutationQualityHints(
 export function currentQualityHints(
   content: ContentJson,
   kind?: GuideKind,
-  verifiedSelectors?: ReadonlySet<string>
+  verifiedSelectors?: ReadonlySet<string>,
+  session = false
 ): QualityHints | undefined {
-  const guide = guideHints(content, kind);
+  const guide = guideHints(content, kind, session);
   const blocks = blockHints(content, verifiedSelectors);
   return guide.length + blocks.length === 0 ? undefined : { guide, blocks };
 }

@@ -68,6 +68,7 @@ describe('pathfinder_create_package author', () => {
   it('writes the supplied author and carries it through the session to finalize', async () => {
     await withServer({}, async (call) => {
       const created = await call('pathfinder_create_package', {
+        kind: 'teach',
         opts: { title: 'Authored', authorName: 'Ada', authorTeam: 'Docs' },
       });
       expect(created.artifact?.manifest?.author).toEqual({ name: 'Ada', team: 'Docs' });
@@ -97,14 +98,14 @@ describe('pathfinder_create_package author', () => {
 
   it('defaults to pathfinder-mcp when no author is supplied', async () => {
     await withServer({}, async (call) => {
-      const created = await call('pathfinder_create_package', { opts: { title: 'Anonymous' } });
+      const created = await call('pathfinder_create_package', { kind: 'reference', opts: { title: 'Anonymous' } });
       expect(created.artifact?.manifest?.author).toEqual({ name: 'pathfinder-mcp' });
     });
   });
 
   it('never reads host identity on a hosted server, even though git is configured', async () => {
     await withServer({}, async (call) => {
-      const created = await call('pathfinder_create_package', { opts: { title: 'Hosted' } });
+      const created = await call('pathfinder_create_package', { kind: 'reference', opts: { title: 'Hosted' } });
       expect(created.artifact?.manifest?.author).toEqual({ name: 'pathfinder-mcp' });
     });
     expect(gitName).not.toHaveBeenCalled();
@@ -112,14 +113,17 @@ describe('pathfinder_create_package author', () => {
 
   it('uses git identity on a stdio-style server when no author is supplied', async () => {
     await withServer({ identityFromEnvironment: true }, async (call) => {
-      const created = await call('pathfinder_create_package', { opts: { title: 'Local' } });
+      const created = await call('pathfinder_create_package', { kind: 'reference', opts: { title: 'Local' } });
       expect(created.artifact?.manifest?.author).toEqual({ name: 'Git User' });
     });
   });
 
   it('lets a supplied author beat git identity on a stdio-style server', async () => {
     await withServer({ identityFromEnvironment: true }, async (call) => {
-      const created = await call('pathfinder_create_package', { opts: { title: 'Local', authorName: 'Ada' } });
+      const created = await call('pathfinder_create_package', {
+        kind: 'reference',
+        opts: { title: 'Local', authorName: 'Ada' },
+      });
       expect(created.artifact?.manifest?.author).toEqual({ name: 'Ada' });
     });
   });
@@ -127,7 +131,7 @@ describe('pathfinder_create_package author', () => {
   it('falls back to pathfinder-mcp on a stdio-style server with no git identity', async () => {
     gitName.mockReturnValue(undefined);
     await withServer({ identityFromEnvironment: true }, async (call) => {
-      const created = await call('pathfinder_create_package', { opts: { title: 'Local' } });
+      const created = await call('pathfinder_create_package', { kind: 'reference', opts: { title: 'Local' } });
       expect(created.artifact?.manifest?.author).toEqual({ name: 'pathfinder-mcp' });
     });
   });

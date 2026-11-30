@@ -53,7 +53,7 @@ async function newHarness(): Promise<{
 }
 
 async function mintSession(call: (n: string, a: Record<string, unknown>) => Promise<ToolPayload>): Promise<string> {
-  const created = await call('pathfinder_create_package', { opts: { title: 'Inspect Test' } });
+  const created = await call('pathfinder_create_package', { kind: 'reference', opts: { title: 'Inspect Test' } });
   if (!created.sessionToken) {
     throw new Error('mint failed');
   }

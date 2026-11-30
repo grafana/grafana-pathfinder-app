@@ -238,7 +238,7 @@ describe('pathfinder_finalize_for_app_platform contract', () => {
           "guide": [
             {
               "code": "KIND_NOT_GIVEN",
-              "steer": "No guide kind was declared, so kind checks were skipped. Declare \`kind\` when you call pathfinder_create_package.",
+              "steer": "No guide kind was given, so kind checks were skipped. Pass \`kind\` to check against it.",
             },
           ],
         },

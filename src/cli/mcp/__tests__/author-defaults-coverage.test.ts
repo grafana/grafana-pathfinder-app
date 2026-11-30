@@ -108,7 +108,7 @@ const PRODUCER_DRIVERS: Record<string, () => Promise<unknown>> = {
     return readPackage(dir).manifest?.author;
   },
   pathfinder_create_package: async () =>
-    authorOf(await callTool('pathfinder_create_package', { opts: { title: 'T' } })),
+    authorOf(await callTool('pathfinder_create_package', { kind: 'reference', opts: { title: 'T' } })),
   pathfinder_finalize_for_app_platform: async () =>
     authorOf(
       await callTool('pathfinder_finalize_for_app_platform', {

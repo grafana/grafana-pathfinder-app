@@ -389,6 +389,7 @@ describe('MCP server', () => {
       expect(schemaFlags.find((flag) => flag.name === 'includeVersion')).toMatchObject({ valueType: 'boolean' });
 
       const rejected = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'Nope', unsupported: true },
       });
       expect(rejected.code).toBe('UNSUPPORTED_PARAMETER');
@@ -402,12 +403,13 @@ describe('MCP server', () => {
   it('rejects a bag missing a Commander-mandatory option', async () => {
     const { client, close } = await spinUp();
     try {
-      const missing = await callTool(client, 'pathfinder_create_package', { opts: {} });
+      const missing = await callTool(client, 'pathfinder_create_package', { kind: 'reference', opts: {} });
       expect(missing.status).toBe('error');
       expect(missing.code).toBe('SCHEMA_VALIDATION');
       expect(missing.message).toMatch(/missing required parameter: title/);
 
       const badEnum = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'Guide', type: 'not-a-type' },
       });
       expect(badEnum.status).toBe('error');
@@ -462,6 +464,7 @@ describe('MCP server', () => {
 
       // 2. create_package — fresh artifact.
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'MCP Smoke Test', type: 'guide' },
       });
       expect(created.status).toBe('ok');
@@ -511,10 +514,34 @@ describe('MCP server', () => {
     }
   });
 
+  it('requires kind on pathfinder_create_package at the MCP schema boundary', async () => {
+    const { client, close } = await spinUp();
+    try {
+      const missing = await client.callTool({
+        name: 'pathfinder_create_package',
+        arguments: { opts: { title: 'No kind' } },
+      });
+      expect(missing.isError).toBe(true);
+      expect(JSON.stringify(missing.content)).toMatch(/kind/);
+
+      const invalid = await client.callTool({
+        name: 'pathfinder_create_package',
+        arguments: { opts: { title: 'Bad kind' }, kind: 'tutorial' },
+      });
+      expect(invalid.isError).toBe(true);
+
+      const tool = (await client.listTools()).tools.find((t) => t.name === 'pathfinder_create_package');
+      expect((tool?.inputSchema as { required?: string[] }).required).toEqual(expect.arrayContaining(['opts', 'kind']));
+    } finally {
+      await close();
+    }
+  });
+
   it('rejects pathfinder_manage_block add-block without type at the MCP schema boundary', async () => {
     const { client, close } = await spinUp();
     try {
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'op check', type: 'guide' },
       });
       const result = await callTool(client, 'pathfinder_manage_block', {
@@ -539,6 +566,7 @@ describe('MCP server', () => {
       const { client, close } = await spinUp();
       try {
         const created = await callTool(client, 'pathfinder_create_package', {
+          kind: 'reference',
           opts: { title: 'container check', type: 'guide' },
         });
         // `conditional` gates on non-empty conditions before the id check.
@@ -560,6 +588,7 @@ describe('MCP server', () => {
     const { client, close } = await spinUp();
     try {
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'retry check', type: 'guide' },
       });
       const first = await callTool(client, 'pathfinder_manage_block', {
@@ -587,6 +616,7 @@ describe('MCP server', () => {
     const { client, close } = await spinUp();
     try {
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'remove check', type: 'guide' },
       });
       const withSection = await callTool(client, 'pathfinder_manage_block', {
@@ -620,6 +650,7 @@ describe('MCP server', () => {
     const { client, close } = await spinUp();
     try {
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'leaf check', type: 'guide' },
       });
       const result = await callTool(client, 'pathfinder_manage_block', {
@@ -702,6 +733,7 @@ describe('MCP server', () => {
     const { client, close } = await spinUp();
     try {
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'filtered parameter', type: 'guide' },
       });
       const result = await callTool(client, 'pathfinder_manage_block', {
@@ -731,6 +763,7 @@ describe('MCP server', () => {
     const { client, close } = await spinUp();
     try {
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'subcommand selector', type: 'guide' },
       });
 
@@ -781,6 +814,7 @@ describe('MCP server', () => {
     const { client, close } = await spinUp();
     try {
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'read check', type: 'guide' },
       });
       expect(created.sessionToken).toBeDefined();
@@ -846,6 +880,7 @@ describe('MCP server', () => {
     const { client, close } = await spinUp();
     try {
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'bad', type: 'guide' },
       });
       const artifact = created.artifact!;
@@ -869,6 +904,7 @@ describe('MCP server', () => {
     const { client, close } = await spinUp();
     try {
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'video test', type: 'guide' },
       });
       const artifact = created.artifact!;
@@ -904,6 +940,7 @@ describe('MCP server', () => {
       expect(flags.find((flag) => flag.name === 'start')).toMatchObject({ valueType: 'number' });
 
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'video start type', type: 'guide' },
       });
       const asString = await callTool(client, 'pathfinder_manage_block', {
@@ -999,6 +1036,7 @@ describe('MCP server', () => {
     const { client, close } = await spinUp();
     try {
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'selector test', type: 'guide' },
       });
       let artifact = created.artifact!;
@@ -1031,6 +1069,7 @@ describe('MCP server', () => {
     const { client, close } = await spinUp();
     try {
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'hint test', type: 'guide' },
       });
       const artifact = created.artifact!;
@@ -1055,6 +1094,7 @@ describe('MCP server', () => {
     const { client, close } = await spinUp();
     try {
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'step test', type: 'guide' },
       });
       let artifact = created.artifact!;
@@ -1087,6 +1127,7 @@ describe('MCP server', () => {
     const { client, close } = await spinUp();
     try {
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'quiz test', type: 'guide' },
       });
       let artifact = created.artifact!;
@@ -1123,6 +1164,7 @@ describe('MCP server', () => {
     const { client, close } = await spinUp();
     try {
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'challenge test', type: 'guide' },
       });
       const withChallenge = await callTool(client, 'pathfinder_manage_block', {
@@ -1158,6 +1200,7 @@ describe('MCP server', () => {
     const { client, close } = await spinUp();
     try {
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'edit test', type: 'guide' },
       });
       let artifact = created.artifact!;
@@ -1189,6 +1232,7 @@ describe('MCP server', () => {
     const { client, close } = await spinUp();
     try {
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'manifest test', type: 'guide' },
       });
       const artifact = created.artifact!;
@@ -1220,6 +1264,7 @@ describe('MCP server', () => {
       });
 
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'targeting test', type: 'guide' },
       });
 

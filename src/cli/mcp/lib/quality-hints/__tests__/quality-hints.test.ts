@@ -221,6 +221,10 @@ describe('kind rules', () => {
     expect(codesWithoutKind).not.toContain('TEACH_NO_QUIZ');
     expect(guideCodes(guide(md('# T')), 'teach')).not.toContain('KIND_NOT_GIVEN');
   });
+
+  it('leaves KIND_NOT_GIVEN out of a session, whose kind was required at creation', () => {
+    expect(guideHints(guide(md('# T')), undefined, true).map((h) => h.code)).not.toContain('KIND_NOT_GIVEN');
+  });
 });
 
 describe('verified selectors', () => {

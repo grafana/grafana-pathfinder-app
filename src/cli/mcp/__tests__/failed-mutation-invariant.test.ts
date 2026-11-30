@@ -82,7 +82,7 @@ describe('P7 failed-mutation invariant — session store unchanged on CLI runner
 
   beforeEach(async () => {
     h = await newHarness();
-    const created = await h.call('pathfinder_create_package', { opts: { title: 'Invariant Test' } });
+    const created = await h.call('pathfinder_create_package', { kind: 'reference', opts: { title: 'Invariant Test' } });
     if (!created.sessionToken) {
       throw new Error('create returned no token');
     }

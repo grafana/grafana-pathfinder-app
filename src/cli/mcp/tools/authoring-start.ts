@@ -46,8 +46,8 @@ const AUTHORING_CONTEXT = {
   product:
     'Grafana Pathfinder is a Grafana plugin that runs interactive, contextual guides as a sidebar in Grafana. A guide is a tree of "blocks" — markdown, interactive UI actions, sections, conditionals, multistep, quizzes, and challenges — stored as JSON.',
   workflow: [
-    '1. Use the writer the user or conversation names (ask if unclear; defaults to pathfinder-mcp). Call pathfinder_create_package with `title`, `authorName` and that `kind` (`authorTeam` if known). Use its sessionToken; ignore the seed artifact.',
-    '2. Decide what kind of guide is being built per `guideShape.decideFirst`.',
+    '1. Decide what kind of guide is being built per `guideShape.decideFirst`. `kind` is required at creation and cannot change.',
+    '2. Use the writer the user or conversation names (ask if unclear; defaults to pathfinder-mcp). Call pathfinder_create_package with `title`, `authorName` and that required `kind` (`authorTeam` if known). Use its sessionToken; ignore the seed artifact.',
     '3. Plan with pathfinder_find_steps (skip it for a `reference` guide): send the independent sub-tasks in one call (up to 8 queries), each Grafana-specific sub-task its own 2-5 word procedure-level query ("create alert rule"), naming third-party products by the Grafana process ("configure contact point"). Gaps and weak matches: see `interactiveRules`.',
     '4. Build with pathfinder_manage_block per `guideShape` and `interactiveRules`: "add-block" | "edit-block" | "remove-block" | "add-step" | "add-choice" | "add-hint". One block per call, addressed by id. Adds append under the parent, so author in display order. Steps, choices and hints are not editable or removable alone: cascade-remove the parent and rebuild. Address each ack\'s `qualityHints` as you build, unless the user asked otherwise.',
     '5. Navigate with the `summary` tree on each ack; read deeper with pathfinder_read_session ("list-blocks" | "get-block" | "get-manifest", {sessionToken}).',

@@ -63,7 +63,8 @@ export function registerValidateTool(
             ? currentQualityHints(
                 resolved.content,
                 resolved.sessionToken ? resolved.sessionKind : kind,
-                getVerifiedSelectors()
+                getVerifiedSelectors(),
+                resolved.sessionToken !== undefined
               )
             : undefined
         );
