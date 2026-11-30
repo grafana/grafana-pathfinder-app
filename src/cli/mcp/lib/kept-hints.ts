@@ -8,7 +8,9 @@ export const KeptHintSchema = z.object({
     .string()
     .min(1)
     .optional()
-    .describe('`blockId` as shown on the hint; required for a block hint, omit it only for a guide hint.'),
+    .describe(
+      '`blockId` as shown on the hint; required whenever the hint shows one, so each keep covers one site. Omit it only for a guide-wide hint that has no `blockId`.'
+    ),
   reason: z.string().trim().min(1).max(MAX_KEEP_REASON).describe('Why this hint is deliberately kept.'),
 });
 
@@ -28,9 +30,11 @@ export interface IgnoredKeep {
   code: string;
   blockId?: string;
   reason: 'no open hint matches' | 'blockId required for a block hint';
+  /** For `blockId required`: what to pass instead. */
+  message?: string;
 }
 
-/** Expands each keep entry to one decision per matching open hint; a block hint is decided only by an entry naming its `blockId`. */
+/** Expands each keep entry to one decision per matching open hint; a hint that has a `blockId` is decided only by an entry naming it, so one reason never covers several sites. */
 export function expandKeptHints(
   open: {
     guide: ReadonlyArray<{ code: string; blockId?: string }>;
@@ -40,16 +44,24 @@ export function expandKeptHints(
 ): { decisions: KeptHint[]; ignored: IgnoredKeep[] } {
   const decisions: KeptHint[] = [];
   const ignored: IgnoredKeep[] = [];
+  const allOpen = [...open.guide, ...open.blocks];
   for (const entry of keep) {
+    const sameCode = allOpen.filter((hint) => hint.code === entry.code);
     const matches = entry.blockId
-      ? [...open.guide, ...open.blocks].filter((hint) => hint.code === entry.code && hint.blockId === entry.blockId)
-      : open.guide.filter((hint) => hint.code === entry.code);
+      ? sameCode.filter((hint) => hint.blockId === entry.blockId)
+      : sameCode.filter((hint) => !hint.blockId);
     if (matches.length === 0) {
-      const needsBlockId = !entry.blockId && open.blocks.some((hint) => hint.code === entry.code);
+      const blockIds = [...new Set(sameCode.flatMap((hint) => (hint.blockId ? [hint.blockId] : [])))];
+      const needsBlockId = !entry.blockId && blockIds.length > 0;
       ignored.push({
         code: entry.code,
         ...(entry.blockId ? { blockId: entry.blockId } : {}),
         reason: needsBlockId ? 'blockId required for a block hint' : 'no open hint matches',
+        ...(needsBlockId
+          ? {
+              message: `${entry.code} is open on ${blockIds.join(', ')}. Pass the blockId of each one you are keeping, with its own reason.`,
+            }
+          : {}),
       });
       continue;
     }

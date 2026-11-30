@@ -393,9 +393,41 @@ describe('quality hints over MCP', () => {
       expect(result.status).toBe('review');
       expect(result.qualityHints.blocks).toEqual(first.qualityHints.blocks);
       expect(result.ignoredKeep).toEqual(
-        keep.map((k) => ({ code: k.code, reason: 'blockId required for a block hint' }))
+        keep.map((k) => ({
+          code: k.code,
+          reason: 'blockId required for a block hint',
+          message: expect.stringContaining('Pass the blockId'),
+        }))
       );
       expect(guideOnly).toBeDefined();
+    });
+
+    it('does not let one code-only keep cover two sections flagged SMALL_SECTION', async () => {
+      await add({ type: 'section', id: 'sec-a', title: 'A' });
+      await add({ type: 'section', id: 'sec-b', title: 'B' });
+      const first = await finalize();
+      const small = first.qualityHints.guide.filter((h: Payload) => h.code === 'SMALL_SECTION');
+      expect(small.map((h: Payload) => h.blockId).sort()).toEqual(['sec-a', 'sec-b']);
+
+      const untargeted = await finalize({ sessionToken: TOKEN, keep: [{ code: 'SMALL_SECTION', reason: 'both' }] });
+      expect(untargeted.status).toBe('review');
+      expect(untargeted.qualityHints.guide.filter((h: Payload) => h.code === 'SMALL_SECTION')).toHaveLength(2);
+      expect(untargeted.ignoredKeep).toEqual([
+        {
+          code: 'SMALL_SECTION',
+          reason: 'blockId required for a block hint',
+          message: expect.stringMatching(/sec-a, sec-b.*Pass the blockId/),
+        },
+      ]);
+
+      const targeted = await finalize({
+        sessionToken: TOKEN,
+        keep: [{ code: 'SMALL_SECTION', blockId: 'sec-a', reason: 'only a' }],
+      });
+      expect(targeted.status).toBe('review');
+      expect(
+        targeted.qualityHints.guide.filter((h: Payload) => h.code === 'SMALL_SECTION').map((h: Payload) => h.blockId)
+      ).toEqual(['sec-b']);
     });
 
     it('decides a block hint with a keep naming its code and blockId', async () => {
@@ -406,27 +438,35 @@ describe('quality hints over MCP', () => {
       expect(ready.ignoredKeep).toBeUndefined();
     });
 
-    it('decides a guide hint with a code-only keep and treats mixed entries per entry', async () => {
-      await add({ type: 'html', content: '<p>x</p>' });
-      const first = await finalize();
-      const guideHint = first.qualityHints.guide.find(
-        (hint: Payload) => !first.qualityHints.blocks.some((b: Payload) => b.code === hint.code)
-      );
-      if (!guideHint) {
-        return;
-      }
+    it('decides a guide-wide hint with a code-only keep and treats mixed entries per entry', async () => {
+      const created = await call('pathfinder_create_package', { kind: 'teach', opts: { title: 'Taught' } });
+      const token = created.sessionToken as string;
+      await call('pathfinder_manage_block', {
+        operation: 'add-block',
+        sessionToken: token,
+        opts: { type: 'html', content: '<p>x</p>' },
+      });
+      const first = await finalize({ sessionToken: token });
+      const guideWide = first.qualityHints.guide.find((hint: Payload) => hint.code === 'TEACH_NO_QUIZ');
+      expect(guideWide?.blockId).toBeUndefined();
       const blockHint = first.qualityHints.blocks[0];
       const result = await finalize({
-        sessionToken: TOKEN,
+        sessionToken: token,
         keep: [
-          { code: guideHint.code, reason: 'guide' },
+          { code: 'TEACH_NO_QUIZ', reason: 'guide' },
           { code: blockHint.code, reason: 'code only' },
         ],
       });
       expect(result.status).toBe('review');
-      expect(result.qualityHints.guide.map((h: Payload) => h.code)).not.toContain(guideHint.code);
+      expect(result.qualityHints.guide.map((h: Payload) => h.code)).not.toContain('TEACH_NO_QUIZ');
       expect(result.qualityHints.blocks).toEqual(first.qualityHints.blocks);
-      expect(result.ignoredKeep).toEqual([{ code: blockHint.code, reason: 'blockId required for a block hint' }]);
+      expect(result.ignoredKeep).toEqual([
+        {
+          code: blockHint.code,
+          reason: 'blockId required for a block hint',
+          message: expect.stringContaining(blockHint.blockId),
+        },
+      ]);
     });
 
     it('stores the expanded decisions so a later call stays decided', async () => {
