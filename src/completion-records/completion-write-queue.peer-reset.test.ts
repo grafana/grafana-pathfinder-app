@@ -5,7 +5,9 @@
  */
 import type { CompletionWriteBody, WriteOutcome } from './completion-write-client';
 import { attemptWriteId, createWriteQueue } from './completion-write-queue';
-import { createCompletionWriteStorage } from './completion-write-storage';
+import { createCompletionWriteStorage, createQueueStorage } from './completion-write-storage';
+import { StorageKeys } from '../lib/storage-keys';
+import { completionEmittedStorage } from '../lib/user-storage';
 
 const OWNER = 'user-7:org-3';
 const ATTEMPT = 'a'.repeat(32);
@@ -111,4 +113,31 @@ it('a peer tab reset is not undone by a lower-progress enqueue of the same attem
   expect(a.sent).not.toContain(fullId);
   a.respondToAll();
   await pass;
+});
+
+it('a withdrawn completion leaves its guide recordable again', async () => {
+  const b = openTab('b');
+  b.queue.clear();
+  const previousBuild = createQueueStorage<CompletionWriteBody>(StorageKeys.COMPLETION_WRITE_QUEUE_PREFIX, OWNER, 'old');
+  const at = Date.parse(COMPLETED_AT);
+  previousBuild.put({ id: 'unstamped-key', body: completionBody(100), attempts: 0, createdAt: at, nextAttemptAt: at });
+  await completionEmittedStorage.markEmitted('guide:bundled:guide');
+
+  await openTab('a').queue.processDue();
+
+  expect(savedIds()).toEqual([]);
+  expect(completionEmittedStorage.isEmitted('guide:bundled:guide')).toBe(false);
+});
+
+it('a completion a peer reset withdrew from memory leaves its guide recordable again', async () => {
+  const a = openTab('a');
+  const b = openTab('b');
+  expect(a.queue.enqueue(completionBody(100), { id: 'held-key' })).toBe(true);
+  b.queue.clear();
+  await completionEmittedStorage.markEmitted('guide:bundled:guide');
+
+  a.queue.enqueue({ ...completionBody(100), guideId: 'other' }, { id: 'other-key' });
+
+  expect(a.queue.snapshot().map((item) => item.id)).toEqual(['other-key']);
+  expect(completionEmittedStorage.isEmitted('guide:bundled:guide')).toBe(false);
 });
