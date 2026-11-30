@@ -642,6 +642,22 @@ describe('quality hints over MCP', () => {
       expect(ready.ignoredKeep).toEqual([{ code: 'NOT_A_HINT', reason: 'no open hint matches' }]);
     });
 
+    it('returns ignoredKeep on ready when no hints are open', async () => {
+      await add({ type: 'markdown', content: '# Title\n\nIntro' });
+      await add({ type: 'html', content: '<p>x</p>' });
+      const first = await finalize();
+      for (const hint of first.qualityHints.blocks) {
+        await call('pathfinder_manage_block', {
+          operation: 'remove-block',
+          sessionToken: TOKEN,
+          opts: { id: hint.blockId },
+        });
+      }
+      const ready = await finalize({ sessionToken: TOKEN, keep: [{ code: 'NOT_A_HINT', reason: 'nope' }] });
+      expect(ready.status).toBe('ready');
+      expect(ready.ignoredKeep).toEqual([{ code: 'NOT_A_HINT', reason: 'no open hint matches' }]);
+    });
+
     it('reviews again when a hint appears after the decisions', async () => {
       await add({ type: 'html', content: '<p>x</p>' });
       const first = await finalize();

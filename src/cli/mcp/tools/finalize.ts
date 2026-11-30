@@ -176,6 +176,9 @@ async function finalizeImpl(args: {
 
   let keptHints: KeptHint[] = [];
   let ignoredKeep: IgnoredKeep[] = [];
+  if (resolved.sessionToken !== undefined && !qualityHints && keep?.length) {
+    ignoredKeep = expandKeptHints({ guide: [], blocks: [] }, keep).ignored;
+  }
   if (resolved.sessionToken !== undefined && qualityHints) {
     const openHints = [...qualityHints.guide, ...qualityHints.blocks];
     const open = new Set(openHints.map(hintKey));
