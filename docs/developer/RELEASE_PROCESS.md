@@ -21,7 +21,7 @@ Shared CD normally leaves the main-branch version unsuffixed, uses a commit suff
 1. Prepare the version/changelog PR from current main and run required source CI. Review compatibility with the SDK backend routes, persisted settings, APIs and external content.
 2. Dispatch **Plugins - CD** with the release branch as input **branch**, **environment=dev**, **docs-only=false**. Record the exact build SHA/version and validate the affected user journey in dev under the operational guide.
 3. Merge the reviewed source PR. Check the resulting main commit and repeat relevant checks if it differs from what was tested.
-4. Dispatch main to **prod** once to publish the release and start its Argo rollout. Follow the SDK rollout order below before merging each frontend deployment PR. The current workflow disables Playwright in CD; its success does not replace browser validation.
+4. Dispatch main to **prod** once to publish the release and start its Argo rollout. Follow the SDK rollout order below before approving production frontend deployment. The current workflow disables Playwright in CD; its success does not replace browser validation.
 5. Verify tag/artifact provenance and complete GitHub release notes/publication after operational verification. Record release and deployment evidence separately.
 
 ### Tag and GitHub release responsibilities
@@ -34,16 +34,16 @@ A deliberate tag push invokes `release.yml` for artifact publication. Use that r
 
 ## Deployment environments
 
-Use **Plugins - CD** for publication and the complete Cloud rollout. A production dispatch publishes to all three catalogs and starts one Argo run through **dev → ops → prod-canary → prod**. Every frontend deployment PR in that run requires a manual merge, including dev/ops. Standalone dev/ops dispatches retain their existing auto-merge behavior.
+Use **Plugins - CD** for publication and the complete Cloud rollout. A production dispatch publishes to all three catalogs and starts one Argo run through **dev → ops → prod-canary → prod**. Dev and ops frontend PRs keep their existing auto-merge behavior. Their frontend and backend updates may reconcile asynchronously. Production canary and production retain their existing Argo approvals and manual frontend PR merges.
 
-### Backend before frontend
+### Production release ordering
 
-1. Merge the reviewed source/version and production configuration PRs. Dispatch **Plugins - CD** with workflow ref and **branch=main**, **environment=prod**, **docs-only=false**. Record the published version, resolved source/tag SHA and artifact provenance. Argo opens the dev frontend deployment PR and waits; opening the PR does not change its pin.
-2. Deploy the same published version to the **dev SDK backend** using reviewed deployment_tools pins and recorded manifests. Wait for reconciliation, verify the running backend and test its routes. Then merge Argo's dev frontend PR and verify the running frontend. Repeat for **ops** when Argo opens that frontend PR.
+1. Merge the reviewed source/version and production configuration PRs. Dispatch **Plugins - CD** with workflow ref and **branch=main**, **environment=prod**, **docs-only=false**. Record the published version, resolved source/tag SHA and artifact provenance. Argo advances dev/ops through their auto-merging frontend PRs, then pauses for production canary approval.
+2. Update the **dev and ops SDK backend** pins and recorded manifests to the same published version through the existing deployment_tools process. Allow frontend and backend updates to reconcile asynchronously, then verify their served versions and end-to-end behavior before proceeding to production. A production dispatch does not itself update these backend pins; they must still be updated separately.
 3. While Argo waits at its **prod-canary approval**, activate/update SDK backends in **prod0 → prod1 → prod2 → prod3 → prod4** and validate each wave. Backend activation also exposes its routes. Keep the currently served frontend compatible throughout. All five backend waves must be ready before frontend canary: frontend cohorts and backend cluster waves are different groupings.
 4. Approve the existing prod-canary Argo step, review/merge its frontend PR, and verify browser journeys and telemetry. After canary acceptance, approve the prod step, merge its frontend PR and verify again. Continue the same Argo run; there is no second publication or promotion workflow.
 
-For **3.0.0**, creating the production backends is the one-time bootstrap. Backend-first deployment remains the release rule afterwards; the workflow does not need to be changed back. The manual PR merge is the readiness gate, not an automated backend health check: the release owner must verify the backend is actually running before merging the frontend PR.
+For **3.0.0**, creating the production backends is the one-time bootstrap. Backend-first deployment remains the production release rule afterwards; the workflow does not need to be changed back. The manual PR merge is the readiness gate, not an automated backend health check: the release owner must verify the backend is actually running before merging the production frontend PR.
 
 The detailed checks and rollback sequence live in the [deployment_tools release guide](https://github.com/grafana/deployment_tools/blob/master/docs/grafana-pathfinder/RELEASE.md). Record previous frontend/backend pins before each change. Actions completion means the Argo run was submitted; PR merge and live reconciliation are separate milestones. Argo's manual PR wait currently times out after 24 hours; if it expires, recover the existing run with the release/platform owner rather than republishing the same version.
 

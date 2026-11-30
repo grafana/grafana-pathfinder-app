@@ -54,8 +54,7 @@ jobs:
       scopes: universal
       grafana-cloud-deployment-type: provisioned
       argo-workflow-slack-channel: '#pathfinder-app-release'
-      # Production runs also visit dev/ops; hold every frontend PR until its SDK backend is ready.
-      auto-merge-environments: ${{ inputs.environment != 'prod' && 'dev,ops' || '' }}
+      auto-merge-environments: dev,ops
       publish-to-catalog-as-pending: false
       # temp disable while https://github.com/grafana/plugin-actions/pull/118 is being fixed
       run-playwright: false
