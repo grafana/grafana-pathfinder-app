@@ -296,6 +296,38 @@ describe('runner', () => {
     expect(mutationQualityHints(guide(), before)?.blocks.map((h) => h.code)).toEqual(['SINGLE_STEP_MULTISTEP']);
   });
 
+  describe('a block that already has an unverified selector', () => {
+    const verified = new Set(['[data-testid="real"]']);
+    const bad = (id: string) => ({ reftarget: `[data-testid="${id}"]` });
+    const newCodes = (before: ContentJson, after: ContentJson) =>
+      mutationQualityHints(before, after, verified)?.blocks.map((h) => `${h.code}@${h.path}`);
+
+    it('reports a second unverified step added to the block', () => {
+      const before = guide(multistep([step(bad('a')), step({ reftarget: '[data-testid="real"]' })]));
+      const after = guide(multistep([step(bad('a')), step({ reftarget: '[data-testid="real"]' }), step(bad('b'))]));
+      expect(newCodes(before, after)).toEqual(['SELECTOR_NOT_VERIFIED@blocks[0].steps[2].reftarget']);
+    });
+
+    it('reports a different invented selector swapped in for the bad one', () => {
+      expect(newCodes(guide(interactive(bad('a'))), guide(interactive(bad('b'))))).toEqual([
+        'SELECTOR_NOT_VERIFIED@blocks[0].reftarget',
+      ]);
+    });
+
+    it('reports a different invented selector on one step of a multistep', () => {
+      const before = guide(multistep([step(bad('a')), step()]));
+      const after = guide(multistep([step(bad('b')), step()]));
+      expect(newCodes(before, after)).toEqual(['SELECTOR_NOT_VERIFIED@blocks[0].steps[0].reftarget']);
+    });
+
+    it('stays quiet when the same bad selector is left alone', () => {
+      const before = guide(interactive(bad('a')));
+      expect(
+        mutationQualityHints(before, guide({ ...interactive(bad('a')), content: 'Click it' }), verified)
+      ).toBeUndefined();
+    });
+  });
+
   it('caps the list and counts what it cut', () => {
     const noisy = guide(...Array.from({ length: 8 }, (_, i) => ({ ...interactive({ action: 'noop' }), id: `n${i}` })));
     const hints = mutationQualityHints(guide(), noisy);

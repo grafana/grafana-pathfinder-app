@@ -1,3 +1,5 @@
+import { readJsonGuideAliasedField } from '../../../../types/json-guide-aliases';
+import type { JsonBlock } from '../../../../types/json-guide.types';
 import type { ContentJson } from '../../../../types/package.types';
 import { BLOCK_SUITES } from './block-rules';
 import { GUIDE_SUITE } from './guide-rules';
@@ -36,8 +38,34 @@ export interface QualityHints {
   more?: number;
 }
 
-export function blockHints(content: ContentJson, verifiedSelectors?: ReadonlySet<string>): BlockHint[] {
-  const hints: BlockHint[] = [];
+const SUB_PATH_TOKEN = /([^.[\]]+)|\[(\d+)\]/g;
+
+/** The string a sub-path such as `steps[1].reftarget` points at, so an edit to that value reads as a new hint; `''` for the block itself. */
+function subjectAt(block: JsonBlock, sub: string): string {
+  const tokens = [...sub.matchAll(SUB_PATH_TOKEN)].map(([, key, index]) => key ?? Number(index));
+  const last = tokens.pop();
+  if (typeof last !== 'string') {
+    return '';
+  }
+  let node: unknown = block;
+  for (const token of tokens) {
+    node = (node as Record<string | number, unknown> | undefined)?.[token];
+  }
+  if (typeof node !== 'object' || node === null) {
+    return '';
+  }
+  const value = readJsonGuideAliasedField(node as Record<string, unknown>, last);
+  return typeof value === 'string' ? value : '';
+}
+
+interface KeyedBlockHint {
+  hint: BlockHint;
+  /** Identifies the flagged site and, for a field-level hint, the value flagged. */
+  key: string;
+}
+
+function keyedBlockHints(content: ContentJson, verifiedSelectors?: ReadonlySet<string>): KeyedBlockHint[] {
+  const hints: KeyedBlockHint[] = [];
   for (const { block, path, ...ctx } of walk(content.blocks)) {
     for (const { appliesTo, rules } of BLOCK_SUITES) {
       if (!appliesTo.has(block.type)) {
@@ -47,12 +75,17 @@ export function blockHints(content: ContentJson, verifiedSelectors?: ReadonlySet
         const result = rule.check(block, { ...ctx, verifiedSelectors });
         const subPaths = result === true ? [''] : result === false ? [] : result;
         for (const sub of subPaths) {
-          hints.push({ blockId: block.id ?? path, path: joinPath(path, sub), code: rule.code, steer: rule.steer });
+          const hint = { blockId: block.id ?? path, path: joinPath(path, sub), code: rule.code, steer: rule.steer };
+          hints.push({ hint, key: JSON.stringify([hint.blockId, hint.code, hint.path, subjectAt(block, sub)]) });
         }
       }
     }
   }
   return hints;
+}
+
+export function blockHints(content: ContentJson, verifiedSelectors?: ReadonlySet<string>): BlockHint[] {
+  return keyedBlockHints(content, verifiedSelectors).map(({ hint }) => hint);
 }
 
 export function guideHints(content: ContentJson, kind?: GuideKind): GuideHint[] {
@@ -68,8 +101,10 @@ export function mutationQualityHints(
   after: ContentJson,
   verifiedSelectors?: ReadonlySet<string>
 ): QualityHints | undefined {
-  const seen = new Set(blockHints(before, verifiedSelectors).map((hint) => `${hint.blockId}:${hint.code}`));
-  const added = blockHints(after, verifiedSelectors).filter((hint) => !seen.has(`${hint.blockId}:${hint.code}`));
+  const seen = new Set(keyedBlockHints(before, verifiedSelectors).map(({ key }) => key));
+  const added = keyedBlockHints(after, verifiedSelectors)
+    .filter(({ key }) => !seen.has(key))
+    .map(({ hint }) => hint);
   const more = added.length - MAX_HINTS;
   return added.length === 0
     ? undefined
