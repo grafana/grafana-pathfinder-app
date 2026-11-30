@@ -115,10 +115,14 @@ it('a peer tab reset is not undone by a lower-progress enqueue of the same attem
   await pass;
 });
 
-it('a withdrawn completion leaves its guide recordable again', async () => {
+it('an unstamped completion written after a reset leaves its guide recordable again', async () => {
   const b = openTab('b');
   b.queue.clear();
-  const previousBuild = createQueueStorage<CompletionWriteBody>(StorageKeys.COMPLETION_WRITE_QUEUE_PREFIX, OWNER, 'old');
+  const previousBuild = createQueueStorage<CompletionWriteBody>(
+    StorageKeys.COMPLETION_WRITE_QUEUE_PREFIX,
+    OWNER,
+    'old'
+  );
   const at = Date.parse(COMPLETED_AT);
   previousBuild.put({ id: 'unstamped-key', body: completionBody(100), attempts: 0, createdAt: at, nextAttemptAt: at });
   await completionEmittedStorage.markEmitted('guide:bundled:guide');
@@ -129,15 +133,33 @@ it('a withdrawn completion leaves its guide recordable again', async () => {
   expect(completionEmittedStorage.isEmitted('guide:bundled:guide')).toBe(false);
 });
 
-it('a completion a peer reset withdrew from memory leaves its guide recordable again', async () => {
+it('withdrawing a pre-reset completion keeps the guard of a post-reset completion of the same guide', async () => {
   const a = openTab('a');
   const b = openTab('b');
-  expect(a.queue.enqueue(completionBody(100), { id: 'held-key' })).toBe(true);
   b.queue.clear();
+  const setItem = Storage.prototype.setItem;
+  const quota = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+    if (key.includes(':item:')) {
+      throw new DOMException('quota', 'QuotaExceededError');
+    }
+    return setItem.call(this, key, value);
+  });
+  expect(a.queue.enqueue(completionBody(100), { id: 'pre-reset-key' })).toBe(false);
+  quota.mockRestore();
+
+  b.queue.clear();
+  expect(b.queue.enqueue(completionBody(100), { id: 'post-reset-key' })).toBe(true);
   await completionEmittedStorage.markEmitted('guide:bundled:guide');
 
   a.queue.enqueue({ ...completionBody(100), guideId: 'other' }, { id: 'other-key' });
+  let drained = false;
+  const pass = a.queue.processDue().then(() => (drained = true));
+  while (!drained) {
+    a.respondToAll();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  await pass;
 
-  expect(a.queue.snapshot().map((item) => item.id)).toEqual(['other-key']);
-  expect(completionEmittedStorage.isEmitted('guide:bundled:guide')).toBe(false);
+  expect([...a.sent].sort()).toEqual(['other-key', 'post-reset-key']);
+  expect(completionEmittedStorage.isEmitted('guide:bundled:guide')).toBe(true);
 });

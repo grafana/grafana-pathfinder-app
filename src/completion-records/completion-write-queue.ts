@@ -106,10 +106,11 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
   let inFlightId: string | null = null;
 
   // A record leaving the queue for a reason that is NOT the backend rejecting
-  // it (eviction over cap, dropped past the retention horizon, withdrawn by a
-  // reset) means the fact was lost, not recorded — the durable guard the recorder set on
-  // enqueue acceptance must not survive that, or the identity becomes
-  // permanently unrecordable for the rest of this browser profile. A
+  // it (eviction over cap, dropped past the retention horizon, an unstamped
+  // row withdrawn after a reset) means the fact was lost, not recorded — the
+  // durable guard the recorder set on enqueue acceptance must not survive
+  // that, or the identity becomes permanently unrecordable for the rest of
+  // this browser profile. A
   // terminal (4xx) drop is deliberately excluded: that record WAS considered
   // and rejected, so the guard staying set is correct.
   //
@@ -139,11 +140,10 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
   // `storage.remove()` calls would be the only mutations happening unleased.
   // The first scheduled drain reconciles instead.
   function refresh(): void {
-    dropWithdrawn();
     const loaded = storage
-      .list((withdrawn) => {
-        if (isQueuedWrite(withdrawn)) {
-          liftGuardFor(withdrawn);
+      .list((unstamped) => {
+        if (isQueuedWrite(unstamped)) {
+          liftGuardFor(unstamped);
         }
       })
       .filter(isQueuedWrite)
@@ -202,9 +202,7 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
 
   // A reset in another tab leaves this tab's memory intact; drop what it withdrew.
   function dropWithdrawn(): void {
-    const withdrawn = items.filter((i) => storage.isWithdrawn(i));
-    items = items.filter((i) => !withdrawn.includes(i));
-    withdrawn.forEach(liftGuardFor);
+    items = items.filter((i) => !storage.isWithdrawn(i));
   }
 
   function isGone(item: QueuedWrite): boolean {
