@@ -376,6 +376,127 @@ describe('quality hints over MCP', () => {
       expect(done.keptHints).toHaveLength(all.length);
     });
 
+    describe('a keep is voided by an edit to the block it judged', () => {
+      const edit = (id: string, content: string) =>
+        call('pathfinder_manage_block', {
+          operation: 'edit-block',
+          sessionToken: TOKEN,
+          opts: { id, content },
+        });
+      const keepFor = (payload: Payload, blockId: string) =>
+        keepAll(payload).filter((k: Payload) => k.blockId === blockId);
+      const openFor = (payload: Payload, blockId: string) =>
+        [...payload.qualityHints.guide, ...payload.qualityHints.blocks].filter((h: Payload) => h.blockId === blockId);
+
+      beforeEach(async () => {
+        await add({ type: 'html', id: 'html-a', content: '<p>a</p>' });
+        await add({ type: 'html', id: 'html-b', content: '<p>b</p>' });
+      });
+
+      it('keeps the decision while the block is untouched, even if another block changes', async () => {
+        const first = await finalize();
+        const kept = await finalize({ sessionToken: TOKEN, keep: keepFor(first, 'html-a') });
+        expect(kept.status).toBe('review');
+        expect(openFor(kept, 'html-a')).toEqual([]);
+        await edit('html-b', '<p>b changed</p>');
+        const again = await finalize();
+        expect(openFor(again, 'html-a')).toEqual([]);
+        expect(openFor(again, 'html-b').length).toBeGreaterThan(0);
+      });
+
+      it('reopens the hint once the kept block is edited, so the agent must re-assert', async () => {
+        const first = await finalize();
+        const keep = keepFor(first, 'html-a');
+        expect(keep.length).toBeGreaterThan(0);
+        await finalize({ sessionToken: TOKEN, keep });
+        await edit('html-a', '<p>a, rewritten</p>');
+        const again = await finalize();
+        expect(again.status).toBe('review');
+        expect(openFor(again, 'html-a').map((h: Payload) => h.code)).toEqual(keep.map((k: Payload) => k.code));
+        const reasserted = await finalize({ sessionToken: TOKEN, keep: [...keep, ...keepFor(first, 'html-b')] });
+        expect(reasserted.status).toBe('ready');
+        expect(reasserted.keptHints.map((k: Payload) => k.blockId)).toContain('html-a');
+      });
+
+      it('does not revive a voided keep when the block is edited back', async () => {
+        const first = await finalize();
+        const keep = keepFor(first, 'html-a');
+        await finalize({ sessionToken: TOKEN, keep });
+        await edit('html-a', '<p>a, rewritten</p>');
+        await finalize();
+        await edit('html-a', '<p>a</p>');
+        const back = await finalize();
+        expect(openFor(back, 'html-a').length).toBeGreaterThan(0);
+      });
+
+      it('never lets the stored fingerprint reach the response', async () => {
+        const first = await finalize();
+        const done = await finalize({ sessionToken: TOKEN, keep: keepAll(first) });
+        expect(done.status).toBe('ready');
+        expect(JSON.stringify(done)).not.toContain('fingerprint');
+      });
+    });
+
+    it('voids a guide-wide keep when the guide changes', async () => {
+      const created = await call('pathfinder_create_package', { kind: 'teach', opts: { title: 'Taught' } });
+      const token = created.sessionToken as string;
+      const addTo = (opts: Record<string, unknown>) =>
+        call('pathfinder_manage_block', { operation: 'add-block', sessionToken: token, opts });
+      await addTo({ type: 'markdown', id: 'intro', content: '# Title\n\nIntro' });
+      await addTo({ type: 'html', id: 'raw', content: '<p>x</p>' });
+      const open = await finalize({ sessionToken: token });
+      const keepGuide = open.qualityHints.guide
+        .filter((h: Payload) => !h.blockId)
+        .map((h: Payload) => ({ code: h.code, reason: 'no quiz wanted' }));
+      expect(keepGuide.map((k: Payload) => k.code)).toContain('TEACH_NO_QUIZ');
+      const partial = await finalize({ sessionToken: token, keep: keepGuide });
+      expect(partial.status).toBe('review');
+      expect(partial.qualityHints.guide.map((h: Payload) => h.code)).not.toContain('TEACH_NO_QUIZ');
+      const unchanged = await finalize({ sessionToken: token });
+      expect(unchanged.qualityHints.guide.map((h: Payload) => h.code)).not.toContain('TEACH_NO_QUIZ');
+      await call('pathfinder_manage_block', {
+        operation: 'edit-block',
+        sessionToken: token,
+        opts: { id: 'intro', content: '# Title\n\nIntro, reworded' },
+      });
+      const reopened = await finalize({ sessionToken: token });
+      expect(reopened.qualityHints.guide.map((h: Payload) => h.code)).toContain('TEACH_NO_QUIZ');
+    });
+
+    it('keys hints by a stable id even when a seeded block had none', async () => {
+      const store = new InMemorySessionStore();
+      const token = 'bbbbbbbbbbbbbbbbbbbbbb';
+      await store.save(
+        token,
+        { content: { id: 'seed', title: 'Seed', blocks: [{ type: 'html', content: '<p>x</p>' }] } as never },
+        SESSION_GENERATION_ABSENT
+      );
+      const seeded = buildServer({ sessionStore: store });
+      const [serverT, clientT] = InMemoryTransport.createLinkedPair();
+      await seeded.connect(serverT);
+      const seededClient = new Client({ name: 'seed-test', version: '0' }, { capabilities: {} });
+      await seededClient.connect(clientT);
+      try {
+        const run = async (name: string, args: Record<string, unknown>): Promise<Payload> => {
+          const result = await seededClient.callTool({ name, arguments: args });
+          const text = (result.content as Array<{ type: string; text: string }>).find((b) => b.type === 'text')?.text;
+          return JSON.parse(text ?? '{}') as Payload;
+        };
+        await run('pathfinder_manage_block', {
+          operation: 'add-block',
+          sessionToken: token,
+          opts: { type: 'markdown', content: 'more' },
+        });
+        const review = await run('pathfinder_finalize_for_app_platform', { sessionToken: token });
+        const ids = review.qualityHints.blocks.map((h: Payload) => h.blockId);
+        expect(ids.length).toBeGreaterThan(0);
+        expect(ids.filter((id: string) => id.startsWith('blocks['))).toEqual([]);
+      } finally {
+        await seededClient.close();
+        await seeded.close();
+      }
+    });
+
     it('reports a keep entry for a hint that is not open as ignoredKeep', async () => {
       await add({ type: 'html', content: '<p>x</p>' });
       const result = await finalize({ sessionToken: TOKEN, keep: [{ code: 'NOT_A_HINT', reason: 'nope' }] });

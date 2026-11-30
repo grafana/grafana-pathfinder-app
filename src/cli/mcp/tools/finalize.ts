@@ -44,6 +44,9 @@ import {
   hintKey,
   KeptHintSchema,
   mergeKeptHints,
+  validKeptHints,
+  withFingerprint,
+  withoutFingerprint,
   type IgnoredKeep,
   type KeptHint,
 } from '../lib/kept-hints';
@@ -172,14 +175,15 @@ async function finalizeImpl(args: {
     const open = new Set(openHints.map(hintKey));
     const expanded = expandKeptHints(qualityHints, keep ?? []);
     ignoredKeep = expanded.ignored;
-    const decisions = mergeKeptHints(resolved.sessionKeptHints, expanded.decisions).filter((kept) =>
-      open.has(hintKey(kept))
+    // A keep holds only while the block it judged is unchanged; an edited block must be re-asserted.
+    const stored = mergeKeptHints(
+      validKeptHints(content, resolved.sessionKeptHints),
+      expanded.decisions.map((decision) => withFingerprint(content, decision))
     );
+    const decisions = stored.filter((kept) => open.has(hintKey(kept)));
     const decided = new Set(decisions.map(hintKey));
     if (decided.size < open.size) {
-      if (expanded.decisions.length > 0) {
-        await sessionStore.recordKeptHints(resolved.sessionToken, expanded.decisions);
-      }
+      await sessionStore.recordKeptHints(resolved.sessionToken, stored);
       const undecided: QualityHints = {
         guide: qualityHints.guide.filter((hint) => !decided.has(hintKey(hint))),
         blocks: qualityHints.blocks.filter((hint) => !decided.has(hintKey(hint))),
@@ -193,7 +197,7 @@ async function finalizeImpl(args: {
         })
       );
     }
-    keptHints = decisions;
+    keptHints = decisions.map(withoutFingerprint);
   }
 
   // Filled after validation, so missing metadata can never make a guide invalid.

@@ -6,7 +6,7 @@
  */
 
 import type { ContentJson, ManifestJson } from '../../../types/package.types';
-import { mergeKeptHints, type KeptHint } from './kept-hints';
+import type { StoredKeptHint } from './kept-hints';
 import type { GuideKind } from './quality-hints';
 
 export interface SessionArtifact {
@@ -20,8 +20,8 @@ export interface LoadedSession {
   generation: number;
   /** Declared once at creation; kept beside the artifact so it never reaches the published guide. */
   kind?: GuideKind;
-  /** Hints the author deliberately kept at finalize; stored beside the artifact and across later saves. */
-  keptHints?: KeptHint[];
+  /** Hints the author deliberately kept at finalize; stored beside the artifact and across later saves. Each carries a hash of the content it judged, so a later edit voids it. */
+  keptHints?: StoredKeptHint[];
 }
 
 export interface SaveResult {
@@ -69,8 +69,8 @@ export interface SessionStore {
    */
   save(token: string, artifact: SessionArtifact, ifGenerationMatch: number, kind?: GuideKind): Promise<SaveResult>;
 
-  /** Merge kept-hint decisions into the session, keyed by code + blockId; no-op for an absent session, no generation bump. */
-  recordKeptHints(token: string, kept: KeptHint[]): Promise<void>;
+  /** Replace the session's kept-hint decisions; no-op for an absent session, no generation bump. */
+  recordKeptHints(token: string, kept: StoredKeptHint[]): Promise<void>;
 
   /** Remove the session; idempotent. `ifGenerationMatch` is reserved for a future precondition-gated backend (in-memory ignores it). */
   delete(token: string, ifGenerationMatch?: number): Promise<void>;
@@ -190,10 +190,10 @@ export class InMemorySessionStore implements SessionStore, SessionPinStore {
     return { generation: nextGeneration };
   }
 
-  async recordKeptHints(token: string, kept: KeptHint[]): Promise<void> {
+  async recordKeptHints(token: string, kept: StoredKeptHint[]): Promise<void> {
     const entry = this.liveEntry(token);
     if (entry) {
-      entry.keptHints = mergeKeptHints(entry.keptHints, kept);
+      entry.keptHints = kept;
     }
   }
 

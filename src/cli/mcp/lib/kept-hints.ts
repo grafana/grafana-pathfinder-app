@@ -1,4 +1,10 @@
+import * as crypto from 'node:crypto';
+
 import { z } from 'zod';
+
+import type { ContentJson } from '../../../types/package.types';
+import { canonicalize } from '../../utils/etag';
+import { walk } from './quality-hints/suite';
 
 export const MAX_KEEP_REASON = 200;
 
@@ -18,8 +24,43 @@ export type KeptHint = z.infer<typeof KeptHintSchema>;
 
 export const hintKey = (hint: { code: string; blockId?: string }): string => `${hint.code}:${hint.blockId ?? ''}`;
 
-export function mergeKeptHints(stored: readonly KeptHint[] | undefined, passed: readonly KeptHint[]): KeptHint[] {
-  const byKey = new Map<string, KeptHint>();
+/** A kept decision as stored in the session, with a hash of the content it judged. */
+export interface StoredKeptHint extends KeptHint {
+  fingerprint: string;
+}
+
+const hash = (value: unknown): string => crypto.createHash('sha256').update(canonicalize(value)).digest('hex');
+
+/**
+ * Hash of what a keep judged: the block it names (children included), or the whole guide for a guide-wide hint,
+ * which has no block to scope to. Blocks are found by the same `id ?? path` key a hint carries.
+ */
+export function keepFingerprint(content: ContentJson, hint: { blockId?: string }): string {
+  if (!hint.blockId) {
+    return hash(content);
+  }
+  for (const { block, path } of walk(content.blocks)) {
+    if ((block.id ?? path) === hint.blockId) {
+      return hash(block);
+    }
+  }
+  return '';
+}
+
+export const withFingerprint = (content: ContentJson, kept: KeptHint): StoredKeptHint => ({
+  ...kept,
+  fingerprint: keepFingerprint(content, kept),
+});
+
+export const withoutFingerprint = ({ fingerprint: _fingerprint, ...kept }: StoredKeptHint): KeptHint => kept;
+
+/** The stored keeps whose block (or, for a guide-wide keep, guide) is unchanged; the rest must be re-asserted. */
+export function validKeptHints(content: ContentJson, stored: readonly StoredKeptHint[] | undefined): StoredKeptHint[] {
+  return (stored ?? []).filter((kept) => kept.fingerprint === keepFingerprint(content, kept));
+}
+
+export function mergeKeptHints<T extends KeptHint>(stored: readonly T[] | undefined, passed: readonly T[]): T[] {
+  const byKey = new Map<string, T>();
   for (const kept of [...(stored ?? []), ...passed]) {
     byKey.set(hintKey(kept), kept);
   }

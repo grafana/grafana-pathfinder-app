@@ -1,4 +1,5 @@
-import { expandKeptHints } from '../kept-hints';
+import type { ContentJson } from '../../../../types/package.types';
+import { expandKeptHints, keepFingerprint, validKeptHints, withFingerprint, withoutFingerprint } from '../kept-hints';
 
 const open = (
   guide: Array<{ code: string; blockId?: string }>,
@@ -52,5 +53,48 @@ describe('expandKeptHints', () => {
   it('reports a keep for a code that is not open', () => {
     const { ignored } = expandKeptHints(open([]), [{ code: 'NOPE', blockId: 'x', reason: 'r' }]);
     expect(ignored).toEqual([{ code: 'NOPE', blockId: 'x', reason: 'no open hint matches' }]);
+  });
+});
+
+describe('keep fingerprints', () => {
+  const guide = (...blocks: unknown[]) => ({ id: 'g', title: 'G', blocks }) as unknown as ContentJson;
+  const html = (id: string, content: string) => ({ type: 'html', id, content });
+
+  it('changes when the kept block changes and not when a sibling does', () => {
+    const base = keepFingerprint(guide(html('a', 'x'), html('b', 'y')), { blockId: 'a' });
+    expect(keepFingerprint(guide(html('a', 'x'), html('b', 'changed')), { blockId: 'a' })).toBe(base);
+    expect(keepFingerprint(guide(html('a', 'edited'), html('b', 'y')), { blockId: 'a' })).not.toBe(base);
+  });
+
+  it('covers a container keep through its children', () => {
+    const section = (inner: string) => ({ type: 'section', id: 's', blocks: [html('c', inner)] });
+    expect(keepFingerprint(guide(section('1')), { blockId: 's' })).not.toBe(
+      keepFingerprint(guide(section('2')), { blockId: 's' })
+    );
+  });
+
+  it('finds an id-less block by the path its hint is keyed on, so a reorder voids the keep', () => {
+    const idless = (content: string) => ({ type: 'html', content });
+    const before = guide(idless('x'), idless('y'));
+    const kept = withFingerprint(before, { code: 'C', blockId: 'blocks[1]', reason: 'r' });
+    expect(validKeptHints(before, [kept])).toHaveLength(1);
+    expect(validKeptHints(guide(idless('y'), idless('x')), [kept])).toEqual([]);
+  });
+
+  it('covers the whole guide for a guide-wide keep', () => {
+    const kept = withFingerprint(guide(html('a', 'x')), { code: 'TEACH_NO_QUIZ', reason: 'r' });
+    expect(validKeptHints(guide(html('a', 'x')), [kept])).toHaveLength(1);
+    expect(validKeptHints(guide(html('a', 'x'), html('b', 'y')), [kept])).toEqual([]);
+  });
+
+  it('is not fooled by key order and strips cleanly', () => {
+    const one = guide({ type: 'html', id: 'a', content: 'x' });
+    const two = guide({ content: 'x', id: 'a', type: 'html' });
+    expect(keepFingerprint(one, { blockId: 'a' })).toBe(keepFingerprint(two, { blockId: 'a' }));
+    expect(withoutFingerprint(withFingerprint(one, { code: 'C', blockId: 'a', reason: 'r' }))).toEqual({
+      code: 'C',
+      blockId: 'a',
+      reason: 'r',
+    });
   });
 });

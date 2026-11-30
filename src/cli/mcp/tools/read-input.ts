@@ -7,7 +7,7 @@
  */
 
 import type { ContentJson, ManifestJson } from '../../../types/package.types';
-import type { KeptHint } from '../lib/kept-hints';
+import type { StoredKeptHint } from '../lib/kept-hints';
 import type { GuideKind } from '../lib/quality-hints';
 import { enforceMcpSessionPin } from '../lib/session-pin';
 import { normalizeSessionToken } from '../lib/session-token';
@@ -30,7 +30,7 @@ export type ReadInputResolution =
       /** Session mode only: the kind declared at creation. */
       sessionKind?: GuideKind;
       /** Session mode only: hints already kept with a reason. */
-      sessionKeptHints?: KeptHint[];
+      sessionKeptHints?: StoredKeptHint[];
     }
   | {
       ok: false;
