@@ -192,7 +192,21 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
         );
   }
 
+  // A reset in another tab leaves this tab's memory intact; drop what it withdrew.
+  function dropWithdrawn(): void {
+    items = items.filter((i) => !storage.isWithdrawn(i));
+  }
+
+  function isGone(item: QueuedWrite): boolean {
+    if (storage.isWithdrawn(item)) {
+      dropWithdrawn();
+      return true;
+    }
+    return !items.some((i) => i.id === item.id);
+  }
+
   function enqueue(body: CompletionWriteBody, options: EnqueueOptions = {}): boolean {
+    dropWithdrawn();
     const covering =
       body.attemptId === undefined
         ? undefined
@@ -216,7 +230,15 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
           ? Math.min(...older.map((i) => i.nextAttemptAt))
           : createdAt + partialDebounceMs
         : createdAt;
-    const item = { id: options.id ?? nextId(), body, attempts: 0, createdAt, nextAttemptAt };
+    const gen = storage.generation();
+    const item: QueuedWrite = {
+      id: options.id ?? nextId(),
+      body,
+      attempts: 0,
+      createdAt,
+      nextAttemptAt,
+      ...(gen === undefined ? {} : { gen }),
+    };
     // Never delete accepted data until its replacement is durable.
     if (!storage.put(item)) {
       return false;
@@ -274,7 +296,7 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
       // `items` can be mutated mid-drain (a concurrent enqueue evicts, or a
       // storage-event refresh replaces it); match by id so an item removed
       // since the snapshot is skipped rather than double-sent.
-      if (!items.some((i) => i.id === item.id)) {
+      if (isGone(item)) {
         continue;
       }
       // Drop records past the retention horizon rather than POST a guaranteed
@@ -357,10 +379,10 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
         reportCompletionWriteDegradation('terminal-drop');
         continue;
       }
-      // Re-check membership before re-persisting: `clear()` (a progress reset)
-      // or an eviction can land while the POST is in flight, and an unguarded
-      // put would resurrect a record that is no longer in the queue.
-      if (!items.some((i) => i.id === item.id)) {
+      // Re-check before re-persisting: a progress reset in any tab, or an
+      // eviction, can land while the POST is in flight, and an unguarded put
+      // would resurrect a record that is no longer in the queue.
+      if (isGone(item)) {
         continue;
       }
       item.attempts += 1;

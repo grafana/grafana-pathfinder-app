@@ -81,6 +81,8 @@ function makeStorage(items = new Map<string, QueuedWrite>()) {
       return true;
     },
     isDurable: (id) => items.has(id),
+    generation: () => undefined,
+    isWithdrawn: () => false,
     remove: (id) => {
       items.delete(id);
       listeners.forEach((listener) => listener());
@@ -479,6 +481,8 @@ function makeLeasedStorage(
       return true;
     },
     isDurable: (id) => items.has(id),
+    generation: () => undefined,
+    isWithdrawn: () => false,
     remove: (id) => {
       items.delete(id);
       listeners.forEach((l) => l());

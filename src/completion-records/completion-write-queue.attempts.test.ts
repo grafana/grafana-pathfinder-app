@@ -54,6 +54,8 @@ function makeStorage() {
       return true;
     },
     isDurable: (id) => items.has(id),
+    generation: () => undefined,
+    isWithdrawn: () => false,
     remove: (id) => {
       items.delete(id);
     },
