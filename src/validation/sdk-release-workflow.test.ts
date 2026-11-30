@@ -20,7 +20,10 @@ type Workflow = {
     'update-plugin-version': {
       if: string;
       strategy: { 'fail-fast': boolean; matrix: { environment: string } };
-      steps: Array<{ run?: string; with?: Record<string, string> }>;
+      steps: Array<{
+        run?: string;
+        with?: { workflow_template: string; parameters: string; namespace: string; instance: string };
+      }>;
     };
   };
 };
@@ -48,7 +51,13 @@ function evaluate(expression: string, inputs: Inputs, result: string, cancelled 
     cancelled: () => cancelled,
     fromJSON: JSON.parse,
     format: (value: string, ...args: string[]) =>
-      value.replace(/\{(\d+)\}/g, (_, index: string) => args[Number(index)]),
+      value.replace(/\{(\d+)\}/g, (_, index: string) => {
+        const argument = args[Number(index)];
+        if (argument === undefined) {
+          throw new Error(`Missing format argument ${index}`);
+        }
+        return argument;
+      }),
   });
 }
 
