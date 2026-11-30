@@ -666,6 +666,20 @@ export class GuidedHandler {
     }
 
     if (targetElements.length > 1) {
+      const visibleRadio = targetElements.find((element) => {
+        if (!element.closest('[role="radiogroup"]')) {
+          return false;
+        }
+        for (let ancestor: HTMLElement | null = element; ancestor; ancestor = ancestor.parentElement) {
+          if (getComputedStyle(ancestor).display === 'none') {
+            return false;
+          }
+        }
+        return true;
+      });
+      if (visibleRadio) {
+        return visibleRadio;
+      }
       logger.warn(`Multiple elements found matching selector: ${resolvedSelector}, using first element`);
     }
 

@@ -76,6 +76,17 @@ it.each(['empty_editor', 'editor_menu', 'recommender'] as const)(
   }
 );
 
+it('preserves the active companion session when reopened', () => {
+  openAuthoringGuide();
+  const activeTab = getCompanionGuide();
+  const listener = jest.fn();
+  const unsubscribe = subscribeCompanionGuide(listener);
+  openAuthoringGuide();
+  expect(getCompanionGuide()).toBe(activeTab);
+  expect(listener).not.toHaveBeenCalled();
+  unsubscribe();
+});
+
 it('keeps publishing out of executable lesson actions', () => {
   openAuthoringGuide();
   const guide = JSON.parse(getCompanionGuide()!.content!.content);

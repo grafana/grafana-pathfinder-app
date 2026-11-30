@@ -1,6 +1,7 @@
 import type { Locator } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { testIds } from '../src/constants/testIds';
+import { StorageKeys, buildVersionedSectionStorageKey } from '../src/lib/storage-keys';
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('grafana.openfeature.pathfinder.authoring-guide', 'true'));
@@ -91,9 +92,7 @@ test('the bundled lesson teaches recording and preview in the real editor', asyn
   const form = page.getByTestId(testIds.blockEditor.blockFormModal);
   const clickGuided = async (target: Locator, description: string) => {
     await expect(instruction).toContainText(description);
-    if (description !== 'Select Preview') {
-      await expect(target).toHaveClass(/interactive-guided-active/);
-    }
+    await expect(target).toHaveClass(/interactive-guided-active/);
     await target.click();
   };
   const improve = floating.locator('[data-interactive-section][id$="improve-the-recording"]');
@@ -143,6 +142,14 @@ test('the bundled lesson teaches recording and preview in the real editor', asyn
   await preview.getByRole('button', { name: /Start guided interaction/ }).click();
   await clickGuided(page.getByRole('button', { name: 'Clear', exact: true }), 'Clear the dashboard search filter');
   await clickGuided(modes.getByRole('radio', { name: 'Preview', exact: true }), 'Select Preview');
+  await expect(modes.getByRole('radio', { name: 'Preview', exact: true })).toBeChecked();
+  await expect(page.getByLabel('Guide title', { exact: true })).toHaveCount(0);
+  const previewProgress = buildVersionedSectionStorageKey(
+    StorageKeys.INTERACTIVE_STEPS_PREFIX,
+    'bundled:create-your-first-guide',
+    'try-the-guide'
+  );
+  await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), previewProgress)).toContain('preview-your-guide');
   const searchAction = editor.locator('[data-targetaction="formfill"]');
   await searchAction.getByRole('button', { name: 'Show me', exact: true }).click();
   await searchAction.getByRole('button', { name: 'Do it', exact: true }).click();
@@ -206,6 +213,7 @@ test('the authoring recommendation opens the floating lesson and docked editor',
   await page.getByRole('button', { name: 'Close Welcome to Grafana', exact: true }).click();
   await page.getByTestId(testIds.docsPanel.recommendationsTab).click();
   await page.getByText('Create your first interactive guide', { exact: true }).click();
+  await page.getByRole('button', { name: 'Start guide', exact: true }).click();
   if (process.env.AUTHORING_EVIDENCE) {
     await page.screenshot({ path: `${process.env.AUTHORING_EVIDENCE}/recommendation-after-click.png`, fullPage: true });
   }

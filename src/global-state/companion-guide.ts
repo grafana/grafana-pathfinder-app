@@ -13,7 +13,9 @@ export function openAuthoringGuide(source: Exclude<AuthoringGuideOpenSource, 'di
   if (!isAuthoringGuideAvailable(AUTHORING_GUIDE_URI)) {
     return;
   }
-  const alreadyOpen = guide !== null;
+  if (guide) {
+    return;
+  }
   const url = `${AUTHORING_GUIDE_URI}/${CANONICAL_CONTENT_FILE}`;
   guide = {
     id: 'authoring-instructions',
@@ -33,9 +35,7 @@ export function openAuthoringGuide(source: Exclude<AuthoringGuideOpenSource, 'di
     },
   };
   document.dispatchEvent(new CustomEvent(COMPANION_GUIDE_CHANGE_EVENT, { detail: { open: true } }));
-  if (!alreadyOpen) {
-    reportAuthoringGuideOpened(url, source);
-  }
+  reportAuthoringGuideOpened(url, source);
 }
 
 export function closeCompanionGuide(): void {
