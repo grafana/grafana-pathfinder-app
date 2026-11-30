@@ -46,6 +46,7 @@ jobs:
     outputs:
       commit: ${{ steps.source.outputs.commit }}
       timestamp: ${{ steps.source.outputs.timestamp }}
+      expected-version: ${{ steps.source.outputs.expected-version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -99,6 +100,10 @@ jobs:
               fi
             fi
           fi
+          if [[ "$DOCS_ONLY" == false && -z "$EXISTING_VERSION" && -z "$RELEASE" ]]; then
+            if [[ "$ENVIRONMENT" != prod ]]; then version+="+$commit"; fi
+            echo "expected-version=$version" >> "$GITHUB_OUTPUT"
+          fi
           echo "timestamp=$(git show -s --format=%cI HEAD)" >> "$GITHUB_OUTPUT"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
@@ -139,12 +144,14 @@ jobs:
         env:
           EXISTING_VERSION: ${{ inputs.sdk-only-version || inputs.existing-release }}
           PLUGIN: ${{ needs.cd.outputs.plugin }}
+          EXPECTED_VERSION: ${{ needs.prepare.outputs.expected-version }}
           ENVIRONMENT: ${{ inputs.environment }}
         run: |
           set -euo pipefail
           version=$EXISTING_VERSION
           if [[ -z "$version" ]]; then
             version=$(jq -er 'select(.id == "grafana-pathfinder-app") | .version | strings | select(length > 0)' <<< "$PLUGIN")
+            [[ "$version" == "$EXPECTED_VERSION" ]] || { echo "::error::Published version differs from the selected source."; exit 1; }
           fi
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$ ]]
           [[ "$ENVIRONMENT" != prod || "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -156,7 +163,7 @@ jobs:
           esac
           plugin=grafana-pathfinder-app
           archive="$RUNNER_TEMP/pathfinder.zip"
-          curl --fail --silent --show-error --location --retry 3 \
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-max-time 120 \
             "https://storage.googleapis.com/$bucket/$plugin/release/$version/$plugin-$version.linux-amd64.zip" -o "$archive"
           unzip -p "$archive" "$plugin/plugin.json" | jq -e --arg id "$plugin" --arg version "$version" '
             .id == $id and .info.version == $version and .backend == true and .executable == ("gpx_" + $id)
