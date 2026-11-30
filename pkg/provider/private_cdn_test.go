@@ -163,8 +163,43 @@ func TestPrivateCDNDisabledRoutesAreRegistered(t *testing.T) {
 			req.Path = "backend/private-cdn/" + tc.operation
 			w := httptest.NewRecorder()
 			require.NoError(t, application.CallCustomRoute(privateCDNIdentity("stacks-1", "user:one", "trusted"), w, req))
-			require.Equal(t, 503, w.Code)
-			require.Contains(t, w.Body.String(), "private-cdn-unavailable")
+			require.Equal(t, "no-store", w.Header().Get("Cache-Control"))
+			if tc.operation == "catalogue" {
+				require.Equal(t, http.StatusOK, w.Code)
+				require.JSONEq(t, `{"entries":[]}`, w.Body.String())
+			} else {
+				require.Equal(t, http.StatusServiceUnavailable, w.Code)
+				require.Contains(t, w.Body.String(), "private-cdn-unavailable")
+			}
+		})
+	}
+}
+
+func TestPrivateCDNDisabledCatalogueRejectsInvalidRequests(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, subject, identityNamespace, token, method, query string
+		status                                                 int
+	}{
+		{name: "anonymous", status: http.StatusUnauthorized},
+		{name: "cross namespace", subject: "user:one", identityNamespace: "stacks-2", token: "trusted", status: http.StatusForbidden},
+		{name: "no delegation", subject: "user:one", identityNamespace: "stacks-1", status: http.StatusForbidden},
+		{name: "service account", subject: "service-account:one", identityNamespace: "stacks-1", token: "trusted", status: http.StatusForbidden},
+		{name: "wrong method", subject: "user:one", identityNamespace: "stacks-1", token: "trusted", method: "POST", status: http.StatusMethodNotAllowed},
+		{name: "query override", subject: "user:one", identityNamespace: "stacks-1", token: "trusted", method: "GET", query: "namespace=stacks-2", status: http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			if tc.subject != "" {
+				ctx = privateCDNIdentity(tc.identityNamespace, tc.subject, tc.token)
+			}
+			req := privateCDNRequest(tc.method, "stacks-1", "")
+			req.URL.RawQuery = tc.query
+			w := httptest.NewRecorder()
+			require.NoError(t, privateCDNHandler(nil, "catalogue")(ctx, w, req))
+			require.Equal(t, tc.status, w.Code)
+			require.Equal(t, "no-store", w.Header().Get("Cache-Control"))
 		})
 	}
 }

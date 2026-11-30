@@ -229,6 +229,24 @@ it('removes a private CDN guide after access is withdrawn and the catalogue is r
   expect(result.current.items.some((item) => item.source === 'private-cdn')).toBe(false);
 });
 
+it('does not hold public and organization loading open while the private catalogue is pending', async () => {
+  let finish!: (entries: Awaited<ReturnType<typeof fetchPrivateCDNCatalogue>>) => void;
+  jest.mocked(fetchPrivateCDNCatalogue).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    })
+  );
+  const { result } = renderHook(usePackageCatalog);
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(result.current.items.some((item) => item.id === 'first-dashboard')).toBe(true);
+  expect(result.current.items.some((item) => item.source === 'private-cdn')).toBe(false);
+  await act(async () => {
+    finish([{ id: 'builders-observability-foundations', title: 'Private guide', source: 'private-cdn' }]);
+  });
+  expect(result.current.items.some((item) => item.source === 'private-cdn')).toBe(true);
+  expect(result.current.loading).toBe(false);
+});
+
 it('fetches only public packages in public-only mode', async () => {
   jest.clearAllMocks();
   const { result } = renderHook(() => usePackageCatalog({ publicOnly: true }));

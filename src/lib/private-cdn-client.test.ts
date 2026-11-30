@@ -85,7 +85,39 @@ it.each([
   expect(fetchAsset).not.toHaveBeenCalled();
 });
 
-it('rejects an expired signed URL before the asset request', async () => {
+it.each([-60, 0, 15, 60])(
+  'leaves expiry enforcement to the edge with a browser clock offset of %i seconds',
+  async (offset) => {
+    const serverNow = 1800000000;
+    const expiresAt = serverNow + 15;
+    const url = signedUrl.replace('9999999999', String(expiresAt));
+    const clock = jest.spyOn(Date, 'now').mockReturnValue((serverNow + offset) * 1000);
+    try {
+      backendFetch.mockReturnValue(of({ data: { url, expiresAt, source: 'private-cdn' } }));
+      fetchAsset.mockResolvedValue({ ok: true, text: async () => '{"id":"guide"}' });
+      expect(await fetchPrivateCDNContent()).toBe('{"id":"guide"}');
+      expect(fetchAsset).toHaveBeenCalledWith(url, expect.anything());
+    } finally {
+      clock.mockRestore();
+    }
+  }
+);
+
+it('fails closed when the edge rejects an expired URL', async () => {
+  backendFetch.mockReturnValue(of({ data: { url: signedUrl, expiresAt: 9999999999, source: 'private-cdn' } }));
+  fetchAsset.mockResolvedValue({ ok: false, status: 403 });
+  await expect(fetchPrivateCDNContent()).rejects.toThrow('Private guide is unavailable');
+  expect(fetchAsset).toHaveBeenCalledTimes(1);
+  expect(backendFetch).toHaveBeenCalledTimes(1);
+});
+
+it.each([undefined, '9999999999', 1.5, NaN])('rejects a malformed expiry %s', async (expiresAt) => {
+  backendFetch.mockReturnValue(of({ data: { url: signedUrl, expiresAt, source: 'private-cdn' } }));
+  await expect(fetchPrivateCDNContent()).rejects.toThrow('Private guide is unavailable');
+  expect(fetchAsset).not.toHaveBeenCalled();
+});
+
+it('rejects an expiry that does not match the URL', async () => {
   backendFetch.mockReturnValue(of({ data: { url: signedUrl, expiresAt: 1, source: 'private-cdn' } }));
   await expect(fetchPrivateCDNContent()).rejects.toThrow('Private guide is unavailable');
   expect(fetchAsset).not.toHaveBeenCalled();

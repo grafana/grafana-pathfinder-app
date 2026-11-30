@@ -94,6 +94,15 @@ func privateCDNHandler(client *privateCDNClient, operation string) simple.AppCus
 			return fail(http.StatusForbidden, "identity-unavailable")
 		}
 		if client == nil {
+			if operation == "catalogue" {
+				if req.Method != http.MethodGet {
+					return fail(http.StatusMethodNotAllowed, "method-not-allowed")
+				}
+				if req.URL != nil && (req.URL.RawQuery != "" || req.URL.RawPath != "") {
+					return fail(http.StatusBadRequest, "invalid-request")
+				}
+				return json.NewEncoder(w).Encode(map[string]any{"entries": []privateCDNEntry{}})
+			}
 			return fail(http.StatusServiceUnavailable, "private-cdn-unavailable")
 		}
 		if namespace != client.namespace {

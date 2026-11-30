@@ -61,7 +61,7 @@ export function usePackageCatalog(
     loading: boolean;
     unavailable: boolean;
   }>();
-  const [privateCDN, setPrivateCDN] = useState<{ scope: string; items: CatalogPackage[]; loading: boolean }>();
+  const [privateCDN, setPrivateCDN] = useState<{ scope: string; items: CatalogPackage[] }>();
 
   useEffect(() => {
     if (!publicEnabled) {
@@ -134,7 +134,6 @@ export function usePackageCatalog(
       if (!cancelled) {
         setPrivateCDN({
           scope,
-          loading: false,
           items: entries.map(({ id, title }) => ({
             key: `private-cdn:${id}`,
             id,
@@ -157,7 +156,6 @@ export function usePackageCatalog(
   const retry = useCallback(() => {
     setOnline((current) => (current ? { ...current, loading: true } : current));
     setOrganization((current) => (current ? { ...current, loading: true } : current));
-    setPrivateCDN((current) => (current ? { ...current, loading: true } : current));
     setRevision((value) => value + 1);
   }, []);
   const items = useMemo(() => {
@@ -174,8 +172,7 @@ export function usePackageCatalog(
     items,
     loading:
       (publicEnabled && (currentPublic?.loading ?? true)) ||
-      (enabled && !publicOnly && (currentPrivate?.loading ?? true)) ||
-      (enabled && !publicOnly && (currentCDN?.loading ?? true)),
+      (enabled && !publicOnly && (currentPrivate?.loading ?? true)),
     publicUnavailable: currentPublic?.unavailable ?? false,
     privateUnavailable: currentPrivate?.unavailable ?? false,
     retry,

@@ -47,11 +47,7 @@ export async function fetchPrivateCDNContent(): Promise<string> {
     })
   );
   const signed = response.data;
-  if (
-    signed?.source !== 'private-cdn' ||
-    !Number.isInteger(signed.expiresAt) ||
-    signed.expiresAt * 1000 <= Date.now()
-  ) {
+  if (signed?.source !== 'private-cdn' || !Number.isInteger(signed.expiresAt)) {
     throw new Error('Private guide is unavailable');
   }
   let url: URL;

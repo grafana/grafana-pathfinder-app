@@ -227,7 +227,8 @@ The `backend/private-cdn/identity`, `backend/private-cdn/catalogue`, and `backen
 They do not use the public recommendation cache.
 `PATHFINDER_PRIVATE_CDN_NAMESPACE` enables the routes for one concrete stack namespace.
 The routes reject all other namespaces.
-An unset namespace disables the routes.
+With no configured namespace, the catalogue route returns HTTP 200 with an empty `entries` array for a verified caller.
+The identity and sign routes return HTTP 503.
 Invalid private CDN credentials prevent SDK app configuration.
 Verify SDK readiness and the existing Pathfinder routes after enablement or disablement.
 
@@ -235,6 +236,8 @@ The routes require an SDK-verified user identity and a signed caller token.
 The identity route returns the caller's subject and namespace for grant configuration.
 It does not return a token or confer a guide grant.
 The catalogue response has an `entries` array.
+The browser shows the private source option only when private entries exist.
+The public and organization catalogues do not wait for the private CDN catalogue.
 The browser presents an empty catalogue for denial or dependency failure.
 Use SDK status codes and a signed asset check to distinguish those conditions.
 The sign route accepts only `builders-observability-foundations` and `content.json` or `manifest.json`.
@@ -259,6 +262,11 @@ Errors do not expose upstream bodies.
 All responses use `Cache-Control: no-store`.
 A denial or outage does not select another guide source.
 
+The browser validates the signed URL but does not compare its expiry with the browser clock.
+The CDN edge enforces expiry.
+
+Assistant customization is disabled for private CDN guides.
+The renderer shows the original content without an Assistant component or its persistent storage.
 Private CDN input responses stay in page memory and do not enter localStorage or Grafana user storage.
 The response ID retains the `private-cdn:` prefix to isolate private responses from other guide sources.
 A page reload discards those responses.

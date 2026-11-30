@@ -1954,6 +1954,15 @@ function renderParsedElement(
         </ExpandableTable>
       );
     case 'assistant-customizable':
+      if (contentKey?.startsWith('private-cdn:')) {
+        return element.props.inline ? (
+          <span key={key}>{element.props.defaultValue}</span>
+        ) : (
+          <pre key={key} style={{ whiteSpace: 'pre-wrap' }}>
+            {element.props.defaultValue}
+          </pre>
+        );
+      }
       return (
         <AssistantCustomizable
           key={key}
@@ -1965,6 +1974,9 @@ function renderParsedElement(
         />
       );
     case 'assistant-block-wrapper':
+      if (contentKey?.startsWith('private-cdn:')) {
+        return <React.Fragment key={key}>{renderChildren(element.children, standaloneStepPosition)}</React.Fragment>;
+      }
       return (
         <AssistantBlockWrapper
           key={key}
@@ -1975,7 +1987,6 @@ function renderParsedElement(
           contentKey={contentKey || ''}
           surroundingContext={element.props.surroundingContext}
         >
-          {/* Pass standalone step position through wrapper to interactive child */}
           {renderChildren(element.children, standaloneStepPosition)}
         </AssistantBlockWrapper>
       );
