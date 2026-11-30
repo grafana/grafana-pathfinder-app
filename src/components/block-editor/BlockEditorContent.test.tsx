@@ -101,6 +101,17 @@ it.each([false, true])('gates the empty-editor lesson button without hiding exis
   expect(screen.getByRole('button', { name: 'Take a tour' })).toBeInTheDocument();
 });
 
+it('keeps the lesson button separate from the centered secondary action row', () => {
+  mockAuthoringGuideEnabled = true;
+  renderContent(new Set(), { hasBlocks: false, blocks: [] });
+  const lesson = screen.getByRole('button', { name: 'Create your first guide' });
+  const example = screen.getByRole('button', { name: 'Load example guide' });
+  const tour = screen.getByRole('button', { name: 'Take a tour' });
+  expect(example.parentElement).toBe(tour.parentElement);
+  expect(example.parentElement).not.toContainElement(lesson);
+  expect(example.parentElement).toHaveStyle({ display: 'flex', justifyContent: 'center' });
+});
+
 describe('BlockEditorContent selection toolbar', () => {
   it('offers a confirmed bulk delete for one selected block', () => {
     const onDeleteSelected = jest.fn();

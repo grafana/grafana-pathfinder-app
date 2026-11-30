@@ -11,6 +11,26 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('grafana.openfeature.pathfinder.authoring-guide', 'true'));
 });
 
+test('the empty-editor lesson button has its own centered row', async ({ page }) => {
+  await page.setViewportSize({ width: 1720, height: 1100 });
+  await page.goto('/a/grafana-pathfinder-app?doc=bundled:welcome-to-grafana');
+  await page.getByRole('button', { name: 'Close Welcome to Grafana', exact: true }).click();
+  await page.getByRole('button', { name: 'More options', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Create guide', exact: true }).click();
+  const lesson = page.getByRole('button', { name: 'Create your first guide', exact: true });
+  await expect(lesson).toBeVisible();
+  const lessonBox = (await lesson.boundingBox())!;
+  const exampleBox = (await page.getByRole('button', { name: 'Load example guide', exact: true }).boundingBox())!;
+  const tourBox = (await page.getByRole('button', { name: 'Take a tour', exact: true }).boundingBox())!;
+  const contentBox = (await page.getByTestId(testIds.blockEditor.content).boundingBox())!;
+  expect(lessonBox.y + lessonBox.height).toBeLessThan(Math.min(exampleBox.y, tourBox.y));
+  expect(Math.abs(lessonBox.x + lessonBox.width / 2 - (contentBox.x + contentBox.width / 2))).toBeLessThan(2);
+  expect(Math.abs(exampleBox.y - tourBox.y)).toBeLessThan(2);
+  if (process.env.AUTHORING_EVIDENCE) {
+    await page.screenshot({ path: `${process.env.AUTHORING_EVIDENCE}/centered-lesson-button.png`, fullPage: true });
+  }
+});
+
 test('the bundled lesson teaches recording and preview in the real editor', async ({ page }) => {
   test.setTimeout(180_000);
   page.setDefaultTimeout(12_000);

@@ -220,12 +220,12 @@ export function BlockEditorContent({
         <div className={styles.emptyState}>
           <div className={styles.emptyStateIcon}>📄</div>
           <p className={styles.emptyStateText}>Your guide is empty. Add your first block to get started.</p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
-            {panelMode === 'sidebar' && authoringGuideEnabled && (
-              <Button variant="primary" onClick={() => openAuthoringGuide('empty_editor')} icon="book-open">
-                Create your first guide
-              </Button>
-            )}
+          {panelMode === 'sidebar' && authoringGuideEnabled && (
+            <Button variant="primary" onClick={() => openAuthoringGuide('empty_editor')} icon="book-open">
+              Create your first guide
+            </Button>
+          )}
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px', marginTop: '8px' }}>
             <Button
               variant="secondary"
               onClick={onLoadTemplate}
