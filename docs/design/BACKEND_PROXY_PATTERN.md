@@ -259,6 +259,19 @@ Errors do not expose upstream bodies.
 All responses use `Cache-Control: no-store`.
 A denial or outage does not select another guide source.
 
+Private CDN input responses stay in page memory and do not enter localStorage or Grafana user storage.
+The response ID retains the `private-cdn:` prefix to isolate private responses from other guide sources.
+A page reload discards those responses.
+
+Completion and partial-progress writes retain guide identifiers, display titles, path identifiers, progress, and timestamps for stack reports.
+Content-owner approval must cover the title and identifiers as report metadata.
+These records contain no guide body or input answers.
+Stack administrators can view completion metadata for users in their stack without a private-guide grant.
+Access to that metadata does not grant access to the guide body.
+The [service contract](https://github.com/grafana/deployment_tools/blob/master/docs/grafana-pathfinder/private-cdn/production-plan.md#content-and-completion-data) defines this boundary.
+
+Other guide sources retain their response and completion persistence.
+
 For deployment and key rotation, use the [private CDN operations procedure](https://github.com/grafana/deployment_tools/blob/master/docs/grafana-pathfinder/private-cdn/operations.md).
 For grant changes, use the [grant operations procedure](https://github.com/grafana/deployment_tools/blob/master/docs/grafana-pathfinder/private-cdn/grant-operations.md).
 The grant ConfigMap contains reviewed user subjects and stack namespaces.

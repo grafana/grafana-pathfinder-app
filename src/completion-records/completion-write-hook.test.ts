@@ -19,6 +19,11 @@ jest.mock('@grafana/runtime', () => ({
   },
 }));
 
+jest.mock('../utils/openfeature', () => ({
+  getFeatureFlagValue: jest.fn((_name, fallback) => fallback),
+  getExperimentsForAnalytics: () => null,
+}));
+
 import { logger } from '../lib/logging';
 import { StorageKeys } from '../lib/storage-keys';
 
@@ -26,11 +31,13 @@ import { recordGuideCompletion, recordJourneyCompletion, __resetRecorderForTests
 import {
   armCompletionWriteHook,
   discardQueuedCompletionWrites,
+  enqueueAttemptProgress,
   __resetCompletionWriteHookForTests,
   type WriteHookDeps,
 } from './completion-write-hook';
 import { createCompletionWriteStorage } from './completion-write-storage';
-import { readAttempt } from './guide-attempts';
+import { getOrMintAttempt, readAttempt } from './guide-attempts';
+import { getFeatureFlagValue } from '../utils/openfeature';
 import type { CompletionWriteBody, WriteOutcome } from './completion-write-client';
 import type { GuideCompletionFact, JourneyCompletionFact } from './types';
 
@@ -209,6 +216,70 @@ describe('arming', () => {
 
     expect(sent.map((b) => b.guideId)).toEqual(['now-known']);
     jest.restoreAllMocks();
+  });
+});
+
+describe('private CDN retention', () => {
+  it('retains completion metadata without guide bodies or answers', async () => {
+    armCompletionWriteHook(deps());
+    const fact = {
+      ...guideFact({ guideSource: 'private-cdn', guideTitle: 'Approved reporting title', pathId: 'approved-path' }),
+      content: 'Private guide body',
+      responses: { privateVariable: 'Private answer' },
+    };
+    recordGuideCompletion(fact);
+    const queued = createCompletionWriteStorage('user-7:org-3').list();
+    expect(queued).toHaveLength(1);
+    expect(JSON.stringify(localStorage)).toContain('Approved reporting title');
+    expect(JSON.stringify(localStorage)).toContain('approved-path');
+    expect(JSON.stringify(localStorage)).not.toContain(fact.content);
+    expect(JSON.stringify(localStorage)).not.toContain('Private answer');
+    await runTimer();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      guideSource: 'private-cdn',
+      guideId: 'g1',
+      guideTitle: 'Approved reporting title',
+      pathId: 'approved-path',
+    });
+    expect(sent[0]).not.toHaveProperty('content');
+    expect(sent[0]).not.toHaveProperty('responses');
+  });
+
+  it('retains reporting metadata in partial attempt writes', async () => {
+    const flag = jest.mocked(getFeatureFlagValue);
+    flag.mockReturnValue(true);
+    try {
+      const identity = {
+        guideSource: 'private-cdn',
+        guideId: 'g1',
+        guideTitle: 'Approved reporting title',
+        guideCategory: 'interactive' as const,
+        pathId: 'approved-path',
+        content: 'Private guide body',
+        responses: { privateVariable: 'Private answer' },
+      };
+      const { attempt } = getOrMintAttempt(identity, () => 'records', { now: () => clock });
+      armCompletionWriteHook(deps({ progressRecords: () => 'yes', loadProgressRecords: () => {} }));
+      expect(enqueueAttemptProgress(identity, attempt.attemptId, 50, attempt.startedAt)).toBe(true);
+      expect(createCompletionWriteStorage('user-7:org-3').list()).toHaveLength(1);
+      expect(JSON.stringify(localStorage)).toContain(identity.guideTitle);
+      expect(JSON.stringify(localStorage)).toContain(identity.pathId);
+      expect(JSON.stringify(localStorage)).not.toContain(identity.content);
+      expect(JSON.stringify(localStorage)).not.toContain('Private answer');
+      clock += 10_000;
+      await runTimer();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({
+        guideTitle: identity.guideTitle,
+        pathId: identity.pathId,
+        completionPercent: 50,
+      });
+      expect(sent[0]).not.toHaveProperty('content');
+      expect(sent[0]).not.toHaveProperty('responses');
+    } finally {
+      flag.mockImplementation((_name, fallback) => fallback);
+    }
   });
 });
 
