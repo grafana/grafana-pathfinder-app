@@ -107,7 +107,7 @@
             {
               "action": "button",
               "reftarget": "[data-testid='block-editor-add-and-record-button']",
-              "description": "Choose Add and record. The recording toolbar will appear."
+              "description": "Choose Add and start recording. The recording toolbar will appear."
             }
           ]
         },
