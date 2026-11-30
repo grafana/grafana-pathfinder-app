@@ -187,9 +187,10 @@ jobs:
         with:
           instance: ops
           namespace: appplugins-cd
-          workflow_template: ${{ inputs.environment == 'dev' && 'grafana-pathfinder-app' || format('grafana-pathfinder-app-{0}', inputs.environment) }}
+          workflow_template: grafana-pathfinder-app
           output_summary: 'true'
           parameters: |
+            environment=${{ inputs.environment }}
             dockertag=${{ needs.version.outputs.version }}
             prCommentContext= Triggered by ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}.
 
@@ -214,11 +215,11 @@ jobs:
           parameters: |
             slug=grafana-pathfinder-app
             version=${{ needs.version.outputs.version }}
-            environment=${{ inputs.environment }}
+            environment=${{ inputs.environment == 'prod' && 'prod-canary+prod' || inputs.environment }}
             commit=${{ needs.prepare.outputs.commit }}
             commit_link=${{ github.server_url }}/${{ github.repository }}/commit/${{ needs.prepare.outputs.commit }}
             commit_timestamp=${{ needs.prepare.outputs.timestamp }}
             slack_channel=#pathfinder-app-release
             auto_merge_environments=dev+ops
-            prod_targets_all=true
+            prod_targets_all=false
             ${{ inputs.environment == 'prod' && 'auto_approve_durations={}' || '' }}
