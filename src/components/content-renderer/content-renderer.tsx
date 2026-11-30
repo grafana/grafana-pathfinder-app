@@ -657,12 +657,14 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
         }
       : undefined;
   const overview =
-    fullPageOverview && pathContents ? { path: pathContents, hashFragment: content.hashFragment } : undefined;
+    fullPageOverview && pathContents
+      ? { path: pathContents, prerequisites, hashFragment: content.hashFragment }
+      : undefined;
   const beforeContent =
-    hasPrerequisites || (pathContents && !overview) ? (
+    !overview && (hasPrerequisites || pathContents) ? (
       <>
         <Prerequisites prerequisites={prerequisites} />
-        {pathContents && !overview && <LearningPathTableOfContents {...pathContents} />}
+        {pathContents && <LearningPathTableOfContents {...pathContents} />}
       </>
     ) : null;
 
@@ -783,6 +785,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
 
 interface LearningPathOverview {
   path: LearningPathTableOfContentsProps;
+  prerequisites?: unknown;
   hashFragment?: string;
 }
 
@@ -1311,6 +1314,7 @@ function ContentProcessor({
         renderSections={(header, modules) => (
           <>
             {header}
+            <Prerequisites prerequisites={overview.prerequisites} />
             <LearningPathOverviewTabs
               key={overview.hashFragment}
               modules={

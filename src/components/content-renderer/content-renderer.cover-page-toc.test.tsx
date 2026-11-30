@@ -157,6 +157,42 @@ describe('ContentRenderer cover-page table of contents', () => {
     expect(screen.queryByRole('heading', { name: 'About this path' })).not.toBeInTheDocument();
   });
 
+  it.each([false, true])(
+    'places full-page prerequisites below the introduction for native JSON: %s',
+    (isNativeJson) => {
+      const content = makeContent({
+        isNativeJson,
+        content: isNativeJson
+          ? JSON.stringify({ id: 'demo', title: 'Demo', blocks: [{ type: 'markdown', content: 'Course details' }] })
+          : '<p>Course details</p>',
+        metadata: {
+          ...makeContent().metadata,
+          packageManifest: {
+            id: 'demo-path',
+            type: 'path',
+            description: 'Course introduction',
+            prerequisites: [{ id: 'stack', label: 'Access to a Grafana Cloud stack.' }],
+          },
+        },
+      });
+
+      render(<ContentRenderer fullPageOverview completion={UNTRACKED_COMPLETION} content={content} />);
+
+      const introduction = screen.getByText('Course introduction');
+      const banner = screen.getByRole('note');
+      expect(banner).toHaveTextContent('Prerequisites');
+      expect(banner).toHaveTextContent('Access to a Grafana Cloud stack.');
+      expect(introduction.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(
+        banner.compareDocumentPosition(screen.getByRole('tab', { name: 'Outline' })) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      fireEvent.click(screen.getByRole('tab', { name: 'Details' }));
+      expect(screen.getByText('Course details')).toBeVisible();
+      expect(banner).toBeVisible();
+      expect(screen.getAllByRole('note')).toHaveLength(1);
+    }
+  );
+
   it('renders path prerequisites before the cover actions', () => {
     const content = makeContent({
       isNativeJson: true,
