@@ -31,6 +31,6 @@ An empty assignments array is valid. Record the stack, rollout version, and resu
 | `sdk-only-version`  | Reuse an existing dev catalogue version for an SDK-only dev rollout. Verify its frontend matches the intended trial. |
 | `docs-only`         | Publish documentation only. Leave the SDK-only version empty.                                                        |
 
-Keep the existing **Plugins - CD** behavior: dev/ops frontend PRs auto-merge and backend updates reconcile asynchronously. The same release workflow creates backend version-and-manifest PRs; review ops and production PRs as described in the release guide. Verify backend readiness before approving the existing production gates, then continue the same Argo run; see the [release guide](./RELEASE_PROCESS.md#production-release-ordering).
+Keep the existing **Plugins - CD** behavior: dev/ops frontend PRs auto-merge and backend updates reconcile asynchronously. Verify backend readiness before approving the existing production gates, then continue the same Argo run; see the [release guide](./RELEASE_PROCESS.md#production-release-ordering).
 
 Grafana 13.1 remains the plugin minimum. Bundled guides and the public recommendations feed remain available without registration. Features that persist data through SDK resources require a capable host and healthy registered routes.
