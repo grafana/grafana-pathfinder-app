@@ -5,11 +5,12 @@ test('the default-off authoring lesson leaves existing editor actions available'
   await page.goto('/a/grafana-pathfinder-app?doc=bundled:welcome-to-grafana');
   await page.getByRole('button', { name: 'Close Welcome to Grafana', exact: true }).click();
   await page.getByRole('button', { name: 'More options', exact: true }).click();
-  await page.getByText('Create guide', { exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Create guide', exact: true }).click();
   const title = page.getByLabel('Guide title', { exact: true });
   await title.fill('Keep my operational guide');
   await expect(page.getByRole('button', { name: 'Create your first guide', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Load example guide', exact: true })).toBeVisible();
+  await page.mouse.move(0, 0);
   await page.getByTestId(testIds.blockEditor.moreActionsButton).click();
   await expect(page.getByRole('menuitem', { name: 'Create your first guide', exact: true })).toHaveCount(0);
   await expect(page.getByRole('menuitem', { name: 'New guide', exact: true })).toBeVisible();
