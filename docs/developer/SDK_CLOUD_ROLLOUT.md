@@ -23,12 +23,19 @@ An empty assignments array is valid. Record the stack, rollout version, and resu
 
 ## Publish workflow inputs
 
-| Input               | Use                                                                                                                  |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `branch`            | Source branch, default `main`. Select the trial branch for a dev branch publish.                                     |
-| `environment`       | Target `dev`, `ops` or `prod`.                                                                                       |
-| `deploy-sdk-to-dev` | Include the SDK rollout when publishing a trial branch to dev. Defaults to false.                                    |
-| `sdk-only-version`  | Reuse an existing dev catalogue version for an SDK-only dev rollout. Verify its frontend matches the intended trial. |
-| `docs-only`         | Publish documentation only. Leave the SDK-only version empty.                                                        |
+A **Plugins - CD** dispatch publishes one catalog build and selects the deployments that use it.
+
+| Input              | Behavior                                                                                                                                                                                                              |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `branch`           | Source branch. For production, dispatch the workflow from `main` and keep this input set to `main`.                                                                                                                   |
+| `environment`      | `dev`, `ops`, or `prod`. The production SDK workflow goes through dev0, dev1, ops, and prod0 through prod4 in order.                                                                                                  |
+| `components`       | `both` (default) starts SDK and provisioned frontend workflows with the same verified catalog version. Select `frontend` or `backend` to update one deployment, or `catalog-only` to publish without starting either. |
+| `existing-release` | Enter the unsuffixed version of an already published production release to resume the selected deployments using its tag and catalog archive.                                                                         |
+| `sdk-only-version` | Retry only the SDK workflow using an existing version from the target catalog. Production requires an unsuffixed stable version.                                                                                      |
+| `docs-only`        | Publish the website docs. Select prod, keep the default components, and leave both version overrides empty.                                                                                                           |
+
+For the first 3.0 release, reconcile the reviewed deployment_tools registration, Argo templates and trigger permissions first. Check the two Argo links in the Actions summary. A successful submission starts the workflow. Each production backend wave opens a separate pin and manifest PR. Verify reconciliation and the signed-in read/write checks above before approving the next PR. Once a backend wave has passed, add its wave name to `production-traffic.libsonnet` in the Pathfinder deployment_tools directory to enable authenticated gateway routing for that wave. To back out, restore its prior traffic configuration, verify where requests go, then restore the known-good backend pin and matching manifest. The canary gateway already routes extension groups in two clusters, so verify the effective path there as well.
+
+A production run holds each frontend environment in Argo for approval. Hosted Grafana frontend audiences and SDK cluster waves have different boundaries. Release a frontend audience only after its backing clusters serve the expected version. If frontend submission fails after SDK submission, verify the backend workflow, then resume with `existing-release` and `components=frontend`. To recover only the SDK, use `sdk-only-version`.
 
 Grafana 13.1 remains the plugin minimum. Bundled guides and the public recommendations feed remain available without registration. Features that persist data through SDK resources require a capable host and healthy registered routes.

@@ -4,17 +4,17 @@ Cloud plugin promotion and rollback are governed by the [deployment_tools releas
 
 ## Release workflows
 
-| Workflow                                                  | Trigger and responsibility                                                                        |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| [Plugins - CD](../../.github/workflows/publish.yml)       | Manual dispatch; build/catalog publication and provisioned Cloud deployment via shared CD v11.2.0 |
-| [Tag-based release](../../.github/workflows/release.yml)  | A pushed `v*` tag builds GitHub plugin artifacts; it is not the Cloud deployment procedure        |
-| [CLI publishing](../../.github/workflows/cli-publish.yml) | Relevant PRs build/test; relevant main pushes publish the CLI container as described below        |
+| Workflow                                                  | Trigger and responsibility                                                                          |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| [Plugins - CD](../../.github/workflows/publish.yml)       | Manual dispatch; shared CD v12.1.1 catalog build followed by SDK and provisioned frontend promotion |
+| [Tag-based release](../../.github/workflows/release.yml)  | A pushed `v*` tag builds GitHub plugin artifacts; it is not the Cloud deployment procedure          |
+| [CLI publishing](../../.github/workflows/cli-publish.yml) | Relevant PRs build/test; relevant main pushes publish the CLI container as described below          |
 
 ## Version management
 
 `package.json` owns the plugin semantic version; keep lockfile version entries and changelog aligned using the repository's release-prep workflow. `src/plugin.json` contains `%VERSION%`, replaced during the build. Prepare a reviewed new version for a fix rather than replacing a published artifact.
 
-Shared CD normally leaves the main-branch version unsuffixed, uses a commit suffix for other branches, and applies special prod-canary suffix behavior. Do not assume all dev builds have a suffix: inspect the resolved commit and published version in the run. A workflow's selected ref and its **branch** input are distinct; use main for both in the production path and verify the resulting tag SHA.
+Dev and ops catalog builds append the resolved source commit to the package version, including builds from main. Production uses the unsuffixed version. Dispatch production from main with main as the source branch. The workflow freezes the build commit and checks the catalog archive before triggering a deployment.
 
 ## Release process steps
 
@@ -28,15 +28,15 @@ Shared CD normally leaves the main-branch version unsuffixed, uses a commit suff
 
 Shared CD can create `v<version>` and a **draft GitHub release** after successful catalog publication when production is targeted. It does not wait for Argo deployment health. Do not push a separate tag as a routine prerequisite to Cloud publishing.
 
-The shared workflow's tag creation uses the workflow context SHA; verify it matches the intended tested commit, particularly if workflow ref and build branch differ. An existing tag can be retained by the workflow, so a green run does not prove a pre-existing tag is correct. Stop and resolve mismatched provenance with the release owner; do not overwrite released tags/artifacts to hide a mismatch.
+The production dispatch verifies that main's source and workflow SHA agree, then passes an immutable commit to shared CD. An existing tag can be retained by the workflow, so a green run does not prove a pre-existing tag is correct. Stop and resolve mismatched provenance with the release owner; do not overwrite released tags/artifacts to hide a mismatch.
 
 A deliberate tag push invokes `release.yml` for artifact publication. Use that route only when artifact publication is the intended operation, not to bypass Cloud promotion gates. Its signing configuration is commented out; this does not describe the separate shared CD signing path. Inspect the actual artifact/signing result rather than assuming all plugin releases are unsigned.
 
 ## Deployment environments
 
-The workflow offers `dev`, `ops` and `prod`. Dev targets dev only; ops targets ops/staging only. With the current `prod-targets-all` default, prod traverses dev → ops/staging → prod-canary → prod. Argo defaults require manual approval for prod-canary and prod. Pathfinder configures deployment PR auto-merge for dev/ops only. Follow the live run's parameters and links in `#pathfinder-app-release`.
+The workflow offers `dev`, `ops` and `prod`. Dev targets dev only; ops targets ops/staging only. With the current `prod-targets-all` default, prod traverses dev → ops/staging → prod-canary → prod. Argo defaults require manual approval for prod-canary and prod. Production releases hold every frontend environment for approval while backend waves reconcile. Frontend deployment PRs use auto-merge only for dev and ops. Follow the live run's parameters and links in `#pathfinder-app-release`.
 
-There is no fixed Pathfinder Argo workflow name: shared CD uses the `grafana-plugins-deploy` template in namespace `grafana-plugins-cd`. Workflow completion, deployment PR merge, reconciliation, and a healthy browser are separate milestones.
+There is no fixed Pathfinder Argo workflow name: shared CD uses the `grafana-plugins-deploy` template in namespace `grafana-plugins-cd`. The separate SDK workflow runs in `appplugins-cd`. Follow the [component and recovery inputs](./SDK_CLOUD_ROLLOUT.md#publish-workflow-inputs) to coordinate the two workflows and verify the live result.
 
 ## Build process
 

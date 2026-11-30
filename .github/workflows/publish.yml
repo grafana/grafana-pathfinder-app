@@ -15,14 +15,21 @@ on:
           - 'dev'
           - 'ops'
           - 'prod'
-      deploy-sdk-to-dev:
-        description: Also roll out the SDK backend for this dev branch publish
-        default: false
-        type: boolean
-      sdk-only-version:
-        description: Dev SDK only. Enter an existing dev catalog version to skip the frontend publish.
+      components:
+        description: Which Cloud deployments to update after publishing the plugin
+        type: choice
+        default: both
+        options:
+          - both
+          - frontend
+          - backend
+          - catalog-only
+      existing-release:
+        description: Resume a published production release from its vX.Y.Z tag (no rebuild)
         type: string
-        required: false
+      sdk-only-version:
+        description: Retry the backend rollout of this existing catalog version without republishing
+        type: string
       docs-only:
         description: Only publish docs, do not publish the plugin
         default: false
@@ -30,17 +37,75 @@ on:
 
 permissions: {}
 
-env:
-  # Scope for the plugin when publishing it to the catalog.
-  # Choose between:
-  # - 'universal': on-prem + cloud (default)
-  # - 'grafana_cloud': cloud only, hidden for on-prem users
-  SCOPES: universal
-
 jobs:
+  prepare:
+    name: Validate release inputs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+      timestamp: ${{ steps.source.outputs.timestamp }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.existing-release && format('refs/tags/v{0}', inputs.existing-release) || inputs.branch }}
+          persist-credentials: false
+      - name: Check source, version and deployment selection
+        id: source
+        shell: bash
+        env:
+          SOURCE_BRANCH: ${{ inputs.branch }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          COMPONENTS: ${{ inputs.components }}
+          DOCS_ONLY: ${{ inputs.docs-only }}
+          EXISTING_VERSION: ${{ inputs.sdk-only-version }}
+          RELEASE: ${{ inputs.existing-release }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          commit=$(git rev-parse HEAD)
+          stable='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+          version_pattern="^${stable}(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$"
+          if [[ -n "$RELEASE" ]]; then
+            [[ "$ENVIRONMENT" == prod && "$GITHUB_REF" == refs/heads/main && "$SOURCE_BRANCH" == main ]] ||
+              fail 'Resume a release from the main workflow targeting production.'
+            [[ "$RELEASE" =~ ^${stable}$ && "$RELEASE" == "$(jq -er .version package.json)" ]] || fail 'Release tag and package version must match.'
+            [[ "$DOCS_ONLY" == false && -z "$EXISTING_VERSION" && "$COMPONENTS" != catalog-only ]] ||
+              fail 'Select the deployments to resume for this release.'
+          elif [[ "$ENVIRONMENT" == prod ]]; then
+            [[ "$SOURCE_BRANCH" == main && "$GITHUB_REF" == refs/heads/main && "$commit" == "$GITHUB_SHA" ]] ||
+              fail 'Dispatch production from main with main as the source branch.'
+          fi
+          if [[ "$DOCS_ONLY" == true ]]; then
+            [[ "$ENVIRONMENT" == prod && "$COMPONENTS" == both && -z "$EXISTING_VERSION" ]] ||
+              fail 'Docs-only requires prod, the default component selection and no existing version.'
+          elif [[ -n "$EXISTING_VERSION" ]]; then
+            [[ "$COMPONENTS" == backend || "$COMPONENTS" == both ]] || fail 'An existing version is a backend-only retry.'
+            [[ "$EXISTING_VERSION" =~ $version_pattern ]] || fail 'Enter an exact catalog version.'
+            [[ "$ENVIRONMENT" != prod || "$EXISTING_VERSION" =~ ^${stable}$ ]] || fail 'Production requires a stable version.'
+          else
+            version=$(jq -er .version package.json)
+            [[ "$version" =~ ^${stable}$ ]] || fail 'The package version must be stable.'
+            jq -e --arg v "$version" '.version == $v and .packages[""].version == $v' package-lock.json >/dev/null ||
+              fail 'The manifest and lockfile versions differ.'
+            if [[ "$ENVIRONMENT" == prod ]]; then
+              grep -Fxq "## $version" CHANGELOG.md || fail 'Add release notes for this version.'
+              tag_ref="refs/tags/v$version"
+              tags=$(git ls-remote origin "$tag_ref" "$tag_ref^{}")
+              if [[ -n "$tags" ]]; then
+                tagged_commit=$(awk 'END {print $1}' <<< "$tags")
+                [[ "$tagged_commit" == "$commit" ]] || fail 'The release tag already points to another commit.'
+              fi
+            fi
+          fi
+          echo "timestamp=$(git show -s --format=%cI HEAD)" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
   cd:
-    name: CD
-    if: ${{ inputs.sdk-only-version == '' }}
+    name: Publish plugin
+    needs: prepare
+    if: ${{ inputs.sdk-only-version == '' && inputs.existing-release == '' }}
     uses: grafana/plugin-ci-workflows/.github/workflows/cd.yml@ci-cd-workflows/v12.1.1
     permissions:
       contents: write
@@ -48,60 +113,105 @@ jobs:
       attestations: write
       pull-requests: read
     with:
-      branch: ${{ github.event.inputs.branch }}
+      branch: ${{ needs.prepare.outputs.commit }}
+      plugin-version-suffix: ${{ inputs.environment != 'prod' && needs.prepare.outputs.commit || '' }}
+      release-reference-regex: ${{ inputs.branch == 'main' && format('^{0}$', needs.prepare.outputs.commit) || '^$' }}
       environment: ${{ github.event.inputs.environment }}
-      docs-only: ${{ fromJSON(github.event.inputs.docs-only) }}
+      docs-only: ${{ inputs.docs-only }}
+      trigger-argo: false
       scopes: universal
-      grafana-cloud-deployment-type: provisioned
-      argo-workflow-slack-channel: '#pathfinder-app-release'
-      auto-merge-environments: dev,ops
       publish-to-catalog-as-pending: false
       # temp disable while https://github.com/grafana/plugin-actions/pull/118 is being fixed
       run-playwright: false
 
-      # TODO: add here any other CI custom inputs you may need:
-      #   https://enghub.grafana-ops.net/docs/default/component/grafana-plugins-platform/plugins-ci-github-actions/010-plugins-ci-github-actions/#customizing-the-workflows-with-inputs
-
-  # Bumps the plugin's pinned version in deployment_tools, and records its app-sdk manifest, with the
-  # grafana-pathfinder-app workflow template of the appplugins-cd Argo namespace. It opens an auto-merging
-  # pull request. See ksonnet/environments/appplugins-cd in grafana/deployment_tools.
-  update-plugin-version:
-    name: Update grafana-pathfinder-app in deployment_tools
-    needs: cd
+  version:
+    name: Resolve deployment version
+    needs: [prepare, cd]
     if: >-
-      ${{ !cancelled() && (
-        (inputs.sdk-only-version != '' && needs.cd.result == 'skipped') ||
-        (needs.cd.result == 'success' && inputs.environment == 'dev' && !inputs.docs-only &&
-          (inputs.branch == 'main' || inputs.deploy-sdk-to-dev))
-      ) }}
+      ${{ !cancelled() && needs.prepare.result == 'success' && !inputs.docs-only && inputs.components != 'catalog-only' &&
+        (needs.cd.result == 'success' || (needs.cd.result == 'skipped' && (inputs.sdk-only-version != '' || inputs.existing-release != ''))) }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - id: resolve
+        shell: bash
+        env:
+          EXISTING_VERSION: ${{ inputs.sdk-only-version || inputs.existing-release }}
+          PLUGIN: ${{ needs.cd.outputs.plugin }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          set -euo pipefail
+          version=$EXISTING_VERSION
+          if [[ -z "$version" ]]; then
+            version=$(jq -er 'select(.id == "grafana-pathfinder-app") | .version | strings | select(length > 0)' <<< "$PLUGIN")
+          fi
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$ ]]
+          [[ "$ENVIRONMENT" != prod || "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          case "$ENVIRONMENT" in
+            dev) bucket=grafana-plugins-catalog-dev ;;
+            ops) bucket=grafana-plugins-catalog-ops ;;
+            prod) bucket=grafana-plugins-catalog ;;
+            *) exit 1 ;;
+          esac
+          plugin=grafana-pathfinder-app
+          archive="$RUNNER_TEMP/pathfinder.zip"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://storage.googleapis.com/$bucket/$plugin/release/$version/$plugin-$version.linux-amd64.zip" -o "$archive"
+          unzip -p "$archive" "$plugin/plugin.json" | jq -e --arg id "$plugin" --arg version "$version" '
+            .id == $id and .info.version == $version and .backend == true and .executable == ("gpx_" + $id)
+          ' >/dev/null
+          unzip -tq "$archive" "$plugin/module.js" "$plugin/gpx_${plugin}_linux_amd64"
+          unzip -p "$archive" "$plugin/app-sdk-manifest.json" |
+            jq -e '.spec.group == "pathfinderbackend.ext.grafana.app"' >/dev/null
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  sdk:
+    name: Start SDK promotion
+    needs: version
+    if: ${{ !cancelled() && needs.version.result == 'success' && inputs.components != 'frontend' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
     steps:
-      - name: Validate the SDK deployment
-        shell: bash
-        env:
-          ENVIRONMENT: ${{ inputs.environment }}
-          DOCS_ONLY: ${{ inputs.docs-only }}
-          PLUGIN_VERSION: ${{ inputs.sdk-only-version || fromJSON(needs.cd.outputs.plugin).version }}
-        run: |
-          if [[ "$ENVIRONMENT" != dev || "$DOCS_ONLY" == true ]]; then
-            echo "::error::SDK deployment requires environment=dev and docs-only=false."
-            exit 1
-          fi
-          version_pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
-          if ! [[ "$PLUGIN_VERSION" =~ $version_pattern ]]; then
-            echo "::error::Enter an exact plugin version such as 2.29.0 or 2.29.0+<commit>."
-            exit 1
-          fi
-
-      - name: Trigger the deployment_tools workflow
+      - name: Start the SDK deployment workflow
         uses: grafana/shared-workflows/actions/trigger-argo-workflow@5a212d56e9d224851dc4b3c2643bbc5bac484d5d # trigger-argo-workflow/v2.0
         with:
           instance: ops
           namespace: appplugins-cd
-          workflow_template: grafana-pathfinder-app
+          workflow_template: ${{ inputs.environment == 'dev' && 'grafana-pathfinder-app' || format('grafana-pathfinder-app-{0}', inputs.environment) }}
+          output_summary: 'true'
           parameters: |
-            dockertag=${{ inputs.sdk-only-version || fromJSON(needs.cd.outputs.plugin).version }}
+            dockertag=${{ needs.version.outputs.version }}
             prCommentContext= Triggered by ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}.
+
+  frontend:
+    name: Start frontend promotion
+    needs: [prepare, version, sdk]
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success' && inputs.sdk-only-version == '' &&
+        ((inputs.components == 'both' && needs.sdk.result == 'success') || inputs.components == 'frontend') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Start the provisioned plugin deployment
+        uses: grafana/shared-workflows/actions/trigger-argo-workflow@5a212d56e9d224851dc4b3c2643bbc5bac484d5d # trigger-argo-workflow/v2.0
+        with:
+          instance: ops
+          namespace: grafana-plugins-cd
+          workflow_template: grafana-plugins-deploy
+          output_summary: 'true'
+          parameters: |
+            slug=grafana-pathfinder-app
+            version=${{ needs.version.outputs.version }}
+            environment=${{ inputs.environment }}
+            commit=${{ needs.prepare.outputs.commit }}
+            commit_link=${{ github.server_url }}/${{ github.repository }}/commit/${{ needs.prepare.outputs.commit }}
+            commit_timestamp=${{ needs.prepare.outputs.timestamp }}
+            slack_channel=#pathfinder-app-release
+            auto_merge_environments=dev+ops
+            prod_targets_all=true
+            ${{ inputs.environment == 'prod' && 'auto_approve_durations={}' || '' }}
