@@ -1,7 +1,7 @@
 import { parseContentFileUrl, stripContentFile } from './guide-content-file';
 import tutorials from '../constants/bundled-tutorials.json';
 
-const ids = new Set(tutorials.map(({ id }) => id));
+const ids = new Set([...tutorials.map(({ id }) => id), 'create-your-first-guide']);
 
 export function isBundledTutorial(id: string): boolean {
   return ids.has(id);
