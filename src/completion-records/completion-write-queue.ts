@@ -106,8 +106,8 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
   let inFlightId: string | null = null;
 
   // A record leaving the queue for a reason that is NOT the backend rejecting
-  // it (eviction over cap, dropped past the retention horizon) means the
-  // fact was lost, not recorded — the durable guard the recorder set on
+  // it (eviction over cap, dropped past the retention horizon, withdrawn by a
+  // reset) means the fact was lost, not recorded — the durable guard the recorder set on
   // enqueue acceptance must not survive that, or the identity becomes
   // permanently unrecordable for the rest of this browser profile. A
   // terminal (4xx) drop is deliberately excluded: that record WAS considered
@@ -139,7 +139,15 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
   // `storage.remove()` calls would be the only mutations happening unleased.
   // The first scheduled drain reconciles instead.
   function refresh(): void {
-    const loaded = storage.list().filter(isQueuedWrite).sort(compareQueuedWrites);
+    dropWithdrawn();
+    const loaded = storage
+      .list((withdrawn) => {
+        if (isQueuedWrite(withdrawn)) {
+          liftGuardFor(withdrawn);
+        }
+      })
+      .filter(isQueuedWrite)
+      .sort(compareQueuedWrites);
     // Drop records past the retention horizon: the backend would terminally
     // reject the replay, so retaining them only wastes the bounded queue.
     for (let i = loaded.length - 1; i >= 0; i--) {
@@ -194,7 +202,9 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
 
   // A reset in another tab leaves this tab's memory intact; drop what it withdrew.
   function dropWithdrawn(): void {
-    items = items.filter((i) => !storage.isWithdrawn(i));
+    const withdrawn = items.filter((i) => storage.isWithdrawn(i));
+    items = items.filter((i) => !withdrawn.includes(i));
+    withdrawn.forEach(liftGuardFor);
   }
 
   function isGone(item: QueuedWrite): boolean {

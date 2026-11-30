@@ -25,7 +25,8 @@ export interface LeaseResult {
 }
 
 export interface QueueStorage<Body> {
-  list(): Array<QueuedItem<Body>>;
+  /** `onWithdrawn` sees each item a reset withdrew, which `list()` then deletes. */
+  list(onWithdrawn?: (item: QueuedItem<Body>) => void): Array<QueuedItem<Body>>;
   /** `true` when the item reached localStorage, `false` on the volatile fallback that a reload loses. */
   put(item: QueuedItem<Body>): boolean;
   /** `true` when localStorage holds this id. `list()` cannot answer this: it includes volatile items. */
@@ -92,6 +93,9 @@ export function createQueueStorage<Body>(
   }
 
   // A failed token write leaves no token, so an item stamped by an earlier reset still reads as withdrawn.
+  // Accepted limit: once any reset has written a token, an unstamped row from a tab still on the previous
+  // build reads as withdrawn, so that completion may need redoing. Treating unstamped rows as live would
+  // let a full-storage peer resurrect withdrawn rows.
   function isWithdrawnUnder(item: QueuedItem<Body>, token: string | undefined): boolean {
     return withdrawOnReset && item.gen !== token;
   }
@@ -100,7 +104,7 @@ export function createQueueStorage<Body>(
     return isWithdrawnUnder(item, generation());
   }
 
-  function list(): Array<QueuedItem<Body>> {
+  function list(onWithdrawn?: (item: QueuedItem<Body>) => void): Array<QueuedItem<Body>> {
     // Load the persisted copies first, then overlay volatile entries so a newer
     // in-memory item (e.g. one whose backoff `put` failed and fell back to
     // volatile) wins over its stale persisted twin — never the reverse. Seeding
@@ -131,6 +135,7 @@ export function createQueueStorage<Body>(
           try {
             localStorage.removeItem(key);
           } catch {}
+          onWithdrawn?.(item);
           continue;
         }
         result.set(item.id, item);
@@ -142,6 +147,7 @@ export function createQueueStorage<Body>(
       // Drop only this tab's withdrawn copy: a peer may have saved a fresh item under the same id.
       if (isWithdrawnUnder(item, token)) {
         volatileItems.delete(id);
+        onWithdrawn?.(item);
         continue;
       }
       result.set(id, item);
