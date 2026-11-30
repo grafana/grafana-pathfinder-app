@@ -16,7 +16,7 @@ export default class CiProgressReporter implements Reporter {
   }
 
   printsToStdio(): boolean {
-    return true;
+    return false;
   }
 }
 
