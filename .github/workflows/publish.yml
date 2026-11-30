@@ -16,7 +16,7 @@ on:
           - 'ops'
           - 'prod'
       components:
-        description: Which Cloud deployments to update after publishing the plugin
+        description: Deploy both or publish only. Separate frontend/backend updates are available in dev.
         type: choice
         default: both
         options:
@@ -28,7 +28,7 @@ on:
         description: Resume a published production release from its vX.Y.Z tag (no rebuild)
         type: string
       sdk-only-version:
-        description: Retry the backend rollout of this existing catalog version without republishing
+        description: Dev only. Retry the SDK backend rollout of this existing dev catalog version.
         type: string
       docs-only:
         description: Only publish docs, do not publish the plugin
@@ -68,6 +68,10 @@ jobs:
           commit=$(git rev-parse HEAD)
           stable='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
           version_pattern="^${stable}(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$"
+          if [[ "$ENVIRONMENT" != dev ]]; then
+            [[ -z "$EXISTING_VERSION" && ( "$COMPONENTS" == both || "$COMPONENTS" == catalog-only ) ]] ||
+              fail 'Ops and production share a provisioned version for the frontend and backend. Select both or catalog-only.'
+          fi
           if [[ -n "$RELEASE" ]]; then
             [[ "$ENVIRONMENT" == prod && "$GITHUB_REF" == refs/heads/main && "$SOURCE_BRANCH" == main ]] ||
               fail 'Resume a release from the main workflow targeting production.'
@@ -84,7 +88,6 @@ jobs:
           elif [[ -n "$EXISTING_VERSION" ]]; then
             [[ "$COMPONENTS" == backend || "$COMPONENTS" == both ]] || fail 'An existing version is a backend-only retry.'
             [[ "$EXISTING_VERSION" =~ $version_pattern ]] || fail 'Enter an exact catalog version.'
-            [[ "$ENVIRONMENT" != prod || "$EXISTING_VERSION" =~ ^${stable}$ ]] || fail 'Production requires a stable version.'
           else
             version=$(jq -er .version package.json)
             [[ "$version" =~ ^${stable}$ ]] || fail 'The package version must be stable.'
@@ -170,13 +173,18 @@ jobs:
           ' >/dev/null
           unzip -tq "$archive" "$plugin/module.js" "$plugin/gpx_${plugin}_linux_amd64"
           unzip -p "$archive" "$plugin/app-sdk-manifest.json" |
-            jq -e '.spec.group == "pathfinderbackend.ext.grafana.app"' >/dev/null
+            jq -e --arg env "$ENVIRONMENT" --arg major "${version%%.*}" '
+              .spec.group == "pathfinderbackend.ext.grafana.app" and
+              ($env != "prod" or ($major | tonumber) < 3 or
+                any(.spec.versions[]; .served and (.routes.namespaced | has("/backend/assignments/my")))) and
+              ($env == "dev" or ((.spec.extraPermissions // {}) | . == {} or . == {"accessKinds": []}))
+            ' >/dev/null || { echo "::error::Check the SDK API group, namespaced routes and required permissions against the deployed Pathfinder configuration."; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   sdk:
-    name: Start SDK promotion
+    name: Start dev SDK promotion
     needs: version
-    if: ${{ !cancelled() && needs.version.result == 'success' && inputs.components != 'frontend' }}
+    if: ${{ !cancelled() && needs.version.result == 'success' && inputs.environment == 'dev' && inputs.components != 'frontend' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -190,16 +198,15 @@ jobs:
           workflow_template: grafana-pathfinder-app
           output_summary: 'true'
           parameters: |
-            environment=${{ inputs.environment }}
             dockertag=${{ needs.version.outputs.version }}
             prCommentContext= Triggered by ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}.
 
   frontend:
-    name: Start frontend promotion
+    name: Start provisioned plugin promotion
     needs: [prepare, version, sdk]
     if: >-
       ${{ !cancelled() && needs.version.result == 'success' && inputs.sdk-only-version == '' &&
-        ((inputs.components == 'both' && needs.sdk.result == 'success') || inputs.components == 'frontend') }}
+        (inputs.environment != 'dev' || inputs.components == 'frontend' || (inputs.components == 'both' && needs.sdk.result == 'success')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

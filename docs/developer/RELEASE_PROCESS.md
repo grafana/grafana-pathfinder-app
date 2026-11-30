@@ -4,11 +4,11 @@ Cloud plugin promotion and rollback are governed by the [deployment_tools releas
 
 ## Release workflows
 
-| Workflow                                                  | Trigger and responsibility                                                                          |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| [Plugins - CD](../../.github/workflows/publish.yml)       | Manual dispatch; shared CD v12.1.1 catalog build followed by SDK and provisioned frontend promotion |
-| [Tag-based release](../../.github/workflows/release.yml)  | A pushed `v*` tag builds GitHub plugin artifacts; it is not the Cloud deployment procedure          |
-| [CLI publishing](../../.github/workflows/cli-publish.yml) | Relevant PRs build/test; relevant main pushes publish the CLI container as described below          |
+| Workflow                                                  | Trigger and responsibility                                                                                       |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| [Plugins - CD](../../.github/workflows/publish.yml)       | Manual dispatch; shared CD v12.1.1 catalog build and provisioned release, plus the separate SDK promotion in dev |
+| [Tag-based release](../../.github/workflows/release.yml)  | A pushed `v*` tag builds GitHub plugin artifacts; it is not the Cloud deployment procedure                       |
+| [CLI publishing](../../.github/workflows/cli-publish.yml) | Relevant PRs build/test; relevant main pushes publish the CLI container as described below                       |
 
 ## Version management
 
@@ -34,9 +34,7 @@ A deliberate tag push invokes `release.yml` for artifact publication. Use that r
 
 ## Deployment environments
 
-The workflow offers `dev`, `ops` and `prod`. Dev targets dev only; ops targets ops/staging only. With the current `prod-targets-all` default, prod traverses dev → ops/staging → prod-canary → prod. Argo defaults require manual approval for prod-canary and prod. Production releases hold every frontend environment for approval while backend waves reconcile. Frontend deployment PRs use auto-merge only for dev and ops. Follow the live run's parameters and links in `#pathfinder-app-release`.
-
-There is no fixed Pathfinder Argo workflow name: shared CD uses the `grafana-plugins-deploy` template in namespace `grafana-plugins-cd`. The separate SDK workflow runs in `appplugins-cd`. Follow the [component and recovery inputs](./SDK_CLOUD_ROLLOUT.md#publish-workflow-inputs) to coordinate the two workflows and verify the live result.
+Dev uses the existing SDK template for its backend. Ops uses its staging provisioning pin for both components. Production uses the existing `grafana-plugins-deploy` workflow in `grafana-plugins-cd` and requests the prod-canary and prod approvals. The first v3 canary starts the SDK backend across all five production cluster waves. Once prod is on v3, the production pin controls the backend for all five waves, and each subsequent canary exercises its new frontend against that production backend. Follow the [rollout and recovery instructions](./SDK_CLOUD_ROLLOUT.md#publish-workflow-inputs).
 
 ## Build process
 
