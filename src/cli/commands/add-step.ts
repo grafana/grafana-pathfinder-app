@@ -17,6 +17,7 @@ import { assertCliStepFields, CliValidationError } from '../utils/cli-validators
 import {
   appendStep,
   findBlockById,
+  keepsReadTimeId,
   mutateAndValidate,
   PackageIOError,
   readPackageSidecars,
@@ -84,7 +85,7 @@ export async function runAddStep(args: AddStepInput): Promise<CommandOutcome> {
           stampedElsewhere = stamped.filter((stamp) => stamp.id !== stepId).length;
         }
       },
-      shipsSidecar ? { mintIds: false } : {}
+      shipsSidecar ? { mintIds: keepsReadTimeId } : {}
     );
     if (!result.validation.ok) {
       const first = result.validation.issues[0];

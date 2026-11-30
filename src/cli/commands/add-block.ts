@@ -28,6 +28,7 @@ import { assertCliBlockFields, CliValidationError } from '../utils/cli-validator
 import {
   appendBlock,
   findBlockById,
+  keepsReadTimeId,
   mutateAndValidate,
   nextAutoBlockId,
   PackageIOError,
@@ -338,7 +339,7 @@ export async function runAddBlock(args: AddBlockArgs): Promise<CommandOutcome> {
           summary = `Added ${args.type} (id: ${assignedId}) at ${position}`;
         }
       },
-      shipsSidecar ? { mintIds: false } : {}
+      shipsSidecar ? { mintIds: keepsReadTimeId } : {}
     );
     if (!result.validation.ok) {
       const issues = result.validation.issues;

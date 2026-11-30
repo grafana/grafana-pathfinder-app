@@ -122,6 +122,11 @@ export function stampIds(content: ContentJson): StampIdsResult {
   return { content: out, stamped };
 }
 
+/** A block whose type is outside the projection table. The stamp-ids rule skips it, so it keeps the read-time id. */
+export function keepsReadTimeId(block: JsonBlock): boolean {
+  return !getProjectionRow(block.type);
+}
+
 /** `stampIds` over `state.content`, replacing it. `counterpart` finds a block of the old tree in the new one. */
 export function stampIdsInPlace(state: { content: ContentJson }): {
   stamped: StampedId[];

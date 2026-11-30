@@ -99,6 +99,23 @@ describe('add-block and add-step ids in a guide with a translation sidecar', () 
       expect(outcome).toMatchObject({ status: 'ok', data: { id: 'callout-1' } });
     });
 
+    it('keeps the read-time ids inspect shows on id-less blocks outside the projection table', async () => {
+      writeGuide([{ type: 'callout', title: 'Old', content: 'Text' }, ...existing], { sidecar: true });
+      const shown = (readPackage(pkg).content.blocks as Loose[]).map((block) => block.id);
+      const outcome = await runAddBlock({ dir: pkg, type: 'callout', fields: { title: 'Note', content: 'Text' } });
+
+      expect(outcome).toMatchObject({ status: 'ok', data: { id: 'callout-2', idsAssignedOnRead: 1 } });
+      expect(blocksOnDisk().map((block) => block.id)).toEqual([...shown, 'callout-2']);
+    });
+
+    it('anchors --after on an id-less block outside the projection table', async () => {
+      writeGuide([{ type: 'divider' }, ...existing], { sidecar: true });
+      const outcome = await runAddBlock({ dir: pkg, type: 'markdown', after: 'divider-1', fields: { content: 'New' } });
+
+      expect(outcome).toMatchObject({ status: 'ok', data: { id: 'markdown-1' } });
+      expect(blocksOnDisk().map((block) => block.id)).toEqual(['divider-1', 'markdown-1', 'markdown-2']);
+    });
+
     it('stamps nothing when an --if-absent retry matches an existing block', async () => {
       writeGuide(
         [
@@ -180,6 +197,16 @@ describe('add-block and add-step ids in a guide with a translation sidecar', () 
       const [intro, work] = blocksOnDisk();
       expect(intro!.blocks[0].id).toBe('markdown-1');
       expect(work!.blocks[0].steps.map((s: Loose) => s.id)).toEqual(['save-step-1', 'save-step-2']);
+    });
+
+    it('keeps the read-time id of an id-less block outside the projection table', async () => {
+      writeGuide([{ type: 'divider' }, { type: 'multistep', id: 'save', content: 'Save it.', steps: [] }], {
+        sidecar: true,
+      });
+      const outcome = await addStep({ parent: 'save' });
+
+      expect(outcome).toMatchObject({ status: 'ok', data: { id: 'save-step-1', idsAssignedOnRead: 1 } });
+      expect(blocksOnDisk()[0]!.id).toBe('divider-1');
     });
 
     it('uses an explicit step id unchanged', async () => {
