@@ -87,6 +87,13 @@ describe('keep fingerprints', () => {
     expect(validKeptHints(guide(html('a', 'x'), html('b', 'y')), [kept])).toEqual([]);
   });
 
+  it('drops a keep that names a block the guide does not have', () => {
+    const content = guide(html('a', 'x'));
+    const ghost = withFingerprint(content, { code: 'C', blockId: 'nope', reason: 'r' });
+    expect(validKeptHints(content, [ghost])).toEqual([]);
+    expect(validKeptHints(guide(html('a', 'edited')), [ghost])).toEqual([]);
+  });
+
   it('is not fooled by key order and strips cleanly', () => {
     const one = guide({ type: 'html', id: 'a', content: 'x' });
     const two = guide({ content: 'x', id: 'a', type: 'html' });

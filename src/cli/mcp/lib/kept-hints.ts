@@ -56,7 +56,10 @@ export const withoutFingerprint = ({ fingerprint: _fingerprint, ...kept }: Store
 
 /** The stored keeps whose block (or, for a guide-wide keep, guide) is unchanged; the rest must be re-asserted. */
 export function validKeptHints(content: ContentJson, stored: readonly StoredKeptHint[] | undefined): StoredKeptHint[] {
-  return (stored ?? []).filter((kept) => kept.fingerprint === keepFingerprint(content, kept));
+  return (stored ?? []).filter((kept) => {
+    const current = keepFingerprint(content, kept);
+    return current !== '' && kept.fingerprint === current;
+  });
 }
 
 export function mergeKeptHints<T extends KeptHint>(stored: readonly T[] | undefined, passed: readonly T[]): T[] {
