@@ -58,6 +58,7 @@ function AuthoringCompanionContent({ guide }: { guide: LearningJourneyTab }) {
     <FloatingPanel title={activeTab?.title ?? guide.title} hasActiveGuide onClose={closeCompanionGuide}>
       {editorReady ? (
         <FloatingPanelContent
+          publishContentKey={false}
           content={activeTab?.content ?? null}
           activeTab={activeTab}
           model={panel}

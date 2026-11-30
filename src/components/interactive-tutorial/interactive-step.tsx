@@ -27,7 +27,8 @@ import { isGrafanaDrivingHandoffNeeded } from '../../global-state/panel-mode';
 import { STEP_STATES, type StepStateValue } from './step-states';
 import { AiFixButton } from './ai-fix-button';
 import { CompletionWaitingStatus } from './completion-waiting-status';
-import { resetStep, useStepCompletion } from '../../global-state/completion-store';
+import { useStepCompletion } from '../../global-state/completion-store';
+import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import { useInteractiveMode } from '../../global-state/interactive-mode-context';
 import { useControllerChannel } from '../../global-state/controller-channel';
 import { getTrackedStepRootAttributes } from './tracked-step-root-attributes';
@@ -246,13 +247,14 @@ export const InteractiveStep = forwardRef<
     // Completion state lives in the store. Section-managed steps still notify
     // the parent via `onStepComplete` (which writes through the section's
     // persist effect); standalone steps must write to the store themselves.
+    const { resetStep } = useScopedCompletionStore();
     const { completed: storedCompleted } = useStepCompletion(renderedStepId, sectionId);
     const isStandalone = !notifyStepComplete;
     const persistReset = useCallback(() => {
       if (isStandalone) {
         resetStep(renderedStepId, sectionId);
       }
-    }, [isStandalone, renderedStepId, sectionId]);
+    }, [isStandalone, renderedStepId, resetStep, sectionId]);
 
     // Check for customized value from parent AssistantBlockWrapper context
     const assistantBlockValue = useAssistantBlockValue();

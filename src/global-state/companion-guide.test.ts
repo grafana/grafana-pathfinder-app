@@ -1,3 +1,4 @@
+import { panelModeManager } from './panel-mode';
 import { JsonGuideSchema } from '../types/json-guide.schema';
 import { getFeatureFlagValue } from '../utils/openfeature';
 import { reportAppInteraction, UserInteraction } from '../lib/analytics';
@@ -42,6 +43,23 @@ it('does not launch the lesson or change a draft when the flag is off', () => {
   expect(reportAppInteraction).not.toHaveBeenCalled();
   expect(localStorage.getItem('existing-draft')).toBe('keep this draft');
   unsubscribe();
+});
+
+it.each(['floating', 'fullscreen'] as const)('rejects a companion launch in %s mode', (mode) => {
+  const modeSpy = jest.spyOn(panelModeManager, 'getMode').mockReturnValue(mode);
+  const listener = jest.fn();
+  const unsubscribe = subscribeCompanionGuide(listener);
+  try {
+    openAuthoringGuide('recommender');
+    expect(getCompanionGuide()).toBeNull();
+    expect(listener).not.toHaveBeenCalled();
+    expect(reportAppInteraction).not.toHaveBeenCalled();
+    modeSpy.mockReturnValue('sidebar');
+    expect(getCompanionGuide()).toBeNull();
+  } finally {
+    unsubscribe();
+    modeSpy.mockRestore();
+  }
 });
 
 it('notifies subscribers when the authoring lesson opens or closes', () => {

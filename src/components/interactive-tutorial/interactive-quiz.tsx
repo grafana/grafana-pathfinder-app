@@ -13,7 +13,8 @@ import {
 } from '../../lib/analytics';
 import { assertExhaustive } from '../../lib/assert-exhaustive';
 import { testIds } from '../../constants/testIds';
-import { markStepCompleted, resetStep, useStepCompletion } from '../../global-state/completion-store';
+import { useStepCompletion } from '../../global-state/completion-store';
+import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import type { ProgressReason } from '../../global-state/progress-events';
 import { getTrackedStepRootAttributes } from './tracked-step-root-attributes';
 
@@ -158,6 +159,7 @@ export const InteractiveQuiz: React.FC<InteractiveQuizProps> = ({
   // Completion lives in the store. Standalone quizzes (no `onStepComplete`)
   // write directly; section-managed quizzes notify the section, which
   // writes through its own persist effect.
+  const { markStepCompleted, resetStep } = useScopedCompletionStore();
   const { completed: storedCompleted } = useStepCompletion(stepId, sectionId);
   const isStandalone = !onStepComplete;
   // `reason` flows into the `pathfinder:progress` event so downstream
@@ -172,13 +174,13 @@ export const InteractiveQuiz: React.FC<InteractiveQuizProps> = ({
         markStepCompleted(stepId, sectionId, reason);
       }
     },
-    [isStandalone, stepId, sectionId]
+    [isStandalone, markStepCompleted, stepId, sectionId]
   );
   const persistReset = useCallback(() => {
     if (isStandalone) {
       resetStep(stepId, sectionId);
     }
-  }, [isStandalone, stepId, sectionId]);
+  }, [isStandalone, resetStep, stepId, sectionId]);
   const [lastResult, setLastResult] = useState<'none' | 'correct' | 'incorrect'>('none');
   const [showHint, setShowHint] = useState<string | null>(null);
   const [isRevealed, setIsRevealed] = useState(false);

@@ -372,6 +372,11 @@ describe('CombinedLearningJourneyPanel — tab restoration guard (#782)', () => 
       const { panelModeManager, requestSidebarHandoffAndWait } = jest.requireMock('../../global-state/panel-mode');
       user.orgRole = 'Editor';
       panelModeManager.getMode.mockReturnValue(mode);
+      if (mode !== 'sidebar') {
+        requestSidebarHandoffAndWait.mockImplementationOnce(async () => {
+          panelModeManager.getMode.mockReturnValue('sidebar');
+        });
+      }
       closeCompanionGuide();
 
       let persistedTabs: Array<{ id: string }> = [...RESTORED_TABS];
@@ -414,6 +419,38 @@ describe('CombinedLearningJourneyPanel — tab restoration guard (#782)', () => 
         finishRead();
         await Promise.all([restoring, opening]);
         jest.mocked(tabStorage.setTabs).mockReset();
+        panelModeManager.getMode.mockReturnValue('sidebar');
+        user.orgRole = previousRole;
+        closeCompanionGuide();
+      }
+    }
+  );
+
+  it.each(['floating', 'fullscreen'])(
+    'does not create or report a hidden lesson when a handoff from %s does not reach the sidebar',
+    async (mode) => {
+      const user = jest.requireMock('@grafana/runtime').config.bootData.user;
+      const previousRole = user.orgRole;
+      const { panelModeManager, requestSidebarHandoffAndWait } = jest.requireMock('../../global-state/panel-mode');
+      const { reportAppInteraction } = jest.requireMock('../../lib/analytics');
+      user.orgRole = 'Editor';
+      panelModeManager.getMode.mockReturnValue(mode);
+      closeCompanionGuide();
+      try {
+        const panel = new CombinedLearningJourneyPanel({}, { persistTabs: false });
+        await (panel as any).openRecommendation(
+          'bundled:create-your-first-guide',
+          'Authoring lesson',
+          'recommender',
+          undefined,
+          true
+        );
+        expect(requestSidebarHandoffAndWait).toHaveBeenCalledTimes(1);
+        expect(getCompanionGuide()).toBeNull();
+        expect(reportAppInteraction).not.toHaveBeenCalled();
+        panelModeManager.getMode.mockReturnValue('sidebar');
+        expect(getCompanionGuide()).toBeNull();
+      } finally {
         panelModeManager.getMode.mockReturnValue('sidebar');
         user.orgRole = previousRole;
         closeCompanionGuide();

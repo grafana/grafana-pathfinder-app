@@ -5,7 +5,7 @@ import type { GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 
 import { peekGuidePercentage, subscribeProgress } from '../../global-state/completion-store';
-import { resolveGuideContentKey } from '../../global-state/guide-content-key';
+import { useResolvedGuideContentKey } from '../../global-state/guide-content-key';
 import { testIds } from '../../constants/testIds';
 import {
   getGuideIndex,
@@ -27,6 +27,7 @@ export function GuideProgressBar({
   contentUrl,
   isCoverPage = false,
 }: GuideProgressBarProps): React.ReactElement | null {
+  const resolveGuideContentKey = useResolvedGuideContentKey();
   const styles = useStyles2(getStyles);
 
   const [resolved, setResolved] = useState<{ contentUrl: string; contentKey: string } | null>(null);
@@ -38,7 +39,7 @@ export function GuideProgressBar({
     const contentKey = resolveGuideContentKey(contentUrl);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Ambient key publishers run in layout effects, after render.
     setResolved({ contentUrl, contentKey });
-  }, [contentUrl]);
+  }, [contentUrl, resolveGuideContentKey]);
 
   const contentKey = resolved !== null && resolved.contentUrl === contentUrl ? resolved.contentKey : undefined;
 

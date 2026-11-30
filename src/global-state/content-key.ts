@@ -109,18 +109,18 @@ export function getContentKeyOverride(): string | undefined {
   return contentKeyOverride ?? readGlobal('__DocsPluginContentKey');
 }
 
-function guideKey(url: string): string {
+export function contentKeyForUrl(url: string): string {
   return sanitize(bundledTutorialContentKey(canonicalContentFileUrl(url).url));
 }
 
 export function getContentKey(): string {
   const tabUrl = activeTabUrl ?? readGlobal('__DocsPluginActiveTabUrl');
   if (tabUrl) {
-    return guideKey(tabUrl);
+    return contentKeyForUrl(tabUrl);
   }
   const override = contentKeyOverride ?? readGlobal('__DocsPluginContentKey');
   if (override) {
-    return guideKey(override);
+    return contentKeyForUrl(override);
   }
   return typeof window !== 'undefined' ? sanitize(window.location.pathname) : 'unknown';
 }

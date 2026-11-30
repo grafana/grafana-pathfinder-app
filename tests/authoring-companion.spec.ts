@@ -109,7 +109,7 @@ for (const layout of ['labeled', 'icon-only'] as const) {
     await sectionButton.click();
     await expect(instruction).toContainText('Enter Search the dashboard list');
     await page.getByTestId(testIds.blockEditor.sectionTitleInput).fill('Search the dashboard list');
-    await expect(instruction).toContainText('Choose Add and record');
+    await expect(instruction).toContainText('Choose Add and start recording');
     await page.getByTestId(testIds.blockEditor.addAndRecordButton).click();
     await expect(page.getByTestId(testIds.blockEditor.recordStopButton)).toBeVisible();
     await recording.getByRole('button', { name: /Start guided interaction/ }).click();

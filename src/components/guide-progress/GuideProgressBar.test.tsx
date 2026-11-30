@@ -24,9 +24,10 @@ jest.mock('@grafana/i18n', () => ({
 }));
 
 let mockAmbientKey: string | undefined;
-jest.mock('../../global-state/guide-content-key', () => ({
-  resolveGuideContentKey: (url: string | undefined) => mockAmbientKey ?? url ?? 'default',
-}));
+jest.mock('../../global-state/guide-content-key', () => {
+  const resolve = (url: string | undefined) => mockAmbientKey ?? url ?? 'default';
+  return { resolveGuideContentKey: resolve, useResolvedGuideContentKey: () => resolve };
+});
 
 jest.mock('../../global-state/active-guide-index', () => ({
   getGuideIndex: () => ({}),

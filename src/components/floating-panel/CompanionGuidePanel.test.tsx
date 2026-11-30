@@ -44,7 +44,11 @@ jest.mock('../docs-panel/hooks', () => ({ useContentReset: () => jest.fn() }));
 jest.mock('./FloatingPanel', () => ({
   FloatingPanel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-jest.mock('./FloatingPanelContent', () => ({ FloatingPanelContent: () => <div>Ready to teach authoring</div> }));
+jest.mock('./FloatingPanelContent', () => ({
+  FloatingPanelContent: ({ publishContentKey }: { publishContentKey?: boolean }) => (
+    <div data-publish-content-key={String(publishContentKey)}>Ready to teach authoring</div>
+  ),
+}));
 jest.mock('@grafana/i18n', () => ({ t: (_key: string, fallback: string) => fallback }));
 
 it('closes only the lesson when its flag is disabled during authoring', () => {
@@ -55,7 +59,7 @@ it('closes only the lesson when its flag is disabled during authoring', () => {
   openAuthoringGuide();
   try {
     const { rerender } = render(<CompanionGuidePanel guide={guide} />);
-    expect(screen.getByText('Ready to teach authoring')).toBeInTheDocument();
+    expect(screen.getByText('Ready to teach authoring')).toHaveAttribute('data-publish-content-key', 'false');
     mockAuthoringGuideEnabled = false;
     rerender(<CompanionGuidePanel guide={guide} />);
     expect(screen.queryByText('Ready to teach authoring')).not.toBeInTheDocument();

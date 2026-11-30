@@ -1,5 +1,6 @@
 import content from '../bundled-interactives/create-your-first-guide/content.json';
 import manifest from '../bundled-interactives/create-your-first-guide/manifest.json';
+import { panelModeManager } from './panel-mode';
 import { COMPANION_GUIDE_CHANGE_EVENT } from '../lib/event-names';
 import { CANONICAL_CONTENT_FILE } from '../lib/guide-content-file';
 import type { LearningJourneyTab } from '../types/content-panel.types';
@@ -10,7 +11,7 @@ import { reportAuthoringGuideOpened, type AuthoringGuideOpenSource } from '../li
 let guide: LearningJourneyTab | null = null;
 
 export function openAuthoringGuide(source: Exclude<AuthoringGuideOpenSource, 'direct_link'> = 'empty_editor'): void {
-  if (!isAuthoringGuideAvailable(AUTHORING_GUIDE_URI)) {
+  if (panelModeManager.getMode() !== 'sidebar' || !isAuthoringGuideAvailable(AUTHORING_GUIDE_URI)) {
     return;
   }
   if (guide) {
