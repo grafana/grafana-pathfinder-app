@@ -570,7 +570,7 @@ const getBaseContentStyles = (theme: GrafanaTheme2) => ({
     columnGap: theme.spacing(3),
     rowGap: theme.spacing(0.5),
     margin: `${theme.spacing(1)} 0 ${theme.spacing(2)}`,
-    fontSize: theme.typography.size.sm,
+    fontSize: theme.typography.sm.fontSize,
     color: theme.colors.text.secondary,
 
     '& dt': {
@@ -609,7 +609,7 @@ const getBaseContentStyles = (theme: GrafanaTheme2) => ({
 
     '& .learn-directory-description, & .learn-directory-duration': {
       margin: `${theme.spacing(0.5)} 0 0`,
-      fontSize: theme.typography.size.sm,
+      fontSize: theme.typography.sm.fontSize,
       color: theme.colors.text.secondary,
     },
   },
