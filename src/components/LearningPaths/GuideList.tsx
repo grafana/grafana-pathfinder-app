@@ -5,6 +5,7 @@ import type { GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 
 import type { PathGuide } from '../../types/learning-paths.types';
+import { getTypographyVariant } from '../../styles/typography-compat';
 import { getGuideListStyles } from './learning-paths.styles';
 
 export interface GuideListProps {
@@ -182,10 +183,13 @@ const getFullPageStyles = (theme: GrafanaTheme2) => ({
     borderRadius: 0,
     background: 'transparent',
     color: theme.colors.text.primary,
-    ...theme.typography.base,
+    ...getTypographyVariant(theme, 'base'),
   }),
   guideItemDivider: css({ borderBottom: `1px solid ${theme.colors.border.weak}` }),
-  guideTitle: css({ ...theme.typography.base, fontWeight: theme.typography.fontWeightMedium }),
+  guideTitle: css({
+    ...getTypographyVariant(theme, 'base'),
+    fontWeight: theme.typography.fontWeightMedium,
+  }),
   guideTextGroup: css({ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, gap: theme.spacing(0.25) }),
   guideTextGroupTitleOnly: css({ alignSelf: 'center' }),
   guideIconBadge: css({
@@ -207,7 +211,7 @@ const getFullPageStyles = (theme: GrafanaTheme2) => ({
     '&:focus-visible': { outline: `2px solid ${theme.colors.text.primary}`, outlineOffset: -2 },
   }),
   guideDescription: css({
-    ...theme.typography.sm,
+    ...getTypographyVariant(theme, 'sm'),
     color: theme.colors.text.secondary,
     marginTop: theme.spacing(0.25),
   }),

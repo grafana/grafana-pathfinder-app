@@ -18,6 +18,7 @@ import { journeyMilestonePercentages, percentagesToProgress } from '../../docs-r
 import { getGuideProgressRevision, subscribeGuideProgressRevision } from '../../global-state/progress-events';
 import { testIds } from '../../constants/testIds';
 import { findPathByUrl, getBadgeForPath } from '../../learning-paths';
+import { getTypographyVariant } from '../../styles/typography-compat';
 import { GuideList } from './GuideList';
 import { ProgressRing } from './ProgressRing';
 import { SegmentedProgressBar } from './SegmentedProgressBar';
@@ -466,7 +467,7 @@ const getFullPageStyles = (theme: GrafanaTheme2) => ({
   heroHeading: css({ display: 'flex', flexDirection: 'column', gap: theme.spacing(0.5) }),
   titleRow: css({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: theme.spacing(1.5) }),
   eyebrow: css({
-    ...theme.typography.sm,
+    ...getTypographyVariant(theme, 'sm'),
     color: theme.colors.text.secondary,
     display: 'flex',
     alignItems: 'center',
@@ -476,14 +477,14 @@ const getFullPageStyles = (theme: GrafanaTheme2) => ({
     '&:hover': { color: theme.colors.text.secondary, textDecoration: 'underline' },
   }),
   heroTitle: css({
-    ...theme.typography.xxl,
+    ...getTypographyVariant(theme, 'xxl'),
     color: theme.colors.text.primary,
     margin: 0,
     border: 0,
     padding: 0,
   }),
   heroDescription: css({
-    ...theme.typography.md,
+    ...getTypographyVariant(theme, 'md'),
     fontWeight: theme.typography.fontWeightRegular,
     color: theme.colors.text.secondary,
     maxWidth: '75ch',
@@ -495,7 +496,7 @@ const getFullPageStyles = (theme: GrafanaTheme2) => ({
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: theme.spacing(2),
-    ...theme.typography.base,
+    ...getTypographyVariant(theme, 'base'),
     color: theme.colors.text.secondary,
   }),
   headerActions: css({ display: 'flex', alignItems: 'center', gap: theme.spacing(2), flexWrap: 'wrap' }),
@@ -509,8 +510,16 @@ const getFullPageStyles = (theme: GrafanaTheme2) => ({
   }),
   progressBar: css({ width: theme.spacing(32), maxWidth: '100%' }),
   progressSummary: css({ display: 'flex', alignItems: 'baseline', gap: theme.spacing(0.5), flexWrap: 'wrap' }),
-  progressCount: css({ ...theme.typography.sm, color: theme.colors.text.primary, whiteSpace: 'nowrap' }),
-  progressLabel: css({ ...theme.typography.sm, color: theme.colors.text.secondary, whiteSpace: 'nowrap' }),
+  progressCount: css({
+    ...getTypographyVariant(theme, 'sm'),
+    color: theme.colors.text.primary,
+    whiteSpace: 'nowrap',
+  }),
+  progressLabel: css({
+    ...getTypographyVariant(theme, 'sm'),
+    color: theme.colors.text.secondary,
+    whiteSpace: 'nowrap',
+  }),
   trackFilter: css({
     display: 'flex',
     marginLeft: 'auto',
@@ -541,7 +550,7 @@ const getFullPageStyles = (theme: GrafanaTheme2) => ({
     marginBottom: 0,
   }),
   heading: css({
-    ...theme.typography.md,
+    ...getTypographyVariant(theme, 'md'),
     display: 'flex',
     alignItems: 'center',
     gap: theme.spacing(1),

@@ -13,6 +13,7 @@ import { GrafanaTheme2 } from '@grafana/data';
 import { TabsBar, Tab, TabContent, Badge, Tooltip, LoadingPlaceholder, Button, useStyles2 } from '@grafana/ui';
 import { getSelectionStyles } from './content-renderer.styles';
 import { journeyContentHtml, docsContentHtml } from '../../styles/content-html.styles';
+import { getTypographyVariant } from '../../styles/typography-compat';
 
 import { RawContent, ContentParseResult, GuideCountingSource, Milestone } from '../../types/content.types';
 import { logger } from '../../lib/logging';
@@ -2219,11 +2220,11 @@ const getOverviewArticleStyles = (theme: GrafanaTheme2) => {
       '&:first-child': { marginTop: theme.spacing(4) },
     },
     '& h2.course-about-heading': {
-      fontSize: theme.typography.xl.fontSize,
+      fontSize: getTypographyVariant(theme, 'xl').fontSize,
       margin: theme.spacing(0, 0, 1),
     },
-    '& h3': { fontSize: theme.typography.lg.fontSize },
-    '& h4': { fontSize: theme.typography.md.fontSize },
+    '& h3': { fontSize: getTypographyVariant(theme, 'lg').fontSize },
+    '& h4': { fontSize: getTypographyVariant(theme, 'md').fontSize },
     '& .orange-outline-list .icon-heading h3': { margin: 0 },
     '& p:has(+ :is(ul, ol))': { marginBottom: theme.spacing(1) },
     '& :is(ul, ol) > li': {

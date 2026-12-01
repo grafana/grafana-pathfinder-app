@@ -8,6 +8,7 @@ import { getCourseCompletionBadges } from '../../learning-paths';
 import { StorageEvents } from '../../lib/event-names';
 import { getMilestoneSlug } from '../../lib/learning-journey-url';
 import { learningProgressStorage } from '../../lib/user-storage';
+import { getTypographyVariant } from '../../styles/typography-compat';
 import type { Milestone } from '../../types/content.types';
 import type { LearningProgress } from '../../types/learning-paths.types';
 import { BadgeDetailCard } from './BadgeDetailCard';
@@ -97,6 +98,6 @@ export function LearningPathBadges({ path, nested }: { path: LearningPathBadgePa
 
 const getStyles = (theme: GrafanaTheme2) => ({
   section: css({
-    '&& > h2': { fontSize: theme.typography.xl.fontSize, marginTop: 0 },
+    '&& > h2': { fontSize: getTypographyVariant(theme, 'xl').fontSize, marginTop: 0 },
   }),
 });

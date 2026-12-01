@@ -1,4 +1,5 @@
 import React from 'react';
+import { createTheme, ThemeContext } from '@grafana/data';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 import type { RawContent } from '../../types/content.types';
@@ -75,6 +76,57 @@ describe('ContentRenderer cover-page table of contents', () => {
     expect(screen.getByRole('heading', { level: 4, name: 'More detail' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Outline' }));
     expect(toc).toBeVisible();
+  });
+
+  it.each([false, true])('preserves course typography with newer theme tokens: %s', async (hasNewTokens) => {
+    const theme = createTheme({
+      typography: {
+        xxl: { fontSize: 32 },
+        xl: { fontSize: 26 },
+        lg: { fontSize: 24 },
+        md: { fontSize: 20 },
+        base: { fontSize: 16 },
+        sm: { fontSize: 14 },
+      },
+    });
+    if (!hasNewTokens) {
+      for (const token of ['xxl', 'xl', 'lg', 'md', 'base', 'sm']) {
+        Reflect.deleteProperty(theme.typography, token);
+      }
+    }
+    const content = makeContent({
+      content: '<div><h2>What to expect</h2><p>Body</p><h3>More detail</h3></div>',
+      metadata: {
+        ...makeContent().metadata,
+        packageManifest: { id: 'drilldown-metrics', type: 'path', category: 'visualization' },
+      },
+    });
+    const expectedSize = (newSize: number, fallbackSize: number) =>
+      theme.typography.pxToRem(hasNewTokens ? newSize : fallbackSize);
+
+    await act(async () => {
+      render(
+        <ThemeContext.Provider value={theme}>
+          <ContentRenderer fullPageOverview completion={UNTRACKED_COMPLETION} content={content} />
+        </ThemeContext.Provider>
+      );
+    });
+
+    expect(getComputedStyle(screen.getByRole('heading', { name: 'Demo' })).fontSize).toBe(expectedSize(32, 28));
+    expect(getComputedStyle(screen.getByText('Set up')).fontSize).toBe(expectedSize(16, 14));
+    expect(getComputedStyle(screen.getByText('Dashboards')).fontSize).toBe(expectedSize(14, 12));
+    fireEvent.click(screen.getByRole('tab', { name: 'Details' }));
+    for (const [name, newSize, fallbackSize] of [
+      ['About this path', 26, 24],
+      ['What to expect', 24, 22],
+      ['More detail', 20, 18],
+    ] as const) {
+      expect(getComputedStyle(screen.getByRole('heading', { name })).fontSize).toBe(
+        expectedSize(newSize, fallbackSize)
+      );
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Metric Miner' }));
+    expect(getComputedStyle(screen.getByRole('heading', { name: 'Metric Miner' })).fontSize).toBe(expectedSize(20, 18));
   });
 
   it('disables Details when a path has an empty cover body', () => {
