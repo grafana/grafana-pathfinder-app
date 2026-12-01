@@ -127,6 +127,7 @@
     "title": "직접 해보며 배우기"
   },
   "learnJourney": {
+    "diagramSource": "",
     "sectionFallbackTitle": "",
     "stepFallbackTitle": ""
   },

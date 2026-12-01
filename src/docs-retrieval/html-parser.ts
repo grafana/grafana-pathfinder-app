@@ -385,12 +385,24 @@ export function parseHTMLToComponents(html: string, baseUrl?: string): ContentPa
           // Try to detect language from class names
           const languageMatch =
             (el.className || '').match(/language-([^\s"]+)/) || (codeEl?.className || '').match(/language-([^\s"]+)/);
+          const language = languageMatch ? languageMatch[1] : undefined;
+          const source = code?.trim() ?? '';
+
+          // LEARN MERMAID: only Grafana Learn pages render diagrams; every other page keeps the code block
+          if (learn && language === 'mermaid' && source) {
+            return {
+              type: 'mermaid-diagram',
+              props: { code: source },
+              children: [],
+              originalHTML: el.outerHTML,
+            };
+          }
 
           return {
             type: 'code-block',
             props: {
-              code: code?.trim() ?? '',
-              language: languageMatch ? languageMatch[1] : undefined,
+              code: source,
+              language,
               showCopy: true,
               inline: false,
             },

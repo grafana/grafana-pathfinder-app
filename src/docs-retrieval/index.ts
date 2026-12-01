@@ -68,6 +68,7 @@ export {
   VideoRenderer,
   YouTubeVideoRenderer,
   VimeoVideoRenderer,
+  MermaidDiagram,
 } from './components/docs';
 export type { CodeBlockProps } from './components/docs';
 
