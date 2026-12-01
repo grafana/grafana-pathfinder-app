@@ -203,7 +203,7 @@ A single interactive step with "Show me" and "Do it" buttons.
 | Field             | Type     | Required | Default             | Description                                                        |
 | ----------------- | -------- | -------- | ------------------- | ------------------------------------------------------------------ |
 | `action`          | string   | ✅       | —                   | Action type (see below)                                            |
-| `reftarget`       | string   | ✅\*     | —                   | CSS selector or button text (\*optional for `noop` actions)        |
+| `reftarget`       | string   | ✅\*     | —                   | Selector, or button text (English only) (\*optional for `noop`)    |
 | `content`         | string   | ✅       | —                   | Markdown description shown to user                                 |
 | `targetvalue`     | string   | ❌       | —                   | Value for `formfill` actions (supports regex, see below)           |
 | `targetstate`     | string   | ❌       | —                   | Desired end state for a toggle target (see below)                  |
@@ -226,12 +226,14 @@ A single interactive step with "Show me" and "Do it" buttons.
 | Action      | Description                    | `reftarget`             | `targetvalue`                          | `targetstate` |
 | ----------- | ------------------------------ | ----------------------- | -------------------------------------- | ------------- |
 | `highlight` | Highlight an element           | CSS selector            | —                                      | ✅            |
-| `button`    | Click a button                 | Button text or selector | —                                      | ✅            |
+| `button`    | Click a button                 | Selector or button text | —                                      | ✅            |
 | `formfill`  | Enter text in input            | CSS selector            | Text to enter                          | —             |
 | `navigate`  | Navigate to URL                | URL path                | —                                      | —             |
 | `hover`     | Hover over element             | CSS selector            | —                                      | —             |
 | `noop`      | Informational step (no action) | Optional                | —                                      | —             |
 | `popout`    | Dock or undock the docs panel  | —                       | `"floating"` or `"sidebar"` (required) | —             |
+
+**Choosing a `reftarget`:** prefer a `grafana:` selector path, then a `data-testid`, then a structural or ARIA `role` selector. Button text, `:contains()` and `:text()` match only the English Grafana UI, so they break for anyone who runs Grafana in another language. They still work in an English-only guide, but a guide that ships a translation must not use them ([I18N.md §7.1](../../design/I18N.md#71-translation-sidecar-i18nlocalejson)). See [selectors-reference.md](./selectors-reference.md#selector-strategy) for the full order.
 
 **Toggle targets — `targetstate`:**
 
@@ -1307,7 +1309,7 @@ does — see [Actions a guided step accepts](#actions-a-guided-step-accepts).
 | Field             | Type     | Required | Default             | Description                                                                                                                            |
 | ----------------- | -------- | -------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `action`          | string   | ✅       | —                   | Action type: `highlight`, `button`, `formfill`, `navigate`, `hover`, `noop`, `popout`. `guided` blocks exclude `navigate` and `popout` |
-| `reftarget`       | string   | ✅\*     | —                   | CSS selector or button text (\*optional for `noop`)                                                                                    |
+| `reftarget`       | string   | ✅\*     | —                   | Selector, or button text (English only) (\*optional for `noop`)                                                                        |
 | `targetvalue`     | string   | ❌       | —                   | Value for `formfill` actions (supports regex patterns)                                                                                 |
 | `requirements`    | string[] | ❌       | —                   | Requirements for this specific step                                                                                                    |
 | `tooltip`         | string   | ❌       | —                   | Tooltip shown during multistep execution                                                                                               |
