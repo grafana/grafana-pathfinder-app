@@ -147,6 +147,24 @@ describe('Learn step callouts', () => {
     expect(note?.querySelector('a')).toBeInTheDocument();
   });
 
+  it('renders the callouts when the fixture arrives wrapped as a JSON guide, as fetchContent delivers it', () => {
+    const guide = {
+      id: 'external-learn-step',
+      title: 'Paths into Agent Observability',
+      blocks: [{ type: 'html', content: readLearnFixture('step-caution-and-note.unstyled.html') }],
+    };
+    const { container } = renderCover({
+      content: JSON.stringify(guide),
+      type: 'single-doc',
+      url: stepUrl,
+      lastFetched: '2026-11-30T00:00:00.000Z',
+      metadata: { title: guide.title },
+    });
+
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(container.querySelector('.admonition-caution')).toBeInTheDocument();
+  });
+
   it('keeps prompt examples and bold lead-ins as ordinary quotations', () => {
     for (const fixture of ['step-prompt-quotes.unstyled.html', 'step-bold-lead-in-tip.unstyled.html']) {
       const { container, unmount } = renderStep(fixture);
