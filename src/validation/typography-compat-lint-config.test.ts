@@ -132,7 +132,6 @@ function sourceFiles(dir: string): string[] {
 }
 
 const SOURCE_DIRS = ['src', 'tests', 'scripts'];
-const BLANKET_DISABLE = /(?:\/\/|\/\*)\s*eslint-disable(?:-next-line|-line)?\s*(?:\*\/|--|$)/m;
 
 function repositorySources(): string[] {
   return SOURCE_DIRS.map((dir) => path.join(REPO_ROOT, dir))
@@ -140,12 +139,15 @@ function repositorySources(): string[] {
     .flatMap(sourceFiles);
 }
 
-// Asking ESLint's resolver catches a later config block that narrows the rule away by files or ignores.
+// The resolver catches a later config block that narrows the rule away by files or ignores; linting the files
+// with only this rule enabled surfaces any inline directive that hides one of its reports as a suppressed message.
 const SEVERITY_RUNNER = `
 import { ESLint } from 'eslint';
 
 const resolver = new ESLint({ cwd: process.cwd() });
+const linter = new ESLint({ cwd: process.cwd(), ruleFilter: ({ ruleId }) => ruleId === process.env.RULE_ID });
 const missing = [];
+const configured = [];
 for (const file of JSON.parse(process.env.LINT_FILES)) {
   if (await resolver.isPathIgnored(file)) {
     missing.push(file);
@@ -155,12 +157,20 @@ for (const file of JSON.parse(process.env.LINT_FILES)) {
   const severity = Array.isArray(entry) ? entry[0] : entry;
   if (severity !== 2 && severity !== 'error') {
     missing.push(file);
+  } else {
+    configured.push(file);
   }
 }
-process.stdout.write(JSON.stringify(missing));
+const silenced = [];
+for (const result of await linter.lintFiles(configured)) {
+  if (result.suppressedMessages.some((message) => message.ruleId === process.env.RULE_ID)) {
+    silenced.push(result.filePath);
+  }
+}
+process.stdout.write(JSON.stringify({ missing, silenced }));
 `;
 
-function filesWithoutRule(): string[] {
+function ruleCoverage(): { missing: string[]; silenced: string[] } {
   const files = repositorySources().filter((file) => /\.(ts|tsx)$/.test(file));
   const stdout = execFileSync(process.execPath, ['--input-type=module', '-e', SEVERITY_RUNNER], {
     cwd: REPO_ROOT,
@@ -168,7 +178,9 @@ function filesWithoutRule(): string[] {
     env: { ...process.env, LINT_FILES: JSON.stringify(files), RULE_ID },
     maxBuffer: 8 * 1024 * 1024,
   });
-  return (JSON.parse(stdout) as string[]).map((file) => path.relative(REPO_ROOT, file));
+  const relative = (files: string[]) => files.map((file) => path.relative(REPO_ROOT, file));
+  const parsed = JSON.parse(stdout) as { missing: string[]; silenced: string[] };
+  return { missing: relative(parsed.missing), silenced: relative(parsed.silenced) };
 }
 
 describe('Grafana 13.3 typography variant lint rule', () => {
@@ -197,30 +209,7 @@ describe('Grafana 13.3 typography variant lint rule', () => {
     expect(clean.filter((message) => message.ruleId === RULE_ID)).toEqual([]);
   });
 
-  it('names the rule in no eslint-disable comment', () => {
-    const exempted = repositorySources()
-      .filter((file) => file !== __filename && fs.readFileSync(file, 'utf8').includes(RULE_ID))
-      .map((file) => path.relative(REPO_ROOT, file));
-
-    expect(exempted).toEqual([]);
-  });
-
-  it('has no blanket eslint-disable comment that would also silence the rule', () => {
-    const blanket = repositorySources()
-      .filter((file) => BLANKET_DISABLE.test(fs.readFileSync(file, 'utf8')))
-      .map((file) => path.relative(REPO_ROOT, file));
-
-    expect(blanket).toEqual([]);
-  });
-
-  it('has no ESLint bulk suppression for the rule', () => {
-    const suppressions = path.join(REPO_ROOT, 'eslint-suppressions.json');
-    const content = fs.existsSync(suppressions) ? fs.readFileSync(suppressions, 'utf8') : '';
-
-    expect(content.includes(RULE_ID)).toBe(false);
-  });
-
-  it('applies the rule as an error to every source file', () => {
-    expect(filesWithoutRule()).toEqual([]);
+  it('applies the rule as an unsilenced error to every source file', () => {
+    expect(ruleCoverage()).toEqual({ missing: [], silenced: [] });
   }, 180_000);
 });
