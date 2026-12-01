@@ -33,11 +33,14 @@ import { isDevModeEnabled } from '../../utils/dev-mode';
 import { testIds } from '../../constants/testIds';
 import { usePublishedGuides } from '../../utils/usePublishedGuides';
 import { ContextPanelState, PackageOpenInfo } from '../../types/content-panel.types';
+import type { Milestone } from '../../types/content.types';
+import type { LearningPath } from '../../types/learning-paths.types';
 import { getPackageRenderType } from '../../types/package.types';
 import { useRecommendationsScrollPosition } from './hooks';
 import {
   useLearningPaths,
   useMyAssignments,
+  matchesPathUrl,
   selectHubResume,
   type HubLearningDeps,
   selectHubStats,
@@ -91,6 +94,18 @@ function assignmentForPath(
 
 const getRecommendationKind = (displayType: Recommendation['type']): 'guide' | 'path' | 'docs' =>
   displayType === 'docs-page' ? 'docs' : displayType === 'interactive' ? 'guide' : 'path';
+
+function recommendationModuleCount(
+  recommendation: Recommendation,
+  contentUrl: string,
+  paths: readonly LearningPath[]
+): number | undefined {
+  const milestones: Milestone[] | undefined = recommendation.milestones;
+  if (milestones?.length) {
+    return milestones.filter(({ isLocked, url }) => !isLocked && url).length || undefined;
+  }
+  return paths.find((path) => matchesPathUrl(path, contentUrl))?.guides.length || undefined;
+}
 
 const getRecommendationTopic = (recommendation: Recommendation, contentUrl: string): string =>
   catalogTopic({
@@ -207,6 +222,7 @@ interface HubGuidesOptions {
   recommendations: Recommendation[];
   resume: Pick<HubResume, 'pathId' | 'guideUrl'> | undefined;
   assignments: ResolvedAssignment[];
+  paths: readonly LearningPath[];
   openLearningJourney: (url: string, title: string) => void;
   openDocsPage: (url: string, title: string, packageInfo?: PackageOpenInfo) => void;
   toggleSummaryExpansion: (recommendationUrl: string) => void;
@@ -281,6 +297,7 @@ function toHubGuides({
   recommendations,
   resume,
   assignments,
+  paths,
   toggleSummaryExpansion,
   ...openers
 }: HubGuidesOptions) {
@@ -310,6 +327,11 @@ function toHubGuides({
     const displayType = getEffectiveDisplayType(recommendation);
     const kind = getRecommendationKind(displayType);
     const assignment = assignmentForPath(recommendation, assignments);
+    const moduleCount =
+      assignment?.guides?.length ??
+      (kind === 'path' && !assignment?.trackId
+        ? recommendationModuleCount(recommendation, contentUrl, paths)
+        : undefined);
     const packageInfo = getRecommendationPackageInfo(recommendation, assignment?.trackId);
     const id = recommendationTargetId(recommendation) ?? bundledId(contentUrl);
     const completed = kind === 'guide' && id !== undefined && completedGuides.includes(id);
@@ -319,7 +341,7 @@ function toHubGuides({
       summary: recommendation.summary,
       topic: getRecommendationTopic(recommendation, contentUrl),
       kind,
-      effort: learningEffort(recommendation.manifest, kind, assignment?.guides?.length),
+      effort: learningEffort(recommendation.manifest, kind, moduleCount),
       progress: completed ? 100 : displayType === 'docs-page' ? undefined : recommendation.completionPercentage,
       expansion: toHubExpansion({
         recommendation,
@@ -471,6 +493,7 @@ function ContextPanelRenderer({ model }: SceneComponentProps<ContextPanel>) {
         recommendations,
         resume: hubLearning.resume ?? undefined,
         assignments: assignedNotDone,
+        paths,
         openLearningJourney,
         openDocsPage,
         toggleSummaryExpansion,
@@ -481,6 +504,7 @@ function ContextPanelRenderer({ model }: SceneComponentProps<ContextPanel>) {
       recommendations,
       hubLearning.resume,
       assignedNotDone,
+      paths,
       openLearningJourney,
       openDocsPage,
       toggleSummaryExpansion,

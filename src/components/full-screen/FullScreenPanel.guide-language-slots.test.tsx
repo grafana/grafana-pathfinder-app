@@ -1,21 +1,29 @@
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
+import { PLUGIN_BASE_URL, ROUTES } from '../../constants';
 import { EXTENSION_SIDEBAR_DOCKED_KEY } from '../../lib/storage/extension-sidebar';
 import pluginJson from '../../plugin.json';
 
 const mockPublish = jest.fn();
+const mockSetPageState = jest.fn();
 
 jest.mock('@grafana/runtime', () => ({
   config: { bootData: { user: {} } },
   usePluginUserStorage: jest.fn(),
   getAppEvents: () => ({ publish: mockPublish }),
-  locationService: { push: jest.fn(), getHistory: () => ({ listen: () => () => undefined }) },
+  locationService: {
+    push: jest.fn(),
+    getLocation: () => window.location,
+    getHistory: () => ({ listen: () => () => undefined }),
+  },
 }));
 
 jest.mock('@grafana/scenes', () => ({
   SceneObjectBase: class {},
-  SceneAppPage: class {},
-  sceneGraph: { getAncestor: () => ({ setState: jest.fn() }) },
+  SceneAppPage: class {
+    constructor(readonly state: { url: string }) {}
+  },
+  sceneGraph: { getAncestor: () => ({ setState: mockSetPageState }) },
 }));
 
 jest.mock('@grafana/ui', () => ({
@@ -34,7 +42,7 @@ const mockTab = {
     url: 'https://example.com/remote-guide/content.json',
     type: 'docs',
     content: '',
-    metadata: { title: 'Remote guide' },
+    metadata: { title: 'Remote guide', trackMemberBaseUrl: undefined as string | undefined },
     lastFetched: '',
   },
 };
@@ -119,6 +127,27 @@ describe('FullScreenPanel guide language slots', () => {
 
     expect(screen.getByTestId('guide-language-slot')).toHaveAttribute('data-guide-url', mockTab.baseUrl);
     expect(screen.getByTestId('translation-notice-slot')).toHaveAttribute('data-guide-url', mockTab.baseUrl);
+  });
+});
+
+describe('FullScreenPanel course breadcrumb', () => {
+  it('links to the course overview without copying lesson URL state', async () => {
+    const originalUrl = window.location.href;
+    const courseUrl = 'https://example.com/course';
+    const overviewUrl = `${PLUGIN_BASE_URL}/${ROUTES.FullScreen}?doc=${encodeURIComponent(courseUrl)}&type=learning-journey`;
+    mockTab.content.metadata.trackMemberBaseUrl = courseUrl;
+    window.history.replaceState(null, '', `${overviewUrl}&source=lesson#lesson-section`);
+
+    try {
+      render(<Renderer model={{}} />);
+      await act(async () => {});
+
+      const [pageState] = mockSetPageState.mock.lastCall!;
+      expect(pageState.getParentPage().state.url).toBe(overviewUrl);
+    } finally {
+      mockTab.content.metadata.trackMemberBaseUrl = undefined;
+      window.history.replaceState(null, '', originalUrl);
+    }
   });
 });
 

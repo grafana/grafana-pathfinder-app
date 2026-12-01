@@ -27,7 +27,7 @@ import { reportPathfinderSurface } from '../../lib/telemetry/surface';
 import { REQUEST_FULLSCREEN_GUIDE_EVENT, REQUEST_SIDEBAR_HANDOFF_EVENT } from '../../lib/event-names';
 import { findDocPage } from '../../utils/find-doc-page';
 import {
-  buildPathfinderShareUrl,
+  buildFullScreenRouteUrl,
   parsePathfinderDeepLink,
   shouldOpenAsLearningJourney,
 } from '../../utils/pathfinder-search-params';
@@ -428,7 +428,9 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
       content && courseOverviewUrl
         ? new SceneAppPage({
             title: getCourseTitle(content, { title, baseUrl: tabBaseUrl }),
-            url: buildPathfinderShareUrl({
+            url: buildFullScreenRouteUrl({
+              pluginBaseUrl: PLUGIN_BASE_URL,
+              fullScreenRoute: ROUTES.FullScreen,
               doc: courseOverviewUrl,
               guideType: 'learning-journey',
             }),

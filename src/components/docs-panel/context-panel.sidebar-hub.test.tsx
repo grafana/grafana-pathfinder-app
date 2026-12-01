@@ -7,6 +7,7 @@ import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
 import { useContextPanel, type Recommendation } from '../../context-engine';
 import { journeyMilestonePercentages, resolvePackageMilestones, resolvePackageNavLinks } from '../../docs-retrieval';
 import type { Milestone } from '../../types/content.types';
+import type { LearningPath } from '../../types/learning-paths.types';
 import { useLearningPaths, useMyAssignments, type ResolvedAssignment } from '../../learning-paths';
 
 jest.mock('@grafana/scenes', () => ({ SceneObjectBase: class {} }));
@@ -119,6 +120,7 @@ interface SetupOptions {
   privatePath?: boolean;
   assignments?: ResolvedAssignment[];
   hasLoadedAssignments?: boolean;
+  paths?: LearningPath[];
 }
 
 function setup({
@@ -129,6 +131,7 @@ function setup({
   privatePath = false,
   assignments = [],
   hasLoadedAssignments = true,
+  paths,
 }: SetupOptions = {}) {
   mockUseContextPanel.mockReturnValue({
     contextData: {
@@ -154,7 +157,7 @@ function setup({
   };
   const memberUrl = (id: string) => (manifestPath ? `backend-guide:${id}` : `bundled:${id}`);
   mockUseLearningPaths.mockReturnValue({
-    paths: [path],
+    paths: paths ?? [path],
     getPathProgress: () => (startedPath ? 50 : 0),
     getPathGuides: () => [],
     isPathCompleted: () => false,
@@ -259,10 +262,16 @@ describe('ContextPanelRenderer sidebar hub', () => {
 
   it('threads the assigned track into the package info of a recommended path', async () => {
     setup({
-      featured: [pkg('ops-path', { manifest: { id: 'ops-path', type: 'path' } })],
-      assignments: [assignment('ops-path', { trackId: 'ops' })],
+      featured: [pkg('ops-path', { manifest: { id: 'ops-path', type: 'path' }, milestones: resolvedAs(['a', 'b']) })],
+      assignments: [
+        assignment('ops-path', {
+          trackId: 'ops',
+          guides: [{ guideId: 'ops-intro', guideSource: 'app-platform', completed: false }],
+        }),
+      ],
     });
 
+    expect(within(screen.getByTestId(testIds.sidebarHub.featured)).getByText('1 module')).toBeVisible();
     await click(screen.getByTestId(testIds.sidebarHub.featuredAction));
 
     expect(openDocsPage).toHaveBeenCalledWith(
@@ -270,6 +279,43 @@ describe('ContextPanelRenderer sidebar hub', () => {
       'Title ops-path',
       expect.objectContaining({ packageId: 'ops-path', trackId: 'ops' })
     );
+  });
+
+  it.each([
+    { state: 'pending', milestones: undefined, expected: 'About 10 min' },
+    {
+      state: 'resolved',
+      milestones: resolvedAs(['a', 'b', 'draft']).map((milestone) =>
+        milestone.id === 'draft' ? { ...milestone, isLocked: true, url: '' } : milestone
+      ),
+      expected: '2 modules · About 10 min',
+    },
+  ])('shows only available modules for a $state package recommendation', ({ state, milestones, expected }) => {
+    setup({
+      featured: [pkg('featured')],
+      recommendations: [
+        pkg('course', {
+          manifest: { id: 'course', type: 'path', milestones: ['a', 'b', 'draft'], estimatedMinutes: 10 },
+          milestones,
+          pendingMilestoneIds: state === 'pending' ? ['a', 'b', 'draft'] : undefined,
+          totalSteps: 3,
+        }),
+      ],
+    });
+
+    const card = within(screen.getByTestId(testIds.sidebarHub.row(0)));
+    expect(card.getByText(expected)).toBeVisible();
+    expect(card.queryByText(/3 modules/)).not.toBeInTheDocument();
+  });
+
+  it('shows the module count from a loaded learning path before the recommendation is expanded', () => {
+    const url = 'https://grafana.com/docs/learning-paths/course';
+    setup({
+      featured: [{ title: 'Course', type: 'learning-journey', url }],
+      paths: [{ id: 'course', title: 'Course', description: '', url: `${url}/`, guides: ['a', 'b'], badgeId: '' }],
+    });
+
+    expect(within(screen.getByTestId(testIds.sidebarHub.featured)).getByText('2 modules')).toBeVisible();
   });
 
   it('matches a recommended path to its assignment by manifest id, not by title', async () => {
