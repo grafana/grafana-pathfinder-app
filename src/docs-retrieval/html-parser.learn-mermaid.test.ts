@@ -39,7 +39,7 @@ describe('Mermaid blocks on Grafana Learn pages', () => {
     const [diagram, ...others] = collect(elements, 'mermaid-diagram');
 
     expect(others).toHaveLength(0);
-    expect(diagram!.props).toEqual({ code: publishedSource });
+    expect(diagram!.props).toEqual({ code: publishedSource, sourceUrl: LEARN_MERMAID_STEP_URL });
     expect(diagram!.props.code).toMatch(/^flowchart LR\n/);
     expect(diagram!.props.code).toContain('MP["Their permissions<br/>and Assistant usage"]');
     expect(collect(elements, 'code-block')).toHaveLength(0);

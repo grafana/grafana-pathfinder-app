@@ -6,15 +6,10 @@ import { ContentRenderer } from './content-renderer';
 import { UNTRACKED_COMPLETION } from '../../test-utils/content-renderer-completion';
 import { LEARN_MERMAID_FIXTURE, readLearnFixture } from '../../test-utils/learn-presentation-fixtures';
 
-// No test in this file opens a Learn page, so the Mermaid module must never be evaluated here.
-// A module factory runs on first import, which is the moment the lazy chunk would be fetched in the browser.
-
-const mockMermaidModuleLoaded = jest.fn();
-
-jest.mock('mermaid', () => {
-  mockMermaidModuleLoaded();
-  return { __esModule: true, default: { initialize: jest.fn(), render: jest.fn() } };
-});
+const mockDraw = jest.fn();
+jest.mock('../../docs-retrieval/components/docs/mermaid-frame', () => ({
+  drawInMermaidFrame: (...args: unknown[]) => mockDraw(...args),
+}));
 
 jest.mock('@grafana/i18n', () => ({
   t: (_key: string, fallback: string) => fallback,
@@ -32,10 +27,6 @@ const page = (url: string, type: RawContent['type'] = 'single-doc'): RawContent 
   url,
   lastFetched: '2026-12-01T00:00:00.000Z',
   metadata: { title: 'Understand whose permissions a run uses' },
-});
-
-afterAll(() => {
-  expect(mockMermaidModuleLoaded).not.toHaveBeenCalled();
 });
 
 describe.each([
@@ -57,6 +48,6 @@ describe.each([
     expect(container.querySelector('.code-block-language')?.textContent).toBe('mermaid');
     expect(screen.getByRole('button', { name: 'Copy code' })).toBeInTheDocument();
     expect(container.querySelector('figure.mermaid-diagram')).toBeNull();
-    expect(mockMermaidModuleLoaded).not.toHaveBeenCalled();
+    expect(mockDraw).not.toHaveBeenCalled();
   });
 });

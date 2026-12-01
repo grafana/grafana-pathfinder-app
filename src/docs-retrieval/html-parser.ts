@@ -388,11 +388,10 @@ export function parseHTMLToComponents(html: string, baseUrl?: string): ContentPa
           const language = languageMatch ? languageMatch[1] : undefined;
           const source = code?.trim() ?? '';
 
-          // LEARN MERMAID: only Grafana Learn pages render diagrams; every other page keeps the code block
           if (learn && language === 'mermaid' && source) {
             return {
               type: 'mermaid-diagram',
-              props: { code: source },
+              props: { code: source, sourceUrl: baseUrl },
               children: [],
               originalHTML: el.outerHTML,
             };

@@ -13,17 +13,11 @@ import {
   readLearnFixture,
 } from '../../test-utils/learn-presentation-fixtures';
 
-// The page is the published Learn step with a Mermaid block. Mermaid itself needs a layout engine jsdom lacks,
-// so render() returns SVG that the real library produced for the same source (security/__fixtures__/mermaid-svg).
-
-const mockMermaidModuleLoaded = jest.fn();
-const mockInitialize = jest.fn();
 const mockRender = jest.fn();
 
-jest.mock('mermaid', () => {
-  mockMermaidModuleLoaded();
-  return { __esModule: true, default: { initialize: mockInitialize, render: mockRender } };
-});
+jest.mock('../../docs-retrieval/components/docs/mermaid-frame', () => ({
+  drawInMermaidFrame: (...args: unknown[]) => mockRender(...args),
+}));
 
 jest.mock('@grafana/i18n', () => ({
   t: (_key: string, fallback: string) => fallback,
@@ -70,9 +64,8 @@ function expectInert(svg: SVGSVGElement): void {
 }
 
 beforeEach(() => {
-  mockInitialize.mockClear();
   mockRender.mockReset();
-  mockRender.mockResolvedValue({ svg: readSvg('execution-identity.default.svg') });
+  mockRender.mockResolvedValue(readSvg('execution-identity.default.svg'));
 });
 
 describe('Mermaid diagrams on a Grafana Learn page', () => {
@@ -91,9 +84,10 @@ describe('Mermaid diagrams on a Grafana Learn page', () => {
       'Execution identity for automations configured to run as User'
     );
     expect(svg!.textContent).toContain('Run as: User');
-    expect(mockRender).toHaveBeenCalledWith(expect.stringMatching(/^pathfinder-mermaid-\d+$/), publishedSource);
-    expect(mockInitialize).toHaveBeenCalledWith(
-      expect.objectContaining({ securityLevel: 'strict', htmlLabels: false })
+    expect(mockRender).toHaveBeenCalledWith(
+      publishedSource,
+      expect.objectContaining({ securityLevel: 'strict' }),
+      expect.any(AbortSignal)
     );
 
     const details = container.querySelector(
@@ -105,12 +99,11 @@ describe('Mermaid diagrams on a Grafana Learn page', () => {
     expect(screen.getByRole('button', { name: 'Copy code' })).toBeInTheDocument();
   });
 
-  it('loads the library once for a page with several diagrams', async () => {
+  it('renders each diagram on a page with several diagrams', async () => {
     const block = '<pre class="language-mermaid">flowchart LR\n  A--&gt;B</pre>';
     const { container } = renderPage(learnPage(`${html}${block}`));
 
     await waitFor(() => expect(container.querySelectorAll('figure.mermaid-diagram')).toHaveLength(2));
-    expect(mockMermaidModuleLoaded).toHaveBeenCalledTimes(1);
     expect(mockRender).toHaveBeenCalledTimes(2);
   });
 
@@ -124,7 +117,7 @@ describe('Mermaid diagrams on a Grafana Learn page', () => {
         '<a href="javascript:alert(5)"><text>go</text></a><image href="https://evil.example/p.png"/></svg>',
     ],
   ])('mounts only sanitized output when Mermaid returns %s', async (_name, svg) => {
-    mockRender.mockResolvedValue({ svg });
+    mockRender.mockResolvedValue(svg);
     const { container } = renderPage();
     const [mounted] = await shadowSvgs(container);
 
@@ -133,7 +126,7 @@ describe('Mermaid diagrams on a Grafana Learn page', () => {
 
   it.each([
     ['Mermaid cannot parse the source', () => mockRender.mockRejectedValue(new Error('Parse error on line 2'))],
-    ['the sanitizer rejects the output', () => mockRender.mockResolvedValue({ svg: '<div>not a diagram</div>' })],
+    ['the sanitizer rejects the output', () => mockRender.mockResolvedValue('<div>not a diagram</div>')],
   ])('keeps the source readable as a code block when %s', async (_name, arrange) => {
     arrange();
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);

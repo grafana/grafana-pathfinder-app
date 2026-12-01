@@ -1,42 +1,25 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
-const mockModuleLoaded = jest.fn();
-const mockInitialize = jest.fn();
-const mockRender = jest.fn();
-let mockFailImport = false;
+import { drawInMermaidFrame } from './mermaid-frame';
+import { mermaidConfig, renderMermaidSvg } from './mermaid-render';
+import { LEARN_MERMAID_STEP_URL } from '../../../test-utils/learn-presentation-fixtures';
 
-jest.mock('mermaid', () => {
-  mockModuleLoaded();
-  if (mockFailImport) {
-    throw new Error('ChunkLoadError');
-  }
-  return { __esModule: true, default: { initialize: mockInitialize, render: mockRender } };
-});
+jest.mock('./mermaid-frame', () => ({ drawInMermaidFrame: jest.fn() }));
+
+const draw = jest.mocked(drawInMermaidFrame);
+const signal = new AbortController().signal;
 
 const PUBLISHED_SVG = readFileSync(
   join(__dirname, '..', '..', '..', 'security', '__fixtures__', 'mermaid-svg', 'execution-identity.default.svg'),
   'utf8'
 );
 
-type RenderModule = typeof import('./mermaid-render');
-
-function freshModule(): RenderModule {
-  jest.resetModules();
-  return require('./mermaid-render') as RenderModule;
-}
-
 beforeEach(() => {
-  mockFailImport = false;
-  mockModuleLoaded.mockClear();
-  mockInitialize.mockClear();
-  mockRender.mockReset();
-  mockRender.mockResolvedValue({ svg: PUBLISHED_SVG });
+  draw.mockReset().mockResolvedValue(PUBLISHED_SVG);
 });
 
 describe('mermaidConfig', () => {
-  const { mermaidConfig } = jest.requireActual<RenderModule>('./mermaid-render');
-
   it('uses the strict security level without HTML labels or automatic rendering', () => {
     expect(mermaidConfig(false)).toMatchObject({
       startOnLoad: false,
@@ -68,51 +51,34 @@ describe('mermaidConfig', () => {
 });
 
 describe('renderMermaidSvg', () => {
-  it('loads the library once, initializes it before every render, and returns sanitized SVG', async () => {
-    const { renderMermaidSvg, mermaidConfig } = freshModule();
-
-    const first = await renderMermaidSvg('flowchart LR\n  A-->B', false);
-    await renderMermaidSvg('flowchart LR\n  B-->C', true);
-
-    expect(first.localName).toBe('svg');
-    expect(mockModuleLoaded).toHaveBeenCalledTimes(1);
-    expect(mockInitialize.mock.calls).toEqual([[mermaidConfig(false)], [mermaidConfig(true)]]);
-    const [firstId, secondId] = mockRender.mock.calls.map(([id]) => id);
-    expect(firstId).not.toBe(secondId);
+  it.each(['grafana.com', 'docs.grafana.com', 'play.grafana.com'])('renders a Learn page on %s', async (host) => {
+    const url = new URL(LEARN_MERMAID_STEP_URL);
+    url.hostname = host;
+    const source = 'flowchart LR\n A-->B';
+    const svg = await renderMermaidSvg(source, true, url.href, signal);
+    expect(svg.localName).toBe('svg');
+    expect(draw).toHaveBeenCalledWith(source, mermaidConfig(true), signal);
   });
 
   it.each([
-    ['an empty source', '   '],
-    ['an oversized source', `flowchart LR\n${'  A-->B\n'.repeat(3_000)}`],
-  ])('rejects %s without loading the library', async (_name, source) => {
-    const { renderMermaidSvg } = freshModule();
-
-    await expect(renderMermaidSvg(source, false)).rejects.toThrow('at most');
-    expect(mockModuleLoaded).not.toHaveBeenCalled();
+    'https://grafana.com.example.org/docs/learning-hub/test/',
+    'https://grafana.com@example.org/docs/learning-hub/test/',
+    'https://other.grafana.com/docs/learning-hub/test/',
+    'http://grafana.com/docs/learning-hub/test/',
+    'https://grafana.com/docs/grafana/latest/',
+    '',
+  ])('rejects an ineligible source URL before drawing (%s)', async (url) => {
+    await expect(renderMermaidSvg('graph LR', false, url, signal)).rejects.toThrow('trusted Grafana Learn');
+    expect(draw).not.toHaveBeenCalled();
   });
 
-  it('rejects when Mermaid cannot parse the source', async () => {
-    const { renderMermaidSvg } = freshModule();
-    mockRender.mockRejectedValue(new Error('Parse error on line 1'));
-
-    await expect(renderMermaidSvg('flowchart LR\n  A-->', false)).rejects.toThrow('Parse error');
+  it.each([' ', 'a'.repeat(20_001)])('rejects an empty or oversized source before drawing', async (source) => {
+    await expect(renderMermaidSvg(source, false, LEARN_MERMAID_STEP_URL, signal)).rejects.toThrow('at most');
+    expect(draw).not.toHaveBeenCalled();
   });
 
   it('rejects output the sanitizer refuses', async () => {
-    const { renderMermaidSvg } = freshModule();
-    mockRender.mockResolvedValue({ svg: '<div>not a diagram</div>' });
-
-    await expect(renderMermaidSvg('flowchart LR\n  A-->B', false)).rejects.toThrow('sanitizer');
-  });
-
-  it('rejects when the library fails to load, and tries again on the next diagram', async () => {
-    const { renderMermaidSvg } = freshModule();
-    mockFailImport = true;
-
-    await expect(renderMermaidSvg('flowchart LR\n  A-->B', false)).rejects.toThrow('ChunkLoadError');
-
-    mockFailImport = false;
-    await expect(renderMermaidSvg('flowchart LR\n  A-->B', false)).resolves.toBeTruthy();
-    expect(mockModuleLoaded).toHaveBeenCalledTimes(2);
+    draw.mockResolvedValue('<div>not a diagram</div>');
+    await expect(renderMermaidSvg('graph LR', false, LEARN_MERMAID_STEP_URL, signal)).rejects.toThrow('sanitizer');
   });
 });

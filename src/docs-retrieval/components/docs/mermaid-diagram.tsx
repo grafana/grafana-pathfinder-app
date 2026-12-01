@@ -7,6 +7,7 @@ import { logger } from '../../../lib/logging';
 
 export interface MermaidDiagramProps {
   code: string;
+  sourceUrl: string;
 }
 
 interface DiagramResult {
@@ -28,32 +29,32 @@ function mountSvg(host: HTMLElement, svg: SVGSVGElement): void {
  * A Grafana Learn Mermaid block. The source stays readable as a regular code block while the diagram loads and
  * whenever loading, parsing, rendering or sanitizing fails.
  */
-export function MermaidDiagram({ code }: MermaidDiagramProps) {
+export function MermaidDiagram({ code, sourceUrl }: MermaidDiagramProps) {
   const dark = useTheme2().isDark;
-  const key = `${dark ? 'dark' : 'light'}:${code}`;
+  const key = `${dark ? 'dark' : 'light'}:${sourceUrl}:${code}`;
   const [result, setResult] = useState<DiagramResult>();
   const canvasRef = useRef<HTMLDivElement>(null);
   const svg = result?.key === key ? result.svg : null;
 
   useEffect(() => {
-    let current = true;
-    renderMermaidSvg(code, dark).then(
+    const controller = new AbortController();
+    renderMermaidSvg(code, dark, sourceUrl, controller.signal).then(
       (rendered) => {
-        if (current) {
+        if (!controller.signal.aborted) {
           setResult({ key, svg: rendered });
         }
       },
       (error: unknown) => {
-        logger.warn('Mermaid diagram fell back to its source', { error });
-        if (current) {
+        if (!controller.signal.aborted) {
+          logger.warn('Mermaid diagram fell back to its source', { error });
           setResult({ key, svg: null });
         }
       }
     );
     return () => {
-      current = false;
+      controller.abort();
     };
-  }, [code, dark, key]);
+  }, [code, dark, key, sourceUrl]);
 
   useLayoutEffect(() => {
     if (svg && canvasRef.current) {

@@ -1932,7 +1932,7 @@ function renderParsedElement(
         />
       );
     case 'mermaid-diagram':
-      return <MermaidDiagram key={key} code={element.props.code} />;
+      return <MermaidDiagram key={key} code={element.props.code} sourceUrl={element.props.sourceUrl} />;
     case 'collapsible':
       return (
         <CollapsibleBlock

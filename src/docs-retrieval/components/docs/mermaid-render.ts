@@ -1,7 +1,7 @@
 import type { MermaidConfig } from 'mermaid';
-import { sanitizeDiagramSvg } from '../../../security';
-
-type MermaidApi = (typeof import('mermaid'))['default'];
+import { parseUrlSafely, sanitizeDiagramSvg } from '../../../security';
+import { learnLocationOf } from '../../learn-presentation';
+import { drawInMermaidFrame } from './mermaid-frame';
 
 export const MAX_MERMAID_SOURCE_LENGTH = 20_000;
 const MAX_MERMAID_EDGES = 200;
@@ -40,30 +40,25 @@ export function mermaidConfig(dark: boolean): MermaidConfig {
   };
 }
 
-let loading: Promise<MermaidApi> | undefined;
-
-// The only path to the Mermaid library: a separate chunk, fetched the first time a Learn page shows a diagram.
-function loadMermaid(): Promise<MermaidApi> {
-  if (!loading) {
-    loading = import(/* webpackChunkName: "mermaid" */ 'mermaid').then((module) => module.default);
-    loading.catch(() => {
-      loading = undefined;
-    });
+export async function renderMermaidSvg(
+  source: string,
+  dark: boolean,
+  sourceUrl: string,
+  signal: AbortSignal
+): Promise<SVGSVGElement> {
+  const url = parseUrlSafely(sourceUrl);
+  if (
+    !url ||
+    url.protocol !== 'https:' ||
+    !(url.hostname === 'grafana.com' || url.hostname.endsWith('.grafana.com')) ||
+    !learnLocationOf(sourceUrl)
+  ) {
+    throw new Error('Mermaid requires a trusted Grafana Learn page');
   }
-  return loading;
-}
-
-let renderCount = 0;
-
-/** Renders untrusted Mermaid source to a sanitized, detached SVG element. Rejects on any load, parse or render failure. */
-export async function renderMermaidSvg(source: string, dark: boolean): Promise<SVGSVGElement> {
   if (!source.trim() || source.length > MAX_MERMAID_SOURCE_LENGTH) {
     throw new Error(`Mermaid source must be non-empty and at most ${MAX_MERMAID_SOURCE_LENGTH} characters`);
   }
-  const mermaid = await loadMermaid();
-  mermaid.initialize(mermaidConfig(dark));
-  renderCount += 1;
-  const { svg } = await mermaid.render(`pathfinder-mermaid-${renderCount}`, source);
+  const svg = await drawInMermaidFrame(source, mermaidConfig(dark), signal);
   const element = sanitizeDiagramSvg(svg);
   if (!element) {
     throw new Error('Mermaid output was rejected by the diagram SVG sanitizer');
