@@ -148,7 +148,12 @@ const resolver = new ESLint({ cwd: process.cwd() });
 const linter = new ESLint({ cwd: process.cwd(), ruleFilter: ({ ruleId }) => ruleId === process.env.RULE_ID });
 const missing = [];
 const configured = [];
-for (const file of JSON.parse(process.env.LINT_FILES)) {
+const input = await new Promise((resolve) => {
+  let data = '';
+  process.stdin.on('data', (chunk) => (data += chunk));
+  process.stdin.on('end', () => resolve(data));
+});
+for (const file of JSON.parse(input)) {
   if (await resolver.isPathIgnored(file)) {
     missing.push(file);
     continue;
@@ -175,7 +180,8 @@ function ruleCoverage(): { missing: string[]; silenced: string[] } {
   const stdout = execFileSync(process.execPath, ['--input-type=module', '-e', SEVERITY_RUNNER], {
     cwd: REPO_ROOT,
     encoding: 'utf-8',
-    env: { ...process.env, LINT_FILES: JSON.stringify(files), RULE_ID },
+    input: JSON.stringify(files),
+    env: { ...process.env, RULE_ID },
     maxBuffer: 8 * 1024 * 1024,
   });
   const relative = (files: string[]) => files.map((file) => path.relative(REPO_ROOT, file));
