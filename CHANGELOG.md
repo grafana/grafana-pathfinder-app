@@ -5,7 +5,7 @@
 ### Changed
 
 - Interactive learning now uses the Grafana App SDK to read and save organization settings, custom guides, assignments, and completion records. The existing records and permissions carry forward. Learners can continue their guides, and authors can open and edit existing guides without exporting or importing them. (#2404, #2405, #2407)
-- Administrators who use server-backed features need working SDK routes on their Grafana instance. On self-managed instances without SDK registration, bundled guides, the public recommendations feed, and plugin configuration settings remain available. The minimum supported Grafana version is 13.3. (#2405)
+- Administrators who use server-backed features need working SDK routes on their Grafana instance. On self-managed instances without SDK registration, bundled guides, the public recommendations feed, and plugin configuration settings remain available. The minimum supported Grafana version remains 13.1. (#2405)
 - Guide highlights are easier to see against light and dark backgrounds and respect reduced-motion preferences. (#2573)
 
 ### Added
