@@ -111,7 +111,12 @@ export function trackWarnings(
   const gone = removed.find(({ block }) => block.id === opts.id);
   if (gone) {
     const under = (value?: string) => value?.startsWith(gone.path) ?? false;
-    const ids = new Set(removed.filter(({ path }) => under(path)).map(({ block }) => block.id));
+    const ids = new Set(
+      removed
+        .filter(({ path }) => under(path))
+        .map(({ block }) => block.id)
+        .filter((id): id is string => typeof id === 'string')
+    );
     const prefix = gone.path.slice(0, gone.path.lastIndexOf('['));
     const shift = (value?: string) =>
       value?.startsWith(`${prefix}[`)

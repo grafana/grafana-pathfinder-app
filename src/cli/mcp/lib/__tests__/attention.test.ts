@@ -54,6 +54,25 @@ describe('attention', () => {
       ]);
     });
 
+    it('keeps a guide-level warning when the removed subtree has an id-less block', () => {
+      const before = {
+        id: 'g',
+        title: 'G',
+        blocks: [{ type: 'section', id: 'sec', blocks: [{ type: 'markdown', content: 'x' }] }],
+      } as unknown as ContentJson;
+      const tracked = trackWarnings(
+        [
+          { code: 'GUIDE', message: 'm' },
+          { blockId: 'blocks[0].blocks[0]', path: 'blocks[0].blocks[0].src', code: 'CHILD', message: 'm' },
+        ],
+        op('remove-block', { id: 'sec' }),
+        before,
+        empty,
+        []
+      );
+      expect(tracked.map(({ code }) => code)).toEqual(['GUIDE']);
+    });
+
     it('keeps and renumbers blocks[10] when blocks[1] is removed', () => {
       const wide = {
         ...empty,
