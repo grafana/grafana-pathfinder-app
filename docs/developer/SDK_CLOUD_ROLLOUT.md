@@ -23,13 +23,22 @@ An empty assignments array is valid. Record the stack, rollout version, and resu
 
 ## Publish workflow inputs
 
-| Input               | Use                                                                                                                  |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `branch`            | Source branch, default `main`. Select the trial branch for a dev branch publish.                                     |
-| `environment`       | Target `dev`, `ops` or `prod`.                                                                                       |
-| `deploy-sdk-to-dev` | Include the SDK rollout when publishing a trial branch to dev. Defaults to false.                                    |
-| `sdk-only-version`  | Reuse an existing dev catalogue version for an SDK-only dev rollout. Verify its frontend matches the intended trial. |
-| `docs-only`         | Publish documentation only. Leave the SDK-only version empty.                                                        |
+For a normal release, select the source and target environment, leave the existing-version field empty,
+and leave documentation-only unchecked. For a dev trial from a branch other than `main`, check the
+dev backend option if you also want to update its SDK backend.
+
+GitHub's **Use workflow from** selector chooses the workflow definition. The **Source to publish**
+field (`branch`) chooses the code to build. To test workflow changes before merging, select the
+branch containing those changes in **Use workflow from**; selecting it only as the source still
+runs the workflow from the ref chosen above.
+
+| Input               | Use                                                                                                       |
+| ------------------- | --------------------------------------------------------------------------------------------------------- |
+| `branch`            | Source branch, tag or commit, default `main`. Independent of **Use workflow from**.                       |
+| `environment`       | Defaults to `dev`. Dev targets dev only; ops targets ops only; prod includes dev, ops and production.     |
+| `deploy-sdk-to-dev` | Include the SDK rollout for a non-main dev build. Main, ops and prod include it automatically.            |
+| `sdk-only-version`  | Optional, dev only. Reuse an exact published version for the backend without a build or frontend rollout. |
+| `docs-only`         | Publish documentation only. Leave the SDK-only version empty.                                             |
 
 Keep the existing **Plugins - CD** behavior: dev/ops frontend PRs auto-merge and backend updates reconcile asynchronously. The same release workflow creates backend version-and-manifest PRs; ops PRs auto-merge after required checks, while production PRs require review as described in the release guide. Verify backend readiness before approving the existing production gates, then continue the same Argo run; see the [release guide](./RELEASE_PROCESS.md#production-release-ordering).
 

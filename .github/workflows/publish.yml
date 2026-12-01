@@ -5,26 +5,29 @@ on:
   workflow_dispatch:
     inputs:
       branch:
-        description: Branch to publish from. Can be used to deploy PRs to dev
+        description: 'Source to publish: branch, tag or commit. This is separate from "Use workflow from" above.'
+        required: true
+        type: string
         default: main
       environment:
-        description: Environment to publish to
+        description: 'Release target: dev only, ops only, or prod (includes dev and ops).'
         required: true
         type: choice
+        default: dev
         options:
           - 'dev'
           - 'ops'
           - 'prod'
       deploy-sdk-to-dev:
-        description: Also roll out the SDK backend for this dev branch publish
+        description: 'Dev branch only: also deploy the SDK backend. Main, ops and prod do this automatically.'
         default: false
         type: boolean
       sdk-only-version:
-        description: Dev SDK only. Enter an existing dev catalog version to skip the frontend publish.
+        description: 'Existing version (optional, dev only): deploy an exact published version; skip build and frontend rollout.'
         type: string
         required: false
       docs-only:
-        description: Only publish docs, do not publish the plugin
+        description: 'Documentation only: publish docs without deploying the plugin. Leave "Existing version" empty.'
         default: false
         type: boolean
 
