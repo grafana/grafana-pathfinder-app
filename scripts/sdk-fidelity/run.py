@@ -69,8 +69,9 @@ def main():
         expected = HERE / 'baseline-writes.json'
         if args.record_baseline:
             expected.write_text(json.dumps(transcripts[0], indent=2, sort_keys=True) + '\n')
-        if compare(json.loads(expected.read_text()), transcripts[0]):
-            raise RuntimeError('frozen baseline transcript drifted')
+        baseline_diff = compare(json.loads(expected.read_text()), transcripts[0], 'recorded baseline')
+        if baseline_diff:
+            raise RuntimeError('frozen baseline transcript drifted: ' + '\n'.join(baseline_diff))
         # Explicit permitted difference: SDK POST responses add Cache-Control: no-store.
         # Assert both exact values before comparison; never discard arbitrary headers.
         achievement_target = Path(temp) / 'achievement-baseline'
