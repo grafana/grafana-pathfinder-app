@@ -168,7 +168,7 @@ const ManageBlockInputSchema = mutationSuiteSchema(MANAGE_BLOCK_OPERATIONS)
       .max(MAX_BATCH_OPERATIONS)
       .optional()
       .describe(
-        `Batch: 1-${MAX_BATCH_OPERATIONS} operations applied in order, all or nothing. Pass explicit \`id\`s on blocks a later one will address. Use instead of \`operation\` + \`opts\`, never with them.`
+        `Batch: 1-${MAX_BATCH_OPERATIONS} operations applied sequentially in order, each seeing the results of the ones before it, all or nothing. Pass explicit \`id\`s on blocks a later one will address. Use instead of \`operation\` + \`opts\`, never with them.`
       ),
   });
 const ManageGuideInputSchema = mutationSuiteSchema(MANAGE_GUIDE_OPERATIONS);
@@ -461,7 +461,7 @@ export function registerMutationTools(
       description: [
         'Use this tool when the user wants to add, edit, or remove blocks, or append steps, quiz choices, or challenge hints, in a Pathfinder guide.',
         'Scope: blocks addressed by id inside the guide tree. Guide-level metadata (description, category, language, targeting) is NOT a block operation — use pathfinder_manage_guide for that.',
-        'Pass `operation` as the CLI command name: "add-block" | "edit-block" | "remove-block" | "add-step" | "add-choice" | "add-hint". To do several at once, pass `operations: [{ operation, opts }, ...]` (up to 20, applied in order, all or nothing; pass explicit `id`s on any block a later operation will address) instead. Prefer one batch per section.',
+        'Pass `operation` as the CLI command name: "add-block" | "edit-block" | "remove-block" | "add-step" | "add-choice" | "add-hint". To do several at once, pass `operations: [{ operation, opts }, ...]` (up to 20, applied sequentially in order, each operation seeing the results of the ones before it, all or nothing; pass explicit `id`s on any block a later operation will address) instead. Prefer one batch per section.',
         'Adds append under the parent (reorder = remove-block + add-block). Duplicate ids → DUPLICATE_ID.',
         'Steps, choices, and hints are not individually editable or removable; cascade-remove their parent block and rebuild it instead.',
         'Call pathfinder_help({ command: <operation> }) for the `opts` interface; for add-block, call help again with the chosen block type as `subcommand`.',

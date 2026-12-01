@@ -77,7 +77,7 @@ const AUTHORING_CONTEXT = {
     'Before validating, check the guide against the request: everything the user asked to demonstrate or teach is covered, and nothing extra was copied in.',
     `Block ids: pass an explicit \`id\` whenever \`type\` is a container (${CONTAINER_TYPES_TEXT}) — they are rejected without one. Every other type auto-ids as <type>-<n> when you omit it.`,
     'Append-only: pathfinder_manage_block operation "add-block" always appends to the end of the parent. Author in display order. To reorder, remove-block and add-block in the desired order (there is no move/insert-index on this tool). Removing a populated container requires `cascade: true` and deletes its entire subtree with no undo — read the children first (pathfinder_read_session operation "get-block") if you plan to rebuild them.',
-    'Tool scope: pathfinder_manage_block changes one block at a time inside the tree. pathfinder_manage_guide changes the guide as a whole (the manifest). Guide-level fields never go through pathfinder_manage_block, and block fields never go through pathfinder_manage_guide.',
+    'Tool scope: pathfinder_manage_block changes blocks inside the tree, one operation per call or an ordered batch applied in sequence. pathfinder_manage_guide changes the guide as a whole (the manifest). Guide-level fields never go through pathfinder_manage_block, and block fields never go through pathfinder_manage_guide.',
   ],
   // Modeled on the published standalone guides in grafana/interactive-tutorials
   // (git-sync-guide, knowledge-graph-guide, alerting-101).
