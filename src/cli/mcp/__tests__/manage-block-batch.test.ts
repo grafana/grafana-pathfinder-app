@@ -8,6 +8,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { InMemorySessionStore, SESSION_GENERATION_ABSENT } from '../lib/session-store';
 import { buildServer } from '../server';
 import { runCreate } from '../../commands/create';
+import { computeArtifactEtag } from '../../utils/etag';
 import { readPackage } from '../../utils/package-io';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -175,6 +176,75 @@ describe('pathfinder_manage_block batch', () => {
       expect(forBlock(ack, 'again', 'MULTISTEP_COMPOSITION_HINT')).toHaveLength(1);
     });
 
+    it('clears a warning that a later edit-block fixed', async () => {
+      const ack = await batch([
+        add({ type: 'section', id: 'sec' }),
+        add({ type: 'markdown', id: 'md', content: '1. one\n2. two', parent: 'sec' }),
+        { operation: 'edit-block', opts: { id: 'md', content: 'plain prose' } },
+      ]);
+      expect(ack.status).toBe('ok');
+      expect(forBlock(ack, 'md', 'SECTION_STEP_LIST')).toEqual([]);
+    });
+
+    it('keeps a warning on another field when an edit-block sets a different one', async () => {
+      const ack = await batch([
+        multistep('ms'),
+        step('ms', '[data-testid="one"]'),
+        { operation: 'edit-block', opts: { id: 'ms', content: 'Changed' } },
+      ]);
+      const paths = (ack.attention as Payload[]).filter((item) => item.blockId === 'ms' && item.path);
+      expect(paths.some((item) => item.path.endsWith('.reftarget'))).toBe(true);
+    });
+
+    it('reports warning paths at their final-tree position after an earlier sibling is removed', async () => {
+      const ack = await batch([
+        add({ type: 'markdown', id: 'first', content: 'x' }),
+        multistep('ms'),
+        step('ms', '[data-testid="one"]'),
+        { operation: 'remove-block', opts: { id: 'first' } },
+      ]);
+      const paths = (ack.attention as Payload[])
+        .filter((item) => item.blockId === 'ms' && item.path)
+        .map((i) => i.path);
+      expect(paths.length).toBeGreaterThan(0);
+      expect(paths.every((p: string) => p.startsWith('blocks[0]'))).toBe(true);
+    });
+
+    it('renumbers warning paths in stateless mode when an earlier sibling is removed', async () => {
+      const artifact = (await store.load(TOKEN))!.artifact;
+      const ack = await call({
+        artifact,
+        operations: [
+          add({ type: 'markdown', id: 'first', content: 'x' }),
+          add({ type: 'interactive', action: 'highlight', reftarget: '[data-testid="one"]', content: 'Click' }),
+          { operation: 'remove-block', opts: { id: 'first' } },
+        ],
+      });
+      expect(ack.status).toBe('ok');
+      const warned = (ack.attention as Payload[]).filter((item) => item.code === 'UNVERIFIED_SELECTOR');
+      expect(warned).toHaveLength(1);
+      expect(warned[0]?.path).toMatch(/^blocks\[0\]/);
+    });
+
+    it('caps attention at ten items and counts the rest', async () => {
+      const ack = await batch(Array.from({ length: 12 }, (_, i) => multistep(`m${i}`)));
+      expect(ack.attention).toHaveLength(10);
+      expect(ack.moreAttention).toBeGreaterThan(0);
+      expect(Object.keys(ack).at(-1)).toBe('summary');
+    });
+
+    it('tracks an unwarned op after a warned one, and a single-op failure has no index', async () => {
+      const ack = await batch([
+        add({ type: 'markdown', id: 'a', content: 'A' }),
+        multistep('ms'),
+        add({ type: 'markdown', id: 'b', content: 'B' }),
+      ]);
+      expect(forBlock(ack, 'ms', 'MULTISTEP_COMPOSITION_HINT')).toHaveLength(1);
+      const failed = await call({ sessionToken: TOKEN, operation: 'remove-block', opts: { id: 'missing' } });
+      expect(failed.status).toBe('error');
+      expect(failed.data?.index).toBeUndefined();
+    });
+
     it('still acks a single operation in its normal shape, with attention', async () => {
       const ack = await call({ sessionToken: TOKEN, ...multistep('solo') });
       expect(ack).toEqual(
@@ -194,7 +264,9 @@ describe('pathfinder_manage_block batch', () => {
       const ok = await call({ artifact, operations: [add({ type: 'markdown', id: 'a', content: 'A' })] });
       expect(ok.status).toBe('ok');
       expect(ok.artifact.content.blocks.map((b: Payload) => b.id)).toEqual(['a']);
-      expect(ok.artifact.__etag).toEqual(expect.any(String));
+      expect(ok.artifact.__etag).toBe(
+        computeArtifactEtag({ content: ok.artifact.content, manifest: ok.artifact.manifest })
+      );
       const failed = await call({
         artifact: ok.artifact,
         operations: [

@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { getVerifiedSelectors } from '../../utils/step-index/cache';
 import { mutationQualityHints } from '../lib/quality-hints';
 import { dropVerifiedSelectorWarnings } from '../lib/unverified-selector';
-import { blockKeys, hintPath, ownerBlockId, type LocatedWarning } from '../lib/attention';
+import { trackWarnings, type LocatedWarning } from '../lib/attention';
 import { readPackage } from '../../utils/package-io';
 
 import { parseCommandInput, variantNames, type CommandSpec } from '../../contracts';
@@ -355,9 +355,8 @@ function mutationRunner(
 
 /**
  * Runs the operations in order against one working directory. The first failure
- * stops the run and `withArtifact` then writes nothing. A warning is located
- * while the directory still matches the op that raised it, and dropped once a
- * later op removes its block.
+ * stops the run and `withArtifact` then writes nothing. Warnings are tracked
+ * per op (`trackWarnings`) so the ack matches the final tree.
  */
 function operationsRunner(
   ops: ReadonlyArray<{ operation: MutationOperation; opts: Record<string, unknown> }>,
@@ -368,6 +367,7 @@ function operationsRunner(
     let warnings: LocatedWarning[] = [];
     let last: CommandOutcome | undefined;
     for (const [index, { operation, opts }] of ops.entries()) {
+      const before = operation === 'remove-block' && warnings.length > 0 ? readPackage(dir).content : undefined;
       const rejected = commandArgViolations(operation, opts);
       const outcome = rejected ?? (await mutationRunner(operation, opts)(dir));
       if (outcome.status !== 'ok') {
@@ -376,18 +376,15 @@ function operationsRunner(
       const { id, parent } = outcome.data ?? {};
       const touched = [id, parent].find((value): value is string => typeof value === 'string');
       if (warnings.length > 0 || outcome.warnings?.length) {
-        const content = readPackage(dir).content;
-        const present = blockKeys(content);
-        warnings = warnings.filter(({ blockId }) => !blockId || present.has(blockId));
-        const kept = dropVerifiedSelectorWarnings(outcome, content, getVerifiedSelectors());
-        for (const warning of kept.status === 'ok' ? (kept.warnings ?? []) : []) {
-          const blockId = (warning.path && ownerBlockId(content, warning.path)) || touched;
-          warnings.push({
-            ...warning,
-            blockId,
-            ...(warning.path ? { path: hintPath(content, warning.path, blockId) } : {}),
-          });
-        }
+        const after = readPackage(dir).content;
+        const kept = dropVerifiedSelectorWarnings(outcome, after, getVerifiedSelectors());
+        warnings = trackWarnings(
+          warnings,
+          { operation, opts, touched },
+          before,
+          after,
+          kept.status === 'ok' ? (kept.warnings ?? []) : []
+        );
       }
       results.push(`${index} ${operation}${touched ? ` ${touched}` : ''}`);
       last = outcome;
@@ -450,7 +447,7 @@ export function registerMutationTools(
       sessionStore,
       mcpSessionId,
       // Faulted mutations log e.g. `mutation:add-block`, not a suite-wide name.
-      `mutation:${batch ? 'batch' : (args.operation ?? 'none')}`,
+      `mutation:${batch ? 'batch' : args.operation!}`,
       { artifact: args.artifact, sessionToken: args.sessionToken, expectedGeneration: args.expectedGeneration },
       misuse ? () => misuse : operationsRunner(ops, batch)
     );

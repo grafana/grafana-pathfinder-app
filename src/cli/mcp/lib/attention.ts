@@ -14,11 +14,13 @@ export interface AttentionItem {
   message: string;
 }
 
+export const MAX_ATTENTION = 10;
+
 const ID_PATH = /^<id:(.+)>\/\w+$/;
 const PATH_TOKEN = /([^.[\]/]+)|\[(\d+)\]/g;
 
 /** The nearest block id on a warning `path`, else the path with its field dropped; undefined for a path that is not a block locator. */
-export function ownerBlockId(content: ContentJson, path: string): string | undefined {
+function ownerBlockId(content: ContentJson, path: string): string | undefined {
   const idMatch = ID_PATH.exec(path);
   if (idMatch) {
     return idMatch[1]!;
@@ -37,18 +39,8 @@ export function ownerBlockId(content: ContentJson, path: string): string | undef
   return id ?? locus;
 }
 
-/** The ids and positional paths of every block in the guide, as `blockId` values a warning can carry. */
-export function blockKeys(content: ContentJson): Set<string> {
-  const keys = new Set<string>();
-  for (const { block, path } of walk(content.blocks)) {
-    keys.add(path);
-    keys.add(block.id ?? path);
-  }
-  return keys;
-}
-
 /** A warning `path` in the hint format (`blocks[i].steps[j].field`); a bare field is placed under its owning block. */
-export function hintPath(content: ContentJson, path: string, blockId: string | undefined): string {
+function hintPath(content: ContentJson, path: string, blockId: string | undefined): string {
   const field = /^(.*)\/(\w+)$/.exec(path);
   const idMatch = ID_PATH.exec(path);
   if (idMatch) {
@@ -100,4 +92,49 @@ export function buildAttention(
       code,
       message,
     }));
+}
+
+/**
+ * The warnings still standing after one successful operation. A removal drops
+ * the removed subtree's warnings and renumbers later siblings; an edit drops
+ * the warnings of the fields it set; `opWarnings` are then located in `after`.
+ */
+export function trackWarnings(
+  collected: readonly LocatedWarning[],
+  { operation, opts, touched }: { operation: string; opts: Record<string, unknown>; touched?: string },
+  before: ContentJson | undefined,
+  after: ContentJson,
+  opWarnings: readonly OutcomeWarning[]
+): LocatedWarning[] {
+  let tracked = [...collected];
+  const removed = operation === 'remove-block' && before ? [...walk(before.blocks)] : [];
+  const gone = removed.find(({ block }) => block.id === opts.id);
+  if (gone) {
+    const under = (value?: string) => value?.startsWith(gone.path) ?? false;
+    const ids = new Set(removed.filter(({ path }) => under(path)).map(({ block }) => block.id));
+    const prefix = gone.path.slice(0, gone.path.lastIndexOf('['));
+    const shift = (value?: string) =>
+      value?.startsWith(`${prefix}[`)
+        ? prefix + value.slice(prefix.length).replace(/^\[(\d+)\]/, (m, j) => (+j > gone.index ? `[${+j - 1}]` : m))
+        : value;
+    tracked = tracked
+      .filter(({ blockId, path }) => !(ids.has(blockId) || under(blockId) || under(path)))
+      .map((w) => ({ ...w, blockId: shift(w.blockId), ...(w.path ? { path: shift(w.path) } : {}) }));
+  }
+  const entries = [...walk(after.blocks)];
+  const edited = operation === 'edit-block' ? entries.find(({ block }) => block.id === opts.id) : undefined;
+  if (edited) {
+    tracked = tracked.filter(({ path }) => !Object.keys(opts).some((field) => path === `${edited.path}.${field}`));
+  }
+  const present = new Set(entries.flatMap(({ block, path }) => [path, block.id ?? path]));
+  tracked = tracked.filter(({ blockId }) => !blockId || present.has(blockId));
+  for (const warning of opWarnings) {
+    const blockId = (warning.path && ownerBlockId(after, warning.path)) || touched;
+    tracked.push({
+      ...warning,
+      blockId,
+      ...(warning.path ? { path: hintPath(after, warning.path, blockId) } : {}),
+    });
+  }
+  return tracked;
 }

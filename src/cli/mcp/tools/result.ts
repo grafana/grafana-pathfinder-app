@@ -26,7 +26,7 @@ import type { TreeNode } from '../../utils/package-io';
 import { ARTIFACT_ETAG_FIELD, computeArtifactEtag } from '../../utils/etag';
 import { type CommandOutcome, renderMachineJson } from '../../utils/output';
 import { spellOutcome } from '../../utils/param-spelling';
-import { buildAttention, type LocatedWarning } from '../lib/attention';
+import { MAX_ATTENTION, buildAttention, type LocatedWarning } from '../lib/attention';
 import type { QualityHints } from '../lib/quality-hints';
 import { type ConcurrentModificationResult, type SessionTooLargeResult } from './state-bridge';
 
@@ -135,9 +135,11 @@ export function mutationAckResult(
     summary: _outcomeSummary,
     ...rest
   } = sanitizeOutcomeForMcp(outcome) as CommandOutcome & { warnings?: LocatedWarning[]; summary?: unknown };
-  const attention = status === 'ok' ? buildAttention(warnings ?? [], qualityHints, content) : [];
+  const all = status === 'ok' ? buildAttention(warnings ?? [], qualityHints, content) : [];
+  const attention = all.slice(0, MAX_ATTENTION);
   const payload: Record<string, unknown> = {
     ...(attention.length > 0 ? { attention } : {}),
+    ...(all.length > attention.length ? { moreAttention: all.length - attention.length } : {}),
     ...(status === 'ok' ? { ...rest, status } : { status, ...rest }),
     ...(sessionToken !== undefined ? { sessionToken } : {}),
     ...(generation !== undefined ? { generation } : {}),
