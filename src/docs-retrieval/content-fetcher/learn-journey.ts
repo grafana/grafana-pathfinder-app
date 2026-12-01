@@ -8,6 +8,7 @@ import { DEFAULT_CONTENT_FETCH_TIMEOUT } from '../../constants';
 import { classifyDocsUrl, type LearnKind, type LearnLocation } from '../../lib/docs-url-family';
 import { stripContentFile } from '../../lib/guide-content-file';
 import { logger } from '../../lib/logging';
+import { recordContentFetchFallback } from '../../lib/telemetry';
 import { fetchGuideResource } from '../../lib/telemetry/guide-load';
 import { isGrafanaDocsUrl, isTrustedFinalUrl, parseUrlSafely } from '../../security';
 import { isLearnJourneyModeUrl, learnJourneyLocation } from '../../utils/learn-journey-mode';
@@ -281,6 +282,14 @@ function locate(journey: LearnJourney, url: string, location: LearnLocation): Le
   return target && { journey, currentMilestone: target.number, fetchUrl: target.url };
 }
 
+function recordLearnFallback(
+  url: string,
+  errorType: 'learn-journey-unavailable' | 'learn-page-not-in-index' | 'learn-journey-partial-tree',
+  loadContext?: GuideLoadContext
+): void {
+  recordContentFetchFallback({ url, tierUsed: 'other', errorType, ...(loadContext && { loadContext }) });
+}
+
 /**
  * Where a requested Learn URL sits in its journey, or `undefined` when it
  * should open as a single document: the flag is off, the URL is not a Learn
@@ -296,11 +305,15 @@ export async function planLearnJourney(url: string, context?: GuideLoadContext):
   const journey = await resolveLearnJourney(location.journeyBaseUrl, context);
   if (!journey) {
     logger.warn('Learn journey unavailable; opening it as a single document');
+    recordLearnFallback(url, 'learn-journey-unavailable', context);
     return undefined;
   }
   const plan = locate(journey, url, location);
   if (!plan) {
     logger.warn('Learn page is not in its journey index; opening it as a single document');
+    recordLearnFallback(url, 'learn-page-not-in-index', context);
+  } else if (plan.journey.hasUnavailableMilestones) {
+    recordLearnFallback(url, 'learn-journey-partial-tree', context);
   }
   return plan;
 }
