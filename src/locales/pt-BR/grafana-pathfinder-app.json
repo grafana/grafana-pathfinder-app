@@ -120,6 +120,10 @@
     "body": "Os guias interativos mostram o Grafana passo a passo. \"Show me\" destaca o controle a ser usado e \"Do it\" executa o passo para você.",
     "title": "Aprenda fazendo"
   },
+  "learnJourney": {
+    "sectionFallbackTitle": "",
+    "stepFallbackTitle": ""
+  },
   "markComplete": {
     "completed": "Concluído",
     "guideButton": "Marcar como concluído",

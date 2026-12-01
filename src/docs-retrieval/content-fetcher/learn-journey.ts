@@ -2,6 +2,7 @@
 // The journey index lists its sections or modules and each section index lists
 // its steps. Order follows the website's navigation, so both levels sort by
 // `params.weight`. Design and failure rules: docs/design/GRAFANA_LEARN.md.
+import { t } from '@grafana/i18n';
 import type { GuideLoadContext } from '../../types/guide-diagnostics.types';
 import type { LearningJourneyMetadata, Milestone } from '../../types/content.types';
 import { DEFAULT_CONTENT_FETCH_TIMEOUT } from '../../constants';
@@ -207,12 +208,13 @@ async function loadJourney(baseUrl: string, context: GuideLoadContext | undefine
       return;
     }
     hasUnavailableMilestones ||= steps.truncated;
-    const sectionTitle = section.title ?? `Section ${sectionIndex + 1}`;
+    const sectionTitle =
+      section.title ?? t('learnJourney.sectionFallbackTitle', 'Section {{number}}', { number: sectionIndex + 1 });
     for (const step of steps.entries) {
       const number = milestones.length + 1;
       milestones.push({
         number,
-        title: step.title ?? `Step ${number}`,
+        title: step.title ?? t('learnJourney.stepFallbackTitle', 'Step {{number}}', { number }),
         url: step.url,
         isActive: false,
         section: { url: withoutTrailingSlash(section.url), title: sectionTitle },
