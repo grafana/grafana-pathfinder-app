@@ -12,6 +12,7 @@ import { fetchGuideResource } from '../../lib/telemetry/guide-load';
 import { isGrafanaDocsUrl, isTrustedFinalUrl, parseUrlSafely } from '../../security';
 import { isLearnJourneyModeUrl, learnJourneyLocation } from '../../utils/learn-journey-mode';
 import { enforceHttps } from './fetch-raw';
+import { parseIndexWeight } from './learn-index-weight';
 import { urlsMatch } from './url-utils';
 
 const LEARN_ORIGIN = 'https://grafana.com';
@@ -140,7 +141,7 @@ function indexEntry(raw: unknown, order: number): { url: string; entry: IndexEnt
     return undefined;
   }
   const url = withTrailingSlash(`${absolute.origin}${absolute.pathname}`);
-  const weight = typeof params.weight === 'number' && Number.isFinite(params.weight) ? params.weight : undefined;
+  const weight = parseIndexWeight(params.weight);
   return {
     url,
     entry: { url, title: nonEmptyString(params.title) ?? nonEmptyString(params.menutitle), weight, order },
