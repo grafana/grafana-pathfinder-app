@@ -98,7 +98,7 @@ function openBesideGrafana(launch: PreparedGuideLaunch): void {
       })
     );
   } else {
-    sidebarState.setPendingOpenSource('home_page');
+    sidebarState.setPendingOpenSource(launch.source);
     sidebarState.openSidebar('Interactive learning', {
       url: launch.url,
       title: launch.title,

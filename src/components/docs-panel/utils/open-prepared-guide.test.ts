@@ -145,6 +145,19 @@ it('retains official attribution without URL credentials, query, or fragment', (
   });
 });
 
+it.each(['home_page', 'package_browser'] as const)('attributes a new sidebar open to %s', (source) => {
+  jest.mocked(panelModeManager.getMode).mockReturnValue('sidebar');
+  jest.mocked(sidebarState.getIsSidebarMounted).mockReturnValueOnce(false);
+
+  openPreparedGuide({ ...launch, source, requiresGrafanaUi: true });
+
+  expect(sidebarState.setPendingOpenSource).toHaveBeenCalledWith(source);
+  expect(sidebarState.openSidebar).toHaveBeenCalledWith(
+    'Interactive learning',
+    expect.objectContaining({ url: launch.url })
+  );
+});
+
 describe.each(['sidebar', 'floating', 'fullscreen'] as const)('automatic %s launch analytics', (surface) => {
   const open = (overrides: Partial<PreparedGuideLaunch> = {}) => {
     jest.mocked(panelModeManager.getMode).mockReturnValue(surface);
