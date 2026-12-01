@@ -222,6 +222,25 @@ describe('MCP server', () => {
     }
   });
 
+  it('steers reftarget away from English UI text in the step schemas and the interactive rules', async () => {
+    const { client, close } = await spinUp();
+    try {
+      const ctx = await callTool(client, 'pathfinder_authoring_start');
+      const guidance = [
+        (ctx.interactiveRules as string[]).join('\n'),
+        JsonStepSchema.shape.reftarget.description,
+        JsonInteractiveBlockSchema.shape.reftarget.description,
+      ];
+      for (const text of guidance) {
+        expect(text).toContain('Prefer a `grafana:` selector path');
+        expect(text).toContain('not allowed in a guide that ships a translation');
+        expect(text).not.toMatch(/with the visible button text/i);
+      }
+    } finally {
+      await close();
+    }
+  });
+
   it('describes every tool with a use-case-led opener so MCP clients can route on description-time hints (issue #7)', async () => {
     const { client, close } = await spinUp();
     try {
