@@ -111,6 +111,10 @@
     "body": "Interactive guides walk you through Grafana one step at a time. \"Show me\" highlights the control to use, and \"Do it\" performs the step for you.",
     "title": "Learn by doing"
   },
+  "learnJourney": {
+    "sectionFallbackTitle": "Section {{number}}",
+    "stepFallbackTitle": "Step {{number}}"
+  },
   "markComplete": {
     "completed": "Completed",
     "guideButton": "Mark complete",

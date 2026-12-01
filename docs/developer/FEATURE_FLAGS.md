@@ -57,7 +57,7 @@ Production opt-in requires registration in both `flags/` and `flag-definitions.l
 
 The Learn home and `/docs/learning-hub/search/` stay single documents in both states.
 
-**Do not enable this flag in any environment until Learn completion identity ([#2513](https://github.com/grafana/grafana-pathfinder-app/issues/2513)) has merged.** Today a milestone's progress and durable record are keyed by its last URL segment, and Learn step slugs repeat across journeys, so a step completed in one journey would count as done in another.
+**Do not enable this flag in any environment until the manual launch pass ([#2598](https://github.com/grafana/grafana-pathfinder-app/issues/2598)) is done.**
 
 The flag is read each time a Learn URL is routed or fetched, so a flip applies to the next open. Readers go through `src/utils/learn-journey-mode.ts`. `src/validation/learn-journey-gate-off.test.ts` pins the flag-off behavior of every Learn reader to the behavior before the flag existed. Registering it in MTFF needs both a `flags/` file and a `Public()` entry in `flag-definitions.libsonnet` in `grafana/deployment_tools`, with the default kept `false`.
 

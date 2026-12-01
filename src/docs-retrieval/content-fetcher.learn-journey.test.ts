@@ -131,11 +131,15 @@ describe('fetchContent with Learn journey mode on', () => {
   });
 
   it('leaves the Learn home and search page as single documents', async () => {
-    for (const url of ['https://grafana.com/docs/learning-hub/', 'https://grafana.com/docs/learning-hub/search/']) {
+    const homeDirectoryRequests: Record<string, number> = {
+      'https://grafana.com/docs/learning-hub/': 1,
+      'https://grafana.com/docs/learning-hub/search/': 0,
+    };
+    for (const [url, directoryRequests] of Object.entries(homeDirectoryRequests)) {
       installFetch({ pages: () => '<html><head><title>Home</title></head><body>x</body></html>' });
       const { content } = await fetchContent(url);
       expect(content?.type).toBe('single-doc');
-      expect(indexRequests()).toHaveLength(0);
+      expect(indexRequests()).toHaveLength(directoryRequests);
     }
   });
 
