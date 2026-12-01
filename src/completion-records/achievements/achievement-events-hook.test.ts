@@ -103,6 +103,7 @@ function arm(enabled: Promise<boolean>, outcome?: EventOutcome, refreshSources =
 }
 
 beforeEach(() => {
+  jest.useFakeTimers({ now: Date.parse('2026-11-02T00:00:00Z'), advanceTimers: true });
   __resetAchievementEventsForTests();
   __resetEchoSourcesForTests();
   __resetRecorderForTests();

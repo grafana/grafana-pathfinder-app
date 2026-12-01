@@ -719,14 +719,14 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
             "resourceVersion": "1"
           },
           "spec": {
-            "completedAt": "2026-11-01T00:00:00Z",
+            "completedAt": "<sent-time>",
             "completionPercent": 100,
             "durationSeconds": 0,
             "guideCategory": "interactive",
@@ -944,7 +944,7 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
@@ -993,7 +993,7 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
@@ -1042,7 +1042,7 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
@@ -1093,7 +1093,7 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
@@ -1142,7 +1142,7 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
@@ -1220,7 +1220,7 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
@@ -5545,14 +5545,14 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
             "resourceVersion": "1"
           },
           "spec": {
-            "completedAt": "2026-11-01T00:00:00Z",
+            "completedAt": "<sent-time>",
             "completionPercent": 100,
             "durationSeconds": 0,
             "guideCategory": "interactive",
@@ -5595,14 +5595,14 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
             "resourceVersion": "1"
           },
           "spec": {
-            "completedAt": "2026-11-01T00:00:00Z",
+            "completedAt": "<sent-time>",
             "completionPercent": 100,
             "durationSeconds": 0,
             "guideCategory": "interactive",
@@ -5674,7 +5674,7 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
@@ -5781,7 +5781,7 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
@@ -5859,7 +5859,7 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
@@ -5928,7 +5928,7 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
@@ -5979,7 +5979,7 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
@@ -6028,7 +6028,7 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
@@ -6077,7 +6077,7 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
@@ -6126,7 +6126,7 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
@@ -6175,14 +6175,14 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
             "resourceVersion": "3"
           },
           "spec": {
-            "completedAt": "2026-11-01T00:00:00Z",
+            "completedAt": "<sent-time>",
             "completionPercent": 100,
             "durationSeconds": 0,
             "guideCategory": "interactive",
@@ -6225,14 +6225,14 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
             "resourceVersion": "3"
           },
           "spec": {
-            "completedAt": "2026-11-01T00:00:00Z",
+            "completedAt": "<sent-time>",
             "completionPercent": 100,
             "durationSeconds": 0,
             "guideCategory": "interactive",
@@ -6703,7 +6703,7 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
@@ -6780,7 +6780,7 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
@@ -6857,7 +6857,7 @@
           "kind": "CompletionRecord",
           "metadata": {
             "annotations": {
-              "pathfinder.grafana.com/attempt-started-at": "2026-11-01T00:00:00Z"
+              "pathfinder.grafana.com/attempt-started-at": "<sent-time>"
             },
             "name": "completion-276b2b3e085bf0c91be367df1d4978b5",
             "namespace": "stacks-1",
