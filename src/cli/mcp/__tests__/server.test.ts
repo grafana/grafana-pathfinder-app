@@ -302,14 +302,9 @@ describe('MCP server', () => {
         properties?: Record<string, { enum?: string[]; description?: string }>;
         required?: string[];
       };
-      expect(schema.properties?.operation?.enum).toEqual([
-        'add-block',
-        'edit-block',
-        'remove-block',
-        'add-step',
-        'add-choice',
-        'add-hint',
-      ]);
+      expect(schema.properties?.operation).toBeUndefined();
+      expect(schema.properties?.opts).toBeUndefined();
+      expect(schema.required).toContain('operations');
       expect(schema.properties?.resource).toBeUndefined();
       expect(schema.properties?.operations).toBeDefined();
       expect(manage!.description).toMatch(/pathfinder_help.*add-block/);
@@ -318,7 +313,6 @@ describe('MCP server', () => {
       expect(manage!.description).toMatch(/add-step/);
       expect(manage!.description).toMatch(/add-choice/);
       expect(manage!.description).toMatch(/add-hint/);
-      expect(schema.properties?.opts?.description).toMatch(/pathfinder_help/);
       for (const oldOpt of ['type', 'parentId', 'branch', 'id', 'cascade']) {
         expect(schema.properties?.[oldOpt]).toBeUndefined();
       }
@@ -444,8 +438,7 @@ describe('MCP server', () => {
     const { client, close } = await spinUp();
     try {
       const result = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-step',
-        opts: { parent: 'ms-1', action: 'noop', description: 'look' },
+        operations: [{ operation: 'add-step', opts: { parent: 'ms-1', action: 'noop', description: 'look' } }],
       });
       expect(result.status).toBe('error');
       expect(result.code).toBe('INPUT_MODE_MISSING');
@@ -473,9 +466,8 @@ describe('MCP server', () => {
 
       // 3. add_block — markdown leaf.
       const added = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'Hello from the MCP test.' } }],
         artifact,
-        opts: { type: 'markdown', content: 'Hello from the MCP test.' },
       });
       expect(added.status).toBe('ok');
       expect(added.hints).toBeUndefined();
@@ -544,9 +536,8 @@ describe('MCP server', () => {
         opts: { title: 'op check', type: 'guide' },
       });
       const result = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { content: 'missing type' } }],
         artifact: created.artifact!,
-        opts: { content: 'missing type' },
       });
       expect(result.status).toBe('error');
       expect(result.code).toBe('SCHEMA_VALIDATION');
@@ -571,9 +562,8 @@ describe('MCP server', () => {
         // `conditional` gates on non-empty conditions before the id check.
         const extra = type === 'conditional' ? { conditions: ['has-datasource:prometheus'] } : {};
         const result = await callTool(client, 'pathfinder_manage_block', {
-          operation: 'add-block',
+          operations: [{ operation: 'add-block', opts: { type, ...extra } }],
           artifact: created.artifact!,
-          opts: { type, ...extra },
         });
         expect(result.status).toBe('error');
         expect(result.code).toBe('CONTAINER_REQUIRES_ID');
@@ -591,17 +581,19 @@ describe('MCP server', () => {
         opts: { title: 'retry check', type: 'guide' },
       });
       const first = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          { operation: 'add-block', opts: { type: 'section', id: 'sec-1', title: 'Section', ifAbsent: true } },
+        ],
         artifact: created.artifact!,
-        opts: { type: 'section', id: 'sec-1', title: 'Section', ifAbsent: true },
       });
       expect(first.status).toBe('ok');
       // Simulates a crashed-and-retried call: same opts against the updated
       // artifact must not mint a second block.
       const retry = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          { operation: 'add-block', opts: { type: 'section', id: 'sec-1', title: 'Section', ifAbsent: true } },
+        ],
         artifact: first.artifact!,
-        opts: { type: 'section', id: 'sec-1', title: 'Section', ifAbsent: true },
       });
       expect(retry.status).toBe('ok');
       const blocks = retry.artifact?.content.blocks as Array<Record<string, unknown>>;
@@ -619,19 +611,16 @@ describe('MCP server', () => {
         opts: { title: 'remove check', type: 'guide' },
       });
       const withSection = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'section', id: 'sec-1', title: 'Section' } }],
         artifact: created.artifact!,
-        opts: { type: 'section', id: 'sec-1', title: 'Section' },
       });
       const withChild = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', parent: 'sec-1', content: 'child' } }],
         artifact: withSection.artifact!,
-        opts: { type: 'markdown', parent: 'sec-1', content: 'child' },
       });
       const result = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'remove-block',
+        operations: [{ operation: 'remove-block', opts: { id: 'sec-1' } }],
         artifact: withChild.artifact!,
-        opts: { id: 'sec-1' },
       });
       expect(result.status).toBe('error');
       expect(result.code).toBe('CONTAINER_HAS_CHILDREN');
@@ -653,9 +642,8 @@ describe('MCP server', () => {
         opts: { title: 'leaf check', type: 'guide' },
       });
       const result = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'auto-minted id' } }],
         artifact: created.artifact!,
-        opts: { type: 'markdown', content: 'auto-minted id' },
       });
       expect(result.status).not.toBe('error');
     } finally {
@@ -736,9 +724,13 @@ describe('MCP server', () => {
         opts: { title: 'filtered parameter', type: 'guide' },
       });
       const result = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          {
+            operation: 'add-block',
+            opts: { type: 'section', id: 'section-1', title: 'Section', 'auto-collapse': true },
+          },
+        ],
         artifact: created.artifact!,
-        opts: { type: 'section', id: 'section-1', title: 'Section', 'auto-collapse': true },
       });
 
       expect(result.status).toBe('error');
@@ -746,9 +738,10 @@ describe('MCP server', () => {
       expect((result.data as { unsupported?: string[] })?.unsupported).toEqual(['auto-collapse']);
 
       const accepted = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          { operation: 'add-block', opts: { type: 'section', id: 'section-1', title: 'Section', autoCollapse: true } },
+        ],
         artifact: created.artifact!,
-        opts: { type: 'section', id: 'section-1', title: 'Section', autoCollapse: true },
       });
       expect(accepted.status).toBe('ok');
       const blocks = accepted.artifact?.content.blocks as Array<Record<string, unknown>>;
@@ -767,17 +760,15 @@ describe('MCP server', () => {
       });
 
       const unknownType = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'not-a-block-type', content: 'hi' } }],
         artifact: created.artifact!,
-        opts: { type: 'not-a-block-type', content: 'hi' },
       });
       expect(unknownType.status).toBe('error');
       expect(unknownType.code).toBe('UNKNOWN_SUBCOMMAND');
 
       const missingType = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { content: 'hi' } }],
         artifact: created.artifact!,
-        opts: { content: 'hi' },
       });
       expect(missingType.status).toBe('error');
       expect((missingType.data as { missing?: string[] })?.missing).toEqual(['type']);
@@ -862,12 +853,22 @@ describe('MCP server', () => {
       const tools = await client.listTools();
       const published = new Set<string>();
       for (const tool of tools.tools) {
-        const properties = (tool.inputSchema as { properties?: Record<string, { enum?: string[] }> }).properties;
-        for (const value of properties?.operation?.enum ?? []) {
-          published.add(value);
+        const properties = (
+          tool.inputSchema as {
+            properties?: Record<
+              string,
+              { enum?: string[]; items?: { properties?: Record<string, { enum?: string[] }> } }
+            >;
+          }
+        ).properties;
+        const enums = [properties?.operation?.enum, properties?.operations?.items?.properties?.operation?.enum];
+        for (const value of enums.flat()) {
+          if (value) {
+            published.add(value);
+          }
         }
       }
-      // The access log extracts `operation` from the raw body before Zod
+      // The access log extracts `operation` (or each `operations` entry's) from the raw body before Zod
       // runs, so its allowlist must mirror exactly what the tools publish.
       expect([...published].sort()).toEqual([...KNOWN_TOOL_OPERATIONS].sort());
     } finally {
@@ -888,9 +889,8 @@ describe('MCP server', () => {
       // guard in runAddBlock). The MCP must surface the CLI's structured
       // error verbatim instead of accepting the call.
       const result = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'conditional', id: 'cond-1' } }],
         artifact,
-        opts: { type: 'conditional', id: 'cond-1' },
       });
       expect(result.status).toBe('error');
       expect(result.code).toBe('SCHEMA_VALIDATION');
@@ -909,9 +909,10 @@ describe('MCP server', () => {
       const artifact = created.artifact!;
 
       const result = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          { operation: 'add-block', opts: { type: 'video', src: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' } },
+        ],
         artifact,
-        opts: { type: 'video', src: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
       });
       // M3 — the CLI rewrites the non-canonical form before validation, so
       // the call succeeds in one round-trip and the agent gets a warning
@@ -943,16 +944,24 @@ describe('MCP server', () => {
         opts: { title: 'video start type', type: 'guide' },
       });
       const asString = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          {
+            operation: 'add-block',
+            opts: { type: 'video', src: 'https://www.youtube.com/embed/dQw4w9WgXcQ', start: '10' },
+          },
+        ],
         artifact: created.artifact!,
-        opts: { type: 'video', src: 'https://www.youtube.com/embed/dQw4w9WgXcQ', start: '10' },
       });
       expect(asString).toMatchObject({ status: 'error', code: 'SCHEMA_VALIDATION' });
 
       const applied = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          {
+            operation: 'add-block',
+            opts: { type: 'video', src: 'https://www.youtube.com/embed/dQw4w9WgXcQ', start: 10 },
+          },
+        ],
         artifact: created.artifact!,
-        opts: { type: 'video', src: 'https://www.youtube.com/embed/dQw4w9WgXcQ', start: 10 },
       });
       expect(applied.status).toBe('ok');
       const blocks = applied.artifact?.content.blocks as Array<{ start?: number }> | undefined;
@@ -1040,15 +1049,18 @@ describe('MCP server', () => {
       });
       let artifact = created.artifact!;
       const withMs = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'multistep', id: 'ms-1', content: 'walk' } }],
         artifact,
-        opts: { type: 'multistep', id: 'ms-1', content: 'walk' },
       });
       artifact = withMs.artifact!;
       const stepped = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-step',
+        operations: [
+          {
+            operation: 'add-step',
+            opts: { parent: 'ms-1', action: 'button', reftarget: '[data-testid="save"]', description: 'Click Save' },
+          },
+        ],
         artifact,
-        opts: { parent: 'ms-1', action: 'button', reftarget: '[data-testid="save"]', description: 'Click Save' },
       });
       expect(stepped.status).toBe('ok');
       // End-to-end: warning is emitted by `runAddStep`, rides on the CLI's
@@ -1072,9 +1084,10 @@ describe('MCP server', () => {
       });
       const artifact = created.artifact!;
       const result = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          { operation: 'add-block', opts: { type: 'multistep', id: 'ms-1', content: 'walkthrough heading' } },
+        ],
         artifact,
-        opts: { type: 'multistep', id: 'ms-1', content: 'walkthrough heading' },
       });
       expect(result.status).toBe('ok');
       // The CLI's `warnings[]` field rides on `CommandOutcome` and the MCP
@@ -1099,17 +1112,17 @@ describe('MCP server', () => {
 
       // Need a multistep container before add-step has somewhere to land.
       const withMs = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          { operation: 'add-block', opts: { type: 'multistep', id: 'ms-1', content: 'walkthrough heading' } },
+        ],
         artifact,
-        opts: { type: 'multistep', id: 'ms-1', content: 'walkthrough heading' },
       });
       expect(withMs.status).toBe('ok');
       artifact = withMs.artifact!;
 
       const stepped = await callTool(client, 'pathfinder_manage_block', {
         artifact,
-        operation: 'add-step',
-        opts: { parent: 'ms-1', action: 'noop', description: 'just look' },
+        operations: [{ operation: 'add-step', opts: { parent: 'ms-1', action: 'noop', description: 'just look' } }],
       });
       expect(stepped.status).toBe('ok');
       const ms = (stepped.artifact!.content.blocks as Array<{ id: string; steps?: unknown[] }>).find(
@@ -1131,22 +1144,25 @@ describe('MCP server', () => {
       let artifact = created.artifact!;
 
       const withQuiz = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          {
+            operation: 'add-block',
+            opts: {
+              type: 'quiz',
+              id: 'q-1',
+              question: 'Is this a test?',
+              completionMode: 'correct-only',
+            },
+          },
+        ],
         artifact,
-        opts: {
-          type: 'quiz',
-          id: 'q-1',
-          question: 'Is this a test?',
-          completionMode: 'correct-only',
-        },
       });
       expect(withQuiz.status).toBe('ok');
       artifact = withQuiz.artifact!;
 
       const choiced = await callTool(client, 'pathfinder_manage_block', {
         artifact,
-        operation: 'add-choice',
-        opts: { parent: 'q-1', id: 'a', text: 'Yes', correct: true },
+        operations: [{ operation: 'add-choice', opts: { parent: 'q-1', id: 'a', text: 'Yes', correct: true } }],
       });
       expect(choiced.status).toBe('ok');
       const quiz = (choiced.artifact!.content.blocks as Array<{ id: string; choices?: unknown[] }>).find(
@@ -1166,23 +1182,28 @@ describe('MCP server', () => {
         opts: { title: 'challenge test', type: 'guide' },
       });
       const withChallenge = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          {
+            operation: 'add-block',
+            opts: {
+              type: 'challenge',
+              id: 'repair-dashboard',
+              mode: 'standard',
+              title: 'Repair the dashboard',
+              brief: 'Find and fix the broken dashboard.',
+              successCriteria: 'is-admin',
+            },
+          },
+        ],
         artifact: created.artifact!,
-        opts: {
-          type: 'challenge',
-          id: 'repair-dashboard',
-          mode: 'standard',
-          title: 'Repair the dashboard',
-          brief: 'Find and fix the broken dashboard.',
-          successCriteria: 'is-admin',
-        },
       });
       expect(withChallenge.status).toBe('ok');
 
       const hinted = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-hint',
+        operations: [
+          { operation: 'add-hint', opts: { parent: 'repair-dashboard', text: 'Check the dashboard variables.' } },
+        ],
         artifact: withChallenge.artifact!,
-        opts: { parent: 'repair-dashboard', text: 'Check the dashboard variables.' },
       });
       expect(hinted.status).toBe('ok');
       const challenge = (
@@ -1204,17 +1225,15 @@ describe('MCP server', () => {
       let artifact = created.artifact!;
 
       const added = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', id: 'md-1', content: 'before' } }],
         artifact,
-        opts: { type: 'markdown', id: 'md-1', content: 'before' },
       });
       expect(added.status).toBe('ok');
       artifact = added.artifact!;
 
       const edited = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'edit-block',
+        operations: [{ operation: 'edit-block', opts: { id: 'md-1', content: 'after' } }],
         artifact,
-        opts: { id: 'md-1', content: 'after' },
       });
       expect(edited.status).toBe('ok');
       const block = (edited.artifact!.content.blocks as Array<{ id: string; content?: string }>).find(

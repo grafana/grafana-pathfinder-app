@@ -61,9 +61,8 @@ async function seedWithOneBlock(
     throw new Error('create failed');
   }
   const added = await call('pathfinder_manage_block', {
-    operation: 'add-block',
+    operations: [{ operation: 'add-block', opts: { type: 'markdown', id: 'md-1', content: 'Hello world' } }],
     sessionToken: created.sessionToken,
-    opts: { type: 'markdown', id: 'md-1', content: 'Hello world' },
   });
   if (added.status !== 'ok') {
     throw new Error(`add_block failed: ${JSON.stringify(added)}`);

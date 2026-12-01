@@ -74,9 +74,8 @@ describe('pathfinder_create_package author', () => {
       expect(created.artifact?.manifest?.author).toEqual({ name: 'Ada', team: 'Docs' });
 
       await call('pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', id: 'md-1', content: 'Hello world' } }],
         sessionToken: created.sessionToken,
-        opts: { type: 'markdown', id: 'md-1', content: 'Hello world' },
       });
 
       const review = await call('pathfinder_finalize_for_app_platform', { sessionToken: created.sessionToken });

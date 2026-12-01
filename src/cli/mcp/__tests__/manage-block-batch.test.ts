@@ -96,21 +96,12 @@ describe('pathfinder_manage_block batch', () => {
     expect(await blockCount()).toBe(0);
   });
 
-  it.each([
-    [
-      'both',
-      {
-        operation: 'add-block',
-        opts: { type: 'markdown', content: 'x' },
-        operations: [add({ type: 'markdown', content: 'x' })],
-      },
-    ],
-    ['neither', {}],
-    ['operations with opts', { operations: [add({ type: 'markdown', content: 'x' })], opts: { type: 'markdown' } }],
-    ['operation without opts', { operation: 'add-block' }],
-  ])('rejects %s of operation and operations', async (_name, extra) => {
-    const ack = await call({ sessionToken: TOKEN, ...extra });
-    expect(ack.code).toBe('INVALID_OPERATIONS');
+  it('rejects the old top-level operation and opts shape at the schema', async () => {
+    const result = await client.callTool({
+      name: 'pathfinder_manage_block',
+      arguments: { sessionToken: TOKEN, operation: 'add-block', opts: { type: 'markdown', content: 'x' } },
+    });
+    expect(result.isError).toBe(true);
     expect(await blockCount()).toBe(0);
   });
 
@@ -233,20 +224,20 @@ describe('pathfinder_manage_block batch', () => {
       expect(Object.keys(ack).at(-1)).toBe('summary');
     });
 
-    it('tracks an unwarned op after a warned one, and a single-op failure has no index', async () => {
+    it('tracks an unwarned op after a warned one, and a one-entry failure carries index 0', async () => {
       const ack = await batch([
         add({ type: 'markdown', id: 'a', content: 'A' }),
         multistep('ms'),
         add({ type: 'markdown', id: 'b', content: 'B' }),
       ]);
       expect(forBlock(ack, 'ms', 'MULTISTEP_COMPOSITION_HINT')).toHaveLength(1);
-      const failed = await call({ sessionToken: TOKEN, operation: 'remove-block', opts: { id: 'missing' } });
+      const failed = await batch([{ operation: 'remove-block', opts: { id: 'missing' } }]);
       expect(failed.status).toBe('error');
-      expect(failed.data?.index).toBeUndefined();
+      expect(failed.data).toEqual({ index: 0, operation: 'remove-block' });
     });
 
-    it('still acks a single operation in its normal shape, with attention', async () => {
-      const ack = await call({ sessionToken: TOKEN, ...multistep('solo') });
+    it('acks a one-entry batch with attention first and the tree summary last', async () => {
+      const ack = await batch([multistep('solo')]);
       expect(ack).toEqual(
         expect.objectContaining({
           status: 'ok',
@@ -255,6 +246,9 @@ describe('pathfinder_manage_block batch', () => {
           summary: expect.any(Array),
         })
       );
+      expect(ack.data.results).toEqual(['0 add-block solo']);
+      expect(Object.keys(ack)[0]).toBe('attention');
+      expect(Object.keys(ack).at(-1)).toBe('summary');
       expect(forBlock(ack, 'solo', 'MULTISTEP_COMPOSITION_HINT')).toHaveLength(1);
       expect(ack.warnings).toBeUndefined();
     });

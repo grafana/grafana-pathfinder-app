@@ -114,9 +114,8 @@ describe('tool-layer error envelope', () => {
     const h = await newHarness(store);
     try {
       const { text, payload } = await h.call('pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'x' } }],
         sessionToken: TOKEN,
-        opts: { type: 'markdown', content: 'x' },
       });
       expect(() => JSON.parse(text)).not.toThrow();
       expect(payload.status).toBe('error');

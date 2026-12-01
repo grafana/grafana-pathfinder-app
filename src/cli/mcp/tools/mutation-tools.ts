@@ -138,6 +138,8 @@ function operationNames<K extends string>(table: Record<K, unknown>): [K, ...K[]
 
 const MAX_BATCH_OPERATIONS = 20;
 
+type ManageOperation = { operation: MutationOperation; opts: Record<string, unknown> };
+
 /**
  * Stable MCP transport plus a CLI operation and its opaque parameter bag.
  * Operation-specific shape and validation belong to the command interface and
@@ -159,18 +161,16 @@ const ManageBlockOperationSchema = z.object({
   opts: OptsSchema,
 });
 
-const ManageBlockInputSchema = mutationSuiteSchema(MANAGE_BLOCK_OPERATIONS)
-  .partial({ operation: true, opts: true })
-  .extend({
-    operations: z
-      .array(ManageBlockOperationSchema)
-      .min(1)
-      .max(MAX_BATCH_OPERATIONS)
-      .optional()
-      .describe(
-        `Batch: 1-${MAX_BATCH_OPERATIONS} operations applied sequentially in order, each seeing the results of the ones before it, all or nothing. Pass explicit \`id\`s on blocks a later one will address. Use instead of \`operation\` + \`opts\`, never with them.`
-      ),
-  });
+const ManageBlockInputSchema = z.object({
+  ...ArtifactInputSchema,
+  operations: z
+    .array(ManageBlockOperationSchema)
+    .min(1)
+    .max(MAX_BATCH_OPERATIONS)
+    .describe(
+      `1-${MAX_BATCH_OPERATIONS} operations, each \`{ operation, opts }\`, applied sequentially in order, each seeing the results of the ones before it, all or nothing; one entry for a single change. Pass explicit \`id\`s on blocks a later one will address.`
+    ),
+});
 const ManageGuideInputSchema = mutationSuiteSchema(MANAGE_GUIDE_OPERATIONS);
 
 /**
@@ -358,10 +358,7 @@ function mutationRunner(
  * stops the run and `withArtifact` then writes nothing. Warnings are tracked
  * per op (`trackWarnings`) so the ack matches the final tree.
  */
-function operationsRunner(
-  ops: ReadonlyArray<{ operation: MutationOperation; opts: Record<string, unknown> }>,
-  batch: boolean
-): (dir: string) => Promise<CommandOutcome> {
+function operationsRunner(ops: readonly ManageOperation[], batch: boolean): (dir: string) => Promise<CommandOutcome> {
   return async (dir) => {
     const results: string[] = [];
     let warnings: LocatedWarning[] = [];
@@ -416,55 +413,47 @@ export function registerMutationTools(
     bindCommandInterface(command, policy);
   }
 
-  const runSuite = async (args: {
-    operation?: MutationOperation;
-    opts?: Record<string, unknown>;
-    operations?: Array<{ operation: MutationOperation; opts: Record<string, unknown> }>;
-    artifact?: {
-      content: Record<string, unknown>;
-      manifest?: Record<string, unknown>;
-      __etag?: string;
-    };
+  type MutationTarget = {
+    artifact?: { content: Record<string, unknown>; manifest?: Record<string, unknown>; __etag?: string };
     sessionToken?: string;
     expectedGeneration?: number;
-  }) => {
-    const batch = args.operations !== undefined;
-    const ops =
-      args.operations ?? (args.operation && args.opts ? [{ operation: args.operation, opts: args.opts }] : []);
-    // Rejections go through `dispatchMutation` so they carry the same envelope, tree summary included.
-    const invalid = batch
-      ? args.operation !== undefined || args.opts !== undefined
-      : args.operation === undefined || args.opts === undefined;
-    const misuse: CommandOutcome | undefined = invalid
-      ? {
-          status: 'error',
-          code: 'INVALID_OPERATIONS',
-          message:
-            'Pass `operation` with `opts`, or `operations` alone: `operations` cannot be combined with `operation` or `opts`, and `operation` needs `opts`.',
-        }
-      : undefined;
-    return dispatchMutation(
+  };
+  const target = ({ artifact, sessionToken, expectedGeneration }: MutationTarget) => ({
+    artifact,
+    sessionToken,
+    expectedGeneration,
+  });
+
+  const runBlockOperations = (args: MutationTarget & { operations: ManageOperation[] }) =>
+    dispatchMutation(
       sessionStore,
       mcpSessionId,
-      // Faulted mutations log e.g. `mutation:add-block`, not a suite-wide name.
-      `mutation:${batch ? 'batch' : args.operation!}`,
-      { artifact: args.artifact, sessionToken: args.sessionToken, expectedGeneration: args.expectedGeneration },
-      misuse ? () => misuse : operationsRunner(ops, batch)
+      'mutation:batch',
+      target(args),
+      operationsRunner(args.operations, true)
     );
-  };
 
-  // Tree writes share one resource-focused tool. `operation` is the CLI
-  // command name; `opts` is the help-derived bag for that command.
+  const runGuideOperation = (args: MutationTarget & { operation: MutationOperation; opts: Record<string, unknown> }) =>
+    dispatchMutation(
+      sessionStore,
+      mcpSessionId,
+      `mutation:${args.operation}`,
+      target(args),
+      operationsRunner([{ operation: args.operation, opts: args.opts }], false)
+    );
+
+  // Tree writes share one resource-focused tool; each `operations` entry pairs a CLI
+  // command name with its help-derived `opts` bag.
   server.registerTool(
     'pathfinder_manage_block',
     {
       description: [
         'Use this tool when the user wants to add, edit, or remove blocks, or append steps, quiz choices, or challenge hints, in a Pathfinder guide.',
         'Scope: blocks addressed by id inside the guide tree. Guide-level metadata (description, category, language, targeting) is NOT a block operation — use pathfinder_manage_guide for that.',
-        'Pass `operation` as the CLI command name: "add-block" | "edit-block" | "remove-block" | "add-step" | "add-choice" | "add-hint". To do several at once, pass `operations: [{ operation, opts }, ...]` (up to 20, applied sequentially in order, each operation seeing the results of the ones before it, all or nothing; pass explicit `id`s on any block a later operation will address) instead. Prefer one batch per section.',
+        'Pass `operations: [{ operation, opts }, ...]`, 1-20 entries (one for a single change), where `operation` is the CLI command name: "add-block" | "edit-block" | "remove-block" | "add-step" | "add-choice" | "add-hint". They are applied sequentially in order, each seeing the results of the ones before it, all or nothing; pass explicit `id`s on any block a later operation will address. Prefer one batch per section.',
         'Adds append under the parent (reorder = remove-block + add-block). Duplicate ids → DUPLICATE_ID.',
         'Steps, choices, and hints are not individually editable or removable; cascade-remove their parent block and rebuild it instead.',
-        'Call pathfinder_help({ command: <operation> }) for the `opts` interface; for add-block, call help again with the chosen block type as `subcommand`.',
+        "Call pathfinder_help({ command: <operation> }) with an entry's `operation` for the `opts` interface; for add-block, call help again with the chosen block type as `subcommand`.",
         'Returns a session ack (or the updated artifact in stateless mode). Read its `attention` list first: every warning and quality hint, with the `blockId` to fix. They never fail an edit.',
       ].join(' '),
       // Deliberately NOT destructive: MCP hints are per-tool (no per-operation
@@ -474,7 +463,7 @@ export function registerMutationTools(
       annotations: writeAppend('Manage Pathfinder block'),
       inputSchema: ManageBlockInputSchema,
     },
-    runSuite
+    runBlockOperations
   );
 
   server.registerTool(
@@ -490,7 +479,7 @@ export function registerMutationTools(
       annotations: writeAppend('Manage Pathfinder guide'),
       inputSchema: ManageGuideInputSchema,
     },
-    runSuite
+    runGuideOperation
   );
 }
 

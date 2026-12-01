@@ -97,9 +97,8 @@ describe('pathfinder_create_package — session mint', () => {
       expect(created.sessionToken).toBeDefined();
 
       const added = await call('pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'Hello' } }],
         sessionToken: created.sessionToken,
-        opts: { type: 'markdown', content: 'Hello' },
       });
       expect(added.status).toBe('ok');
       expect(added.sessionToken).toBe(created.sessionToken);
@@ -117,9 +116,13 @@ describe('pathfinder_create_package — session mint', () => {
     await withHarness(async (call) => {
       const created = await call('pathfinder_create_package', { kind: 'reference', opts: { title: 'Notes' } });
       const added = await call('pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          {
+            operation: 'add-block',
+            opts: { type: 'multistep', id: 'ms', content: 'Do it', authorNote: 'Placeholder selector — replace it.' },
+          },
+        ],
         sessionToken: created.sessionToken,
-        opts: { type: 'multistep', id: 'ms', content: 'Do it', authorNote: 'Placeholder selector — replace it.' },
       });
       expect(added.status).toBe('ok');
     });
