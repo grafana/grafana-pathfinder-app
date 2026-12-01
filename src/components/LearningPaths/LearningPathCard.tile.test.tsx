@@ -20,6 +20,7 @@ it('opens the tile overview, keeps radial progress, and has no competing start a
         { id: 'two', title: 'Second', completed: false, isCurrent: true },
       ]}
       progress={50}
+      completion={{ completed: 1, total: 2 }}
       isCompleted={false}
       onContinue={launch}
       onViewPath={view}
@@ -34,37 +35,6 @@ it('opens the tile overview, keeps radial progress, and has no competing start a
   fireEvent.click(screen.getByRole('button', { name: 'Test path' }));
   expect(view).toHaveBeenCalledTimes(2);
   expect(launch).not.toHaveBeenCalled();
-});
-
-it('counts published lessons from the best-progressed track used by the card ring', () => {
-  render(
-    <LearningPathCard
-      tile
-      path={{
-        id: 'team-path',
-        title: 'Team path',
-        description: '',
-        guides: ['published', 'track-only', 'track-next'],
-        badgeId: '',
-        isPrivate: true,
-        manifest: {
-          type: 'path',
-          milestones: ['published', 'draft'],
-          tracks: [{ trackId: 'builder', label: 'Builder', guides: ['track-only', 'track-next'] }],
-        },
-      }}
-      guides={[
-        { id: 'published', title: 'Published module', completed: false, isCurrent: true },
-        { id: 'track-only', title: 'Builder module', completed: true, isCurrent: false },
-        { id: 'track-next', title: 'Next Builder module', completed: false, isCurrent: false },
-      ]}
-      progress={50}
-      isCompleted={false}
-      onContinue={jest.fn()}
-    />
-  );
-  expect(screen.getByText('1 of 2 completed')).toBeInTheDocument();
-  expect(screen.getByText('50%')).toBeInTheDocument();
 });
 
 it('keeps saved progress without inventing a completed count while URL-based lessons are loading', () => {
@@ -141,6 +111,7 @@ it('features the next guide without repeating the full outline and resumes throu
         },
       ]}
       progress={50}
+      completion={{ completed: 1, total: 2 }}
       isCompleted={false}
       onContinue={jest.fn()}
       onViewPath={view}

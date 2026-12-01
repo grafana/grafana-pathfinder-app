@@ -127,12 +127,10 @@ export function FloatingPanelContent({
     );
   }
 
-  const proseStyles =
-    fullPageOverview && isJourneyCoverPage(content)
-      ? ''
-      : content.type === 'learning-journey'
-        ? journeyStyles
-        : docsStyles;
+  const isCoverPage = isJourneyCoverPage(content);
+  const hasCourseOverview =
+    fullPageOverview && isCoverPage && Boolean(content.metadata.learningJourney?.milestones.length);
+  const proseStyles = hasCourseOverview ? '' : content.type === 'learning-journey' ? journeyStyles : docsStyles;
   const contentClassName = `${proseStyles} ${interactiveStyles} ${prismStyles}`;
 
   // The active track restore's identity — see LearningJourneyTab.activeTrackPathId's
@@ -156,11 +154,11 @@ export function FloatingPanelContent({
               onResetGuide={onResetGuide!}
               compact
             />
-            <GuideProgressBar contentUrl={content.url} isCoverPage={isJourneyCoverPage(content)} />
+            <GuideProgressBar contentUrl={content.url} isCoverPage={isCoverPage} />
           </div>
         ) : (
           <div className={floatingStyles.stickyProgressBar}>
-            <GuideProgressBar contentUrl={content.url} isCoverPage={isJourneyCoverPage(content)} />
+            <GuideProgressBar contentUrl={content.url} isCoverPage={isCoverPage} />
           </div>
         )}
         <GuideVersionNotice

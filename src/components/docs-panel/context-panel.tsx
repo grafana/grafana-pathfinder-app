@@ -309,10 +309,8 @@ function toHubGuides({
     const contentUrl = getRecommendationContentUrl(recommendation);
     const displayType = getEffectiveDisplayType(recommendation);
     const kind = getRecommendationKind(displayType);
-    const packageInfo = getRecommendationPackageInfo(
-      recommendation,
-      assignmentForPath(recommendation, assignments)?.trackId
-    );
+    const assignment = assignmentForPath(recommendation, assignments);
+    const packageInfo = getRecommendationPackageInfo(recommendation, assignment?.trackId);
     const id = recommendationTargetId(recommendation) ?? bundledId(contentUrl);
     const completed = kind === 'guide' && id !== undefined && completedGuides.includes(id);
     return {
@@ -321,7 +319,7 @@ function toHubGuides({
       summary: recommendation.summary,
       topic: getRecommendationTopic(recommendation, contentUrl),
       kind,
-      effort: learningEffort(recommendation.manifest, kind),
+      effort: learningEffort(recommendation.manifest, kind, assignment?.guides?.length),
       progress: completed ? 100 : displayType === 'docs-page' ? undefined : recommendation.completionPercentage,
       expansion: toHubExpansion({
         recommendation,

@@ -122,7 +122,7 @@ export function CompletionSuggestions({ content, completionIdentity, inPath = fa
               item.format === 'path'
                 ? t('completionPanel.learningPath', 'Learning path')
                 : t('completionPanel.guide', 'Guide'),
-              catalogModuleCountText(item) ??
+              catalogModuleCountText(item, catalog.items) ??
                 (item.estimatedMinutes
                   ? t('completionPanel.minutes', 'About {{minutes}} min', { minutes: item.estimatedMinutes })
                   : undefined),

@@ -2,6 +2,7 @@ import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'reac
 import { Button, Icon, useStyles2 } from '@grafana/ui';
 import { t } from '@grafana/i18n';
 import { cx } from '@emotion/css';
+import type { PathCompletionCounts } from '../../types/learning-paths.types';
 
 import { LearningCardMetadata } from './LearningCardMetadata';
 import { ProgressRing } from '../LearningPaths/ProgressRing';
@@ -16,7 +17,7 @@ import type { LearningPreview } from './learning-previews';
 export interface LearningContentCardProps {
   title: string;
   estimatedMinutes?: number;
-  courseCompletion?: { completed: number; total: number };
+  courseCompletion?: PathCompletionCounts;
   preview?: Pick<LearningPreview, 'src' | 'alt'>;
   presentation?: 'resume' | 'compact';
   tile?: boolean;

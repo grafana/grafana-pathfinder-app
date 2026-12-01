@@ -33,7 +33,12 @@ jest.mock('../../../lib/analytics', () => ({
   reportAppInteraction: jest.fn(),
   UserInteraction: { GuideLaunchSurfaceChosen: 'surface-chosen' },
 }));
-jest.mock('@grafana/runtime', () => ({ locationService: { push: jest.fn() } }));
+jest.mock('@grafana/runtime', () => ({
+  locationService: {
+    push: jest.fn(),
+    getLocation: () => ({ pathname: '/a/grafana-pathfinder-app', search: '', hash: '' }),
+  },
+}));
 
 const launch = {
   url: 'bundled:welcome-to-grafana',

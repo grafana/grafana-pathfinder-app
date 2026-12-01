@@ -956,10 +956,10 @@ describe('ContextPanelRenderer sidebar hub', () => {
       });
 
       const labs = Array.from({ length: 12 }, (_, index) => `lab-${String(index + 1).padStart(2, '0')}`);
-      const publish = (...paths: Array<ReturnType<typeof published>>) =>
+      const publish = (path: ReturnType<typeof published>, members: Array<ReturnType<typeof published>> = []) =>
         mockUsePublishedGuides.mockReturnValue({
-          guides: paths,
-          paths,
+          guides: [path, ...members],
+          paths: [path],
           orphanGuides: [],
           isLoading: false,
           hasLoaded: true,
@@ -988,7 +988,10 @@ describe('ContextPanelRenderer sidebar hub', () => {
       const milestoneButtons = (details: HTMLElement) => within(details).findAllByRole('button', { name: /Title / });
 
       it("expands a published custom path's milestones and opens milestone 7 directly", async () => {
-        publish(bootcamp());
+        publish(
+          bootcamp(),
+          labs.map((id) => published(id))
+        );
         setup({ recommendations: [pkg('one')] });
 
         const toggle = screen.getByTestId(testIds.sidebarHub.customRowToggle(0));
@@ -1047,10 +1050,13 @@ describe('ContextPanelRenderer sidebar hub', () => {
       });
 
       it('switches a tracked path between its sequences and opens a track member on its track', async () => {
-        publish(workshop());
+        publish(
+          workshop(),
+          ['setup', 'l-1', 'm-1', 'm-2'].map((id) => published(id))
+        );
         setup({ recommendations: [pkg('one')], assignments: [assignment('workshop', { trackId: 'logs' })] });
 
-        expect(screen.getByTestId(testIds.sidebarHub.customRow(0))).toHaveTextContent('1 module');
+        expect(screen.getByTestId(testIds.sidebarHub.customRow(0))).toHaveTextContent('2 modules');
         const details = await expand();
         const track = within(details).getByRole('combobox', { name: 'Track' });
         expect(track).toHaveValue('Logs');

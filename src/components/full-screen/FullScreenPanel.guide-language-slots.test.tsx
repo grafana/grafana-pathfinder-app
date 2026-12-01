@@ -1,10 +1,14 @@
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
+import { EXTENSION_SIDEBAR_DOCKED_KEY } from '../../lib/storage/extension-sidebar';
+import pluginJson from '../../plugin.json';
+
+const mockPublish = jest.fn();
 
 jest.mock('@grafana/runtime', () => ({
   config: { bootData: { user: {} } },
   usePluginUserStorage: jest.fn(),
-  getAppEvents: () => ({ publish: jest.fn() }),
+  getAppEvents: () => ({ publish: mockPublish }),
   locationService: { push: jest.fn(), getHistory: () => ({ listen: () => () => undefined }) },
 }));
 
@@ -86,7 +90,6 @@ jest.mock('../../global-state/panel-mode', () => ({
 jest.mock('../../global-state/sidebar', () => ({ sidebarState: { setIsSidebarMounted: jest.fn() } }));
 jest.mock('../../lib/analytics', () => ({ reportAppInteraction: jest.fn(), UserInteraction: {} }));
 jest.mock('../../lib/telemetry/surface', () => ({ reportPathfinderSurface: jest.fn() }));
-jest.mock('../../lib/storage/extension-sidebar', () => ({ isExtensionSidebarOwnedByOther: () => false }));
 
 jest.mock('../../docs-retrieval', () => ({
   resolveActiveMilestoneSequence: () => undefined,
@@ -107,13 +110,30 @@ jest.mock('../guide-language', () => ({
 
 import { FullScreenPanel } from './FullScreenPanel';
 
+const Renderer = FullScreenPanel.Component as unknown as React.ComponentType<{ model: unknown }>;
+
 describe('FullScreenPanel guide language slots', () => {
   it('mounts both slots for the active guide', async () => {
-    const Renderer = FullScreenPanel.Component as unknown as React.ComponentType<{ model: unknown }>;
     render(<Renderer model={{}} />);
     await act(async () => {});
 
     expect(screen.getByTestId('guide-language-slot')).toHaveAttribute('data-guide-url', mockTab.baseUrl);
     expect(screen.getByTestId('translation-notice-slot')).toHaveAttribute('data-guide-url', mockTab.baseUrl);
+  });
+});
+
+describe('FullScreenPanel docked sidebar on mount', () => {
+  beforeEach(() => mockPublish.mockClear());
+  afterEach(() => localStorage.removeItem(EXTENSION_SIDEBAR_DOCKED_KEY));
+
+  it.each([
+    { id: 'grafana-assistant-app', close: false },
+    { id: pluginJson.id, close: true },
+  ])('closes the dock owned by $id: $close', async ({ id, close }) => {
+    localStorage.setItem(EXTENSION_SIDEBAR_DOCKED_KEY, JSON.stringify({ pluginId: id }));
+    render(<Renderer model={{}} />);
+    await act(async () => {});
+
+    expect(mockPublish.mock.calls.some(([event]) => event.type === 'close-extension-sidebar')).toBe(close);
   });
 });

@@ -5,10 +5,9 @@ import { t } from '@grafana/i18n';
 
 import { getLearningTopicMetadata } from '../LearningContentCard/learning-topic-visual';
 import { LearningCardPreview } from '../LearningContentCard/LearningCardPreview';
-import { moduleCountText, courseCompletionCounts } from '../LearningContentCard/learning-effort';
+import { availablePathModuleCount, moduleCountText } from '../LearningContentCard/learning-effort';
 import { LearningCardMetadata } from '../LearningContentCard/LearningCardMetadata';
 import type { LearningPathCardProps } from '../../types/learning-paths.types';
-import { getManifestMilestoneIds, getManifestTracks } from '../../types/package.types';
 import { formatDueDate, getDueStatus, getAssignmentGuideState } from '../../learning-paths';
 import { testIds } from '../../constants/testIds';
 import { getLearningPathCardStyles } from './learning-paths.styles';
@@ -23,6 +22,7 @@ export function LearningPathCard({
   path,
   guides,
   progress,
+  completion,
   isCompleted,
   onContinue,
   onReset,
@@ -127,12 +127,9 @@ export function LearningPathCard({
     return 'Continue';
   };
 
-  const tracks = getManifestTracks(path.manifest);
-  const assignedTrack = tracks.find((track) => track.trackId === assignment?.trackId);
-  const defaultModuleIds = getManifestMilestoneIds(path.manifest);
-  const moduleIds = assignedTrack?.guides ?? (defaultModuleIds.length ? defaultModuleIds : (tracks[0]?.guides ?? []));
-  const availableModuleIds = path.isPrivate ? moduleIds.filter((id) => path.guides.includes(id)) : moduleIds;
-  const moduleCount = assignmentGuides?.length || (moduleIds.length ? availableModuleIds.length : guides.length);
+  const availableIds = path.isPrivate || path.guides.length ? path.guides : guides.map((guide) => guide.id);
+  const moduleCount =
+    assignmentGuides?.length || availablePathModuleCount(path.manifest, availableIds, assignment?.trackId);
   const moduleLabel =
     isLoadingGuides && !moduleCount
       ? t('learningCard.loadingModules', 'Loading modules…')
@@ -276,11 +273,7 @@ export function LearningPathCard({
               <div className={styles.tileGuideCount}>
                 <LearningCardMetadata
                   progress={assignment?.progressUnavailable ? 0 : isCompleted ? 100 : progress}
-                  completion={
-                    assignment?.progressUnavailable
-                      ? undefined
-                      : courseCompletionCounts(path, effectiveGuides, assignment)
-                  }
+                  completion={completion}
                   opening={isLaunching && presentation !== 'resume'}
                 />
                 {presentation !== 'compact' &&

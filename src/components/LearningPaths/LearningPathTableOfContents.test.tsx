@@ -725,7 +725,7 @@ it('shows the topic above the title and updates the completion count and progres
     within(track)
       .getAllByRole('option')
       .map((option) => option.textContent)
-  ).toEqual(['Fundamentals (default)', 'Builder', 'Seller', 'Engineer']);
+  ).toEqual(['Fundamentals (default)', 'Builder', 'Engineer', 'Seller']);
   fireEvent.change(track, { target: { value: 'builder' } });
   expect(track).toHaveDisplayValue('Builder');
   expect(screen.getByText('1 of 3 completed')).toBeInTheDocument();

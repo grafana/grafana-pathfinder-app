@@ -32,7 +32,7 @@ export function DiscoverMoreCard({
   const entry = item.catalogPackage;
   const effort = [
     entry
-      ? catalogModuleCountText(entry, item.milestoneCount)
+      ? catalogModuleCountText(entry, items)
       : item.milestoneCount != null
         ? moduleCountText(item.milestoneCount)
         : undefined,

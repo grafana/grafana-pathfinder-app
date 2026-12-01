@@ -137,13 +137,6 @@ export function LearningPathTableOfContents({
   // through this track," never as path-wide completion.
   const activeSequenceLabel = activeTrack?.label ?? t('coverPage.foundationsTab', 'Fundamentals');
   const altitudeLabel = t('coverPage.altitudeLabel', 'Altitude');
-  const altitudeTracks = [...(tracks ?? [])];
-  const sellerIndex = altitudeTracks.findIndex((track) => track.trackId === 'seller');
-  const engineerIndex = altitudeTracks.findIndex((track) => track.trackId === 'engineer');
-  if (engineerIndex >= 0 && sellerIndex > engineerIndex) {
-    const [seller] = altitudeTracks.splice(sellerIndex, 1);
-    altitudeTracks.splice(engineerIndex, 0, seller!);
-  }
 
   // The segments below read each milestone's percentage out of storage, so the
   // store's announcement is what keeps them from painting a stale fill —
@@ -318,7 +311,7 @@ export function LearningPathTableOfContents({
                         value: FOUNDATIONS_TAB_ID,
                         label: t('coverPage.defaultTrack', 'Fundamentals (default)'),
                       },
-                      ...altitudeTracks.map((track) => ({ value: track.trackId, label: track.label })),
+                      ...tracks.map((track) => ({ value: track.trackId, label: track.label })),
                     ]}
                     onChange={(option) => setActiveTabId(option.value)}
                   />

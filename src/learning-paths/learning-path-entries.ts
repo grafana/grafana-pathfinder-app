@@ -1,16 +1,30 @@
 import type { AssignmentEntry } from '../lib/assignments-client';
-import { assignmentProgress, buildResolvedAssignment, findAssignedTrack, getPathAssignment } from './assignments-core';
+import {
+  assignmentCompletionCounts,
+  assignmentProgress,
+  buildResolvedAssignment,
+  findAssignedTrack,
+  getPathAssignment,
+} from './assignments-core';
 import type { CatalogPackage } from '../types/package-catalog.types';
-import type { LearningPath, PathGuide, ResolvedAssignment } from '../types/learning-paths.types';
+import type {
+  LearningPath,
+  PathCompletionCounts,
+  PathGuide,
+  ResolvedAssignment,
+  UseLearningPathsReturn,
+} from '../types/learning-paths.types';
 import type { CatalogProgress } from './catalog-progress.hook';
 import { catalogIdentity } from './catalog-learning-core';
 import { catalogTopic } from '../lib/catalog-discovery';
+import { pathSequences } from './path-sequences';
 
 export interface LearningPathEntry {
   key: string;
   path: LearningPath;
   guides: PathGuide[];
   percent: number;
+  completion?: PathCompletionCounts;
   topic?: string;
   assignment?: ResolvedAssignment;
   assignedGuide?: CatalogPackage;
@@ -26,7 +40,7 @@ export function selectLearningPathEntries({
   assignmentByTargetId,
   catalogItems,
   catalogProgress,
-  getPathProgress,
+  getPathProgressRollup,
   getPathGuides,
   includeCompleted = false,
 }: {
@@ -35,14 +49,14 @@ export function selectLearningPathEntries({
   assignmentByTargetId: Map<string, ResolvedAssignment>;
   catalogItems: CatalogPackage[];
   catalogProgress: Map<string, CatalogProgress>;
-  getPathProgress: (id: string, selectedPath?: LearningPath) => number;
+  getPathProgressRollup: UseLearningPathsReturn['getPathProgressRollup'];
   getPathGuides: (id: string, selectedPath?: LearningPath) => PathGuide[];
   includeCompleted?: boolean;
 }): LearningPathEntry[] {
   const entries = new Map<string, LearningPathEntry>();
   const catalogPaths = new Map<string, CatalogPackage>();
   const catalogGuides = new Map<string, CatalogPackage>();
-  const pathProgress = new Map<string, number>();
+  const pathProgress = new Map<string, CatalogProgress>();
   for (const item of catalogItems) {
     const key = catalogIdentity(item);
     if (item.format === 'guide') {
@@ -51,7 +65,11 @@ export function selectLearningPathEntries({
       if (!catalogPaths.has(key)) {
         catalogPaths.set(key, item);
       }
-      pathProgress.set(key, Math.max(pathProgress.get(key) ?? 0, catalogProgress.get(item.key)?.percent ?? 0));
+      const candidate = catalogProgress.get(item.key);
+      const current = pathProgress.get(key);
+      if (candidate && (!current || candidate.percent > current.percent)) {
+        pathProgress.set(key, candidate);
+      }
     }
   }
 
@@ -60,29 +78,42 @@ export function selectLearningPathEntries({
     const key = `${path.isPrivate ? 'organization' : 'grafana'}:${path.id}`;
     const assignment = getPathAssignment(assignmentByTargetId, path);
     const item = catalogPaths.get(key);
-    const percent = assignment?.progress ?? Math.max(getPathProgress(path.id, path), pathProgress.get(key) ?? 0);
+    const local = assignment ? undefined : getPathProgressRollup(path.id, path);
+    const catalog = pathProgress.get(key);
+    const rollup = catalog && (!local || catalog.percent > local.percent) ? catalog : local;
+    const percent = assignment?.progress ?? rollup?.percent ?? 0;
     if (!includeCompleted && percent >= 100 && !(assignment && !assignment.satisfied)) {
       continue;
     }
+    const guides = getPathGuides(path.id, path);
+    const guideIds = new Set(guides.map((guide) => guide.id));
+    const sequences = pathSequences(path);
+    const completion = assignment
+      ? assignmentCompletionCounts(assignment.progressUnavailable ? undefined : assignment.guides)
+      : sequences.length > 0 && sequences.every((ids) => ids.every((id) => guideIds.has(id)))
+        ? rollup?.completion
+        : undefined;
     entries.set(key, {
       key,
       contentSource: path.isPrivate ? 'app-platform' : onlinePaths.includes(path) ? 'online-cdn' : 'bundled',
       path: { ...path, estimatedMinutes: path.estimatedMinutes ?? item?.estimatedMinutes },
-      guides: getPathGuides(path.id, path),
+      guides,
       percent,
+      completion,
       assignment,
       topic: item ? catalogTopic(item) : undefined,
     });
   }
   for (const [key, item] of catalogPaths) {
-    const percent = pathProgress.get(key) ?? 0;
-    if (entries.has(key) || percent <= 0 || (!includeCompleted && percent >= 100)) {
+    const rollup = pathProgress.get(key);
+    if (entries.has(key) || !rollup || rollup.percent <= 0 || (!includeCompleted && rollup.percent >= 100)) {
       continue;
     }
     const members = item.memberIds ?? [];
     entries.set(key, {
       key,
-      percent,
+      percent: rollup.percent,
+      completion: rollup.completion,
       topic: catalogTopic(item),
       contentSource:
         item.source === 'organization' ? 'app-platform' : item.curatedPath ? 'bundled' : item.key.split(':')[0],
@@ -155,6 +186,7 @@ export function selectPathAssignmentEntries(
           ? guideIds.flatMap((id) => guides.find((guide) => (guide.guideId ?? guide.id) === id) ?? [])
           : guides,
         percent,
+        completion: assignmentCompletionCounts(resolved.progressUnavailable ? undefined : resolved.guides),
         assignment: resolved,
         assignmentUnavailable: !entry,
       };

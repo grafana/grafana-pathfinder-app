@@ -14,7 +14,7 @@ import { ControlsLabel } from '@grafana/scenes';
 
 import { useLearningPageScroll, usePathfinderPluginConfig } from '../../hooks';
 import { resolvePackageNavLinks } from '../../docs-retrieval';
-import { courseCompletionCounts, catalogModuleCountText } from '../LearningContentCard/learning-effort';
+import { catalogModuleCountText } from '../LearningContentCard/learning-effort';
 import {
   CATALOG_BATCH_SIZE,
   EMPTY_CATALOG_VIEW,
@@ -246,7 +246,7 @@ function PackageBrowserContent({
             assignmentByTargetId: pageLearning.assignments.assignmentByTargetId,
             catalogItems: catalog.items,
             catalogProgress,
-            getPathProgress: pageLearning.learning.getPathProgress,
+            getPathProgressRollup: pageLearning.learning.getPathProgressRollup,
             getPathGuides: (id, path) => pageLearning.assignments.getPathGuides(id, false, path),
             includeCompleted: true,
           })
@@ -300,6 +300,7 @@ function PackageBrowserContent({
         merged.set(item.key, {
           ...merged.get(item.key),
           percent: entry.percent,
+          completion: entry.completion,
           nextId: nextGuide?.id ?? merged.get(item.key)?.nextId,
         });
       }
@@ -348,12 +349,6 @@ function PackageBrowserContent({
     }
   );
   const searchId = useId();
-  const pathCompletions = new Map(
-    pathEntries.map((entry) => [entry.key, courseCompletionCounts(entry.path, entry.guides, entry.assignment)])
-  );
-  const loadedPathModuleCounts = new Map(
-    pathEntries.filter((entry) => entry.guides.length > 0).map((entry) => [entry.key, entry.guides.length])
-  );
 
   useLayoutEffect(() => {
     if (container.current) {
@@ -368,7 +363,7 @@ function PackageBrowserContent({
   const effort = (item: CatalogPackage) =>
     [
       item.format === 'path'
-        ? catalogModuleCountText(item, loadedPathModuleCounts.get(catalogIdentity(item)))
+        ? catalogModuleCountText(item, catalog.items)
         : item.format === 'guide' && typeof item.activityCount === 'number' && item.activityCount > 0
           ? t('packageBrowser.activities', '{{count}} activities', { count: item.activityCount })
           : null,
@@ -395,7 +390,7 @@ function PackageBrowserContent({
       estimatedMinutes={page ? item.estimatedMinutes : undefined}
       organization={item.source === 'organization'}
       progress={progress.get(item.key)?.percent}
-      courseCompletion={pathCompletions.get(catalogIdentity(item))}
+      courseCompletion={page ? progress.get(item.key)?.completion : undefined}
       onLaunch={() => launch(item)}
       launching={launchingKey === item.key}
       launchDisabled={launchingKey !== null && launchingKey !== item.key}

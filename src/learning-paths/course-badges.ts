@@ -1,4 +1,4 @@
-import { BADGES } from './badges';
+import { getBadgesForPath } from './badges';
 import { findPathByUrl } from './paths-data';
 
 export function getCourseCompletionBadges({
@@ -14,5 +14,5 @@ export function getCourseCompletionBadges({
     return [];
   }
   const courseId = pathId ?? findPathByUrl(baseUrl)?.id;
-  return BADGES.filter((badge) => badge.trigger.type === 'path-completed' && badge.trigger.pathId === courseId);
+  return courseId === undefined ? [] : getBadgesForPath(courseId);
 }

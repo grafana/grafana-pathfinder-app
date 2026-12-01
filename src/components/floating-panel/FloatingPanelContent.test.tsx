@@ -15,13 +15,16 @@ jest.mock('@grafana/runtime', () => ({
 
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import { journeyContentHtml } from '../../styles/content-html.styles';
+import type { RawContent } from '../../types/content.types';
 import type { DocsPanelModelOperations } from '../docs-panel/types';
 import { FloatingPanelContent } from './FloatingPanelContent';
 
 jest.mock('../../docs-retrieval', () => ({
   resolveActiveMilestoneSequence: jest.requireActual('../../docs-retrieval/active-milestone-sequence')
     .resolveActiveMilestoneSequence,
-  isJourneyCoverPage: () => false,
+  isJourneyCoverPage: (content: RawContent) =>
+    content.type === 'learning-journey' && content.metadata.learningJourney?.currentMilestone === 0,
 }));
 
 const mockRenderedCompletions: unknown[] = [];
@@ -30,6 +33,7 @@ const mockRenderedCompletionFlags: boolean[] = [];
 let mockContinueToNextMilestone: (() => Promise<void> | void) | undefined;
 jest.mock('../content-renderer/content-renderer', () => ({
   ContentRenderer: ({
+    className,
     completion,
     onActiveTrackChange,
     initialActiveTrackId,
@@ -37,6 +41,7 @@ jest.mock('../content-renderer/content-renderer', () => ({
     completionPanelEnabled,
     onContinueToNextMilestone,
   }: {
+    className?: string;
     completion: unknown;
     completionSequence?: unknown;
     completionPanelEnabled?: boolean;
@@ -50,7 +55,9 @@ jest.mock('../content-renderer/content-renderer', () => ({
     mockContinueToNextMilestone = onContinueToNextMilestone;
     return (
       <>
-        <div data-testid="initial-active-track-id">{initialActiveTrackId ?? ''}</div>
+        <div className={className} data-testid="initial-active-track-id">
+          {initialActiveTrackId ?? ''}
+        </div>
         <button onClick={() => onActiveTrackChange?.('builder', [])}>Select builder track</button>
       </>
     );
@@ -110,7 +117,7 @@ jest.mock('../../global-state/guide-content-key', () => ({
 }));
 
 jest.mock('@grafana/ui', () => ({
-  useStyles2: () => ({}),
+  useStyles2: (getStyles: unknown) => (getStyles === journeyContentHtml ? 'journey-prose' : {}),
   useTheme2: () => ({}),
 }));
 
@@ -173,6 +180,32 @@ beforeEach(() => {
   publicationListener = undefined;
   publicationRevision = 0;
   usePublishSurfaceContentKey.mockClear();
+});
+
+it.each([
+  { count: 0, showProse: true },
+  { count: 1, showProse: false },
+])('sets full-screen cover prose styling to $showProse with $count milestones', ({ count, showProse }) => {
+  const baseUrl = 'https://example.com/course';
+  const milestones = count ? [{ number: 1, title: 'Set up', url: `${baseUrl}/set-up`, isActive: false }] : [];
+  render(
+    <FloatingPanelContent
+      content={content({
+        type: 'learning-journey',
+        url: baseUrl,
+        metadata: {
+          title: 'Course',
+          learningJourney: { baseUrl, currentMilestone: 0, totalMilestones: count, milestones },
+        },
+      })}
+      activeTab={activeTab()}
+      model={panelModel()}
+      surface="fullscreen"
+      fullPageOverview
+    />
+  );
+
+  expect(screen.getByTestId('initial-active-track-id').classList.contains('journey-prose')).toBe(showProse);
 });
 
 describe('FloatingPanelContent guide language slots', () => {

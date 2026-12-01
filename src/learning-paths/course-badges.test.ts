@@ -1,4 +1,4 @@
-import { BADGES } from './badges';
+import { BADGES, getBadgeForPath } from './badges';
 import { getCourseCompletionBadges } from './course-badges';
 
 jest.mock('@grafana/runtime', () => ({ config: { bootData: { settings: { cloudMigrationIsTarget: true } } } }));
@@ -25,6 +25,7 @@ it('returns every course-completion reward and excludes general achievements', (
       'metric-miner',
       'second-metric-reward',
     ]);
+    expect(getBadgeForPath('drilldown-metrics')?.id).toBe('metric-miner');
   } finally {
     BADGES.splice(originalLength);
   }

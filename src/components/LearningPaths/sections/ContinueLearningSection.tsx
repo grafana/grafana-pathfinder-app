@@ -70,7 +70,7 @@ export function ContinueLearningSection({
             progress={progress.get(item.key)?.percent}
             effort={[
               item.format === 'path'
-                ? catalogModuleCountText(item)
+                ? catalogModuleCountText(item, catalogItems)
                 : typeof item.activityCount === 'number' && item.activityCount > 0
                   ? t('packageBrowser.activities', '{{count}} activities', { count: item.activityCount })
                   : undefined,

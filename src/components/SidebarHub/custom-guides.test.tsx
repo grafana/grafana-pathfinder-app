@@ -129,7 +129,7 @@ describe('toHubCustomGuides', () => {
     ];
     const rows = (assignments: ResolvedAssignment[] = []) =>
       toHubCustomGuides({
-        guides: [tracked, guide('g1')],
+        guides: [tracked, guide('a'), guide('g1')],
         paths: [tracked],
         orphanGuides: [guide('g1')],
         assignments,

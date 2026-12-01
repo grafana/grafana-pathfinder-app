@@ -105,7 +105,10 @@ jest.mock('../../docs-retrieval', () => ({
 const publishMock = jest.fn();
 jest.mock('@grafana/runtime', () => ({
   getAppEvents: () => ({ publish: publishMock }),
-  locationService: { push: jest.fn() },
+  locationService: {
+    push: jest.fn(),
+    getLocation: () => ({ pathname: '/a/grafana-pathfinder-app', search: '', hash: '' }),
+  },
 }));
 
 jest.mock('@grafana/i18n', () => ({
@@ -234,6 +237,7 @@ jest.mock('../../learning-paths', () => ({
     progress: { completedGuides: mockCompletedGuides, earnedBadges: [], streakDays: 0 },
     getPathGuides: mockGetPathGuides,
     getPathProgress: mockGetPathProgress,
+    getPathProgressRollup: (id: string) => ({ percent: mockGetPathProgress(id), complete: mockIsPathCompleted(id) }),
     isPathCompleted: mockIsPathCompleted,
     getGuideUrlForPath: mockGetGuideUrlForPath,
     resetPath: jest.fn(),

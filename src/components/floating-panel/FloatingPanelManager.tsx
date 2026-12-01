@@ -328,7 +328,8 @@ function FloatingPanelInner() {
       packageInfo: activeTab?.packageInfo,
     });
     // Remember where the user was so explicit Exit can land back there.
-    panelModeManager.capturePriorPath(window.location.pathname + window.location.search);
+    const { pathname, search, hash } = locationService.getLocation();
+    panelModeManager.capturePriorPath(pathname + search + hash, 'floating');
     await saveTabs;
     panelModeManager.setModePersisted('fullscreen');
     // Include type in the URL so refresh/share rehydrates as a journey

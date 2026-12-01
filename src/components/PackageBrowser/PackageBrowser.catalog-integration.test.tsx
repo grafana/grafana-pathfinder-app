@@ -28,6 +28,7 @@ jest.mock('../../learning-paths', () => ({
   useLearningPaths: () => ({
     paths: [],
     getPathProgress: () => 0,
+    getPathProgressRollup: () => ({ percent: 0, complete: false }),
     getPathGuides: () => [],
     progress: { completedGuides: [] },
   }),

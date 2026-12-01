@@ -125,6 +125,7 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
     progress,
     getPathGuides: getLocalPathGuides,
     getPathProgress,
+    getPathProgressRollup,
     isPathCompleted,
     getGuideUrlForPath,
     resetPath,
@@ -198,11 +199,11 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
         assignmentByTargetId,
         catalogItems: catalog.items,
         catalogProgress,
-        getPathProgress,
+        getPathProgressRollup,
         getPathGuides: (pathId, path) => getPathGuides(pathId, true, path),
         includeCompleted: true,
       }),
-    [paths, onlinePaths, assignmentByTargetId, catalog.items, catalogProgress, getPathProgress, getPathGuides]
+    [paths, onlinePaths, assignmentByTargetId, catalog.items, catalogProgress, getPathProgressRollup, getPathGuides]
   );
   const homePathEntries = allHomePathEntries.filter(
     (entry) => entry.percent < 100 || (entry.assignment && !entry.assignment.satisfied)

@@ -37,7 +37,7 @@ import { getCourseTitle } from '../../integrations/assistant-integration/course-
 import { FullScreenLayout } from './FullScreenLayout';
 import { CourseAssistant } from './CourseAssistant';
 import { isJourneyCoverPage } from '../../docs-retrieval';
-import { navigateToCourseOverview } from './full-screen-course-navigation';
+import { listenForCourseOverviewNavigation, navigateToCourseOverview } from './full-screen-course-navigation';
 import { dockOnLeavingFullScreen, type HistoryAction, type FullScreenExitReason } from './full-screen-autodock';
 import {
   resolveSafeTargetPath,
@@ -62,8 +62,8 @@ interface FullScreenPanelState extends SceneObjectState {}
  * Sibling of the sidebar and floating panel: it owns its own
  * CombinedLearningJourneyPanel instance, restores tabs from storage on mount,
  * and consumes any handoff `pendingGuide` set by the surface that navigated
- * here. Sidebar is closed on mount so the two model instances cannot collide
- * on the __DocsPluginActiveTabId window global or on tab storage writes.
+ * here. Closing the docked Pathfinder sidebar prevents both models from
+ * writing to the same tab storage and active-tab global.
  */
 export class FullScreenPanel extends SceneObjectBase<FullScreenPanelState> {
   public static Component = FullScreenPanelRenderer;
@@ -76,10 +76,8 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
     return new CombinedLearningJourneyPanel(config);
   }, []);
 
-  // Mode + sidebar coordination: ensure mode reflects the current page and
-  // the extension sidebar is closed. Idempotent — safe on refresh of
-  // /fullscreen where mode may already be 'fullscreen' but a stale Grafana
-  // dock could otherwise re-mount the sidebar in parallel.
+  // Sync the mode to the page and close any docked Pathfinder sidebar.
+  // A refresh can leave a Pathfinder dock even when the mode is already fullscreen.
   //
   // Transient, not plain setMode: this effect only fires when the route and
   // the mode disagree, i.e. a cold load / reload of a /fullscreen URL after
@@ -91,7 +89,7 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
     reportPathfinderSurface('fullscreen');
     if (panelModeManager.getMode() !== 'fullscreen') {
       panelModeManager.setModeTransient('fullscreen');
-    } else {
+    } else if (!isExtensionSidebarOwnedByOther(pluginJson.id)) {
       getAppEvents().publish({ type: 'close-extension-sidebar', payload: {} });
     }
   }, []);
@@ -243,6 +241,9 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
         title: latestTitle,
         action,
       });
+      if (location.pathname !== fullScreenPathname) {
+        panelModeManager.consumePriorPath();
+      }
     });
     return unlisten;
   }, []);
@@ -412,7 +413,9 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
       routePath: '/',
       preserveUrlKeys: [],
     });
-    const catalogPage = new URL(courseReturnPath, window.location.origin).pathname.endsWith('/browse')
+    const catalogPage = new URL(courseReturnPath, window.location.origin).pathname
+      .replace(/\/+$/, '')
+      .endsWith('/browse')
       ? new SceneAppPage({
           title: t('fullScreen.exploreLearning', 'Explore learning'),
           url: courseReturnPath,
@@ -445,16 +448,7 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
     if (!courseOverviewUrl || !activeTab) {
       return;
     }
-    const tabId = activeTab.id;
-    return locationService.getHistory().listen((location: { pathname: string; search: string }) => {
-      if (location.pathname !== `${PLUGIN_BASE_URL}/${ROUTES.FullScreen}`) {
-        return;
-      }
-      const currentContent = panel.getActiveTab()?.content;
-      if (currentContent === activeTab.content && parsePathfinderDeepLink(location.search).doc === courseOverviewUrl) {
-        void navigateToCourseOverview(panel, tabId, courseOverviewUrl);
-      }
-    });
+    return listenForCourseOverviewNavigation(panel, activeTab, courseOverviewUrl);
   }, [courseOverviewUrl, activeTab, panel]);
 
   // Stable ref to the latest exit-to-sidebar callback. `handleExitToSidebar`

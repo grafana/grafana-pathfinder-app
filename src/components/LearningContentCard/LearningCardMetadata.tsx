@@ -3,6 +3,7 @@ import { css } from '@emotion/css';
 import type { GrafanaTheme2 } from '@grafana/data';
 import { useStyles2 } from '@grafana/ui';
 import { t } from '@grafana/i18n';
+import type { PathCompletionCounts } from '../../types/learning-paths.types';
 
 export function LearningCardMetadata({
   progress,
@@ -14,7 +15,7 @@ export function LearningCardMetadata({
   progress: number;
   kind?: 'path' | 'guide';
   effort?: React.ReactNode;
-  completion?: { completed: number; total: number };
+  completion?: PathCompletionCounts;
   opening?: boolean;
 }) {
   const styles = useStyles2(getStyles);

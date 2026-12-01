@@ -20,7 +20,7 @@ jest.mock('../../integrations/assistant-integration/assistant-dev-mode', () => (
 it.each([
   { topic: 'path', currentMilestone: 0, currentLesson: undefined },
   { topic: 'module', currentMilestone: 1, currentLesson: 'Module body' },
-])('prefills an editable question with $topic context', ({ currentMilestone, currentLesson }) => {
+])('opens Assistant on click with an editable question and $topic context', ({ currentMilestone, currentLesson }) => {
   jest.clearAllMocks();
   const url = 'https://grafana.com/docs/learning-paths/demo/';
   const content: RawContent = {
@@ -35,15 +35,15 @@ it.each([
   };
   render(<CourseAssistant content={content} activeTab={null} />);
 
-  expect(openAssistant).toHaveBeenCalledTimes(1);
-  expect(openAssistant).toHaveBeenLastCalledWith({ origin: 'grafana-pathfinder-app/course', autoSend: false });
+  expect(openAssistant).not.toHaveBeenCalled();
 
   expect(createAssistantContextItem).toHaveBeenCalledWith(
     'structured',
     expect.objectContaining({ data: expect.objectContaining({ currentLesson }) })
   );
   fireEvent.click(screen.getByRole('button', { name: 'Ask Assistant' }));
-  expect(openAssistant).toHaveBeenLastCalledWith(
+  expect(openAssistant).toHaveBeenCalledTimes(1);
+  expect(openAssistant).toHaveBeenCalledWith(
     expect.objectContaining({
       origin: 'grafana-pathfinder-app/course',
       prompt: 'What will I learn here?',

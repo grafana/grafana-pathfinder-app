@@ -1,10 +1,5 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import {
-  createAssistantContextItem,
-  openAssistant,
-  OpenAssistantButton,
-  useProvidePageContext,
-} from '@grafana/assistant';
+import React, { useMemo } from 'react';
+import { createAssistantContextItem, OpenAssistantButton, useProvidePageContext } from '@grafana/assistant';
 import { t } from '@grafana/i18n';
 import type { RawContent } from '../../types/content.types';
 import type { LearningJourneyTab } from '../../types/content-panel.types';
@@ -14,7 +9,6 @@ import { buildCourseContext } from '../../integrations/assistant-integration/cou
 
 export function CourseAssistant({ content, activeTab }: { content: RawContent; activeTab: LearningJourneyTab | null }) {
   const available = useIsAssistantAvailable();
-  const opened = useRef(false);
   const data = useMemo(() => buildCourseContext(content, activeTab), [content, activeTab]);
   const context = useMemo(
     () =>
@@ -30,13 +24,6 @@ export function CourseAssistant({ content, activeTab }: { content: RawContent; a
   );
 
   useProvidePageContext(`${PLUGIN_BASE_URL}/fullscreen`, context);
-
-  useEffect(() => {
-    if (available && data && !opened.current) {
-      opened.current = true;
-      openAssistant({ origin: 'grafana-pathfinder-app/course', autoSend: false });
-    }
-  }, [available, data]);
 
   if (!available || !data) {
     return null;

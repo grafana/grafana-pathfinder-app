@@ -76,6 +76,17 @@ describe('resolveCourseReturnPath', () => {
     expect(resolveCourseReturnPath(PLUGIN_BASE_URL)).toBe(PLUGIN_BASE_URL);
   });
 
+  it.each(['/', '/dashboards?orgId=7#folder'])('preserves a Grafana route with a reader origin: %s', (candidate) => {
+    expect(resolveCourseReturnPath(candidate, true)).toBe(candidate);
+  });
+
+  it.each(['/logout', '//example.com', `${PLUGIN_BASE_URL}/fullscreen/?doc=course`])(
+    'falls back to Learn for an invalid reader origin: %s',
+    (candidate) => {
+      expect(resolveCourseReturnPath(candidate, true)).toBe(PLUGIN_BASE_URL);
+    }
+  );
+
   it.each([null, 'https://example.com', '/dashboards', `${PLUGIN_BASE_URL}/fullscreen?doc=course`])(
     'falls back to Learn when the entry is missing or outside learning navigation: %s',
     (candidate) => {

@@ -116,7 +116,8 @@ function openBesideGrafana(launch: PreparedGuideLaunch): void {
 function openFullScreen(launch: PreparedGuideLaunch): void {
   reportSurfaceChoice('fullscreen', launch);
   panelModeManager.setPendingGuide(pendingGuideFrom(launch));
-  panelModeManager.capturePriorPath(window.location.pathname + window.location.search);
+  const { pathname, search, hash } = locationService.getLocation();
+  panelModeManager.capturePriorPath(pathname + search + hash);
   panelModeManager.setModeTransient('fullscreen');
   document.dispatchEvent(new CustomEvent(REQUEST_FULLSCREEN_GUIDE_EVENT));
   locationService.push(
