@@ -5,7 +5,7 @@ This guide explains the supported interactive action types, when to use each, wh
 ## Concepts
 
 - **Show vs Do**: every action runs in two modes. Show highlights the target without changing state; Do performs the action (click, fill, navigate) and marks the step completed.
-- **Targets**: depending on the action, `reftarget` is either a CSS selector, button text, a URL/path, or omitted entirely (for `noop`).
+- **Targets**: depending on the action, `reftarget` is either a CSS or `grafana:` selector, button text (English UI only, see [button](#button)), a URL/path, or omitted entirely (for `noop`).
 
 ## Action types
 
@@ -28,11 +28,22 @@ This guide explains the supported interactive action types, when to use each, wh
 
 ### button
 
-- **Purpose**: interact with buttons by their visible text.
-- **reftarget**: button text (exact match preferred; partial supported but less stable).
+- **Purpose**: click a button, found by selector or by its visible text.
+- **reftarget**: a selector (a `grafana:` path or `data-testid` is best) or the button's text (exact match preferred; partial supported but less stable).
 - **Show**: highlights matching buttons.
 - **Do**: clicks matching buttons.
-- **Use when**: the button text is stable; avoids brittle CSS.
+- **Use when**: the step clicks a button. Prefer a selector. Button text matches only the English Grafana UI, so it breaks for anyone who runs Grafana in another language, and a guide that ships a translation must not use it ([I18N.md §7.1](../../design/I18N.md#71-translation-sidecar-i18nlocalejson)). Use text only in an English-only guide when the button has no stable selector.
+
+```json
+{
+  "type": "interactive",
+  "action": "button",
+  "reftarget": "grafana:pages.DataSource.saveAndTest",
+  "content": "Save the data source"
+}
+```
+
+The same step by button text, for an English-only guide:
 
 ```json
 {
@@ -284,7 +295,7 @@ Only Prometheus, Loki, Tempo, and Pyroscope can be checked; any other pick says 
 | Need                                    | Action/block type          |
 | --------------------------------------- | -------------------------- |
 | Click by CSS selector                   | `highlight`                |
-| Click by button text                    | `button`                   |
+| Click a button by selector or its text  | `button`                   |
 | Enter text / select values              | `formfill`                 |
 | Route change                            | `navigate`                 |
 | Hover to reveal hidden UI               | `hover`                    |
