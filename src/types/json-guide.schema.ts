@@ -186,7 +186,7 @@ export const JsonStepSchema = z
       .string()
       .optional()
       .describe(
-        'Verified Grafana DOM selector (CSS or data-testid) for the target element, taken from pathfinder_find_steps or given by the user. Required for non-noop actions. Never invent or guess one; without a verified selector, use `[data-testid="TODO-<target>"]` and start the enclosing `multistep` or `guided` block\'s `content` with `**⚠️ TODO: add the selector for <target>**` (step descriptions are not always shown). A wrong selector silently breaks the guide at runtime — the validator cannot catch this.'
+        'Verified Grafana DOM selector (CSS or data-testid) for the target element, taken from pathfinder_find_steps or given by the user. Required for non-noop actions. Prefer a `grafana:` selector path, a `data-testid` or a structural or ARIA `role` selector. Button text, `:contains()` and `:text()` match only the English Grafana UI and are not allowed in a guide that ships a translation. Never invent or guess one; without a verified selector, use `[data-testid="TODO-<target>"]` and start the enclosing `multistep` or `guided` block\'s `content` with `**⚠️ TODO: add the selector for <target>**` (step descriptions are not always shown). A wrong selector silently breaks the guide at runtime — the validator cannot catch this.'
       ),
 
     targetvalue: z
@@ -356,7 +356,7 @@ export const JsonInteractiveBlockSchema = z
       .string()
       .optional()
       .describe(
-        'Verified Grafana DOM selector (CSS or data-testid) for the target element, taken from pathfinder_find_steps or given by the user. Required for non-noop actions. Never invent or guess one; without a verified selector, use `[data-testid="TODO-<target>"]` and start the block\'s `content` with `**⚠️ TODO: add the selector for <target>**`. A wrong selector silently breaks the guide at runtime — the validator cannot catch this.'
+        'Verified Grafana DOM selector (CSS or data-testid) for the target element, taken from pathfinder_find_steps or given by the user. Required for non-noop actions. Prefer a `grafana:` selector path, a `data-testid` or a structural or ARIA `role` selector. Button text, `:contains()` and `:text()` match only the English Grafana UI and are not allowed in a guide that ships a translation. Never invent or guess one; without a verified selector, use `[data-testid="TODO-<target>"]` and start the block\'s `content` with `**⚠️ TODO: add the selector for <target>**`. A wrong selector silently breaks the guide at runtime — the validator cannot catch this.'
       ),
 
     targetvalue: z
