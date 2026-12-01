@@ -1,6 +1,7 @@
 import { classifyDocsUrl } from '../../lib/docs-url-family';
 import { createLearnFetch } from '../../test-utils/learn-index-fetch';
 import { learnMilestoneUrl } from '../../utils/learn-journey-mode';
+import { recordContentFetchFallback } from '../../lib/telemetry';
 import { getFeatureFlagValue } from '../../utils/openfeature';
 import {
   LEARN_FAILURE_TTL_MS,
@@ -12,8 +13,13 @@ import {
   resolveLearnJourney,
 } from './learn-journey';
 
+jest.mock('../../lib/telemetry', () => ({
+  ...jest.requireActual('../../lib/telemetry'),
+  recordContentFetchFallback: jest.fn(),
+}));
 jest.mock('../../utils/openfeature', () => ({ getFeatureFlagValue: jest.fn() }));
 
+const fallback = recordContentFetchFallback as jest.MockedFunction<typeof recordContentFetchFallback>;
 const flag = getFeatureFlagValue as jest.MockedFunction<typeof getFeatureFlagValue>;
 
 const ROOT = 'https://grafana.com/docs/learning-hub';
@@ -32,6 +38,7 @@ beforeEach(() => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.useRealTimers();
   resetLearnJourneyCache();
+  fallback.mockClear();
   flag.mockReturnValue(true);
   installFetch();
 });
@@ -319,6 +326,35 @@ describe('planLearnJourney', () => {
     installFetch({ failing: [`${DATA_SOURCES}/index.json`] });
 
     await expect(planLearnJourney(`${DATA_SOURCES}/01-data-source-tour/07-prometheus/`)).resolves.toBeUndefined();
+  });
+
+  it('records a countable fallback for each way a Learn page opens as a single document', async () => {
+    const step = `${DATA_SOURCES}/01-data-source-tour/07-prometheus/`;
+
+    installFetch({ failing: [`${DATA_SOURCES}/index.json`] });
+    await planLearnJourney(step);
+    expect(fallback).toHaveBeenLastCalledWith(
+      expect.objectContaining({ url: step, errorType: 'learn-journey-unavailable' })
+    );
+
+    resetLearnJourneyCache();
+    installFetch();
+    await planLearnJourney(`${DATA_SOURCES}/99-missing/`);
+    expect(fallback).toHaveBeenLastCalledWith(expect.objectContaining({ errorType: 'learn-page-not-in-index' }));
+
+    resetLearnJourneyCache();
+    installFetch({ failing: ['01-data-source-tour'] });
+    await planLearnJourney(`${DATA_SOURCES}/`);
+    expect(fallback).toHaveBeenLastCalledWith(expect.objectContaining({ errorType: 'learn-journey-partial-tree' }));
+    expect(fallback).toHaveBeenCalledTimes(3);
+  });
+
+  it('records no fallback for a complete journey or while the flag is off', async () => {
+    await planLearnJourney(`${DATA_SOURCES}/`);
+    flag.mockReturnValue(false);
+    await planLearnJourney(`${DATA_SOURCES}/`);
+
+    expect(fallback).not.toHaveBeenCalled();
   });
 
   it('gives no plan, and makes no request, while the flag is off', async () => {

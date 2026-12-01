@@ -2,16 +2,19 @@
 // The journey index lists its sections or modules and each section index lists
 // its steps. Order follows the website's navigation, so both levels sort by
 // `params.weight`. Design and failure rules: docs/design/GRAFANA_LEARN.md.
+import { t } from '@grafana/i18n';
 import type { GuideLoadContext } from '../../types/guide-diagnostics.types';
 import type { LearningJourneyMetadata, Milestone } from '../../types/content.types';
 import { DEFAULT_CONTENT_FETCH_TIMEOUT } from '../../constants';
 import { classifyDocsUrl, type LearnKind, type LearnLocation } from '../../lib/docs-url-family';
 import { stripContentFile } from '../../lib/guide-content-file';
 import { logger } from '../../lib/logging';
+import { recordContentFetchFallback } from '../../lib/telemetry';
 import { fetchGuideResource } from '../../lib/telemetry/guide-load';
 import { isGrafanaDocsUrl, isTrustedFinalUrl, parseUrlSafely } from '../../security';
 import { isLearnJourneyModeUrl, learnJourneyLocation } from '../../utils/learn-journey-mode';
 import { enforceHttps } from './fetch-raw';
+import { parseIndexWeight } from './learn-index-weight';
 import { urlsMatch } from './url-utils';
 
 const LEARN_ORIGIN = 'https://grafana.com';
@@ -140,7 +143,7 @@ function indexEntry(raw: unknown, order: number): { url: string; entry: IndexEnt
     return undefined;
   }
   const url = withTrailingSlash(`${absolute.origin}${absolute.pathname}`);
-  const weight = typeof params.weight === 'number' && Number.isFinite(params.weight) ? params.weight : undefined;
+  const weight = parseIndexWeight(params.weight);
   return {
     url,
     entry: { url, title: nonEmptyString(params.title) ?? nonEmptyString(params.menutitle), weight, order },
@@ -205,12 +208,13 @@ async function loadJourney(baseUrl: string, context: GuideLoadContext | undefine
       return;
     }
     hasUnavailableMilestones ||= steps.truncated;
-    const sectionTitle = section.title ?? `Section ${sectionIndex + 1}`;
+    const sectionTitle =
+      section.title ?? t('learnJourney.sectionFallbackTitle', 'Section {{number}}', { number: sectionIndex + 1 });
     for (const step of steps.entries) {
       const number = milestones.length + 1;
       milestones.push({
         number,
-        title: step.title ?? `Step ${number}`,
+        title: step.title ?? t('learnJourney.stepFallbackTitle', 'Step {{number}}', { number }),
         url: step.url,
         isActive: false,
         section: { url: withoutTrailingSlash(section.url), title: sectionTitle },
@@ -280,6 +284,14 @@ function locate(journey: LearnJourney, url: string, location: LearnLocation): Le
   return target && { journey, currentMilestone: target.number, fetchUrl: target.url };
 }
 
+function recordLearnFallback(
+  url: string,
+  errorType: 'learn-journey-unavailable' | 'learn-page-not-in-index' | 'learn-journey-partial-tree',
+  loadContext?: GuideLoadContext
+): void {
+  recordContentFetchFallback({ url, tierUsed: 'other', errorType, ...(loadContext && { loadContext }) });
+}
+
 /**
  * Where a requested Learn URL sits in its journey, or `undefined` when it
  * should open as a single document: the flag is off, the URL is not a Learn
@@ -295,11 +307,15 @@ export async function planLearnJourney(url: string, context?: GuideLoadContext):
   const journey = await resolveLearnJourney(location.journeyBaseUrl, context);
   if (!journey) {
     logger.warn('Learn journey unavailable; opening it as a single document');
+    recordLearnFallback(url, 'learn-journey-unavailable', context);
     return undefined;
   }
   const plan = locate(journey, url, location);
   if (!plan) {
     logger.warn('Learn page is not in its journey index; opening it as a single document');
+    recordLearnFallback(url, 'learn-page-not-in-index', context);
+  } else if (plan.journey.hasUnavailableMilestones) {
+    recordLearnFallback(url, 'learn-journey-partial-tree', context);
   }
   return plan;
 }

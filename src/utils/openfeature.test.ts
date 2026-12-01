@@ -180,7 +180,7 @@ describe('openfeature', () => {
       });
     });
 
-    it('pathfinder.learn-journey-mode must default to false until Learn completion identity has merged', () => {
+    it('pathfinder.learn-journey-mode must default to false until the manual launch pass (#2598) is done', () => {
       jest.isolateModules(() => {
         const mockOF = createMockOpenFeature();
         const mockReact = createMockReactSdk();
