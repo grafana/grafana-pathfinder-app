@@ -1,6 +1,7 @@
 import { css } from '@emotion/css';
 import type { GrafanaTheme2 } from '@grafana/data';
 import { getLearningCardInteractionStyles } from '../LearningContentCard/learning-card-interaction.styles';
+import { typographyVariant } from '../../styles/typography-compat';
 
 export const getPackageBrowserStyles = (theme: GrafanaTheme2) => ({
   container: css({
@@ -35,7 +36,7 @@ export const getPackageBrowserStyles = (theme: GrafanaTheme2) => ({
     },
     '& > div > div:first-child': { paddingTop: theme.spacing(1.5), marginBottom: theme.spacing(4) },
     '& > div > div:first-child p': {
-      ...theme.typography.base,
+      ...typographyVariant(theme, 'base'),
       fontSize: theme.typography.pxToRem(16),
       fontWeight: theme.typography.fontWeightMedium,
       lineHeight: 1.6,
@@ -256,9 +257,9 @@ export const getPackageBrowserStyles = (theme: GrafanaTheme2) => ({
       color: theme.colors.text.primary,
       textDecoration: 'none',
     },
-    '&& strong': { ...theme.typography.base, fontWeight: theme.typography.fontWeightMedium },
+    '&& strong': { ...typographyVariant(theme, 'base'), fontWeight: theme.typography.fontWeightMedium },
     '&& small': {
-      ...theme.typography.base,
+      ...typographyVariant(theme, 'base'),
       fontWeight: theme.typography.fontWeightRegular,
       marginTop: theme.spacing(0.25),
     },

@@ -8,6 +8,7 @@
 import { css, keyframes } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
 import { getLearningCardInteractionStyles } from '../LearningContentCard/learning-card-interaction.styles';
+import { typographyVariant } from '../../styles/typography-compat';
 
 // ============================================================================
 // COLOR PALETTE
@@ -170,7 +171,7 @@ export const getLearningPathCardStyles = (theme: GrafanaTheme2) => {
     resumeTile: css({
       '&&': {
         minHeight: theme.spacing(60),
-        '& h3': { ...theme.typography.lg, fontWeight: theme.typography.fontWeightMedium },
+        '& h3': { ...typographyVariant(theme, 'lg'), fontWeight: theme.typography.fontWeightMedium },
         '& > [data-learning-card-body]': { padding: theme.spacing(2), gap: theme.spacing(3) },
         '@container learning-continue (max-width: 960px)': {
           display: 'grid',
@@ -184,7 +185,7 @@ export const getLearningPathCardStyles = (theme: GrafanaTheme2) => {
           display: 'flex',
           minHeight: 0,
           '& [data-learning-card-footer]': { flexDirection: 'column', alignItems: 'stretch' },
-          '& h3': { ...theme.typography.md },
+          '& h3': { ...typographyVariant(theme, 'md') },
         },
       },
     }),
@@ -213,11 +214,11 @@ export const getLearningPathCardStyles = (theme: GrafanaTheme2) => {
         marginTop: theme.spacing(2),
       },
       '& > span': {
-        ...theme.typography.sm,
+        ...typographyVariant(theme, 'sm'),
         color: theme.colors.text.secondary,
       },
       '& > strong': {
-        ...theme.typography.base,
+        ...typographyVariant(theme, 'base'),
         fontSize: theme.typography.pxToRem(16),
         fontWeight: theme.typography.fontWeightMedium,
       },
@@ -229,14 +230,14 @@ export const getLearningPathCardStyles = (theme: GrafanaTheme2) => {
       '&&': {
         '& > [data-learning-card-body]': { padding: theme.spacing(1.5), gap: theme.spacing(2) },
         '& h3': {
-          ...theme.typography.md,
+          ...typographyVariant(theme, 'md'),
           fontWeight: theme.typography.fontWeightMedium,
           margin: 0,
         },
       },
     }),
     tileEyebrow: css({
-      ...theme.typography.sm,
+      ...typographyVariant(theme, 'sm'),
       color: theme.colors.text.secondary,
       display: 'flex',
       alignItems: 'center',
@@ -261,7 +262,7 @@ export const getLearningPathCardStyles = (theme: GrafanaTheme2) => {
       flexWrap: 'nowrap',
     }),
     tileGuideCount: css({
-      ...theme.typography.sm,
+      ...typographyVariant(theme, 'sm'),
       color: theme.colors.text.secondary,
       display: 'flex',
       flexWrap: 'wrap',
@@ -269,7 +270,7 @@ export const getLearningPathCardStyles = (theme: GrafanaTheme2) => {
       rowGap: theme.spacing(0.5),
       '& > span': { display: 'inline-flex', alignItems: 'center', gap: theme.spacing(0.5) },
     }),
-    launchError: css({ ...theme.typography.sm, color: theme.colors.error.text, margin: 0 }),
+    launchError: css({ ...typographyVariant(theme, 'sm'), color: theme.colors.error.text, margin: 0 }),
     titleButton: css({
       font: 'inherit',
       color: 'inherit',
@@ -287,7 +288,7 @@ export const getLearningPathCardStyles = (theme: GrafanaTheme2) => {
       '&:focus-visible': { outline: `2px solid ${theme.colors.primary.main}`, outlineOffset: 2 },
     }),
     tileDescription: css({
-      ...theme.typography.base,
+      ...typographyVariant(theme, 'base'),
       fontWeight: theme.typography.fontWeightRegular,
       color: theme.colors.text.secondary,
       margin: theme.spacing(1, 0, 1.5),

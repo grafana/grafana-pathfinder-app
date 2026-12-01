@@ -4,6 +4,7 @@ import type { GrafanaTheme2 } from '@grafana/data';
 import { useStyles2 } from '@grafana/ui';
 
 import type { BadgeProgressInfo } from './badge-utils';
+import { typographyVariant } from '../../styles/typography-compat';
 
 export function BadgeProgress({
   progress,
@@ -62,5 +63,9 @@ const getStyles = (theme: GrafanaTheme2) => ({
     background: `linear-gradient(90deg, ${theme.isDark ? '#8B7CF6' : '#6C63FF'}, ${theme.colors.primary.main})`,
     transition: 'width 0.3s ease',
   }),
-  count: css({ ...theme.typography.sm, color: theme.colors.text.secondary, fontVariantNumeric: 'tabular-nums' }),
+  count: css({
+    ...typographyVariant(theme, 'sm'),
+    color: theme.colors.text.secondary,
+    fontVariantNumeric: 'tabular-nums',
+  }),
 });

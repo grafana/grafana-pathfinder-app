@@ -1,4 +1,5 @@
 import { defineConfig } from 'eslint/config';
+import ts from 'typescript';
 import baseConfig from './.config/eslint.config.mjs';
 
 // ---------------------------------------------------------------------------
@@ -53,6 +54,113 @@ function bannedDirRegex(dirs) {
 const USER_FACING_NAME_MESSAGE =
   'Users know this plugin as "Interactive learning", never "Pathfinder" (the internal name). ' +
   'Use "interactive learning" in UI text, t() defaults, aria-labels, and alt text. Identifiers, keys, and logs may keep the internal name.';
+
+// Mirrors Grafana13_3TypographyVariant in src/styles/typography-compat.ts.
+const GRAFANA_13_3_TYPOGRAPHY_VARIANTS = new Set(['xxl', 'xl', 'lg', 'md', 'base', 'sm']);
+
+function staticKeyName(key, computed) {
+  if (!computed && key.type === 'Identifier') {
+    return key.name;
+  }
+  if (key.type === 'Literal' && typeof key.value === 'string') {
+    return key.value;
+  }
+  if (key.type === 'TemplateLiteral' && key.expressions.length === 0) {
+    return key.quasis[0].value.cooked;
+  }
+  return null;
+}
+
+// Without type information (plain JS), fall back to matching `typography.<variant>` by shape.
+function syntacticVisitors(report) {
+  const isTypography = (node) =>
+    (node.type === 'Identifier' && node.name === 'typography') ||
+    (node.type === 'MemberExpression' && staticKeyName(node.property, node.computed) === 'typography');
+  return {
+    MemberExpression(node) {
+      const name = staticKeyName(node.property, node.computed);
+      if (GRAFANA_13_3_TYPOGRAPHY_VARIANTS.has(name) && isTypography(node.object)) {
+        report(node, name);
+      }
+    },
+  };
+}
+
+// Flags reads TypeScript assumes always exist; optional views such as HostTypography must handle the missing case.
+function typedVisitors(report, parserServices) {
+  const checker = parserServices.program.getTypeChecker();
+  const tsNode = (node) => parserServices.esTreeNodeToTSNodeMap.get(node);
+
+  const keyNames = (key, computed) => {
+    const name = staticKeyName(key, computed);
+    if (name !== null) {
+      return [name];
+    }
+    if (!computed) {
+      return [];
+    }
+    const keyType = checker.getTypeAtLocation(tsNode(key));
+    const type = checker.getBaseConstraintOfType(keyType) ?? keyType;
+    return (type.isUnion() ? type.types : [type]).filter((part) => part.isStringLiteral()).map((part) => part.value);
+  };
+
+  const isRequired13_3Variant = (property) =>
+    Boolean(property) &&
+    (property.flags & ts.SymbolFlags.Optional) === 0 &&
+    (property.declarations ?? []).some(
+      (declaration) =>
+        ts.isPropertySignature(declaration) &&
+        ts.isInterfaceDeclaration(declaration.parent) &&
+        declaration.parent.name.text === 'ThemeTypographyVariantTypes'
+    );
+
+  const check = (reportNode, objectType, names) => {
+    const type = checker.getNonNullableType(objectType);
+    for (const name of names) {
+      if (GRAFANA_13_3_TYPOGRAPHY_VARIANTS.has(name) && isRequired13_3Variant(checker.getPropertyOfType(type, name))) {
+        report(reportNode, name);
+        return;
+      }
+    }
+  };
+
+  return {
+    MemberExpression(node) {
+      const names = keyNames(node.property, node.computed);
+      if (names.some((name) => GRAFANA_13_3_TYPOGRAPHY_VARIANTS.has(name))) {
+        check(node, checker.getTypeAtLocation(tsNode(node.object)), names);
+      }
+    },
+    ObjectPattern(node) {
+      const target = tsNode(node);
+      const patternType = ts.isObjectLiteralExpression(target)
+        ? checker.getTypeOfAssignmentPattern(target)
+        : checker.getTypeAtLocation(target);
+      for (const property of node.properties) {
+        if (property.type === 'Property') {
+          check(property, patternType, keyNames(property.key, property.computed));
+        }
+      }
+    },
+  };
+}
+
+const noGrafana13_3TypographyVariants = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      variant:
+        'theme.typography.{{name}} only exists from Grafana 13.3, and plugin.json still supports older hosts whose theme lacks it. ' +
+        "Use typographyVariant(theme, '{{name}}') from src/styles/typography-compat.ts.",
+    },
+  },
+  create(context) {
+    const parserServices = context.sourceCode.parserServices;
+    const report = (node, name) => context.report({ node, messageId: 'variant', data: { name } });
+    return parserServices?.program ? typedVisitors(report, parserServices) : syntacticVisitors(report);
+  },
+};
 
 const TEST_UTILS_PATTERN = {
   regex: bannedDirRegex(['test-utils']),
@@ -120,6 +228,13 @@ export default defineConfig([
     ],
   },
   ...baseConfig,
+
+  {
+    plugins: { pathfinder: { rules: { 'no-grafana-13-3-typography-variants': noGrafana13_3TypographyVariants } } },
+    rules: {
+      'pathfinder/no-grafana-13-3-typography-variants': 'error',
+    },
+  },
 
   // console.warn/error must go through the Faro-backed logger (src/lib/logging.ts)
   // so warnings and errors reach frontend observability. console.log/info/debug

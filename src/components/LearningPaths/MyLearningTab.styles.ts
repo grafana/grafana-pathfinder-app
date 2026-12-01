@@ -7,6 +7,7 @@
 import { GrafanaTheme2 } from '@grafana/data';
 import { css, keyframes } from '@emotion/css';
 import { getLearningCardInteractionStyles } from '../LearningContentCard/learning-card-interaction.styles';
+import { typographyVariant } from '../../styles/typography-compat';
 
 const SCROLL_FADE_HEIGHT = 40;
 // Deliberately shorter than the fade band: the padding keeps the last item
@@ -79,7 +80,7 @@ export const getMyLearningStyles = (theme: GrafanaTheme2, hideSectionIcons = fal
         scrollbarWidth: 'thin',
       },
       '& > div': { overflow: 'visible' },
-      '& > p': { ...theme.typography.base, color: theme.colors.text.secondary, margin: theme.spacing(2) },
+      '& > p': { ...typographyVariant(theme, 'base'), color: theme.colors.text.secondary, margin: theme.spacing(2) },
       '&:focus-visible': { outline: `2px solid ${theme.colors.primary.main}`, outlineOffset: 2 },
     }),
     container: css({
@@ -131,7 +132,7 @@ export const getMyLearningStyles = (theme: GrafanaTheme2, hideSectionIcons = fal
     }),
 
     learningSummary: css({
-      ...theme.typography.base,
+      ...typographyVariant(theme, 'base'),
       fontSize: 18,
       fontWeight: theme.typography.fontWeightMedium,
       lineHeight: 1.6,
@@ -195,27 +196,27 @@ export const getMyLearningStyles = (theme: GrafanaTheme2, hideSectionIcons = fal
       minWidth: 0,
     }),
     statValue: css({
-      ...theme.typography.lg,
+      ...typographyVariant(theme, 'lg'),
       color: theme.colors.text.primary,
       fontVariantNumeric: 'tabular-nums',
     }),
     statValueBadges: css({
-      ...theme.typography.lg,
+      ...typographyVariant(theme, 'lg'),
       color: theme.colors.text.primary,
       fontVariantNumeric: 'tabular-nums',
     }),
     statValueStreak: css({
-      ...theme.typography.lg,
+      ...typographyVariant(theme, 'lg'),
       color: theme.colors.text.primary,
       fontVariantNumeric: 'tabular-nums',
     }),
     statValueAltitude: css({
-      ...theme.typography.md,
+      ...typographyVariant(theme, 'md'),
       color: theme.colors.text.primary,
       overflowWrap: 'anywhere',
     }),
     statLabel: css({
-      ...theme.typography.sm,
+      ...typographyVariant(theme, 'sm'),
       color: theme.colors.text.secondary,
     }),
 
@@ -243,12 +244,12 @@ export const getMyLearningStyles = (theme: GrafanaTheme2, hideSectionIcons = fal
       gap: theme.spacing(2),
       minWidth: 0,
       '& h2': {
-        ...theme.typography.md,
+        ...typographyVariant(theme, 'md'),
         fontSize: theme.typography.size.lg,
         color: theme.colors.text.primary,
         margin: 0,
       },
-      '& p': { ...theme.typography.sm, color: theme.colors.text.secondary, margin: 0 },
+      '& p': { ...typographyVariant(theme, 'sm'), color: theme.colors.text.secondary, margin: 0 },
     }),
     homeBadgeHeader: css({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: theme.spacing(1) }),
     homeBadgeGroup: css({
@@ -296,7 +297,7 @@ export const getMyLearningStyles = (theme: GrafanaTheme2, hideSectionIcons = fal
       '&:hover:not([data-selected="true"])': { borderColor: 'transparent' },
     }),
     homeBadgeTargetBody: css({
-      ...theme.typography.base,
+      ...typographyVariant(theme, 'base'),
       display: 'flex',
       flexDirection: 'column',
       gap: theme.spacing(0.25),
@@ -304,7 +305,7 @@ export const getMyLearningStyles = (theme: GrafanaTheme2, hideSectionIcons = fal
       maxWidth: theme.spacing(44),
     }),
     homeBadgeTargetDescription: css({
-      ...theme.typography.sm,
+      ...typographyVariant(theme, 'sm'),
       color: theme.colors.text.secondary,
     }),
     homeBadgeTargetName: css({ fontWeight: theme.typography.fontWeightMedium }),
@@ -375,14 +376,14 @@ export const getMyLearningStyles = (theme: GrafanaTheme2, hideSectionIcons = fal
     sectionHeadingText: css({ flex: 1, minWidth: 0 }),
     sectionTitle: css({
       margin: 0,
-      ...(hideSectionIcons ? theme.typography.h3 : theme.typography.md),
+      ...(hideSectionIcons ? theme.typography.h3 : typographyVariant(theme, 'md')),
       color: theme.colors.text.primary,
       flex: 1,
     }),
     sectionDescription: css({
       margin: 0,
       marginTop: theme.spacing(0.5),
-      ...(hideSectionIcons ? theme.typography.base : theme.typography.sm),
+      ...(hideSectionIcons ? typographyVariant(theme, 'base') : typographyVariant(theme, 'sm')),
       color: theme.colors.text.secondary,
     }),
     // Empty-state message shared by sections with no items yet
@@ -487,13 +488,13 @@ export const getMyLearningStyles = (theme: GrafanaTheme2, hideSectionIcons = fal
       minWidth: 0,
     }),
     badgeTileLabel: css({
-      ...theme.typography.base,
+      ...typographyVariant(theme, 'base'),
       fontWeight: theme.typography.fontWeightMedium,
       color: theme.colors.text.secondary,
       '&[data-earned="true"]': { color: theme.colors.text.primary },
     }),
     badgeTileEarnedDate: css({
-      ...theme.typography.sm,
+      ...typographyVariant(theme, 'sm'),
       color: theme.colors.text.secondary,
     }),
     badgeTileProgressTrack: css({

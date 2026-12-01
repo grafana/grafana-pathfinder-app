@@ -2,6 +2,7 @@ import { css } from '@emotion/css';
 import type { GrafanaTheme2 } from '@grafana/data';
 import { getLearningTopicVisual } from './learning-topic-visual';
 import { getLearningCardInteractionStyles } from './learning-card-interaction.styles';
+import { typographyVariant } from '../../styles/typography-compat';
 
 export const getLearningContentCardStyles = (theme: GrafanaTheme2) => {
   const warm = getLearningTopicVisual('getting-started', theme);
@@ -68,7 +69,7 @@ export const getLearningContentCardStyles = (theme: GrafanaTheme2) => {
     resumeTile: css({
       '&&': {
         minHeight: theme.spacing(60),
-        '& h3': { ...theme.typography.lg, fontWeight: theme.typography.fontWeightMedium },
+        '& h3': { ...typographyVariant(theme, 'lg'), fontWeight: theme.typography.fontWeightMedium },
         '& > [data-learning-card-body]': { margin: theme.spacing(0, 2) },
         '& > [data-learning-card-footer]': { margin: theme.spacing(0, 2, 2) },
         '@container learning-continue (max-width: 960px)': {
@@ -84,7 +85,7 @@ export const getLearningContentCardStyles = (theme: GrafanaTheme2) => {
           display: 'flex',
           minHeight: 0,
           '& [data-learning-card-footer]': { flexDirection: 'column', alignItems: 'stretch' },
-          '& h3': { ...theme.typography.md },
+          '& h3': { ...typographyVariant(theme, 'md') },
         },
       },
     }),
@@ -112,14 +113,14 @@ export const getLearningContentCardStyles = (theme: GrafanaTheme2) => {
         '& > [data-learning-card-body]': { marginInline: theme.spacing(1.5) },
         '& > [data-learning-card-footer]': { margin: theme.spacing(0, 1.5, 1.5) },
         '& h3': {
-          ...theme.typography.md,
+          ...typographyVariant(theme, 'md'),
           fontWeight: theme.typography.fontWeightMedium,
           margin: 0,
         },
       },
     }),
     tileEyebrow: css({
-      ...theme.typography.sm,
+      ...typographyVariant(theme, 'sm'),
       color: theme.colors.text.secondary,
       display: 'flex',
       alignItems: 'center',
@@ -130,7 +131,7 @@ export const getLearningContentCardStyles = (theme: GrafanaTheme2) => {
     tileBody: css({ flex: 1 }),
     tileHeading: css({ display: 'flex', alignItems: 'flex-start', gap: theme.spacing(1.5), '& h3': { flex: 1 } }),
     tileDescription: css({
-      ...theme.typography.base,
+      ...typographyVariant(theme, 'base'),
       fontWeight: theme.typography.fontWeightRegular,
       color: theme.colors.text.secondary,
       margin: theme.spacing(1, 0, 1.5),
@@ -140,7 +141,7 @@ export const getLearningContentCardStyles = (theme: GrafanaTheme2) => {
       overflow: 'hidden',
     }),
     tileMetadata: css({
-      ...theme.typography.sm,
+      ...typographyVariant(theme, 'sm'),
       color: theme.colors.text.secondary,
       display: 'flex',
       flexWrap: 'wrap',

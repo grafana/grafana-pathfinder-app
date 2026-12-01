@@ -8,6 +8,7 @@ import { formatDueDate, getDueStatus, type LearningPathEntry } from '../../../le
 import { dueLabel } from '../AssignmentBadges';
 import { ProgressRing } from '../ProgressRing';
 import { SkeletonLoader } from '../../SkeletonLoader';
+import { typographyVariant } from '../../../styles/typography-compat';
 
 type Columns = React.ComponentProps<typeof InteractiveTable<LearningPathEntry>>['columns'];
 
@@ -192,15 +193,15 @@ const getStyles = (theme: GrafanaTheme2) => ({
     '&&& tbody tr': { cursor: 'default', '&:hover': { background: 'none' } },
     '&&& td': { height: theme.spacing(14), textAlign: 'center', whiteSpace: 'normal', padding: theme.spacing(3, 2) },
   }),
-  emptyTitle: css({ ...theme.typography.base, fontWeight: theme.typography.fontWeightMedium, margin: 0 }),
+  emptyTitle: css({ ...typographyVariant(theme, 'base'), fontWeight: theme.typography.fontWeightMedium, margin: 0 }),
   emptyDescription: css({
-    ...theme.typography.base,
+    ...typographyVariant(theme, 'base'),
     color: theme.colors.text.secondary,
     margin: theme.spacing(0.5, 0, 0),
   }),
   table: css({
     '&&': {
-      ...theme.typography.base,
+      ...typographyVariant(theme, 'base'),
       minWidth: theme.spacing(120),
       tableLayout: 'fixed',
       borderCollapse: 'separate',
@@ -210,7 +211,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
         top: 0,
         zIndex: 1,
         background: theme.colors.background.secondary,
-        ...theme.typography.base,
+        ...typographyVariant(theme, 'base'),
         fontWeight: theme.typography.fontWeightMedium,
         color: theme.colors.text.primary,
         padding: theme.spacing(0.75, 2),
@@ -259,6 +260,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
     whiteSpace: 'nowrap',
     textOverflow: 'ellipsis',
   }),
-  track: css({ ...theme.typography.sm, color: theme.colors.text.secondary, flexShrink: 0, maxWidth: '45%' }),
+  track: css({ ...typographyVariant(theme, 'sm'), color: theme.colors.text.secondary, flexShrink: 0, maxWidth: '45%' }),
   due: css({ display: 'flex', alignItems: 'center', flexWrap: 'nowrap', gap: theme.spacing(1) }),
 });
