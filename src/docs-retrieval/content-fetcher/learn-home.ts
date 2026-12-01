@@ -9,8 +9,11 @@ import { logger } from '../../lib/logging';
 import { fetchGuideResource } from '../../lib/telemetry/guide-load';
 import { escapeHtml, isGrafanaDocsUrl, isTrustedFinalUrl, parseUrlSafely } from '../../security';
 import { enforceHttps } from './fetch-raw';
+import { parseIndexWeight } from './learn-index-weight';
 
 const LEARN_ORIGIN = 'https://grafana.com';
+// The directory is optional, so a stalled index must not hold the page for the full content timeout.
+const INDEX_FETCH_TIMEOUT = 3000;
 
 export interface LearnHomeEntry {
   title: string;
@@ -27,11 +30,6 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 
 function nonEmptyString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
-}
-
-function weightOf(value: unknown): number {
-  const weight = typeof value === 'string' && value.trim() ? Number(value) : value;
-  return typeof weight === 'number' && Number.isFinite(weight) ? weight : Number.POSITIVE_INFINITY;
 }
 
 /** The home's `index.json` sits beside the page, whatever file or trailing slash the page URL carries. */
@@ -78,7 +76,7 @@ function toEntry(raw: unknown): { entry: LearnHomeEntry; weight: number } | unde
       description: nonEmptyString(params.description),
       duration: nonEmptyString(asRecord(params.journey)?.duration),
     },
-    weight: weightOf(params.weight),
+    weight: parseIndexWeight(params.weight) ?? Number.POSITIVE_INFINITY,
   };
 }
 
@@ -145,7 +143,7 @@ export async function appendLearnHomeDirectory(
         method: 'GET',
         headers: { Accept: 'application/json', ...options.headers },
         redirect: 'follow',
-        signal: AbortSignal.timeout(options.timeout ?? DEFAULT_CONTENT_FETCH_TIMEOUT),
+        signal: AbortSignal.timeout(Math.min(options.timeout ?? DEFAULT_CONTENT_FETCH_TIMEOUT, INDEX_FETCH_TIMEOUT)),
       },
       options.loadContext,
       'index'
