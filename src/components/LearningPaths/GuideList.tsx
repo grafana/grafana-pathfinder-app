@@ -70,94 +70,96 @@ export function GuideList({
           const metaId = `${listId}-${index}-meta`;
           const describedBy = [guide.description && descriptionId, hasMeta && metaId].filter(Boolean).join(' ');
           return (
-            <div
-              key={guide.id}
-              className={cx(
-                styles.guideItem,
-                fullPage && index < guides.length - 1 && fullPageStyles.guideItemDivider,
-                !fullPage && guide.isCurrent && styles.guideItemCurrent,
-                isRowLink && styles.guideItemClickable,
-                !fullPage && showCurrentChrome && styles.guideItemCurrentCard,
-                !fullPage && guide.locked && styles.guideItemLocked
-              )}
-              // Same attribute contract as the cover page's CTA button, picked
-              // up by the shared click handler on contentRef's container
-              // (link-handler.hook.ts) rather than a React onClick here, so
-              // keyboard activation dispatches a real click via `.click()`.
-              {...(isRowLink
-                ? {
-                    'data-journey-start': 'true',
-                    'data-milestone-url': guide.url,
-                    // guide.id is a React-key-only fallback for some producers;
-                    // only a real manifest id may become the click-target id.
-                    ...(guide.guideId != null && { 'data-milestone-id': guide.guideId }),
-                    'data-interaction-location': 'module_row_click',
-                    'data-row-state': rowState(guide),
-                    role: 'button',
-                    tabIndex: 0,
-                    'aria-label': rowAccessibleName(guide),
-                    ...(describedBy && { 'aria-describedby': describedBy }),
-                    onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        event.currentTarget.click();
-                      }
-                    },
-                  }
-                : {})}
-            >
-              <span
+            <React.Fragment key={guide.id}>
+              {guide.sectionHeading && <h3 className={styles.sectionHeading}>{guide.sectionHeading}</h3>}
+              <div
                 className={cx(
-                  styles.guideIconBadge,
-                  guide.completed && styles.guideIconBadgeCompleted,
-                  guide.isCurrent && styles.guideIconBadgeCurrent,
-                  (guide.locked || (!guide.completed && !guide.isCurrent)) && styles.guideIconBadgeLocked
+                  styles.guideItem,
+                  fullPage && index < guides.length - 1 && fullPageStyles.guideItemDivider,
+                  !fullPage && guide.isCurrent && styles.guideItemCurrent,
+                  isRowLink && styles.guideItemClickable,
+                  !fullPage && showCurrentChrome && styles.guideItemCurrentCard,
+                  !fullPage && guide.locked && styles.guideItemLocked
                 )}
+                // Same attribute contract as the cover page's CTA button, picked
+                // up by the shared click handler on contentRef's container
+                // (link-handler.hook.ts) rather than a React onClick here, so
+                // keyboard activation dispatches a real click via `.click()`.
+                {...(isRowLink
+                  ? {
+                      'data-journey-start': 'true',
+                      'data-milestone-url': guide.url,
+                      // guide.id is a React-key-only fallback for some producers;
+                      // only a real manifest id may become the click-target id.
+                      ...(guide.guideId != null && { 'data-milestone-id': guide.guideId }),
+                      'data-interaction-location': 'module_row_click',
+                      'data-row-state': rowState(guide),
+                      role: 'button',
+                      tabIndex: 0,
+                      'aria-label': rowAccessibleName(guide),
+                      ...(describedBy && { 'aria-describedby': describedBy }),
+                      onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          event.currentTarget.click();
+                        }
+                      },
+                    }
+                  : {})}
               >
-                {guide.completed ? (
-                  <Icon name="check" size={fullPage ? 'lg' : 'md'} />
-                ) : guide.locked ? (
-                  <Icon name="lock" size={fullPage ? 'lg' : 'md'} />
-                ) : showCurrentChrome ? (
-                  <Icon name="play" size={fullPage ? 'lg' : 'md'} />
-                ) : (
-                  <Icon name="circle" size={fullPage ? 'lg' : 'md'} />
+                <span
+                  className={cx(
+                    styles.guideIconBadge,
+                    guide.completed && styles.guideIconBadgeCompleted,
+                    guide.isCurrent && styles.guideIconBadgeCurrent,
+                    (guide.locked || (!guide.completed && !guide.isCurrent)) && styles.guideIconBadgeLocked
+                  )}
+                >
+                  {guide.completed ? (
+                    <Icon name="check" size={fullPage ? 'lg' : 'md'} />
+                  ) : guide.locked ? (
+                    <Icon name="lock" size={fullPage ? 'lg' : 'md'} />
+                  ) : showCurrentChrome ? (
+                    <Icon name="play" size={fullPage ? 'lg' : 'md'} />
+                  ) : (
+                    <Icon name="circle" size={fullPage ? 'lg' : 'md'} />
+                  )}
+                </span>
+                <TextGroup
+                  className={cx(
+                    styles.guideTextGroup,
+                    fullPage && !guide.description && !hasMeta && fullPageStyles.guideTextGroupTitleOnly
+                  )}
+                >
+                  {fullPage ? (
+                    <span className={fullPageStyles.guideTitle}>{guide.title}</span>
+                  ) : (
+                    <span>{guide.title}</span>
+                  )}
+                  {guide.description && (
+                    <span id={descriptionId} className={styles.guideDescription}>
+                      {guide.description}
+                    </span>
+                  )}
+                  {hasMeta && (
+                    <span id={metaId} className={styles.guideMeta}>
+                      {typeof guide.estimatedMinutes === 'number' && (
+                        <>
+                          <Icon name="clock-nine" size="sm" />
+                          {t('coverPage.estimatedMinutes', '{{count}} min', { count: guide.estimatedMinutes })}
+                        </>
+                      )}
+                      {typeof guide.estimatedMinutes === 'number' && guide.locked && <span aria-hidden="true">·</span>}
+                      {guide.locked && t('coverPage.locked', 'Locked')}
+                    </span>
+                  )}
+                </TextGroup>
+                {showCurrentChrome && !fullPage && (
+                  <span className={styles.guideUpNext}>{t('coverPage.upNext', 'Up next')}</span>
                 )}
-              </span>
-              <TextGroup
-                className={cx(
-                  styles.guideTextGroup,
-                  fullPage && !guide.description && !hasMeta && fullPageStyles.guideTextGroupTitleOnly
-                )}
-              >
-                {fullPage ? (
-                  <span className={fullPageStyles.guideTitle}>{guide.title}</span>
-                ) : (
-                  <span>{guide.title}</span>
-                )}
-                {guide.description && (
-                  <span id={descriptionId} className={styles.guideDescription}>
-                    {guide.description}
-                  </span>
-                )}
-                {hasMeta && (
-                  <span id={metaId} className={styles.guideMeta}>
-                    {typeof guide.estimatedMinutes === 'number' && (
-                      <>
-                        <Icon name="clock-nine" size="sm" />
-                        {t('coverPage.estimatedMinutes', '{{count}} min', { count: guide.estimatedMinutes })}
-                      </>
-                    )}
-                    {typeof guide.estimatedMinutes === 'number' && guide.locked && <span aria-hidden="true">·</span>}
-                    {guide.locked && t('coverPage.locked', 'Locked')}
-                  </span>
-                )}
-              </TextGroup>
-              {showCurrentChrome && !fullPage && (
-                <span className={styles.guideUpNext}>{t('coverPage.upNext', 'Up next')}</span>
-              )}
-              {isRowLink && <Icon name="angle-right" size={fullPage ? 'lg' : 'md'} className={styles.guideChevron} />}
-            </div>
+                {isRowLink && <Icon name="angle-right" size={fullPage ? 'lg' : 'md'} className={styles.guideChevron} />}
+              </div>
+            </React.Fragment>
           );
         })
       )}
@@ -173,6 +175,13 @@ const getFullPageStyles = (theme: GrafanaTheme2) => ({
     borderRadius: theme.shape.radius.lg,
     background: theme.colors.background.secondary,
     overflow: 'hidden',
+  }),
+  sectionHeading: css({
+    ...getTypographyVariant(theme, 'sm'),
+    fontWeight: theme.typography.fontWeightMedium,
+    color: theme.colors.text.secondary,
+    margin: 0,
+    padding: theme.spacing(2.5, 2, 0.5),
   }),
   guideItem: css({
     display: 'flex',
