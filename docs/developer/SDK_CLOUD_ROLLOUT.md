@@ -41,4 +41,4 @@ for first production activation, manually deploy and verify the backends before 
 
 Dev/ops frontend PRs auto-merge and backend updates reconcile asynchronously. Unless **frontend-only** is selected, the same release workflow creates backend version-and-manifest PRs; ops PRs auto-merge after required checks, while production PRs require review as described in the release guide. Verify backend readiness before approving the existing production gates, then continue the same Argo run; see the [release guide](./RELEASE_PROCESS.md#production-release-ordering).
 
-Grafana 13.1 remains the plugin minimum. Bundled guides and the public recommendations feed remain available without registration. Features that persist data through SDK resources require a capable host and healthy registered routes.
+Grafana 13.3 is the plugin minimum. Bundled guides and the public recommendations feed remain available without registration. Features that persist data through SDK resources require a capable host and healthy registered routes.
