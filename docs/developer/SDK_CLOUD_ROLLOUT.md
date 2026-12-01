@@ -1,6 +1,6 @@
 # Promoting the Pathfinder App SDK backend
 
-Jay Clifford owns Cloud rollout sign-off for dev, ops and prod. Record the following evidence in the deployment PR for each environment before dispatching an SDK-only release.
+Jay Clifford owns Cloud rollout sign-off for dev, ops and prod. Record the following evidence in the deployment PR as each environment is validated.
 
 1. Validate the exact published release artifact in this environment, following the [release order](./RELEASE_PROCESS.md#production-release-ordering). Record the deployed frontend version, backend image digest, registration revision, observation window and traffic on each route. Keep all three revisions available for rollback.
 2. Check a real authenticated read and write through the registered routes. Verify namespace, stable caller subject and delegated identity on the upstream API, including the innermost actor role for an admin operation. Test an ordinary Viewer and an admin. A healthy discovery endpoint alone cannot verify delegation. Use caller token exchange for writes.
@@ -23,23 +23,22 @@ An empty assignments array is valid. Record the stack, rollout version, and resu
 
 ## Publish workflow inputs
 
-For a normal release, select the source and target environment, leave the existing-version field empty,
-and leave documentation-only unchecked. For a dev trial from a branch other than `main`, check the
-dev backend option if you also want to update its SDK backend.
+Select the source in GitHub's **Use workflow from** selector, choose the target environment, and
+leave **frontend-only** and **docs-only** unchecked for a normal plugin release. The selected branch
+supplies both the workflow and the code to build. Use `main` for production or documentation-only
+runs; select the trial branch for a dev test.
 
-GitHub's **Use workflow from** selector chooses the workflow definition. The **Source to publish**
-field (`branch`) chooses the code to build. To test workflow changes before merging, select the
-branch containing those changes in **Use workflow from**; selecting it only as the source still
-runs the workflow from the ref chosen above.
+Normal releases start both frontend and SDK backend rollouts. Select **frontend-only** for a frontend
+quick fix or while backend automation is pending, with a compatible backend already running. It
+skips all backend targets without changing publication or frontend rollout. If you use this option
+for first production activation, manually deploy and verify the backends before approving the frontend gates.
 
-| Input               | Use                                                                                                       |
-| ------------------- | --------------------------------------------------------------------------------------------------------- |
-| `branch`            | Source branch, tag or commit, default `main`. Independent of **Use workflow from**.                       |
-| `environment`       | Defaults to `dev`. Dev targets dev only; ops targets ops only; prod includes dev, ops and production.     |
-| `deploy-sdk-to-dev` | Include the SDK rollout for a non-main dev build. Main, ops and prod include it automatically.            |
-| `sdk-only-version`  | Optional, dev only. Reuse an exact published version for the backend without a build or frontend rollout. |
-| `docs-only`         | Publish documentation only. Leave the SDK-only version empty.                                             |
+| Input           | Use                                                                                                   |
+| --------------- | ----------------------------------------------------------------------------------------------------- |
+| `environment`   | Defaults to `dev`. Dev targets dev only; ops targets ops only; prod includes dev, ops and production. |
+| `frontend-only` | Defaults to false. Skip SDK backend deployment in every target environment.                           |
+| `docs-only`     | Publish documentation only, without deploying the plugin or its SDK backend.                          |
 
-Keep the existing **Plugins - CD** behavior: dev/ops frontend PRs auto-merge and backend updates reconcile asynchronously. The same release workflow creates backend version-and-manifest PRs; ops PRs auto-merge after required checks, while production PRs require review as described in the release guide. Verify backend readiness before approving the existing production gates, then continue the same Argo run; see the [release guide](./RELEASE_PROCESS.md#production-release-ordering).
+Dev/ops frontend PRs auto-merge and backend updates reconcile asynchronously. Unless **frontend-only** is selected, the same release workflow creates backend version-and-manifest PRs; ops PRs auto-merge after required checks, while production PRs require review as described in the release guide. Verify backend readiness before approving the existing production gates, then continue the same Argo run; see the [release guide](./RELEASE_PROCESS.md#production-release-ordering).
 
 Grafana 13.1 remains the plugin minimum. Bundled guides and the public recommendations feed remain available without registration. Features that persist data through SDK resources require a capable host and healthy registered routes.

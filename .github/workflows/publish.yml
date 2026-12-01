@@ -1,16 +1,11 @@
 name: Plugins - CD
-run-name: Deploy ${{ inputs.branch }} to ${{ inputs.environment }} by @${{ github.actor }}
+run-name: Release ${{ github.ref_name }} to ${{ inputs.environment }} by @${{ github.actor }}
 
 on:
   workflow_dispatch:
     inputs:
-      branch:
-        description: 'Source to publish: branch, tag or commit. This is separate from "Use workflow from" above.'
-        required: true
-        type: string
-        default: main
       environment:
-        description: 'Release target: dev only, ops only, or prod (includes dev and ops).'
+        description: Environment (prod also includes dev and ops)
         required: true
         type: choice
         default: dev
@@ -18,16 +13,12 @@ on:
           - 'dev'
           - 'ops'
           - 'prod'
-      deploy-sdk-to-dev:
-        description: 'Dev branch only: also deploy the SDK backend. Main, ops and prod do this automatically.'
+      frontend-only:
+        description: Frontend only (skip backend deployment)
         default: false
         type: boolean
-      sdk-only-version:
-        description: 'Existing version (optional, dev only): deploy an exact published version; skip build and frontend rollout.'
-        type: string
-        required: false
       docs-only:
-        description: 'Documentation only: publish docs without deploying the plugin. Leave "Existing version" empty.'
+        description: Publish docs only (skip frontend and backend)
         default: false
         type: boolean
 
@@ -43,7 +34,6 @@ env:
 jobs:
   cd:
     name: CD
-    if: ${{ inputs.sdk-only-version == '' }}
     uses: grafana/plugin-ci-workflows/.github/workflows/cd.yml@ci-cd-workflows/v12.1.1
     permissions:
       contents: write
@@ -51,9 +41,9 @@ jobs:
       attestations: write
       pull-requests: read
     with:
-      branch: ${{ github.event.inputs.branch }}
-      environment: ${{ github.event.inputs.environment }}
-      docs-only: ${{ fromJSON(github.event.inputs.docs-only) }}
+      branch: ${{ github.ref_name }}
+      environment: ${{ inputs.environment }}
+      docs-only: ${{ inputs.docs-only }}
       scopes: universal
       grafana-cloud-deployment-type: provisioned
       argo-workflow-slack-channel: '#pathfinder-app-release'
@@ -69,12 +59,7 @@ jobs:
   update-plugin-version:
     name: Update SDK backend (${{ matrix.environment }})
     needs: cd
-    if: >-
-      ${{ !cancelled() && (
-        (inputs.sdk-only-version != '' && needs.cd.result == 'skipped') ||
-        (needs.cd.result == 'success' && !inputs.docs-only &&
-          (inputs.environment != 'dev' || inputs.branch == 'main' || inputs.deploy-sdk-to-dev))
-      ) }}
+    if: ${{ !cancelled() && needs.cd.result == 'success' && !inputs.docs-only && !inputs.frontend-only }}
     strategy:
       fail-fast: false
       matrix:
@@ -84,21 +69,14 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Validate the SDK deployment
+      - name: Validate the published version
         shell: bash
         env:
-          ENVIRONMENT: ${{ inputs.environment }}
-          DOCS_ONLY: ${{ inputs.docs-only }}
-          SDK_ONLY_VERSION: ${{ inputs.sdk-only-version }}
-          PLUGIN_VERSION: ${{ inputs.sdk-only-version || fromJSON(needs.cd.outputs.plugin).version }}
+          PLUGIN_VERSION: ${{ fromJSON(needs.cd.outputs.plugin).version }}
         run: |
-          if [[ "$DOCS_ONLY" == true || ( -n "$SDK_ONLY_VERSION" && "$ENVIRONMENT" != dev ) ]]; then
-            echo "::error::SDK-only reuse requires environment=dev; docs-only cannot deploy a backend."
-            exit 1
-          fi
           version_pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
           if ! [[ "$PLUGIN_VERSION" =~ $version_pattern ]]; then
-            echo "::error::Enter an exact plugin version such as 2.29.0 or 2.29.0+<commit>."
+            echo "::error::The published plugin version is missing or invalid. Expected a version such as 3.0.0 or 3.0.0+<commit>."
             exit 1
           fi
 
@@ -109,5 +87,5 @@ jobs:
           namespace: appplugins-cd
           workflow_template: ${{ matrix.environment == 'dev' && 'grafana-pathfinder-app' || format('grafana-pathfinder-app-{0}', matrix.environment) }}
           parameters: |
-            dockertag=${{ inputs.sdk-only-version || fromJSON(needs.cd.outputs.plugin).version }}
+            dockertag=${{ fromJSON(needs.cd.outputs.plugin).version }}
             prCommentContext= Triggered by ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}.
