@@ -167,6 +167,7 @@ describe('conditional completion on mount', () => {
         events.push(event);
       }
     });
+    jest.useFakeTimers();
     try {
       render(
         <PanelLike
@@ -209,6 +210,7 @@ describe('conditional completion on mount', () => {
       ).toBe(true);
       expect(takeLoadCompletionCrossing(url)).toBe(baseline < 100);
     } finally {
+      jest.useRealTimers();
       unsubscribe();
       writes.mockRestore();
     }
