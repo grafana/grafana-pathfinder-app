@@ -33,6 +33,7 @@ import {
   GuideResponseProvider,
   useGuideResponses,
   isJourneyCoverPage,
+  omitLearnCoverTitle,
   getCurrentMilestone,
   resolveSurfaceCompletionIdentity,
   recordGuideCompletionForSurface,
@@ -889,6 +890,7 @@ function ContentWithVariables({
         responses={responses}
         responsesLoading={responsesLoading}
         fullScreenFallbackLocation={fullScreenFallbackLocation}
+        coverTitleInHero={coverTocSuppliesTitle && Boolean(title)}
       />
       {afterContent}
       {selectionState.isValid && (
@@ -915,12 +917,15 @@ interface ContentProcessorProps {
   responsesLoading: boolean;
   /** Resolved step/milestone/course location for the full-screen → sidebar handoff. See interactive.hook.ts. */
   fullScreenFallbackLocation?: string;
+  /** The cover's table-of-contents hero already shows the title, so a Learn cover drops its own heading. */
+  coverTitleInHero?: boolean;
 }
 
 function ContentProcessor({
   html,
   countingSource,
   baseUrl,
+  coverTitleInHero,
   responses,
   responsesLoading,
   fullScreenFallbackLocation,
@@ -944,11 +949,12 @@ function ContentProcessor({
   // Synchronous parse for first paint. Always derived from the inputs, so a
   // prop change is reflected immediately with no intermediate stale render.
   const baseParseResult: ContentParseResult = useMemo(() => {
-    if (isJsonGuideContent(html)) {
-      return parseJsonGuide(html, baseUrl);
+    const result = isJsonGuideContent(html) ? parseJsonGuide(html, baseUrl) : parseHTMLToComponents(html, baseUrl);
+    if (!coverTitleInHero || !result.data) {
+      return result;
     }
-    return parseHTMLToComponents(html, baseUrl);
-  }, [html, baseUrl]);
+    return { ...result, data: { ...result.data, elements: omitLearnCoverTitle(result.data.elements, baseUrl) } };
+  }, [html, baseUrl, coverTitleInHero]);
 
   // Raw parse of the tree as received — pre-inlining on a direct open,
   // already-expanded on the launch path (`prepare-guide-launch.ts`). Shared
