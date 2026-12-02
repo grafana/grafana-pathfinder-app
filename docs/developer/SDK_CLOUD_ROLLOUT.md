@@ -33,12 +33,12 @@ quick fix or while backend automation is pending, with a compatible backend alre
 skips all backend targets without changing publication or frontend rollout. If you use this option
 for first production activation, manually deploy and verify the backends before approving the frontend gates.
 
-| Input           | Use                                                                                                   |
-| --------------- | ----------------------------------------------------------------------------------------------------- |
-| `environment`   | Defaults to `dev`. Dev targets dev only; ops targets ops only; prod includes dev, ops and production. |
-| `frontend-only` | Defaults to false. Skip SDK backend deployment in every target environment.                           |
-| `docs-only`     | Publish documentation only, without deploying the plugin or its SDK backend.                          |
+| Input           | Use                                                                                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `environment`   | Defaults to `dev`. Dev targets dev only; ops targets ops only; prod advances through dev, ops and production with backend verification between stages. |
+| `frontend-only` | Defaults to false. Skip SDK backend deployment in every target environment.                                                                            |
+| `docs-only`     | Publish documentation only, without deploying the plugin or its SDK backend.                                                                           |
 
-Dev/ops frontend PRs auto-merge and backend updates reconcile asynchronously. Unless **frontend-only** is selected, the same release workflow creates backend version-and-manifest PRs; ops PRs auto-merge after required checks, while production PRs require review as described in the release guide. Verify backend readiness before approving the existing production gates, then continue the same Argo run; see the [release guide](./RELEASE_PROCESS.md#production-release-ordering).
+Approve **verify-dev-backend** after confirming Dev serves the version and its SDK route works. Approve **verify-ops-backend** after the same checks on Ops. Dev/ops frontend PRs auto-merge and backend updates reconcile asynchronously. Unless **frontend-only** is selected, the same release workflow creates backend version-and-manifest PRs; ops PRs auto-merge after required checks, while production PRs require review as described in the release guide. Verify backend readiness before approving the existing production gates, then continue the same Argo run; see the [release guide](./RELEASE_PROCESS.md#production-release-ordering).
 
 Grafana 13.3 is the plugin minimum. Bundled guides and the public recommendations feed remain available without registration. Features that persist data through SDK resources require a capable host and healthy registered routes.
