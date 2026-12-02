@@ -640,7 +640,7 @@ jobs:
         id: run-tests
         env:
           GRAFANA_TEST_IMAGE_VERSION: ${{ matrix.GRAFANA_IMAGE.version }}
-        run: npm run e2e -- --reporter=line,html
+        run: npm run e2e
 
       - name: Upload e2e test summary
         uses: grafana/plugin-actions/playwright-gh-pages/upload-report-artifacts@4698961fa64137fcac207108397ebe8a738a33d1
