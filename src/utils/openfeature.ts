@@ -218,8 +218,8 @@ const pathfinderFeatureFlags = {
   /**
    * Opens Grafana Learn journey, section and step URLs as learning journeys
    * (cover, ordered table of contents, milestone navigation). Off keeps every
-   * Learn URL a flat document. Stays off until Learn completion identity
-   * (#2513) has merged.
+   * Learn URL a flat document. Stays off until the manual launch pass (#2598)
+   * is done.
    */
   'pathfinder.learn-journey-mode': {
     valueType: 'boolean',

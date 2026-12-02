@@ -111,6 +111,10 @@
     "body": "Les guides interactifs vous accompagnent pas à pas dans Grafana. Le bouton « Show me » met en évidence l’élément à utiliser, et « Do it » effectue l’étape à votre place.",
     "title": "Apprendre par la pratique"
   },
+  "learnJourney": {
+    "sectionFallbackTitle": "",
+    "stepFallbackTitle": ""
+  },
   "markComplete": {
     "completed": "Terminé",
     "guideButton": "Marquer comme terminé",

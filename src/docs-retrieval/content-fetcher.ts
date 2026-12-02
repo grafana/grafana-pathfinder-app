@@ -15,6 +15,7 @@ import { simpleMarkdownToHtml, injectJourneyExtrasIntoJsonGuide } from './conten
 import { fetchBundledInteractive } from './content-fetcher/bundled';
 import { fetchBackendInteractive } from './content-fetcher/backend-guide';
 import { enforceHttps, fetchRawHtml, generateUserFriendlyError } from './content-fetcher/fetch-raw';
+import { appendLearnHomeDirectory } from './content-fetcher/learn-home';
 import { planLearnJourney } from './content-fetcher/learn-journey';
 import { logger } from '../lib/logging';
 import { contentFileSiblingUrl } from '../lib/guide-content-file';
@@ -283,6 +284,7 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
       } else {
         // HTML content - apply learning journey extras then wrap
         let processedHtml = resolveRelativeUrls(fetchResult.html, finalUrl);
+        processedHtml = await appendLearnHomeDirectory(processedHtml, finalUrl, options);
         if (contentType === 'learning-journey' && metadata.learningJourney) {
           processedHtml = generateJourneyContentWithExtras(
             processedHtml,
