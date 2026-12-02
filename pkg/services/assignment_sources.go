@@ -62,7 +62,7 @@ func TrackNotFound(logger log.Logger, targetID, trackID string) ([]AssignmentGui
 func CustomPathGuides(entries []CatalogueEntry, logger log.Logger) PathGuideSource {
 	published := map[string]bool{}
 	for i := range entries {
-		if entries[i].Status == "published" && entries[i].Manifest != nil {
+		if entries[i].Status == "published" {
 			published[entries[i].ID] = true
 		}
 	}
