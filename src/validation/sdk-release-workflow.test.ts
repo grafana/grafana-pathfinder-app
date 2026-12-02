@@ -110,11 +110,21 @@ describe('SDK release workflow', () => {
     expect(publish).toBe(true);
   });
 
+  it.each([
+    [false, false, false],
+    [true, false, true],
+    [false, true, false],
+    [true, true, false],
+  ])('starts independent frontend CD only for frontend-only releases (%s, %s)', (frontendOnly, docsOnly, expected) => {
+    const inputs = { ...defaults, 'frontend-only': frontendOnly, 'docs-only': docsOnly };
+    expect(evaluate(workflow.jobs.cd.with['trigger-argo'] as string, inputs, 'success')).toBe(expected);
+  });
+
   it('submits one Argo rollout with the selected target and published version', () => {
     const trigger = backend.steps.find((step) => step.with?.workflow_template)?.with;
     expect(backend.strategy).toBeUndefined();
     expect(trigger?.workflow_template).toBe('grafana-pathfinder-app-rollout');
-    expect(trigger?.parameters).toContain('target=${{ inputs.environment }}');
+    expect(trigger?.parameters).toContain('environment=${{ inputs.environment }}');
     expect(trigger?.parameters).toContain('dockertag=${{ fromJSON(needs.cd.outputs.plugin).version }}');
     expect(trigger!.namespace).toBe('appplugins-cd');
     expect(trigger!.instance).toBe('ops');
