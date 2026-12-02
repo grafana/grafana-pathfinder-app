@@ -323,4 +323,4 @@ real write; a test user holding every tier fails the test instead of passing
 without one. The normal build and all existing data remain in place
 after restoration. Cloud testing remains deferred.
 
-The public package feed is the one plugin resource retained for hosts without SDK routes or anonymous SDK access. Both GET paths call the same anonymous CDN reader and process cache. It has no tenant store or write operation. Grafana 13.1 remains supported.
+The public package feed is the one plugin resource retained for hosts without SDK routes or anonymous SDK access. Both GET paths call the same anonymous CDN reader and process cache. It has no tenant store or write operation. Grafana 13.3 is the minimum supported version.
