@@ -7,7 +7,14 @@
 import type { GuideDiagnostic } from '../types/guide-diagnostics.types';
 import type { PackageResolution, PackageResolver, ResolveOptions } from '../types/package.types';
 
-import { CompositePackageResolver, createCompositeResolver } from './composite-resolver';
+import { CompositePackageResolver, createCompositeResolver, createPublicCatalogResolver } from './composite-resolver';
+
+let mockPublicDemo = false;
+jest.mock('../lib/play-public-catalog', () => ({ isPlayPublicCatalogHost: () => mockPublicDemo }));
+
+afterEach(() => {
+  mockPublicDemo = false;
+});
 
 jest.mock('./resolver', () => ({
   createBundledResolver: jest.fn(() => mockBundledResolver),
@@ -54,6 +61,16 @@ const NOT_FOUND: PackageResolution = {
   id: 'missing',
   error: { code: 'not-found', message: 'not found' },
 };
+
+it('does not use organization storage when public catalog resolution misses', async () => {
+  jest.clearAllMocks();
+  jest.mocked(mockBundledResolver.resolve).mockResolvedValue(NOT_FOUND);
+  jest.mocked(mockRecommenderResolver.resolve).mockResolvedValue(NOT_FOUND);
+  const resolver = createPublicCatalogResolver();
+  expect((await resolver.resolve('missing', { loadContent: true })).ok).toBe(false);
+  expect(mockAppPlatformResolver.resolve).not.toHaveBeenCalled();
+  expect(jest.requireMock('./app-platform-resolver').AppPlatformPackageResolver).not.toHaveBeenCalled();
+});
 
 describe('CompositePackageResolver', () => {
   beforeEach(() => {
@@ -465,6 +482,20 @@ describe('CompositePackageResolver degradation', () => {
 describe('createCompositeResolver', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('keeps Play public guides working after settings resolve with consent unset', async () => {
+    mockPublicDemo = true;
+    jest.mocked(mockBundledResolver.resolve).mockReset().mockResolvedValue(NOT_FOUND);
+    jest.mocked(mockRecommenderResolver.resolve).mockReset().mockResolvedValue(SUCCESS_RECOMMENDER);
+    const config = { acceptedTermsAndConditions: false, recommenderServiceUrl: 'https://custom.example.com' };
+    const resolver = createCompositeResolver(config);
+
+    expect(await resolver.resolve('remote-guide', { loadContent: true })).toEqual(SUCCESS_RECOMMENDER);
+    expect(jest.requireMock('./recommender-resolver').RecommenderPackageResolver).toHaveBeenCalledWith(
+      'https://recommender.grafana.com'
+    );
+    expect(mockAppPlatformResolver.resolve).not.toHaveBeenCalled();
   });
 
   it('should create a resolver with only bundled when recommender is disabled', () => {

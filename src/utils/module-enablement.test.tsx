@@ -14,6 +14,10 @@ jest.mock('../lib/plugin-translations', () => ({
 
 import { isImageRendererSession, resolvePathfinderAvailability } from './pathfinder-enablement';
 import { retryChunkImport } from '../lib/retry-chunk-import';
+let mockPublicDemo = false;
+afterEach(() => {
+  mockPublicDemo = false;
+});
 
 // Wrap the compiled entrypoint to execute its top-level awaits under Jest's CommonJS runtime.
 const compiled = ts.transpileModule(readFileSync(join(__dirname, '../module.tsx'), 'utf8'), {
@@ -58,6 +62,8 @@ async function boot(
     handlePathfinderDeepLink: jest.fn(),
     installDeepLinkNavListener: jest.fn(),
     setPackageResolverFactory: jest.fn(),
+    createPublicCatalogResolver: jest.fn(() => ({ resolve: jest.fn() })),
+    createCompositeResolver: jest.fn(() => ({ resolve: jest.fn() })),
     armCompletionWriteHook: jest.fn(),
     installEchoSubscriptions: jest.fn(),
     closeEchoSubscriptions: jest.fn(),
@@ -102,6 +108,8 @@ async function boot(
       },
     },
     './lib/backend-routes': { discoverSdkBackend: effects.discoverSdkBackend },
+    './lib/play-public-catalog': { isPlayPublicCatalogHost: () => mockPublicDemo },
+    './package-engine/composite-resolver': effects,
     './lib/analytics': {
       reportAppInteraction,
       UserInteraction: { DocsPanelInteraction: 'docs_panel_interaction' },
@@ -190,6 +198,18 @@ async function boot(
   await execute(requireModule, exports);
   return { plugin, effects, root, requireModule, reportAppInteraction };
 }
+
+it('registers a public-only Play resolver when tenant settings fail', async () => {
+  mockPublicDemo = true;
+  delete window.__pathfinderPluginConfig;
+  const { plugin, effects } = await boot(true, undefined, true);
+  plugin.init();
+  const factory = effects.setPackageResolverFactory.mock.calls[0]![0] as () => Promise<unknown>;
+  await factory();
+  expect(effects.createPublicCatalogResolver).toHaveBeenCalledTimes(1);
+  expect(effects.createCompositeResolver).not.toHaveBeenCalled();
+  expect(window.__pathfinderPluginConfig).toBeUndefined();
+});
 
 it.each([
   [true, false, false],

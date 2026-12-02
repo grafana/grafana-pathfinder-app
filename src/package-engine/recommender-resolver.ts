@@ -16,6 +16,7 @@ import { fetchGuideResource, finishGuideLoad } from '../lib/telemetry/guide-load
 
 import { isTrustedFinalUrl } from '../security';
 import { fetchOnlinePackageRecommendations } from '../lib/package-recommendations-client';
+import { isPlayPublicCatalogHost } from '../lib/play-public-catalog';
 import { ContentJsonSchema } from '../types/package.schema';
 import { RuntimeManifestJsonObjectSchema } from '../lib/runtime-manifest';
 import type {
@@ -151,10 +152,12 @@ export class RecommenderPackageResolver implements PackageResolver {
     };
 
     if (options?.loadContent) {
-      const index = await fetchOnlinePackageRecommendations();
-      const entry = index.packages.find((p) => p.id === packageId);
-      if (entry?.title != null) {
-        resolution.entryTitle = entry.title;
+      if (!isPlayPublicCatalogHost()) {
+        const index = await fetchOnlinePackageRecommendations();
+        const entry = index.packages.find((p) => p.id === packageId);
+        if (entry?.title != null) {
+          resolution.entryTitle = entry.title;
+        }
       }
 
       const metadataOnly = options.loadContent === 'metadata-only';

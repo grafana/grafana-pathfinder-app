@@ -1,4 +1,5 @@
 import { isBundledTutorial } from '../lib/bundled-tutorial-identity';
+import { isPlayPublicCatalogHost } from '../lib/play-public-catalog';
 import type { GuideDiagnostic } from '../types/guide-diagnostics.types';
 /**
  * Composite Package Resolver
@@ -13,7 +14,12 @@ import type { GuideDiagnostic } from '../types/guide-diagnostics.types';
  * @coupling Config: isRecommenderEnabled in constants.ts
  */
 
-import { type PathfinderPluginConfig, isRecommenderEnabled, getConfigWithDefaults } from '../constants';
+import {
+  type PathfinderPluginConfig,
+  isRecommenderEnabled,
+  getConfigWithDefaults,
+  DEFAULT_RECOMMENDER_SERVICE_URL,
+} from '../constants';
 import type { PackageResolution, PackageResolver, ResolveOptions } from '../types/package.types';
 
 import { createBundledResolver } from './resolver';
@@ -122,13 +128,23 @@ export class CompositePackageResolver implements PackageResolver {
 }
 
 export function createCompositeResolver(pluginConfig: PathfinderPluginConfig): CompositePackageResolver {
-  const enabled = isRecommenderEnabled(pluginConfig);
+  const publicDemo = isPlayPublicCatalogHost();
+  const enabled = publicDemo || isRecommenderEnabled(pluginConfig);
   const resolvers: PackageResolver[] = [
     createBundledResolver(),
     enabled
-      ? new RecommenderPackageResolver(getConfigWithDefaults(pluginConfig).recommenderServiceUrl)
+      ? new RecommenderPackageResolver(
+          publicDemo ? DEFAULT_RECOMMENDER_SERVICE_URL : getConfigWithDefaults(pluginConfig).recommenderServiceUrl
+        )
       : new OnlineCdnPackageResolver(),
     new AppPlatformPackageResolver(),
   ];
   return new CompositePackageResolver(resolvers, enabled ? isBundledTutorial : undefined);
+}
+
+export function createPublicCatalogResolver(): CompositePackageResolver {
+  return new CompositePackageResolver(
+    [createBundledResolver(), new RecommenderPackageResolver(DEFAULT_RECOMMENDER_SERVICE_URL)],
+    isBundledTutorial
+  );
 }

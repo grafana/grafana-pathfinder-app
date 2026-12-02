@@ -74,7 +74,8 @@ import {
   resolvePackageMilestones,
 } from '../../docs-retrieval';
 import { learnMilestoneUrl } from '../../utils/learn-journey-mode';
-import { createCompositeResolver } from '../../package-engine';
+import { createCompositeResolver, createPublicCatalogResolver } from '../../package-engine';
+import { isPlayPublicCatalogHost } from '../../lib/play-public-catalog';
 
 import { ContextPanel } from './context-panel';
 import { BadgeUnlockedToast } from '../LearningPaths';
@@ -256,13 +257,13 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
       pluginConfig,
     });
 
-    // Wire the composite PackageResolver into docs-retrieval so that
-    // fetchPackageContent() and fetchPackageById() can resolve bundled and
-    // remote packages — the Tier 3/4 injection point.
-    //
     // Seed from the published global, not this surface's snapshot — the resolver is one app-wide singleton.
     const resolverConfig = window.__pathfinderPluginConfig;
-    setPackageResolver(createCompositeResolver(resolverConfig ?? pluginConfig));
+    setPackageResolver(
+      isPlayPublicCatalogHost() && !resolverConfig
+        ? createPublicCatalogResolver()
+        : createCompositeResolver(resolverConfig ?? pluginConfig)
+    );
 
     // Note: Tab restoration now happens from React component after storage is initialized
     // to avoid race condition with useUserStorage hook
