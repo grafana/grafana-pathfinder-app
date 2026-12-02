@@ -8,12 +8,15 @@
  * changes can't silently revert that fix.
  */
 
+import { parseBcp47Tag } from '../lib/guide-language';
 import {
+  PATHFINDER_ACTIVATION_PARAMS,
   PATHFINDER_PARAMS,
   buildControllerPairingHash,
   buildFullScreenRouteUrl,
   buildPathfinderShareUrl,
   parseControllerPairingHash,
+  hasAnyPathfinderParam,
   parsePathfinderDeepLink,
   shouldOpenAsLearningJourney,
   stripPathfinderParams,
@@ -35,8 +38,41 @@ describe('PATHFINDER_PARAMS', () => {
         'type',
         'pathfinderKiosk',
         'kioskRulesUrl',
+        'guideLang',
       ].sort()
     );
+  });
+});
+
+describe('guideLang link hint', () => {
+  it('is stripped with the other params but never activates the handler on its own', () => {
+    expect(PATHFINDER_ACTIVATION_PARAMS).not.toContain('guideLang');
+    expect(hasAnyPathfinderParam('?guideLang=ja')).toBe(false);
+
+    const url = new URL('https://example.com/?doc=bundled%3Afoo&guideLang=ja&keep=1');
+    stripPathfinderParams(url);
+    expect(url.search).toBe('?keep=1');
+  });
+
+  it('returns the canonical tag, never the raw value', () => {
+    expect(parsePathfinderDeepLink('?guideLang=ja').guideLang).toBe('ja');
+    expect(parsePathfinderDeepLink('?guideLang=ja-jp').guideLang).toBe('ja-JP');
+    expect(parsePathfinderDeepLink('?guideLang=ZH-hant-tw').guideLang).toBe('zh-Hant-TW');
+    expect(parsePathfinderDeepLink('').guideLang).toBeUndefined();
+  });
+
+  it.each(['', ' ', 'japanese', 'ja_JP', 'ja-', 'ja-JP-', '<script>', 'ja JP'])('ignores %p', (value) => {
+    expect(parsePathfinderDeepLink(`?guideLang=${encodeURIComponent(value)}`).guideLang).toBeUndefined();
+  });
+
+  it('ignores a well-formed tag longer than 35 characters', () => {
+    const longest = `ja-${'abcdefgh-'.repeat(3)}abcde`;
+    const tooLong = `${longest}f`;
+    expect(longest).toHaveLength(35);
+    expect(parseBcp47Tag(tooLong)).toBe(tooLong);
+
+    expect(parsePathfinderDeepLink(`?guideLang=${longest}`).guideLang).toBe(longest);
+    expect(parsePathfinderDeepLink(`?guideLang=${tooLong}`).guideLang).toBeUndefined();
   });
 });
 

@@ -1,4 +1,5 @@
 import type { ControllerPairingLaunch } from '../lib/pairing-manager';
+import { parseBcp47Tag } from '../lib/guide-language';
 import { parseKioskName } from '../lib/kiosk-attribution';
 
 /**
@@ -35,6 +36,7 @@ export const PATHFINDER_PARAMS = [
   'controllerTrack',
   'pathfinderKiosk',
   'kioskRulesUrl',
+  'guideLang',
 ] as const;
 export type PathfinderParam = (typeof PATHFINDER_PARAMS)[number];
 
@@ -85,10 +87,22 @@ export interface DeepLinkParams {
   controllerTrack?: string;
   pathfinderKiosk?: boolean;
   kioskRulesUrl?: string;
+  /** Canonical BCP 47 tag from `?guideLang=`, the one-open language hint. Invalid or overlong values drop to undefined. */
+  guideLang?: string;
 }
 
 const ALLOWED_TYPES: ReadonlySet<PathfinderDeepLinkType> = new Set(['learning-journey', 'docs', 'interactive']);
 const ALLOWED_PANEL_MODES: ReadonlySet<PathfinderDeepLinkPanelMode> = new Set(['sidebar', 'floating', 'fullscreen']);
+
+// BCP 47 asks for tags up to at least 35 characters, and parseBcp47Tag allows any number of variants.
+const MAX_GUIDE_LANG_LENGTH = 35;
+
+function parseGuideLangHint(raw: string | null): string | undefined {
+  if (raw === null || raw.length > MAX_GUIDE_LANG_LENGTH) {
+    return undefined;
+  }
+  return parseBcp47Tag(raw) ?? undefined;
+}
 
 export function parsePathfinderDeepLink(search: string): DeepLinkParams {
   const params = new URLSearchParams(search);
@@ -113,6 +127,7 @@ export function parsePathfinderDeepLink(search: string): DeepLinkParams {
     controllerTrack: params.get('controllerTrack') || undefined,
     pathfinderKiosk: params.get('pathfinderKiosk') === '1',
     kioskRulesUrl: params.get('kioskRulesUrl')?.trim() || undefined,
+    guideLang: parseGuideLangHint(params.get('guideLang')),
   };
 }
 
