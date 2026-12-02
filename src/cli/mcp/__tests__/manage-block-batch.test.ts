@@ -105,7 +105,7 @@ describe('pathfinder_manage_block batch', () => {
     expect(await blockCount()).toBe(0);
   });
 
-  it('leads with attention in display order, once, and not again in the outcome', async () => {
+  it('puts warnings and qualityHints right after status, once, with the tree summary last', async () => {
     const ack = await batch([
       add({ type: 'section', id: 'a' }),
       add({ type: 'section', id: 'b' }),
@@ -113,25 +113,25 @@ describe('pathfinder_manage_block batch', () => {
       add({ type: 'multistep', id: 'm1', content: 'One', parent: 'a' }),
     ]);
     expect(ack.status).toBe('ok');
-    expect(Object.keys(ack)[0]).toBe('attention');
+    expect(Object.keys(ack).slice(0, 3)).toEqual(['status', 'warnings', 'qualityHints']);
+    expect(Object.keys(ack).indexOf('data')).toBeGreaterThan(2);
     expect(Object.keys(ack).at(-1)).toBe('summary');
     expect(JSON.stringify(ack.data)).not.toContain('MULTISTEP_COMPOSITION_HINT');
-    expect(ack.warnings).toBeUndefined();
-    const composition = ack.attention.filter((item: Payload) => item.code === 'MULTISTEP_COMPOSITION_HINT');
-    expect(composition.map((item: Payload) => item.blockId)).toEqual(['m1', 'm2']);
-    const keys = ack.attention.map((item: Payload) => `${item.blockId}:${item.code}`);
-    expect(new Set(keys).size).toBe(keys.length);
+    const composition = ack.warnings.filter((item: Payload) => item.code === 'MULTISTEP_COMPOSITION_HINT');
+    expect(composition.map((item: Payload) => item.blockId).sort()).toEqual(['m1', 'm2']);
+    expect(ack.qualityHints.guide).toEqual([]);
   });
 
-  describe('attention', () => {
+  describe('warnings and quality hints', () => {
     const multistep = (id: string, parent?: string) =>
       add({ type: 'multistep', id, content: 'Do it', ...(parent ? { parent } : {}) });
     const step = (parent: string, reftarget: string) => ({
       operation: 'add-step',
       opts: { parent, action: 'highlight', reftarget },
     });
+    const flagged = (ack: Payload): Payload[] => [...(ack.warnings ?? []), ...(ack.qualityHints?.blocks ?? [])];
     const forBlock = (ack: Payload, blockId: string, code: string) =>
-      (ack.attention ?? []).filter((item: Payload) => item.blockId === blockId && item.code === code);
+      flagged(ack).filter((item: Payload) => item.blockId === blockId && item.code === code);
 
     it('keeps two same-code items on one block when their paths differ', async () => {
       const ack = await batch([multistep('ms'), step('ms', '[data-testid="one"]'), step('ms', '[data-testid="two"]')]);
@@ -145,7 +145,7 @@ describe('pathfinder_manage_block batch', () => {
     it('drops the warning of a block a later operation removed', async () => {
       const ack = await batch([multistep('gone'), { operation: 'remove-block', opts: { id: 'gone' } }]);
       expect(ack.status).toBe('ok');
-      expect(ack.attention ?? []).toEqual([]);
+      expect(flagged(ack)).toEqual([]);
     });
 
     it('drops the warnings of children of a removed section', async () => {
@@ -155,7 +155,7 @@ describe('pathfinder_manage_block batch', () => {
         { operation: 'remove-block', opts: { id: 'sec', cascade: true } },
       ]);
       expect(ack.status).toBe('ok');
-      expect((ack.attention ?? []).filter((item: Payload) => item.blockId === 'child')).toEqual([]);
+      expect(flagged(ack).filter((item: Payload) => item.blockId === 'child')).toEqual([]);
     });
 
     it('keeps one warning when a block is removed and re-added under the same id', async () => {
@@ -183,8 +183,8 @@ describe('pathfinder_manage_block batch', () => {
         step('ms', '[data-testid="one"]'),
         { operation: 'edit-block', opts: { id: 'ms', content: 'Changed' } },
       ]);
-      const paths = (ack.attention as Payload[]).filter((item) => item.blockId === 'ms' && item.path);
-      expect(paths.some((item) => item.path.endsWith('.reftarget'))).toBe(true);
+      const paths = (ack.warnings as Payload[]).filter((item) => item.blockId === 'ms' && item.path);
+      expect(paths.some((item) => item.path.endsWith('/reftarget'))).toBe(true);
     });
 
     it('reports warning paths at their final-tree position after an earlier sibling is removed', async () => {
@@ -194,9 +194,7 @@ describe('pathfinder_manage_block batch', () => {
         step('ms', '[data-testid="one"]'),
         { operation: 'remove-block', opts: { id: 'first' } },
       ]);
-      const paths = (ack.attention as Payload[])
-        .filter((item) => item.blockId === 'ms' && item.path)
-        .map((i) => i.path);
+      const paths = (ack.warnings as Payload[]).filter((item) => item.blockId === 'ms' && item.path).map((i) => i.path);
       expect(paths.length).toBeGreaterThan(0);
       expect(paths.every((p: string) => p.startsWith('blocks[0]'))).toBe(true);
     });
@@ -212,16 +210,9 @@ describe('pathfinder_manage_block batch', () => {
         ],
       });
       expect(ack.status).toBe('ok');
-      const warned = (ack.attention as Payload[]).filter((item) => item.code === 'UNVERIFIED_SELECTOR');
+      const warned = (ack.warnings as Payload[]).filter((item) => item.code === 'UNVERIFIED_SELECTOR');
       expect(warned).toHaveLength(1);
       expect(warned[0]?.path).toMatch(/^blocks\[0\]/);
-    });
-
-    it('caps attention at ten items and counts the rest', async () => {
-      const ack = await batch(Array.from({ length: 12 }, (_, i) => multistep(`m${i}`)));
-      expect(ack.attention).toHaveLength(10);
-      expect(ack.moreAttention).toBeGreaterThan(0);
-      expect(Object.keys(ack).at(-1)).toBe('summary');
     });
 
     it('tracks an unwarned op after a warned one, and a one-entry failure carries index 0', async () => {
@@ -236,7 +227,7 @@ describe('pathfinder_manage_block batch', () => {
       expect(failed.data).toEqual({ index: 0, operation: 'remove-block' });
     });
 
-    it('acks a one-entry batch with attention first and the tree summary last', async () => {
+    it('acks a one-entry batch with warnings first and the tree summary last', async () => {
       const ack = await batch([multistep('solo')]);
       expect(ack).toEqual(
         expect.objectContaining({
@@ -247,10 +238,9 @@ describe('pathfinder_manage_block batch', () => {
         })
       );
       expect(ack.data.results).toEqual(['0 add-block solo']);
-      expect(Object.keys(ack)[0]).toBe('attention');
+      expect(Object.keys(ack).slice(0, 2)).toEqual(['status', 'warnings']);
       expect(Object.keys(ack).at(-1)).toBe('summary');
       expect(forBlock(ack, 'solo', 'MULTISTEP_COMPOSITION_HINT')).toHaveLength(1);
-      expect(ack.warnings).toBeUndefined();
     });
 
     it('runs a batch in stateless mode, echoing the artifact and leaving it unchanged on failure', async () => {

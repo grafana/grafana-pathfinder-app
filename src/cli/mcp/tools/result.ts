@@ -21,12 +21,11 @@
  * from argv-shaped hints; see `authoring_start`'s `interfaceContract`.
  */
 
-import type { ContentJson } from '../../../types/package.types';
 import type { TreeNode } from '../../utils/package-io';
 import { ARTIFACT_ETAG_FIELD, computeArtifactEtag } from '../../utils/etag';
 import { type CommandOutcome, renderMachineJson } from '../../utils/output';
 import { spellOutcome } from '../../utils/param-spelling';
-import { MAX_ATTENTION, buildAttention, type LocatedWarning } from '../lib/attention';
+import type { LocatedWarning } from '../lib/warning-tracking';
 import type { QualityHints } from '../lib/quality-hints';
 import { type ConcurrentModificationResult, type SessionTooLargeResult } from './state-bridge';
 
@@ -116,10 +115,9 @@ export function outcomeResult(
   return textResult(renderMachineJson(payload), outcome.status === 'error');
 }
 
-/** Agents truncate long results, so `attention` leads and the tree `summary` trails. A session ack never carries the artifact body. */
+/** Agents truncate long results, so `warnings` and `qualityHints` follow `status` and the tree `summary` trails. A session ack never carries the artifact body. */
 export function mutationAckResult(
   outcome: CommandOutcome,
-  content: ContentJson,
   qualityHints: QualityHints | undefined,
   tail: {
     sessionToken?: string;
@@ -135,18 +133,18 @@ export function mutationAckResult(
     summary: _outcomeSummary,
     ...rest
   } = sanitizeOutcomeForMcp(outcome) as CommandOutcome & { warnings?: LocatedWarning[]; summary?: unknown };
-  const all = status === 'ok' ? buildAttention(warnings ?? [], qualityHints, content) : [];
-  const attention = all.slice(0, MAX_ATTENTION);
+  const ok = status === 'ok';
   const payload: Record<string, unknown> = {
-    ...(attention.length > 0 ? { attention } : {}),
-    ...(all.length > attention.length ? { moreAttention: all.length - attention.length } : {}),
-    ...(status === 'ok' ? { ...rest, status } : { status, ...rest }),
+    status,
+    ...(ok && warnings?.length ? { warnings } : {}),
+    ...(ok && qualityHints ? { qualityHints } : {}),
+    ...rest,
     ...(sessionToken !== undefined ? { sessionToken } : {}),
     ...(generation !== undefined ? { generation } : {}),
     ...(artifact ? { artifact: { ...artifact, [ARTIFACT_ETAG_FIELD]: computeArtifactEtag(artifact) } } : {}),
     summary,
   };
-  return textResult(renderMachineJson(payload), status === 'error');
+  return textResult(renderMachineJson(payload), !ok);
 }
 
 // ── Error wire shapes ────────────────────────────────────────────────────

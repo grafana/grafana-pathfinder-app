@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { getVerifiedSelectors } from '../../utils/step-index/cache';
 import { mutationQualityHints } from '../lib/quality-hints';
 import { dropVerifiedSelectorWarnings } from '../lib/unverified-selector';
-import { trackWarnings, type LocatedWarning } from '../lib/attention';
+import { trackWarnings, type LocatedWarning } from '../lib/warning-tracking';
 import { readPackage } from '../../utils/package-io';
 
 import { parseCommandInput, variantNames, type CommandSpec } from '../../contracts';
@@ -229,7 +229,7 @@ async function dispatchMutation(
         r.generation === undefined
           ? undefined
           : mutationQualityHints(r.before, r.artifact.content, getVerifiedSelectors(), r.kind);
-      return mutationAckResult(r.outcome, r.artifact.content, qualityHints, {
+      return mutationAckResult(r.outcome, qualityHints, {
         sessionToken: token,
         generation: r.generation,
         summary: r.summary,
@@ -247,7 +247,7 @@ async function dispatchMutation(
       result.outcome.status === 'ok'
         ? mutationQualityHints(result.before, result.artifact.content, getVerifiedSelectors())
         : undefined;
-    return mutationAckResult(result.outcome, result.artifact.content, qualityHints, {
+    return mutationAckResult(result.outcome, qualityHints, {
       artifact: result.artifact,
       summary: result.summary,
     });
@@ -454,7 +454,7 @@ export function registerMutationTools(
         'Adds append under the parent (reorder = remove-block + add-block). Duplicate ids → DUPLICATE_ID.',
         'Steps, choices, and hints are not individually editable or removable; cascade-remove their parent block and rebuild it instead.',
         "Call pathfinder_help({ command: <operation> }) with an entry's `operation` for the `opts` interface; for add-block, call help again with the chosen block type as `subcommand`.",
-        'Returns a session ack (or the updated artifact in stateless mode). Read its `attention` list first: every warning and quality hint, with the `blockId` to fix. They never fail an edit.',
+        'Returns a session ack (or the updated artifact in stateless mode). Read its `warnings` and `qualityHints` first, each with the `blockId` to fix. They never fail an edit.',
       ].join(' '),
       // Deliberately NOT destructive: MCP hints are per-tool (no per-operation
       // hints), and every operation here mutates an in-flight authoring
