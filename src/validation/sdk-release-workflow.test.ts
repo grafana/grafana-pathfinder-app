@@ -16,23 +16,19 @@ type Workflow = {
   on: { workflow_dispatch: { inputs: Record<string, { default?: unknown }> } };
   jobs: {
     cd: { if?: string; with: Record<string, unknown> & { branch: string } };
-  } & Record<
-    `backend-${string}`,
-    {
+    'update-plugin-version': {
       if: string;
-      needs: string | string[];
-      environment?: string;
-      env: { TARGET: string };
+      strategy?: unknown;
       steps: Array<{
         run?: string;
         with?: { workflow_template: string; parameters: string; namespace: string; instance: string };
       }>;
-    }
-  >;
+    };
+  };
 };
 
 const workflow = load(readFileSync(resolve(__dirname, '../../.github/workflows/publish.yml'), 'utf8')) as Workflow;
-const backend = workflow.jobs['backend-dev'];
+const backend = workflow.jobs['update-plugin-version'];
 const defaults: Inputs = {
   environment: 'dev',
   'docs-only': false,
@@ -46,19 +42,17 @@ function evaluate(
   result: string,
   cancelled = false,
   environment = '',
-  ref = 'main',
-  devResult = 'success'
+  ref = 'main'
 ) {
   const code = expression
     .trim()
-    .replaceAll('needs.backend-dev', "needs['backend-dev']")
     .replace(/^\$\{\{\s*|\s*\}\}$/g, '')
     .replace(/inputs\.([a-z][a-z0-9-]*)/g, (_, name: string) => `inputs[${JSON.stringify(name)}]`);
   return runInNewContext(code, {
     inputs,
     github: { ref_name: ref },
-    needs: { cd: { result }, 'backend-dev': { result: devResult } },
-    env: { TARGET: environment },
+    needs: { cd: { result } },
+    matrix: { environment },
     cancelled: () => cancelled,
     fromJSON: JSON.parse,
     format: (value: string, ...args: string[]) =>
@@ -76,7 +70,7 @@ describe('SDK release workflow', () => {
   const dispatches: Array<[string, Partial<Inputs>, string, boolean, string[], string]> = [
     ['dev main', {}, 'success', false, ['dev'], 'main'],
     ['ops', { environment: 'ops' }, 'success', false, ['ops'], 'main'],
-    ['production', { environment: 'prod' }, 'success', false, ['dev', 'ops', 'prod'], 'main'],
+    ['production', { environment: 'prod' }, 'success', false, ['prod'], 'main'],
     ['dev branch', {}, 'success', false, ['dev'], 'codex/release-v3-sdk'],
     ['ops branch', { environment: 'ops' }, 'success', false, ['ops'], 'codex/release-v3-sdk'],
     ['docs only', { 'docs-only': true }, 'success', false, [], 'main'],
@@ -96,19 +90,7 @@ describe('SDK release workflow', () => {
     '%s selects only the intended backend targets',
     (_, overrides, result, cancelled, expected, ref) => {
       const inputs = { ...defaults, ...overrides };
-      const published = result === 'success' && !cancelled;
-      const dev = published && evaluate(backend.if, inputs, result);
-      const ops = evaluate(
-        workflow.jobs['backend-ops'].if,
-        inputs,
-        result,
-        cancelled,
-        '',
-        ref,
-        dev ? 'success' : 'skipped'
-      );
-      const prod = ops && evaluate(workflow.jobs['backend-prod'].if, inputs, result);
-      const targets = [dev && 'dev', ops && 'ops', prod && 'prod'].filter(Boolean);
+      const targets = evaluate(backend.if, inputs, result, cancelled, '', ref) ? [inputs.environment] : [];
       expect(targets).toEqual(expected);
     }
   );
@@ -128,15 +110,12 @@ describe('SDK release workflow', () => {
     expect(publish).toBe(true);
   });
 
-  it.each(['dev', 'ops', 'prod'])('routes %s to its own template with the published version', (environment) => {
-    const job = workflow.jobs[`backend-${environment}`];
-    expect(job.env.TARGET).toBe(environment);
-    const trigger = job.steps.find((step) => step.with?.workflow_template)?.with;
-    expect(trigger).toBeDefined();
-    expect(evaluate(trigger!.workflow_template, defaults, 'success', false, environment)).toBe(
-      `grafana-pathfinder-app${environment === 'dev' ? '' : `-${environment}`}`
-    );
-    expect(trigger!.parameters).toContain('dockertag=${{ fromJSON(needs.cd.outputs.plugin).version }}');
+  it('submits one Argo rollout with the selected target and published version', () => {
+    const trigger = backend.steps.find((step) => step.with?.workflow_template)?.with;
+    expect(backend.strategy).toBeUndefined();
+    expect(trigger?.workflow_template).toBe('grafana-pathfinder-app-rollout');
+    expect(trigger?.parameters).toContain('target=${{ inputs.environment }}');
+    expect(trigger?.parameters).toContain('dockertag=${{ fromJSON(needs.cd.outputs.plugin).version }}');
     expect(trigger!.namespace).toBe('appplugins-cd');
     expect(trigger!.instance).toBe('ops');
   });
@@ -163,17 +142,7 @@ describe('SDK release workflow', () => {
     expect(result.status === 0).toBe(expected);
   });
 
-  it('requires verification before each promotion', () => {
-    const ops = workflow.jobs['backend-ops'];
-    const prod = workflow.jobs['backend-prod'];
-    expect(backend.needs).toBe('cd');
-    expect(ops.needs).toEqual(['cd', 'backend-dev']);
-    expect(ops.environment).toBe('verify-dev-backend');
-    expect(prod.needs).toEqual(['cd', 'backend-ops']);
-    expect(prod.environment).toBe('verify-ops-backend');
-    for (const result of ['failure', 'cancelled', 'skipped']) {
-      expect(evaluate(ops.if, { ...defaults, environment: 'prod' }, 'success', false, '', 'main', result)).toBe(false);
-    }
+  it('keeps frontend auto-merge', () => {
     expect(workflow.jobs.cd.with['auto-merge-environments']).toBe('dev,ops');
   });
 });

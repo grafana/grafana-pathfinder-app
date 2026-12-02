@@ -55,17 +55,16 @@ jobs:
       # TODO: add here any other CI custom inputs you may need:
       #   https://enghub.grafana-ops.net/docs/default/component/grafana-plugins-platform/plugins-ci-github-actions/010-plugins-ci-github-actions/#customizing-the-workflows-with-inputs
 
-  backend-dev:
-    name: Update Dev SDK backend
+  # Backend pins and manifests advance through the existing appplugins-cd PR updater.
+  update-plugin-version:
+    name: Start SDK backend rollout (${{ inputs.environment }})
     needs: cd
-    if: ${{ !inputs.docs-only && !inputs.frontend-only && inputs.environment != 'ops' }}
+    if: ${{ !cancelled() && needs.cd.result == 'success' && !inputs.docs-only && !inputs.frontend-only }}
     runs-on: ubuntu-latest
-    permissions: &backend-permissions
+    permissions:
       contents: read
       id-token: write
-    env:
-      TARGET: dev
-    steps: &backend-steps
+    steps:
       - name: Validate the published version
         shell: bash
         env:
@@ -82,32 +81,8 @@ jobs:
         with:
           instance: ops
           namespace: appplugins-cd
-          workflow_template: ${{ env.TARGET == 'dev' && 'grafana-pathfinder-app' || format('grafana-pathfinder-app-{0}', env.TARGET) }}
+          workflow_template: grafana-pathfinder-app-rollout
           parameters: |
+            target=${{ inputs.environment }}
             dockertag=${{ fromJSON(needs.cd.outputs.plugin).version }}
             prCommentContext= Triggered by ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}.
-
-  backend-ops:
-    name: Verify Dev before updating Ops SDK backend
-    needs: [cd, backend-dev]
-    if: >-
-      ${{ !cancelled() && needs.cd.result == 'success' && !inputs.docs-only && !inputs.frontend-only &&
-          ((inputs.environment == 'ops' && needs.backend-dev.result == 'skipped') ||
-           (inputs.environment == 'prod' && needs.backend-dev.result == 'success')) }}
-    environment: verify-dev-backend
-    runs-on: ubuntu-latest
-    permissions: *backend-permissions
-    env:
-      TARGET: ops
-    steps: *backend-steps
-
-  backend-prod:
-    name: Verify Ops before updating Prod SDK backend
-    needs: [cd, backend-ops]
-    if: ${{ inputs.environment == 'prod' }}
-    environment: verify-ops-backend
-    runs-on: ubuntu-latest
-    permissions: *backend-permissions
-    env:
-      TARGET: prod
-    steps: *backend-steps
