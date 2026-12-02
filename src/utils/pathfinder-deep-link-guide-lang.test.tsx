@@ -166,6 +166,15 @@ describe('guideLang link hint', () => {
     expect(getGuideLanguageState().override).toBeNull();
   });
 
+  it('drops the hint on a fullscreen link, whose launch FullScreenPanel skips', async () => {
+    await followLink('?doc=bundled%3Aguide-b&panelMode=fullscreen&guideLang=ja');
+
+    expect(launches).toHaveLength(1);
+    expect(getGuideLanguageState().override).toBeNull();
+    const guideC = renderHook(() => useGuideLanguage({ guideKey: 'guide-c' }));
+    expect(guideC.result.current).toMatchObject({ override: null, overrideFromLink: false });
+  });
+
   it('does nothing for a hint without a guide link', async () => {
     expect(await followLink('?guideLang=ja')).toBe(false);
     expect(getGuideLanguageState().override).toBeNull();

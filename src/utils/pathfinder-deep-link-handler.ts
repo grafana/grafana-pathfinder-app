@@ -124,7 +124,8 @@ export function handlePathfinderDeepLink(deps: DeepLinkHandlerDeps): boolean {
     pageParam,
     typeParam,
     docOpenSource,
-    guideLang: deepLink.guideLang,
+    // FullScreenPanel opens the doc itself and skips this launch, so its override would wait for the next guide.
+    guideLang: panelModeParam === 'fullscreen' ? undefined : deepLink.guideLang,
   };
 
   import('./find-doc-page')
