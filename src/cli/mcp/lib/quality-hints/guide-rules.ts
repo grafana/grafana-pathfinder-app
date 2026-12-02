@@ -39,18 +39,23 @@ export const GUIDE_SUITE = suite('guide', 'guide', [
     code: 'CALLOUTS_PER_TOPIC',
     check: (content) => {
       const flags: Flag[] = [];
-      let callouts = 0;
+      const callouts = new Map<unknown, number>();
       for (const { block, path, ancestors } of walk(content.blocks)) {
-        if (ancestors.length === 0 && block.type === 'markdown' && H2_LINE.test(block.content)) {
-          callouts = 0;
+        const scope = ancestors.filter((ancestor) => ancestor.type === 'section').pop() ?? null;
+        if (block.type === 'markdown' && H2_LINE.test(block.content)) {
+          callouts.set(scope, 0);
         }
-        if (block.type === 'callout' && ++callouts > MAX_CALLOUTS_PER_TOPIC) {
-          flags.push({ blockId: block.id, path });
+        if (block.type === 'callout') {
+          const count = (callouts.get(scope) ?? 0) + 1;
+          callouts.set(scope, count);
+          if (count > MAX_CALLOUTS_PER_TOPIC) {
+            flags.push({ blockId: block.id, path });
+          }
         }
       }
       return flags;
     },
-    steer: `Keep to ${MAX_CALLOUTS_PER_TOPIC} callout per \`##\` topic; merge or drop the extra.`,
+    steer: `Keep to ${MAX_CALLOUTS_PER_TOPIC} callout per section or \`##\` topic; merge or drop the extra.`,
   },
   {
     code: 'UNANCHORED_FIRST_STEP',

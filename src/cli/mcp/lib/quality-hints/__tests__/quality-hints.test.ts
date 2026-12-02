@@ -186,6 +186,38 @@ describe('guide rules', () => {
     expect(guideCodes(split)).not.toContain('CALLOUTS_PER_TOPIC');
   });
 
+  describe('CALLOUTS_PER_TOPIC scopes', () => {
+    const flagged = (content: ContentJson) =>
+      guideHints(content)
+        .filter((h) => h.code === 'CALLOUTS_PER_TOPIC')
+        .map((h) => h.blockId);
+
+    it('counts each section on its own', () => {
+      const content = guide(md('# T'), section('A', callout('c1')), section('B', callout('c2')), md('end'));
+      expect(flagged(content)).toEqual([]);
+    });
+
+    it('starts a new topic at a ## inside a section', () => {
+      const content = guide(md('# T'), section('S', md('## A'), callout('c1'), md('## B'), callout('c2')), md('end'));
+      expect(flagged(content)).toEqual([]);
+    });
+
+    it('flags a second callout in one section with no ## between', () => {
+      const content = guide(md('# T'), section('S', callout('c1'), callout('c2')), md('end'));
+      expect(flagged(content)).toEqual(['c2']);
+    });
+
+    it('keeps top-level ## topics as before', () => {
+      expect(flagged(guide(md('# T'), md('## A'), callout('c1'), md('## B'), callout('c2'), md('end')))).toEqual([]);
+      expect(flagged(guide(md('# T'), md('## A'), callout('c1'), callout('c2'), md('end')))).toEqual(['c2']);
+    });
+
+    it('does not count a top-level callout after a section against the section', () => {
+      const content = guide(md('# T'), section('S', callout('c1')), callout('c2'), md('end'));
+      expect(flagged(content)).toEqual([]);
+    });
+  });
+
   it('UNANCHORED_FIRST_STEP', () => {
     expect(guideCodes(guide(md('# T'), interactive({ requirements: [] })))).toContain('UNANCHORED_FIRST_STEP');
     expect(guideCodes(guide(md('# T'), interactive({ action: 'navigate', requirements: [] })))).not.toContain(
