@@ -10,8 +10,6 @@ export { suite } from './suite';
 export type { GuideKind } from './suite';
 export { KindSchema, RequiredKindSchema } from './kind-schema';
 
-export const MAX_HINTS = 5;
-
 /** Stateless only: a session always carries the kind `pathfinder_create_package` required, and no stateless call is ever gated. */
 const KIND_NOT_GIVEN = {
   code: 'KIND_NOT_GIVEN',
@@ -35,7 +33,6 @@ export interface GuideHint {
 export interface QualityHints {
   guide: GuideHint[];
   blocks: BlockHint[];
-  more?: number;
 }
 
 const SUB_PATH_TOKEN = /([^.[\]]+)|\[(\d+)\]/g;
@@ -105,10 +102,7 @@ export function mutationQualityHints(
   const added = keyedBlockHints(after, verifiedSelectors)
     .filter(({ key }) => !seen.has(key))
     .map(({ hint }) => hint);
-  const more = added.length - MAX_HINTS;
-  return added.length === 0
-    ? undefined
-    : { guide: [], blocks: added.slice(0, MAX_HINTS), ...(more > 0 ? { more } : {}) };
+  return added.length === 0 ? undefined : { guide: [], blocks: added };
 }
 
 export function currentQualityHints(

@@ -1,6 +1,6 @@
 import type { JsonBlock } from '../../../../../types/json-guide.types';
 import type { ContentJson } from '../../../../../types/package.types';
-import { MAX_HINTS, blockHints, currentQualityHints, guideHints, mutationQualityHints, type GuideKind } from '../index';
+import { blockHints, currentQualityHints, guideHints, mutationQualityHints, type GuideKind } from '../index';
 
 const guide = (...blocks: unknown[]): ContentJson => ({ id: 'g', title: 'G', blocks }) as unknown as ContentJson;
 const md = (content: string, id = 'md'): JsonBlock => ({ type: 'markdown', id, content }) as JsonBlock;
@@ -332,11 +332,11 @@ describe('runner', () => {
     });
   });
 
-  it('caps the list and counts what it cut', () => {
+  it('returns every hint the edit introduced', () => {
     const noisy = guide(...Array.from({ length: 8 }, (_, i) => ({ ...interactive({ action: 'noop' }), id: `n${i}` })));
     const hints = mutationQualityHints(guide(), noisy);
-    expect(hints?.blocks).toHaveLength(MAX_HINTS);
-    expect(hints?.more).toBe(blockHints(noisy).length - MAX_HINTS);
+    expect(hints?.blocks).toHaveLength(blockHints(noisy).length);
+    expect(hints?.blocks.length).toBeGreaterThan(5);
   });
 
   it('returns the full current list with guide hints first and no cap', () => {
@@ -347,6 +347,6 @@ describe('runner', () => {
     const hints = currentQualityHints(noisy);
     expect(Object.keys(hints ?? {})).toEqual(['guide', 'blocks']);
     expect(hints?.guide.map((h) => h.code)).toContain('KIND_NOT_GIVEN');
-    expect(hints?.blocks.length).toBeGreaterThan(MAX_HINTS);
+    expect(hints?.blocks.length).toBeGreaterThan(5);
   });
 });

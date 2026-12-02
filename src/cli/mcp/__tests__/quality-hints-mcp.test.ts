@@ -111,7 +111,6 @@ describe('quality hints over MCP', () => {
     }
     const validated = await call('pathfinder_validate', { sessionToken: TOKEN });
     expect(validated.qualityHints.blocks.length).toBeGreaterThan(5);
-    expect(validated.qualityHints.more).toBeUndefined();
   });
 
   it('validate reads the kind declared at creation and flags a quiz-less guide that stays valid', async () => {
@@ -217,9 +216,8 @@ describe('quality hints over MCP', () => {
     }));
     const finalized = await call('pathfinder_finalize_for_app_platform', { sessionToken: TOKEN, keep });
     expect(finalized.status).toBe('ready');
-    const { blocks, guide, more } = finalized.qualityHints;
+    const { blocks, guide } = finalized.qualityHints;
     expect(blocks.length + guide.length).toBeGreaterThan(5);
-    expect(more).toBeUndefined();
   });
 
   describe('UNVERIFIED_SELECTOR', () => {
