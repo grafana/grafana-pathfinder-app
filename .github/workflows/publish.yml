@@ -42,6 +42,7 @@ jobs:
       pull-requests: read
     with:
       branch: ${{ github.ref_name }}
+      plugin-version-suffix: ${{ github.ref_name == 'main' && inputs.environment != 'prod' && format('build.{0}.{1}', github.run_id, github.run_attempt) || '' }}
       environment: ${{ inputs.environment }}
       docs-only: ${{ inputs.docs-only }}
       scopes: universal

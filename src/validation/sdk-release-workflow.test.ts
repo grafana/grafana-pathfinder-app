@@ -42,7 +42,9 @@ function evaluate(
   result: string,
   cancelled = false,
   environment = '',
-  ref = 'main'
+  ref = 'main',
+  runId = '101',
+  attempt = '1'
 ) {
   const code = expression
     .trim()
@@ -50,7 +52,7 @@ function evaluate(
     .replace(/inputs\.([a-z][a-z0-9-]*)/g, (_, name: string) => `inputs[${JSON.stringify(name)}]`);
   return runInNewContext(code, {
     inputs,
-    github: { ref_name: ref },
+    github: { ref_name: ref, run_id: runId, run_attempt: attempt },
     needs: { cd: { result } },
     matrix: { environment },
     cancelled: () => cancelled,
@@ -99,6 +101,17 @@ describe('SDK release workflow', () => {
 
   it.each(['main', 'codex/release-v3-sdk', 'v3.0.0'])('builds the selected workflow ref %s', (ref) => {
     expect(evaluate(workflow.jobs.cd.with.branch, defaults, 'success', false, '', ref)).toBe(ref);
+  });
+
+  it.each([
+    ['dev', 'main', '101', '1', 'build.101.1'],
+    ['ops', 'main', '102', '1', 'build.102.1'],
+    ['ops', 'main', '102', '2', 'build.102.2'],
+    ['prod', 'main', '103', '1', ''],
+    ['dev', 'release/trial', '104', '1', ''],
+  ])('selects the version suffix for %s on %s (run %s, attempt %s)', (environment, ref, runId, attempt, expected) => {
+    const suffix = workflow.jobs.cd.with['plugin-version-suffix'] as string;
+    expect(evaluate(suffix, { ...defaults, environment }, 'success', false, '', ref, runId, attempt)).toBe(expected);
   });
 
   it('defaults to deploying both frontend and backend', () => {

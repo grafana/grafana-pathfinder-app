@@ -14,7 +14,7 @@ Cloud plugin promotion and rollback are governed by the [deployment_tools releas
 
 `package.json` owns the plugin semantic version; keep lockfile version entries and changelog aligned using the repository's release-prep workflow. `src/plugin.json` contains `%VERSION%`, replaced during the build. Prepare a reviewed new version for a fix rather than replacing a published artifact.
 
-Shared CD normally leaves the main-branch version unsuffixed, uses a commit suffix for other branches, and applies special prod-canary suffix behavior. Do not assume all dev builds have a suffix: inspect the resolved commit and published version in the run. **Use workflow from** selects both the workflow and the source to build; select `main` for production and verify the resulting tag SHA.
+To stage a release from `main`, select **main** in **Use workflow from** and dispatch **dev**, then **ops** when ready. Each dispatch builds the current source. Each Dev or Ops build from main publishes as `<version>+build.<run ID>.<attempt>`, including retries of the build. Check the resolved commit at each stage and repeat validation if main advances. When ready, dispatch **prod** once with a fresh package version. Prod publishes the plain version to all three catalogs. Trial branches keep the shared workflow's versioning rules.
 
 ## Release process steps
 
