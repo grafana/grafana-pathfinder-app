@@ -73,6 +73,7 @@ import {
   isPackageContentUrl,
   resolvePackageMilestones,
 } from '../../docs-retrieval';
+import { learnMilestoneUrl } from '../../utils/learn-journey-mode';
 import { createCompositeResolver } from '../../package-engine';
 
 import { ContextPanel } from './context-panel';
@@ -474,6 +475,9 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     if (isPackageContentUrl(url)) {
       return this.openDocsPage(url, title, options);
     }
+    if (this._tabRestorePromise) {
+      await this._tabRestorePromise.catch(() => undefined);
+    }
     // Honour an explicit options.source by recording it first, so any
     // legacy stash is overwritten and we have a single source of truth for
     // the drain below.
@@ -652,11 +656,19 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
 
         const updatedTab = this.finishTabSuccess(tabId, (tab) => {
           const title = titleFromLoadedContent(tab, url, content);
-          return { content, currentUrl: url, ...(title ? { title } : {}) };
+          return {
+            content,
+            currentUrl: learnMilestoneUrl(content.metadata.learningJourney) ?? url,
+            ...(title ? { title } : {}),
+          };
         });
 
         // Completion readers key journey progress by the cover URL.
-        if (updatedTab?.type === 'learning-journey' && updatedTab.content) {
+        if (
+          updatedTab?.type === 'learning-journey' &&
+          updatedTab.content &&
+          !updatedTab.content.metadata.learningJourney?.hasUnavailableMilestones
+        ) {
           const progress = getJourneyProgress(updatedTab.content);
           const completionKey = updatedTab.content.metadata.learningJourney?.baseUrl || updatedTab.baseUrl;
           setJourneyCompletionPercentage(
@@ -999,6 +1011,9 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
   }
 
   public async openDocsPage(url: string, title?: string, options?: OpenDocsOptions): Promise<string> {
+    if (this._tabRestorePromise) {
+      await this._tabRestorePromise.catch(() => undefined);
+    }
     const { source, skipReadyToBegin, packageInfo, preparedContent, explicitGuideId } = options ?? {};
 
     // Make the launch source explicit at the call site if provided. This

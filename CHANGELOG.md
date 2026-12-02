@@ -1,5 +1,30 @@
 # Changelog
 
+## 3.0.0
+
+### Changed
+
+- Interactive learning now uses the Grafana App SDK to read and save organization settings, custom guides, assignments, and completion records. The existing records and permissions carry forward. Learners can continue their guides, and authors can open and edit existing guides without exporting or importing them. (#2404, #2405, #2407)
+- Administrators who use server-backed features need working SDK routes on their Grafana instance. On self-managed instances without SDK registration, bundled guides, the public recommendations feed, and plugin configuration settings remain available. The minimum supported Grafana version remains 13.1. (#2405)
+- Guide highlights are easier to see against light and dark backgrounds and respect reduced-motion preferences. (#2573)
+
+### Added
+
+- Featured guides can appear together under a named heading in the sidebar. (#2483)
+- On stacks with achievements enabled, learners can see earned badges, tier changes, and progress in the learning hub. (#2330)
+- Guide authors can find verified steps and selectors through MCP. The CLI can assign stable block IDs, rename their references, and keep translation files in sync. Validation reports stale translations, orphaned keys, and unsupported fields. (#2481, #2486, #2493, #2510, #2519, #2556, #2562, #2570)
+
+### Fixed
+
+- The editor keeps your local draft when someone deletes the saved guide. Conditional workflows keep their completion state until reset, and the final instruction closes when you perform the last action. (#2508, #2366, #2495)
+- Concurrent browser tabs reconcile saved progress. Grafana Learn records a completed step within its own journey, and achievement retries retain earned tiers without counting the same event twice. (#2494, #2523, #2463)
+- Personal backend responses tell caches to keep them out of shared storage. (#2522)
+- Package validation and MCP finalization reject guides with no blocks, preventing empty guides from being published. Empty drafts and path or journey containers remain supported. (#2580)
+
+### Chore
+
+- Plugin releases submit frontend and SDK backend rollouts by default for dev, ops and production, including dev branch builds. The release form uses the selected workflow branch as the source and provides a frontend-only option, off by default, to skip backend deployment. Automatic ops and production backend updates require the corresponding deployment tools templates and trigger permissions. (#2585)
+
 ## 2.30.0
 
 ### Added

@@ -222,6 +222,25 @@ describe('MCP server', () => {
     }
   });
 
+  it('steers reftarget away from English UI text in the step schemas and the interactive rules', async () => {
+    const { client, close } = await spinUp();
+    try {
+      const ctx = await callTool(client, 'pathfinder_authoring_start');
+      const guidance = [
+        (ctx.interactiveRules as string[]).join('\n'),
+        JsonStepSchema.shape.reftarget.description,
+        JsonInteractiveBlockSchema.shape.reftarget.description,
+      ];
+      for (const text of guidance) {
+        expect(text).toContain('Prefer a `grafana:` selector path');
+        expect(text).toContain('not allowed in a guide that ships a translation');
+        expect(text).not.toMatch(/with the visible button text/i);
+      }
+    } finally {
+      await close();
+    }
+  });
+
   it('describes every tool with a use-case-led opener so MCP clients can route on description-time hints (issue #7)', async () => {
     const { client, close } = await spinUp();
     try {
@@ -648,7 +667,7 @@ describe('MCP server', () => {
       expect(requiredByType?.input).not.toContain('variable-name');
 
       // Buckets follow declared roles: `id` is the address, requiredness rides on the
-      // parameter rather than the bucket, and `orphanChildren` is withheld.
+      // parameter rather than the bucket, and `orphanChildren` and `pruneTranslations` are withheld.
       const remove = await callTool(client, 'pathfinder_help', { command: 'remove-block' });
       expect(remove.addressing).toEqual(
         expect.arrayContaining([expect.objectContaining({ name: 'id', required: true })])
@@ -661,7 +680,7 @@ describe('MCP server', () => {
         ...(remove.optional as Array<{ name: string }>),
         ...((remove.addressing as Array<{ name: string }> | undefined) ?? []),
       ].map((parameter) => parameter.name);
-      for (const withheld of ['dir', 'orphanChildren']) {
+      for (const withheld of ['dir', 'orphanChildren', 'pruneTranslations']) {
         expect(removeParameters).not.toContain(withheld);
       }
 

@@ -68,6 +68,8 @@ export interface PackageValidationResult {
 export interface PackageValidationOptions {
   strict?: boolean;
   snippetCatalogIds?: ReadonlySet<string>;
+  /** Report stale translations as warnings in `messages` instead of errors. */
+  allowStaleTranslations?: boolean;
 }
 
 /**
@@ -192,6 +194,7 @@ export function validatePackage(packageDir: string, options: PackageValidationOp
     content: content as ContentJson,
     manifest: validManifest,
     sidecars: readPackageSidecars(packageDir),
+    allowStaleTranslations: options.allowStaleTranslations,
   });
   errors.push(...sidecarResult.errors);
   messages.push(...sidecarResult.messages);
@@ -199,6 +202,15 @@ export function validatePackage(packageDir: string, options: PackageValidationOp
   // --- Asset reference validation ---
 
   validateAssetReferences(contentRaw, assetsDir, warnings);
+
+  const isKnownGuide = !fs.existsSync(manifestPath) || validManifest?.type === 'guide';
+  if (isKnownGuide && content.blocks.length === 0) {
+    errors.push({
+      message: `Package "${packageId}" of type "guide" needs at least one block`,
+      path: ['content.json', 'blocks'],
+      code: 'empty_guide_blocks',
+    });
+  }
 
   const isValid = errors.length === 0 && (contentResult?.isValid ?? true);
 

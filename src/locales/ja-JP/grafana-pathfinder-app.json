@@ -109,6 +109,10 @@
     "body": "",
     "title": ""
   },
+  "learnJourney": {
+    "sectionFallbackTitle": "",
+    "stepFallbackTitle": ""
+  },
   "markComplete": {
     "completed": "",
     "guideButton": "",
