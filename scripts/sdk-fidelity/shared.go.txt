@@ -37,9 +37,10 @@ func TestFrozenFidelityWrites(t *testing.T) {
 			store := newFakeAttemptStore()
 			assignment := &fidelityAssignmentState{ResourceVersion: "7"}
 			rows := []any{}
-			start := time.Now().Truncate(time.Second)
+			start := time.Now().UTC().Truncate(time.Second)
+			clientTime := start.Format(time.RFC3339)
 			for _, step := range scenario.Steps {
-				bodyInput := map[string]any{"guideSource": "bundled", "guideId": "first-dashboard", "guideTitle": "First dashboard", "guideCategory": "interactive", "pathId": "", "completionPercent": step.Percent, "source": "objectives", "completedAt": "2026-11-01T00:00:00Z", "attemptStartedAt": "2026-11-01T00:00:00Z", "platform": "cloud", "idempotencyKey": "evt-default", "attemptId": "frozen-attempt"}
+				bodyInput := map[string]any{"guideSource": "bundled", "guideId": "first-dashboard", "guideTitle": "First dashboard", "guideCategory": "interactive", "pathId": "", "completionPercent": step.Percent, "source": "objectives", "completedAt": clientTime, "attemptStartedAt": clientTime, "platform": "cloud", "idempotencyKey": "evt-default", "attemptId": "frozen-attempt"}
 				response := fidelityWrite(t, store, step, bodyInput, assignment)
 				if assignment.Writes > 2 || (assignment.Writes < 2 && assignment.Satisfied) || (assignment.Writes == 2 && !assignment.Satisfied) {
 					t.Fatalf("invalid assignment repair state: %+v", assignment)
@@ -60,6 +61,19 @@ func TestFrozenFidelityWrites(t *testing.T) {
 						t.Fatalf("invalid server timestamp: %v", spec["recordedAt"])
 					}
 					spec["recordedAt"] = "<validated-server-time>"
+					// Normalize only timestamps verified against the submitted values to retain the frozen transcript.
+					if completedAt, exists := spec["completedAt"]; exists {
+						if completedAt != clientTime {
+							t.Fatalf("persisted completedAt = %v, want %s", completedAt, clientTime)
+						}
+						spec["completedAt"] = "2026-11-01T00:00:00Z"
+					}
+					metadata := object.(map[string]any)["metadata"].(map[string]any)
+					annotations := metadata["annotations"].(map[string]any)
+					if annotations["pathfinder.grafana.com/attempt-started-at"] != clientTime {
+						t.Fatalf("persisted attempt start = %v, want %s", annotations, clientTime)
+					}
+					annotations["pathfinder.grafana.com/attempt-started-at"] = "2026-11-01T00:00:00Z"
 					if spec["userId"] != "user:abc" {
 						t.Fatal("untrusted identity persisted")
 					}

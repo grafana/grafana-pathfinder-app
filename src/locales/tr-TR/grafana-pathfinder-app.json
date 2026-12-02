@@ -126,6 +126,10 @@
     "body": "Etkileşimli kılavuzlar, Grafana'yı adım adım öğrenmenize yardımcı olur. \"Göster\" kullanılacak denetimi vurgular, \"Yap\" ise adımı sizin yerinize gerçekleştirir.",
     "title": "Yaparak öğrenin"
   },
+  "learnJourney": {
+    "sectionFallbackTitle": "",
+    "stepFallbackTitle": ""
+  },
   "markComplete": {
     "completed": "Tamamlandı",
     "guideButton": "Tamamlandı olarak işaretle",

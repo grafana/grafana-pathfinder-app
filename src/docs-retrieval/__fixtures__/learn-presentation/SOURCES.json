@@ -1,0 +1,18 @@
+{
+  "retrieved": "2026-11-30",
+  "note": "Each fixture is the published file, byte for byte, except home.index.json, which keeps only the fields the directory reads.",
+  "fixtures": {
+    "cover-duration-only.unstyled.html": "https://grafana.com/docs/learning-hub/get-started-grafana-cloud/unstyled.html",
+    "cover-duration-and-level.unstyled.html": "https://grafana.com/docs/learning-hub/which-grafana/unstyled.html",
+    "home.unstyled.html": "https://grafana.com/docs/learning-hub/unstyled.html",
+    "home.index.json": "https://grafana.com/docs/learning-hub/index.json",
+    "step-caution-and-note.unstyled.html": "https://grafana.com/docs/learning-hub/intro-to-agent-observability/02-what-agent-observability-records/07-paths-into-agent-observability/unstyled.html",
+    "step-warning.unstyled.html": "https://grafana.com/docs/learning-hub/intro-to-agent-observability/02-what-agent-observability-records/06-two-paths-out-of-your-application/unstyled.html",
+    "step-tip.unstyled.html": "https://grafana.com/docs/learning-hub/intro-to-agent-observability/03-enable-agent-observability/09-what-enabling-does/unstyled.html",
+    "step-prompt-quotes.unstyled.html": "https://grafana.com/docs/learning-hub/intro-to-grafana-assistant/03-use-assistant/07-navigate/unstyled.html",
+    "step-bold-lead-in-tip.unstyled.html": "https://grafana.com/docs/learning-hub/intro-to-data-sources/01-data-source-tour/12-mysql/unstyled.html",
+    "step-bold-lead-in-cost-tip.unstyled.html": "https://grafana.com/docs/learning-hub/intro-to-data-sources/01-data-source-tour/11-cloudwatch/unstyled.html",
+    "step-bold-only-no-body.unstyled.html": "https://grafana.com/docs/learning-hub/intro-to-fleet-management/02-remote-configuration/23-safe-experimentation/unstyled.html",
+    "step-bold-lead-in-note.unstyled.html": "https://grafana.com/docs/learning-hub/which-grafana/02-understand-your-options/03-grafana-oss/unstyled.html"
+  }
+}
