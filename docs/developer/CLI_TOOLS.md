@@ -183,6 +183,7 @@ This validates the `content.json` and `manifest.json` within the directory, incl
 
 - JSON structure and schema compliance for both files
 - Cross-file ID consistency (`content.json` `id` must match `manifest.json` `id`)
+- Cross-file `schemaVersion` consistency: when both files set `schemaVersion`, the values must match, or validation fails with `SCHEMA_VERSION_MISMATCH`. A manifest that leaves it out gets the default with an INFO message and is not compared. The authoring commands apply the same rule. To fix a mismatch, set `schemaVersion` in `content.json` to the manifest's value.
 - Asset reference validation (warns if `content.json` references `./assets/*` files that don't exist)
 - Severity-based messages: ERROR for required fields, WARN for recommended fields, INFO for defaulted fields
 - `testEnvironment` validation (warns on unrecognized tier values, invalid semver in `minVersion`)
