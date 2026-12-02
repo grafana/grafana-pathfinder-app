@@ -225,6 +225,17 @@ A pending check is registered and returns no findings until its issue lands. Its
 
 `manifest-block-fields` rejects any key in a sidecar's `manifest` block other than `description`, `category`, `reviewed`, `_sourceHash` and the tooling fields declared on `TranslationManifestEntrySchema`. Structural manifest fields such as `milestones`, `targeting` or `author` are named as such in the message.
 
+### Translation coverage report
+
+For a package with a readable sidecar, `--package` and `--packages` print one line per locale under the package's line:
+
+```
+✅ first-dashboard (first-dashboard)
+  ja: 42/51 translated, 40 reviewed, 3 stale, available: no
+```
+
+The counts are translatable units, the ones availability counts: the `guide` entry, the `manifest` block and each translatable block with its steps. `translated` and `reviewed` count units whose every field has a translation, or a reviewed one, after per-field layering. `stale` counts the compiled `staleBlockIds`. `available` is `yes`, `no`, or `yes (kept by _available)` when only the latch keeps the guide offered. With `--format json` the result carries the same data as `translationCoverage`, with `available` as `yes`, `no` or `latched` and the count of untranslated fields as `missingFields`. The report is computed by `summarizeTranslationCoverage` (`src/lib/guide-translation/coverage.ts`). It never changes the result or the exit code, and a package with no sidecar prints as before.
+
 ## GitHub Actions integration
 
 You can use the CLI in a GitHub Actions workflow to automatically validate guides on every push or pull request. Since this CLI is internal to the repo, the workflow builds it from source.
