@@ -219,7 +219,7 @@ Findings are routed by severity:
 | `orphan-key`              | `sidecar_orphan_key`, `sidecar_orphan_step`                                                                                                                       | warning           | shipped                                                                         |
 | `source-hash`             | `sidecar_missing_source_hash`, `sidecar_stale_translation`                                                                                                        | error and warning | shipped                                                                         |
 | `translatable-ids`        | `translatable_block_missing_id`, `translatable_step_missing_id`, `duplicate_block_id`, `duplicate_step_id`                                                        | error             | shipped                                                                         |
-| `text-dependent-selector` | `text_dependent_selector`                                                                                                                                         | error             | pending, [#2390](https://github.com/grafana/grafana-pathfinder-app/issues/2390) |
+| `text-dependent-selector` | `text_dependent_selector`                                                                                                                                         | error             | shipped                                                                         |
 
 A pending check is registered and returns no findings until its issue lands. Its codes are already in the union, so filling it means editing its file under `src/validation/sidecar/checks/` and its test, and flipping its status row in this table.
 
