@@ -7,6 +7,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { InMemorySessionStore, SESSION_GENERATION_ABSENT } from '../lib/session-store';
 import { buildServer } from '../server';
+import { operationLabel } from '../tools/mutation-tools';
 import { runCreate } from '../../commands/create';
 import { computeArtifactEtag } from '../../utils/etag';
 import { readPackage } from '../../utils/package-io';
@@ -17,6 +18,18 @@ import * as path from 'node:path';
 type Payload = Record<string, any>;
 
 const TOKEN = 'aaaaaaaaaaaaaaaaaaaaaa';
+
+describe('operationLabel', () => {
+  const ops = (...verbs: string[]) => verbs.map((operation) => ({ operation, opts: {} })) as never;
+
+  it('names up to three distinct verbs and marks more with +...', () => {
+    expect(operationLabel(ops('add-block'))).toBe('add-block');
+    expect(operationLabel(ops('add-block', 'add-block', 'add-step'))).toBe('add-block+add-step');
+    expect(operationLabel(ops('add-block', 'edit-block', 'remove-block', 'add-step'))).toBe(
+      'add-block+edit-block+remove-block+...'
+    );
+  });
+});
 
 describe('pathfinder_manage_block batch', () => {
   let client: Client;
@@ -63,7 +76,12 @@ describe('pathfinder_manage_block batch', () => {
       { operation: 'add-step', opts: { parent: 'ms', action: 'highlight', reftarget: '[data-testid="x"]' } },
     ]);
     expect(ack.status).toBe('ok');
-    expect(ack.data.results).toEqual(['0 add-block sec', '1 add-block intro', '2 add-block ms', '3 add-step ms']);
+    expect(ack.data.results.map((r: Payload) => `${r.index} ${r.operation} ${r.id ?? r.parent}`)).toEqual([
+      '0 add-block sec',
+      '1 add-block intro',
+      '2 add-block ms',
+      '3 add-step ms',
+    ]);
     expect(ack.generation).toBe(before + 1);
     const stored = (await store.load(TOKEN))!.artifact.content.blocks as Array<{ id: string; blocks?: unknown[] }>;
     expect(stored.map((b) => b.id)).toEqual(['sec']);
@@ -122,6 +140,20 @@ describe('pathfinder_manage_block batch', () => {
     expect(ack.qualityHints.guide).toEqual([]);
   });
 
+  it('keeps each operation data so an ignored field shows up as missing from changed', async () => {
+    const ack = await batch([
+      add({ type: 'markdown', id: 'm1', content: 'a' }),
+      {
+        operation: 'edit-block',
+        opts: { id: 'm1', content: 'b', reftarget: '[data-testid="x"]' },
+      },
+    ]);
+    expect(ack.status).toBe('ok');
+    expect(ack.data.results[1]).toEqual(expect.objectContaining({ index: 1, operation: 'edit-block', id: 'm1' }));
+    expect(ack.data.results[1].changed).toContain('content');
+    expect(ack.data.results[1].changed).not.toContain('reftarget');
+  });
+
   describe('warnings and quality hints', () => {
     const multistep = (id: string, parent?: string) =>
       add({ type: 'multistep', id, content: 'Do it', ...(parent ? { parent } : {}) });
@@ -135,7 +167,7 @@ describe('pathfinder_manage_block batch', () => {
 
     it('keeps two same-code items on one block when their paths differ', async () => {
       const ack = await batch([multistep('ms'), step('ms', '[data-testid="one"]'), step('ms', '[data-testid="two"]')]);
-      const items = forBlock(ack, 'ms', 'UNVERIFIED_SELECTOR').concat(forBlock(ack, 'ms', 'SELECTOR_NOT_VERIFIED'));
+      const items = forBlock(ack, 'ms', 'UNVERIFIED_SELECTOR');
       expect(items.length).toBeGreaterThanOrEqual(2);
       const paths = items.map((item: Payload) => item.path);
       expect(paths.every(Boolean)).toBe(true);
@@ -237,7 +269,7 @@ describe('pathfinder_manage_block batch', () => {
           summary: expect.any(Array),
         })
       );
-      expect(ack.data.results).toEqual(['0 add-block solo']);
+      expect(ack.data.results).toEqual([expect.objectContaining({ index: 0, operation: 'add-block', id: 'solo' })]);
       expect(Object.keys(ack).slice(0, 2)).toEqual(['status', 'warnings']);
       expect(Object.keys(ack).at(-1)).toBe('summary');
       expect(forBlock(ack, 'solo', 'MULTISTEP_COMPOSITION_HINT')).toHaveLength(1);
@@ -260,6 +292,8 @@ describe('pathfinder_manage_block batch', () => {
       });
       expect(failed.status).toBe('error');
       expect(failed.data).toEqual(expect.objectContaining({ index: 1 }));
+      expect(failed.artifact.content).toEqual(ok.artifact.content);
+      expect(failed.artifact.__etag).toBe(ok.artifact.__etag);
     });
   });
 });

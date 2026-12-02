@@ -13,6 +13,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { getVerifiedSelectors } from '../../utils/step-index/cache';
+
+type VerifiedSelectors = ReturnType<typeof getVerifiedSelectors>;
 import { mutationQualityHints } from '../lib/quality-hints';
 import { dropVerifiedSelectorWarnings } from '../lib/unverified-selector';
 import { trackWarnings, type LocatedWarning } from '../lib/warning-tracking';
@@ -195,7 +197,8 @@ async function dispatchMutation(
     sessionToken?: string;
     expectedGeneration?: number;
   },
-  runner: (dir: string) => Promise<CommandOutcome> | CommandOutcome
+  runner: (dir: string) => Promise<CommandOutcome> | CommandOutcome,
+  verified: VerifiedSelectors
 ): Promise<ToolResult> {
   const classified = classifyTwoModeInput({ artifact: inputs.artifact, sessionToken: inputs.sessionToken });
   if (classified.kind === 'error') {
@@ -226,9 +229,7 @@ async function dispatchMutation(
         return sessionTooLargeResult(token, r);
       }
       const qualityHints =
-        r.generation === undefined
-          ? undefined
-          : mutationQualityHints(r.before, r.artifact.content, getVerifiedSelectors(), r.kind);
+        r.generation === undefined ? undefined : mutationQualityHints(r.before, r.artifact.content, verified, r.kind);
       return mutationAckResult(r.outcome, qualityHints, {
         sessionToken: token,
         generation: r.generation,
@@ -245,7 +246,7 @@ async function dispatchMutation(
     const result = await withArtifact(asArtifact(artifact), runner);
     const qualityHints =
       result.outcome.status === 'ok'
-        ? mutationQualityHints(result.before, result.artifact.content, getVerifiedSelectors())
+        ? mutationQualityHints(result.before, result.artifact.content, verified)
         : undefined;
     return mutationAckResult(result.outcome, qualityHints, {
       artifact: result.artifact,
@@ -358,9 +359,13 @@ function mutationRunner(
  * stops the run and `withArtifact` then writes nothing. Warnings are tracked
  * per op (`trackWarnings`) so the ack matches the final tree.
  */
-function operationsRunner(ops: readonly ManageOperation[], batch: boolean): (dir: string) => Promise<CommandOutcome> {
+function operationsRunner(
+  ops: readonly ManageOperation[],
+  batch: boolean,
+  verified: VerifiedSelectors
+): (dir: string) => Promise<CommandOutcome> {
   return async (dir) => {
-    const results: string[] = [];
+    const results: Array<Record<string, unknown>> = [];
     let warnings: LocatedWarning[] = [];
     let last: CommandOutcome | undefined;
     for (const [index, { operation, opts }] of ops.entries()) {
@@ -374,7 +379,7 @@ function operationsRunner(ops: readonly ManageOperation[], batch: boolean): (dir
       const touched = [id, parent].find((value): value is string => typeof value === 'string');
       if (warnings.length > 0 || outcome.warnings?.length) {
         const after = readPackage(dir).content;
-        const kept = dropVerifiedSelectorWarnings(outcome, after, getVerifiedSelectors());
+        const kept = dropVerifiedSelectorWarnings(outcome, after, verified);
         warnings = trackWarnings(
           warnings,
           { operation, opts, touched },
@@ -383,7 +388,7 @@ function operationsRunner(ops: readonly ManageOperation[], batch: boolean): (dir
           kept.status === 'ok' ? (kept.warnings ?? []) : []
         );
       }
-      results.push(`${index} ${operation}${touched ? ` ${touched}` : ''}`);
+      results.push({ index, operation, ...outcome.data });
       last = outcome;
     }
     if (!batch && last?.status === 'ok') {
@@ -396,6 +401,12 @@ function operationsRunner(ops: readonly ManageOperation[], batch: boolean): (dir
       ...(warnings.length > 0 ? { warnings } : {}),
     };
   };
+}
+
+/** The fault-log name of a batch: its first three distinct verbs, then `+...` when there are more. */
+export function operationLabel(ops: readonly ManageOperation[]): string {
+  const distinct = [...new Set(ops.map((entry) => entry.operation))];
+  return `${distinct.slice(0, 3).join('+')}${distinct.length > 3 ? '+...' : ''}`;
 }
 
 export function registerMutationTools(
@@ -424,23 +435,31 @@ export function registerMutationTools(
     expectedGeneration,
   });
 
-  const runBlockOperations = (args: MutationTarget & { operations: ManageOperation[] }) =>
-    dispatchMutation(
+  const runBlockOperations = (args: MutationTarget & { operations: ManageOperation[] }) => {
+    const verified = getVerifiedSelectors();
+    return dispatchMutation(
       sessionStore,
       mcpSessionId,
-      'mutation:batch',
+      `mutation:${operationLabel(args.operations)}`,
       target(args),
-      operationsRunner(args.operations, true)
+      operationsRunner(args.operations, true, verified),
+      verified
     );
+  };
 
-  const runGuideOperation = (args: MutationTarget & { operation: MutationOperation; opts: Record<string, unknown> }) =>
-    dispatchMutation(
+  const runGuideOperation = (
+    args: MutationTarget & { operation: MutationOperation; opts: Record<string, unknown> }
+  ) => {
+    const verified = getVerifiedSelectors();
+    return dispatchMutation(
       sessionStore,
       mcpSessionId,
       `mutation:${args.operation}`,
       target(args),
-      operationsRunner([{ operation: args.operation, opts: args.opts }], false)
+      operationsRunner([{ operation: args.operation, opts: args.opts }], false, verified),
+      verified
     );
+  };
 
   // Tree writes share one resource-focused tool; each `operations` entry pairs a CLI
   // command name with its help-derived `opts` bag.

@@ -114,13 +114,14 @@ const AUTHORING_CONTEXT = {
     summary:
       'Primary contract. Mint a sessionToken on first mutation, echo it back on every call. Mutation responses are acks (no artifact body). Reads are explicit. Finalize returns the artifact and deletes the session once ready; a review keeps it.',
     ackShape: {
-      status: 'ok | error',
+      status: 'ok | error (error adds code, message)',
+      warnings: 'optional: [{code, message, blockId?, path}]',
+      qualityHints: 'optional: block hints this edit introduced, with steers',
+      data: 'manage_block: results [{ index, operation, ...data }], one per operation',
       sessionToken: 'string — echo verbatim',
       generation:
         'number — monotonic; pass `expectedGeneration` next call to get CONCURRENT_MODIFICATION if the session moved',
-      qualityHints: 'optional: block hints this edit introduced, with steers',
       summary: 'compact tree {path, id, type, hint?, children?}',
-      outcome: 'CommandOutcome (code/message/data on error)',
     },
     rules: [
       'Echo `sessionToken` on every subsequent call. Do NOT echo back the artifact body — it is not in the ack and the server already has it.',
@@ -147,10 +148,9 @@ const AUTHORING_CONTEXT = {
       'Parameters a tool owns itself, or cannot honor, are withheld from help and rejected as UNSUPPORTED_PARAMETER. The `exposed` list on that error is authoritative — read it rather than guessing.',
     ],
     responses: [
-      "CLI spec out, always. Every tool returns the CLI runner's structured outcome verbatim: `status`, plus `code` and `message` on error, plus `summary` / `details` / `warnings` / `data` on success.",
+      'CLI spec out. Read ids and paths from `data` (`details` is display text). `pathfinder_manage_block` has no `details`: `data.results` holds one `{ index, operation, ...its data }` per operation, and its `warnings` are tracked per operation.',
       'The CLI runners are the sole validator. A `SCHEMA_VALIDATION` error lists every issue at once — fix all of them before retrying.',
       'Mutation acks put `warnings` (composition nudges, unverified selectors, normalized input) and `qualityHints` right after `status`, each item with a `blockId` to fix. None fail the call, but ignoring them makes the guide worse.',
-      '`data` is the stable machine payload and `details` is display text — read ids and paths from `data`.',
       'Mutation acks add a `summary` tree ({path, id, type, hint?, children?}). Navigate and address blocks from it instead of re-reading the artifact.',
       "An ack's `qualityHints` are the block style issues the edit introduced; guide-wide and kind hints are not in acks. pathfinder_validate and pathfinder_finalize_for_app_platform carry the full current list, including guide hints; the kind checks use the `kind` declared at pathfinder_create_package. Hints never fail validation or an edit, but session-mode finalize needs each open hint fixed or listed in `keep: [{ code, blockId, reason }]`.",
       'Error messages may reference CLI flag names like `--parent` or `--show-me` for human readers. Map these to camelCase parameter names (`parent`, `showMe`) when reading the message. Ignore any suggestion to run a command — you call tools, not a shell. When a message mentions a withheld parameter, the `exposed` list from UNSUPPORTED_PARAMETER is authoritative.',

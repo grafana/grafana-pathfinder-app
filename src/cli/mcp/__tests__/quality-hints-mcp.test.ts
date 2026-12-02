@@ -10,12 +10,19 @@ import { runCreate } from '../../commands/create';
 import { readPackage } from '../../utils/package-io';
 import { InMemorySessionStore, SESSION_GENERATION_ABSENT } from '../lib/session-store';
 import { buildServer } from '../server';
+import { getVerifiedSelectors } from '../../utils/step-index/cache';
 import { useStepIndexFixture, VERIFIED_SELECTOR } from '../../../test-utils/mcp-step-index';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
 type Payload = Record<string, any>;
+
+jest.mock('../../utils/step-index/cache', () => {
+  const actual = jest.requireActual('../../utils/step-index/cache');
+  return { ...actual, getVerifiedSelectors: jest.fn(actual.getVerifiedSelectors) };
+});
+const mockedSelectors = getVerifiedSelectors as jest.MockedFunction<typeof getVerifiedSelectors>;
 
 const TOKEN = 'aaaaaaaaaaaaaaaaaaaaaa';
 
@@ -230,7 +237,8 @@ describe('quality hints over MCP', () => {
   });
 
   describe('UNVERIFIED_SELECTOR', () => {
-    const unverified = (payload: Payload) => flaggedOf(payload).filter((w) => w.code === 'UNVERIFIED_SELECTOR');
+    const unverified = (payload: Payload) =>
+      ((payload.warnings ?? []) as Array<{ code: string }>).filter((w) => w.code === 'UNVERIFIED_SELECTOR');
     const interactive = (action: string, reftarget: string) =>
       add({ type: 'interactive', action, reftarget, content: 'Do it' });
 
@@ -249,6 +257,15 @@ describe('quality hints over MCP', () => {
         sessionToken: TOKEN,
       });
       expect(unverified(step)).toEqual([]);
+    });
+
+    it('takes one selector snapshot per call, so the warning and the hint never both appear', async () => {
+      mockedSelectors.mockClear();
+      mockedSelectors.mockImplementationOnce(() => undefined);
+      const ack = await interactive('highlight', '[data-testid="invented"]');
+      expect(mockedSelectors).toHaveBeenCalledTimes(1);
+      const hinted = (ack.qualityHints?.blocks ?? []).some((h: { code: string }) => h.code === 'UNVERIFIED_SELECTOR');
+      expect(unverified(ack).length > 0 && hinted).toBe(false);
     });
 
     it('is dropped for a guessed selector once the index is loaded, where UNVERIFIED_SELECTOR takes over', async () => {
