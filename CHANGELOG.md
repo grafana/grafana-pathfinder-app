@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.1.0
+
+### Changed
+
+- The minimum supported Grafana version is now 13.3. Instances on Grafana 13.1 or 13.2 keep the plugin version they already have. (#2600)
+
+### Added
+
+- Grafana Learn pages show Note, Caution, and Warning callouts as styled callouts, show journey cover details in one compact row, and list the available journeys on the Learn home page. (#2593)
+- Achievement catalogs can mark a badge as grant-only, so it is awarded only by an operator and can't be earned by any event. (#2502)
+- For guides that ship translations, validation checks translation file names and language tags and flags hidden Unicode characters in translated text. It also reports selectors that only match the English Grafana UI. (#2595, #2583)
+- For guides that ship translations, the CLI `add-block` and `add-step` commands give new translatable blocks and steps stable IDs. (#2569)
+
+### Chore
+
+- Grafana frontend packages are updated to 13.3.1, with refreshed Go and npm dependencies and E2E tooling. (#2557)
+- The French and Korean translation files match the current English keys again. (#2604, #2605)
+
 ## 3.0.0
 
 ### Changed
