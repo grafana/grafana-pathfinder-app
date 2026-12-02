@@ -840,6 +840,8 @@ Cloud auth:
 
 The browser runner treats each `GRAFANA_TOKEN` value, including a pool-manager `runnerToken`, as an opaque Bearer credential. It adds the credential to the `Authorization` header only for requests to the Grafana target origin. The runner does not inspect the credential prefix or format.
 
+For a temporary E2E diagnostic, set `PATHFINDER_E2E_STUB_SDK_READS=1` in the pool worker environment. The browser runner then simulates only Pathfinder SDK health and explicitly absent settings on disposable production pool stacks. Other SDK requests still reach Grafana. This option is off by default and does not apply to named stacks. The runner prints a warning because these results do not test SDK access. Remove the flag when Grafana authorizes the pool JWT.
+
 Per-chain service-account isolation mirrors how `--clean` resets the local docker stack per chain. Minted tokens carry a TTL, and accounts orphaned by crashed runs are swept on the next run. This isolates per-identity state (preferences, stars, sessions) between chains; it does **not** reset org data such as dashboards or data sources created by guides.
 
 Pool-manager stack routing is used when pool manager config is present for any cloud dependency chain that is classified as `possibly_mutating`, `mutating`, or `unknown`, or whose target host has no matching `--cloud-instance-admin-token`. Read-only chains with a matching admin token keep using the faster shared-stack service-account path; read-only chains without one route through the pool manager rather than being skipped.
