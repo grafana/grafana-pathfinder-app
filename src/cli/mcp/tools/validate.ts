@@ -15,7 +15,7 @@ import { currentQualityHints, KindSchema } from '../lib/quality-hints';
 import { buildArtifactSummary } from '../../utils/package-io';
 import type { AuthoringSessionStore } from '../lib/session-store';
 import { readOnly } from './annotations';
-import { resolveReadOnlyInput } from './read-input';
+import { ignoredParams, resolveReadOnlyInput } from './read-input';
 import { outcomeResult, withToolErrorEnvelope } from './result';
 import { ArtifactInputBase, SessionTokenBase } from './two-mode-input';
 
@@ -66,7 +66,8 @@ export function registerValidateTool(
                 getVerifiedSelectors(),
                 resolved.sessionToken !== undefined
               )
-            : undefined
+            : undefined,
+          ignoredParams({ sessionToken: resolved.sessionToken, kind })
         );
       })
   );

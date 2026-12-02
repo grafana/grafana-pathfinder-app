@@ -28,15 +28,19 @@ describe('block rules', () => {
   const cases: Case[] = [
     ['NOOP_STEP', interactive({ action: 'noop' }), interactive()],
     ['SINGLE_STEP_MULTISTEP', multistep([step()]), multistep([step(), step()])],
-    ['MISSING_ON_PAGE', interactive({ requirements: [] }), interactive({ requirements: ['on-page:/x'] })],
     [
       'MISSING_ON_PAGE',
-      multistep([step({ requirements: [] }), step()]),
+      interactive({ action: 'button', requirements: [] }),
+      interactive({ requirements: ['on-page:/x'] }),
+    ],
+    [
+      'MISSING_ON_PAGE',
+      multistep([step({ action: 'button', requirements: [] }), step()]),
       interactive({ action: 'navigate', requirements: [] }),
     ],
     [
       'TEXT_SELECTOR',
-      interactive({ reftarget: 'button[aria-label="Save"]' }),
+      interactive({ reftarget: 'input[placeholder="Save"]' }),
       interactive({ reftarget: 'grafana:nav/save' }),
     ],
     [
@@ -46,7 +50,7 @@ describe('block rules', () => {
     ],
     [
       'TEXT_SELECTOR',
-      multistep([step({ reftarget: 'a:contains("Save")' }), step()]),
+      multistep([step({ reftarget: 'input[title="Save"]' }), step()]),
       interactive({ reftarget: '[data-testid="TODO-save"]', content: '**⚠️ TODO: add the selector for save**' }),
     ],
     [
@@ -91,6 +95,20 @@ describe('block rules', () => {
         id: 'c',
         content: '**⚠️ TODO: add the selector for editor**',
         reftarget: '[data-testid="TODO-editor"]',
+      } as JsonBlock,
+    ],
+    [
+      'PLACEHOLDER_UNRESOLVED',
+      {
+        type: 'code-block',
+        id: 'c',
+        content: '**⚠️ TODO: add the selector for editor**',
+        reftarget: '[data-testid="TODO-editor"]',
+      } as JsonBlock,
+      {
+        type: 'code-block',
+        id: 'c',
+        reftarget: '.editor',
       } as JsonBlock,
     ],
     [
@@ -157,8 +175,11 @@ describe('block rules', () => {
   });
 
   it('reports the sub-path of a flagged step and falls back to the path for an unidentified block', () => {
-    const hints = blockHints(guide(multistep([step(), step({ action: 'noop' })])));
-    expect(hints.find((h) => h.code === 'NOOP_STEP')).toMatchObject({ blockId: 'm', path: 'blocks[0].steps[1]' });
+    const hints = blockHints(guide(multistep([step(), step({ reftarget: '[data-testid="TODO-x"]' })])));
+    expect(hints.find((h) => h.code === 'PLACEHOLDER_UNRESOLVED')).toMatchObject({
+      blockId: 'm',
+      path: 'blocks[0].steps[1].reftarget',
+    });
     expect(blockHints(guide({ type: 'markdown', content: '<p class="a">x</p>' }))[0]?.blockId).toBe('blocks[0]');
   });
 });
@@ -186,40 +207,33 @@ describe('guide rules', () => {
     expect(guideCodes(split)).not.toContain('CALLOUTS_PER_TOPIC');
   });
 
-  describe('CALLOUTS_PER_TOPIC scopes', () => {
+  describe('CALLOUTS_PER_TOPIC', () => {
     const flagged = (content: ContentJson) =>
       guideHints(content)
         .filter((h) => h.code === 'CALLOUTS_PER_TOPIC')
         .map((h) => h.blockId);
 
-    it('counts each section on its own', () => {
-      const content = guide(md('# T'), section('A', callout('c1')), section('B', callout('c2')), md('end'));
-      expect(flagged(content)).toEqual([]);
+    it('flags a second callout between the same ## headings, wherever it sits', () => {
+      expect(flagged(guide(md('## A'), callout('c1'), callout('c2')))).toEqual(['c2']);
+      expect(flagged(guide(md('## A'), section('S', callout('c1')), callout('c2')))).toEqual(['c2']);
     });
 
-    it('starts a new topic at a ## inside a section', () => {
-      const content = guide(md('# T'), section('S', md('## A'), callout('c1'), md('## B'), callout('c2')), md('end'));
-      expect(flagged(content)).toEqual([]);
+    it('starts a new topic at a markdown block with a ## line', () => {
+      expect(flagged(guide(md('## A'), callout('c1'), md('## B'), callout('c2')))).toEqual([]);
+      expect(flagged(guide(section('S', callout('c1'), md('## B'), callout('c2'))))).toEqual([]);
     });
 
-    it('flags a second callout in one section with no ## between', () => {
-      const content = guide(md('# T'), section('S', callout('c1'), callout('c2')), md('end'));
-      expect(flagged(content)).toEqual(['c2']);
-    });
-
-    it('keeps top-level ## topics as before', () => {
-      expect(flagged(guide(md('# T'), md('## A'), callout('c1'), md('## B'), callout('c2'), md('end')))).toEqual([]);
-      expect(flagged(guide(md('# T'), md('## A'), callout('c1'), callout('c2'), md('end')))).toEqual(['c2']);
-    });
-
-    it('does not count a top-level callout after a section against the section', () => {
-      const content = guide(md('# T'), section('S', callout('c1')), callout('c2'), md('end'));
-      expect(flagged(content)).toEqual([]);
+    it('does not reset at a section, branch or divider', () => {
+      const divider = { type: 'divider', id: 'd' } as JsonBlock;
+      expect(flagged(guide(section('A', callout('c1')), section('B', callout('c2'))))).toEqual(['c2']);
+      expect(flagged(guide(callout('c1'), divider, callout('c2')))).toEqual(['c2']);
     });
   });
 
   it('UNANCHORED_FIRST_STEP', () => {
-    expect(guideCodes(guide(md('# T'), interactive({ requirements: [] })))).toContain('UNANCHORED_FIRST_STEP');
+    const first = (extra: Record<string, unknown>) => guide(md('# T'), interactive({ requirements: [], ...extra }));
+    expect(guideCodes(first({ action: 'button' }))).toContain('UNANCHORED_FIRST_STEP');
+    expect(guideCodes(first({ action: 'highlight' }))).not.toContain('UNANCHORED_FIRST_STEP');
     expect(guideCodes(guide(md('# T'), interactive({ action: 'navigate', requirements: [] })))).not.toContain(
       'UNANCHORED_FIRST_STEP'
     );
@@ -260,8 +274,8 @@ describe('kind rules', () => {
 });
 
 describe('verified selectors', () => {
-  const labelled = interactive({ reftarget: 'button[aria-label="Save"]' });
-  const verified = new Set(['button[aria-label="Save"]']);
+  const labelled = interactive({ reftarget: 'input[placeholder="Save"]' });
+  const verified = new Set(['input[placeholder="Save"]']);
 
   it('does not flag a selector in the verified set', () => {
     expect(blockHints(guide(labelled), verified).map((h) => h.code)).not.toContain('TEXT_SELECTOR');
@@ -276,7 +290,111 @@ describe('verified selectors', () => {
   });
 });
 
-describe('SELECTOR_NOT_VERIFIED', () => {
+describe('MISSING_VERIFY', () => {
+  const save = (extra: Record<string, unknown>) =>
+    interactive({ action: 'button', reftarget: 'Save dashboard', content: 'Save it', ...extra });
+
+  it('skips a step that does not perform its action, and still flags a doIt save', () => {
+    expect(codes(guide(save({ doIt: false })))).not.toContain('MISSING_VERIFY');
+    expect(codes(guide(save({ doIt: true })))).toContain('MISSING_VERIFY');
+  });
+});
+
+describe('on-page from a conditional section config', () => {
+  const bare = { type: 'interactive', id: 'i', action: 'button', reftarget: '[data-testid="x"]', content: 'Do it' };
+  const conditional = (branch: 'whenTrue' | 'whenFalse'): JsonBlock =>
+    ({
+      type: 'conditional',
+      id: 'c',
+      conditions: ['is-admin'],
+      display: 'section',
+      whenTrue: branch === 'whenTrue' ? [bare] : [],
+      whenFalse: branch === 'whenFalse' ? [bare] : [],
+      whenTrueSectionConfig: { requirements: ['on-page:/x'] },
+    }) as unknown as JsonBlock;
+
+  it('credits the config of the branch the step is in, and only that one', () => {
+    const inTrue = codes(guide(conditional('whenTrue')));
+    expect(inTrue).not.toContain('MISSING_ON_PAGE');
+    expect(guideCodes(guide(conditional('whenTrue')))).not.toContain('UNANCHORED_FIRST_STEP');
+    const inFalse = codes(guide(conditional('whenFalse')));
+    expect(inFalse).toContain('MISSING_ON_PAGE');
+    expect(guideCodes(guide(conditional('whenFalse')))).toContain('UNANCHORED_FIRST_STEP');
+  });
+});
+
+describe('PROSE_UI_STEP sentences', () => {
+  const flaggedProse = (content: string) =>
+    codes(guide(section('S', md('Intro.'), { type: 'markdown', id: 'p', content } as JsonBlock))).includes(
+      'PROSE_UI_STEP'
+    );
+
+  it('flags only a sentence that opens with a UI verb and has a bold label', () => {
+    expect(flaggedProse('Click **Save**.')).toBe(true);
+    expect(flaggedProse('The **Add** panel is blue.')).toBe(false);
+    expect(flaggedProse('You can now **add** panels.')).toBe(false);
+  });
+});
+
+describe('first action anchors', () => {
+  it('does not ask for on-page on the guide first highlight, but does on a later one', () => {
+    const later = [interactive({ requirements: [] }), { ...interactive({ requirements: [] }), id: 'j' }];
+    const found = blockHints(guide(...later));
+    expect(found.filter((h) => h.code === 'MISSING_ON_PAGE').map((h) => h.blockId)).toEqual(['j']);
+  });
+});
+
+describe('SMALL_SECTION kind', () => {
+  it('counts a reference section markdown children without dropping a lead-in', () => {
+    const sec = section('S', md('One.'), md('Two.'));
+    expect(guideCodes(guide(sec), 'walkthrough')).toContain('SMALL_SECTION');
+    expect(guideCodes(guide(sec), 'reference')).not.toContain('SMALL_SECTION');
+  });
+});
+
+describe('one-step blocks', () => {
+  it('flags a one-step multistep but not a one-step guided block', () => {
+    const guided = { type: 'guided', id: 'g', content: 'Do', steps: [step()] } as unknown as JsonBlock;
+    expect(codes(guide(multistep([step()])))).toContain('SINGLE_STEP_MULTISTEP');
+    expect(codes(guide(guided))).not.toContain('SINGLE_STEP_MULTISTEP');
+  });
+});
+
+describe('markdown chunks', () => {
+  it('keeps a longer or different fence open until its own closer', () => {
+    expect(codes(guide(md('````md\n```js\nx\n```\n````')))).not.toContain('CODE_FENCE_NO_LANG');
+    expect(codes(guide(md('```js\n~~~\nx\n```\n\n```js\ny\n```')))).not.toContain('CODE_FENCE_NO_LANG');
+    expect(codes(guide(md('```\nx\n```')))).toContain('CODE_FENCE_NO_LANG');
+  });
+
+  it('does not read a navigate url as a text selector', () => {
+    expect(
+      blockHints(guide(interactive({ action: 'navigate', reftarget: '/alerting/new?title=x' })), new Set()).map(
+        (h) => h.code
+      )
+    ).not.toContain('TEXT_SELECTOR');
+  });
+
+  it('reads a long paragraph right after a heading as its own paragraph', () => {
+    const long = Array(131).fill('word').join(' ');
+    expect(codes(guide(md(`## Heading\n${long}`)))).toContain('LONG_PARAGRAPH');
+    expect(codes(guide(md(`| a | b |\n${long}`)))).toContain('LONG_PARAGRAPH');
+  });
+
+  it('does not read a lead line plus a list as one long paragraph', () => {
+    const list = Array.from(
+      { length: 20 },
+      (_, i) => `- item ${i} has about a dozen words in it to make the list long`
+    );
+    expect(codes(guide(md(`Steps to follow:\n${list.join('\n')}`)))).not.toContain('LONG_PARAGRAPH');
+  });
+
+  it('lets a list between paragraphs reset the paragraph run', () => {
+    expect(codes(guide(md('One.\n\nTwo.\n\nThen do these:\n- a\n- b\n\nFour.')))).not.toContain('PARAGRAPH_RUN');
+  });
+});
+
+describe('UNVERIFIED_SELECTOR', () => {
   const verified = new Set(['[data-testid="real"]', "[data-testid='real']"]);
   const flagged = (block: JsonBlock, set: ReadonlySet<string> | undefined = verified) =>
     blockHints(guide(block), set).map((h) => h.code);
@@ -284,43 +402,49 @@ describe('SELECTOR_NOT_VERIFIED', () => {
 
   it('flags a guessed selector once the index is loaded', () => {
     const hints = blockHints(guide(interactive({ reftarget: '[data-testid="made-up"]' })), verified);
-    expect(hints.map((h) => h.code)).toContain('SELECTOR_NOT_VERIFIED');
-    expect(hints.find((h) => h.code === 'SELECTOR_NOT_VERIFIED')?.path).toMatch(/reftarget$/);
+    expect(hints.map((h) => h.code)).toContain('UNVERIFIED_SELECTOR');
+    expect(hints.find((h) => h.code === 'UNVERIFIED_SELECTOR')?.path).toMatch(/reftarget$/);
   });
 
   it('flags a guessed selector on a multistep step', () => {
     expect(flagged(multistep([step({ reftarget: '[data-testid="made-up"]' }), step()]))).toContain(
-      'SELECTOR_NOT_VERIFIED'
+      'UNVERIFIED_SELECTOR'
     );
   });
 
   it('does not flag a verified selector, whatever the quote style or spacing', () => {
-    expect(flagged(interactive({ reftarget: '[data-testid="real"]' }))).not.toContain('SELECTOR_NOT_VERIFIED');
-    expect(flagged(interactive({ reftarget: "[data-testid='real']" }))).not.toContain('SELECTOR_NOT_VERIFIED');
-    expect(flagged(interactive({ reftarget: '  [data-testid="real"]  ' }))).not.toContain('SELECTOR_NOT_VERIFIED');
+    expect(flagged(interactive({ reftarget: '[data-testid="real"]' }))).not.toContain('UNVERIFIED_SELECTOR');
+    expect(flagged(interactive({ reftarget: "[data-testid='real']" }))).not.toContain('UNVERIFIED_SELECTOR');
+    expect(flagged(interactive({ reftarget: '  [data-testid="real"]  ' }))).not.toContain('UNVERIFIED_SELECTOR');
     const single = new Set(["[data-testid='a'], [data-testid='b']"]);
     expect(flagged(interactive({ reftarget: '[data-testid="a"],   [data-testid="b"]' }), single)).not.toContain(
-      'SELECTOR_NOT_VERIFIED'
+      'UNVERIFIED_SELECTOR'
     );
   });
 
   it('does not flag a placeholder or a navigate target', () => {
-    expect(flagged(interactive({ reftarget: '[data-testid="TODO-save"]' }))).not.toContain('SELECTOR_NOT_VERIFIED');
-    expect(flagged(interactive({ action: 'navigate', reftarget: '/dashboards' }))).not.toContain(
-      'SELECTOR_NOT_VERIFIED'
-    );
+    expect(flagged(interactive({ reftarget: '[data-testid="TODO-save"]' }))).not.toContain('UNVERIFIED_SELECTOR');
+    expect(flagged(interactive({ action: 'navigate', reftarget: '/dashboards' }))).not.toContain('UNVERIFIED_SELECTOR');
+  });
+
+  it('verifies a grafana: path against the step index, bare or embedded', () => {
+    const used = 'grafana:components.RefreshPicker.runButtonV2';
+    const invented = 'grafana:components.Invented.nothing';
+    const index = new Set([used, `div {${used}}`]);
+    expect(flagged(interactive({ reftarget: invented }), index)).toContain('UNVERIFIED_SELECTOR');
+    expect(flagged(interactive({ reftarget: `div {${invented}}` }), index)).toContain('UNVERIFIED_SELECTOR');
+    expect(flagged(interactive({ reftarget: used }), index)).not.toContain('UNVERIFIED_SELECTOR');
+    expect(flagged(interactive({ reftarget: `div {${used}}` }), index)).not.toContain('UNVERIFIED_SELECTOR');
   });
 
   it('says nothing while the index is not loaded', () => {
-    expect(flaggedUnloaded(interactive({ reftarget: '[data-testid="made-up"]' }))).not.toContain(
-      'SELECTOR_NOT_VERIFIED'
-    );
+    expect(flaggedUnloaded(interactive({ reftarget: '[data-testid="made-up"]' }))).not.toContain('UNVERIFIED_SELECTOR');
   });
 
   it('leaves a text selector to TEXT_SELECTOR alone', () => {
-    const codesFor = flagged(interactive({ reftarget: 'button[aria-label="Save"]' }));
+    const codesFor = flagged(interactive({ reftarget: 'input[placeholder="Save"]' }));
     expect(codesFor).toContain('TEXT_SELECTOR');
-    expect(codesFor).not.toContain('SELECTOR_NOT_VERIFIED');
+    expect(codesFor).not.toContain('UNVERIFIED_SELECTOR');
   });
 });
 
@@ -332,6 +456,20 @@ describe('runner', () => {
     expect(mutationQualityHints(guide(), before)?.blocks.map((h) => h.code)).toEqual(['SINGLE_STEP_MULTISTEP']);
   });
 
+  describe('after an earlier sibling is removed', () => {
+    const verified = new Set(['[data-testid="x"]']);
+    const flaggedBlock = (): JsonBlock =>
+      ({ ...multistep([step({ reftarget: '[data-testid="bad"]' }), step()]), id: 'ms' }) as JsonBlock;
+
+    it('does not re-report a hint on a block that only moved, and still emits its full path', () => {
+      const before = guide(md('x', 'first'), flaggedBlock());
+      expect(mutationQualityHints(guide(), before, verified)?.blocks.map((h) => h.path)).toEqual([
+        'blocks[1].steps[0].reftarget',
+      ]);
+      expect(mutationQualityHints(before, guide(flaggedBlock()), verified)).toBeUndefined();
+    });
+  });
+
   describe('a block that already has an unverified selector', () => {
     const verified = new Set(['[data-testid="real"]']);
     const bad = (id: string) => ({ reftarget: `[data-testid="${id}"]` });
@@ -341,19 +479,19 @@ describe('runner', () => {
     it('reports a second unverified step added to the block', () => {
       const before = guide(multistep([step(bad('a')), step({ reftarget: '[data-testid="real"]' })]));
       const after = guide(multistep([step(bad('a')), step({ reftarget: '[data-testid="real"]' }), step(bad('b'))]));
-      expect(newCodes(before, after)).toEqual(['SELECTOR_NOT_VERIFIED@blocks[0].steps[2].reftarget']);
+      expect(newCodes(before, after)).toEqual(['UNVERIFIED_SELECTOR@blocks[0].steps[2].reftarget']);
     });
 
     it('reports a different invented selector swapped in for the bad one', () => {
       expect(newCodes(guide(interactive(bad('a'))), guide(interactive(bad('b'))))).toEqual([
-        'SELECTOR_NOT_VERIFIED@blocks[0].reftarget',
+        'UNVERIFIED_SELECTOR@blocks[0].reftarget',
       ]);
     });
 
     it('reports a different invented selector on one step of a multistep', () => {
       const before = guide(multistep([step(bad('a')), step()]));
       const after = guide(multistep([step(bad('b')), step()]));
-      expect(newCodes(before, after)).toEqual(['SELECTOR_NOT_VERIFIED@blocks[0].steps[0].reftarget']);
+      expect(newCodes(before, after)).toEqual(['UNVERIFIED_SELECTOR@blocks[0].steps[0].reftarget']);
     });
 
     it('stays quiet when the same bad selector is left alone', () => {
@@ -380,5 +518,108 @@ describe('runner', () => {
     expect(Object.keys(hints ?? {})).toEqual(['guide', 'blocks']);
     expect(hints?.guide.map((h) => h.code)).toContain('KIND_NOT_GIVEN');
     expect(hints?.blocks.length).toBeGreaterThan(5);
+  });
+});
+
+describe('rule scopes and guide alignment', () => {
+  const sectionOf = (...blocks: unknown[]): JsonBlock =>
+    ({ type: 'section', id: 's', title: 'S', blocks }) as unknown as JsonBlock;
+  const conditionalSection = (...blocks: unknown[]): JsonBlock =>
+    ({
+      type: 'conditional',
+      id: 'c',
+      conditions: ['is-admin'],
+      display: 'section',
+      whenTrue: blocks,
+      whenFalse: [],
+    }) as unknown as JsonBlock;
+  const prose = (content: string) => ({ type: 'markdown', id: 'p', content });
+
+  it('treats a conditional with display section as a section', () => {
+    const noop = interactive({ action: 'noop' });
+    expect(codes(guide(conditionalSection(noop)))).not.toContain('NOOP_STEP');
+    const guideOf = (kind?: GuideKind) =>
+      blockHints(guide(conditionalSection(md('Intro'), prose('Click **Save** to continue.'))), undefined, kind).map(
+        (h) => h.code
+      );
+    expect(guideOf()).toContain('PROSE_UI_STEP');
+    expect(guideOf('reference')).not.toContain('PROSE_UI_STEP');
+  });
+
+  it('skips prose-step and editor hints for a reference guide only', () => {
+    const editor = prose('Enter the query:\n\n```promql\nup\n```');
+    const hints = (kind?: GuideKind) =>
+      blockHints(guide(sectionOf(md('Intro'), editor)), undefined, kind).map((h) => h.code);
+    expect(hints('walkthrough')).toContain('EDITOR_CODE_IN_MARKDOWN');
+    expect(hints('reference')).not.toContain('EDITOR_CODE_IN_MARKDOWN');
+  });
+
+  it('does not ask for verify on a placeholder, and asks for it on a navigate', () => {
+    const todo = interactive({ action: 'button', reftarget: '[data-testid="TODO-save"]', content: 'Save it' });
+    expect(codes(guide(todo))).not.toContain('MISSING_VERIFY');
+    expect(codes(guide(interactive({ action: 'navigate', reftarget: '/dashboards' })))).toContain('MISSING_VERIFY');
+    expect(codes(guide(interactive({ action: 'button', reftarget: 'Add panel', content: 'Add it' })))).not.toContain(
+      'MISSING_VERIFY'
+    );
+  });
+
+  it('keeps aria-label and :contains selectors but still flags placeholder and title', () => {
+    expect(codes(guide(interactive({ reftarget: 'button[aria-label="Save"]' })))).not.toContain('TEXT_SELECTOR');
+    expect(codes(guide(interactive({ reftarget: 'a:contains("Save")' })))).not.toContain('TEXT_SELECTOR');
+    expect(codes(guide(interactive({ reftarget: 'input[placeholder="Save"]' })))).toContain('TEXT_SELECTOR');
+  });
+
+  it('does not ask for on-page on a popout', () => {
+    expect(codes(guide(interactive({ action: 'popout', requirements: [] })))).not.toContain('MISSING_ON_PAGE');
+  });
+
+  it('flags HTML styling in prose but not in a code fence or inline code', () => {
+    const html = (content: string) => codes(guide(md(content)));
+    expect(html('<div class="x">hi</div>')).toContain('HTML_STYLING');
+    expect(html('```html\n<div class="x">hi</div>\n```')).not.toContain('HTML_STYLING');
+    expect(html('Use `<span style="color:red">` here.')).not.toContain('HTML_STYLING');
+  });
+
+  it('counts steps through conditional branches and assistant children', () => {
+    const wrapped = (wrapper: unknown) => guideCodes(guide(sectionOf(md('Lead'), wrapper)));
+    const steps = [interactive(), interactive(), interactive()];
+    const conditional = { type: 'conditional', id: 'c', conditions: ['is-admin'], whenTrue: steps, whenFalse: [] };
+    expect(wrapped(conditional)).not.toContain('SMALL_SECTION');
+    expect(wrapped({ type: 'assistant', id: 'a', assistantType: 'block', blocks: steps })).not.toContain(
+      'SMALL_SECTION'
+    );
+    expect(wrapped(interactive())).toContain('SMALL_SECTION');
+  });
+
+  it('keeps a TODO lead on a multistep that has no steps yet', () => {
+    const empty = {
+      type: 'multistep',
+      id: 'm',
+      content: '**⚠️ TODO: add the selector for x**',
+      steps: [],
+    } as JsonBlock;
+    expect(codes(guide(empty))).not.toContain('PLACEHOLDER_LEAD_ORPHANED');
+  });
+
+  it('counts terminal, code-block and challenge blocks as interactive for kind checks', () => {
+    const terminal = { type: 'terminal', id: 't', command: 'ls', content: 'Run it' } as unknown as JsonBlock;
+    expect(guideCodes(guide(terminal), 'walkthrough')).not.toContain('WALKTHROUGH_NO_INTERACTIVE');
+    expect(guideCodes(guide(terminal), 'reference')).toContain('REFERENCE_HAS_INTERACTIVE');
+  });
+
+  it('stays fast on a very long block', () => {
+    const start = Date.now();
+    const long = '\n'.repeat(100_000);
+    blockHints(
+      guide(
+        sectionOf(
+          md('Intro'),
+          prose(`${long}\n\`\`\`js\nx\n\`\`\``),
+          prose('enter '.repeat(15_000)),
+          md('<a '.repeat(30_000))
+        )
+      )
+    );
+    expect(Date.now() - start).toBeLessThan(2000);
   });
 });

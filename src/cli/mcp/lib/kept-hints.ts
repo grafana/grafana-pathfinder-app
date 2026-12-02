@@ -7,15 +7,19 @@ import { canonicalize } from '../../utils/etag';
 import { walk } from './quality-hints/suite';
 
 export const MAX_KEEP_REASON = 200;
+const MAX_KEEP_ID = 100;
+export const MAX_KEEPS = 200;
+const MAX_LISTED_BLOCK_IDS = 10;
 
 export const KeptHintSchema = z.object({
-  code: z.string().min(1).describe('The hint `code`.'),
+  code: z.string().min(1).max(MAX_KEEP_ID).describe('The hint `code`.'),
   blockId: z
     .string()
     .min(1)
+    .max(MAX_KEEP_ID)
     .optional()
     .describe(
-      '`blockId` as shown on the hint; required whenever the hint shows one, so each keep covers one site. Omit it only for a guide-wide hint that has no `blockId`.'
+      '`blockId` as shown on the hint; required whenever the hint shows one; one keep covers every instance of that `code` inside that block (a multistep and its steps count as one block). Omit it only for a guide-wide hint that has no `blockId`.'
     ),
   reason: z.string().trim().min(1).max(MAX_KEEP_REASON).describe('Why this hint is deliberately kept.'),
 });
@@ -78,7 +82,12 @@ export interface IgnoredKeep {
   message?: string;
 }
 
-/** Expands each keep entry to one decision per matching open hint; a hint that has a `blockId` is decided only by an entry naming it, so one reason never covers several sites. */
+const listed = (ids: string[]) =>
+  ids.length > MAX_LISTED_BLOCK_IDS
+    ? `${ids.slice(0, MAX_LISTED_BLOCK_IDS).join(', ')} and ${ids.length - MAX_LISTED_BLOCK_IDS} more`
+    : ids.join(', ');
+
+/** Expands each keep entry to one decision per matching open hint; a hint that has a `blockId` is decided only by an entry naming it, so one reason covers every instance of that code inside the named block. */
 export function expandKeptHints(
   open: {
     guide: ReadonlyArray<{ code: string; blockId?: string }>;
@@ -89,7 +98,7 @@ export function expandKeptHints(
   const decisions: KeptHint[] = [];
   const ignored: IgnoredKeep[] = [];
   const allOpen = [...open.guide, ...open.blocks];
-  for (const entry of keep) {
+  for (const entry of new Map(keep.map((kept) => [hintKey(kept), kept])).values()) {
     const sameCode = allOpen.filter((hint) => hint.code === entry.code);
     const matches = entry.blockId
       ? sameCode.filter((hint) => hint.blockId === entry.blockId)
@@ -103,7 +112,7 @@ export function expandKeptHints(
         reason: needsBlockId ? 'blockId required for a block hint' : 'no open hint matches',
         ...(needsBlockId
           ? {
-              message: `${entry.code} is open on ${blockIds.join(', ')}. Pass the blockId of each one you are keeping, with its own reason.`,
+              message: `${entry.code} is open on ${listed(blockIds)}. Pass the blockId of each one you are keeping, with its own reason.`,
             }
           : {}),
       });

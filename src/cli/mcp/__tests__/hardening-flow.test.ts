@@ -130,7 +130,7 @@ describe('MCP hardening — end-to-end composition', () => {
       expect(unverified).toBeUndefined();
       const notVerified = (
         stepAdd as unknown as { qualityHints?: { blocks: Array<{ code: string; path: string }> } }
-      ).qualityHints?.blocks.find((h) => h.code === 'SELECTOR_NOT_VERIFIED');
+      ).qualityHints?.blocks.find((h) => h.code === 'UNVERIFIED_SELECTOR');
       expect(notVerified?.path).toContain('reftarget');
       const multistep = (stepAdd.artifact?.content.blocks as Array<Record<string, unknown>>).find(
         (block) => block.id === 'walk-1'

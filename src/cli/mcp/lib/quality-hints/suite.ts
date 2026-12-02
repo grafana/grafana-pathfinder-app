@@ -15,6 +15,9 @@ export interface BlockContext {
 }
 
 export interface RuleContext extends BlockContext {
+  kind?: GuideKind;
+  /** The guide's first action unit, which may anchor itself. */
+  firstAction?: ActionUnit['node'];
   /** `undefined` while the step index is not loaded. */
   verifiedSelectors: ReadonlySet<string> | undefined;
 }
@@ -33,7 +36,7 @@ export interface BlockRule<B extends JsonBlock = JsonBlock> {
 
 export interface GuideRule {
   code: string;
-  check: (content: ContentJson) => Flag[];
+  check: (content: ContentJson, kind?: GuideKind) => Flag[];
   steer: string;
 }
 
@@ -102,13 +105,57 @@ export function actionUnits(block: JsonBlock): ActionUnit[] {
   return [{ path: '', node: block as unknown as Record<string, unknown> }];
 }
 
+export const ACTION_BLOCK_TYPES: ReadonlySet<string> = new Set(['interactive', 'multistep', 'guided']);
+
+export const isAnchorAction = (unit: ActionUnit): boolean =>
+  ['navigate', 'highlight'].includes(String(unitField(unit, 'action')));
+
+/** The first action unit in document order, with the block holding it. */
+export function firstActionUnit(
+  content: ContentJson
+): { unit: ActionUnit; block: JsonBlock; path: string; ancestors: JsonBlock[] } | undefined {
+  for (const { block, path, ancestors } of walk(content.blocks)) {
+    const [unit] = ACTION_BLOCK_TYPES.has(block.type) ? actionUnits(block) : [];
+    if (unit) {
+      return { unit, block, path, ancestors };
+    }
+  }
+  return undefined;
+}
+
 export const unitField = (unit: ActionUnit, key: string): unknown => readJsonGuideAliasedField(unit.node, key);
 
 export const joinPath = (...parts: string[]): string => parts.filter(Boolean).join('.');
 
+const hasOnPageRequirement = (node: object): boolean => {
+  const requirements = (node as { requirements?: unknown }).requirements;
+  return Array.isArray(requirements) && requirements.some((r) => typeof r === 'string' && r.startsWith('on-page:'));
+};
+
+/** The section config a conditional applies to the branch holding `child`. */
+function branchConfig(conditional: JsonBlock, child: JsonBlock): object | undefined {
+  const { display, whenTrue, whenTrueSectionConfig, whenFalse, whenFalseSectionConfig } = conditional as {
+    display?: string;
+    whenTrue?: unknown;
+    whenTrueSectionConfig?: object;
+    whenFalse?: unknown;
+    whenFalseSectionConfig?: object;
+  };
+  if (display !== 'section') {
+    return undefined;
+  }
+  if (Array.isArray(whenTrue) && whenTrue.includes(child)) {
+    return whenTrueSectionConfig;
+  }
+  return Array.isArray(whenFalse) && whenFalse.includes(child) ? whenFalseSectionConfig : undefined;
+}
+
 export function hasOnPage(unit: ActionUnit, block: JsonBlock, ancestors: JsonBlock[]): boolean {
-  return [unit.node, block, ...ancestors].some((node) => {
-    const requirements = (node as { requirements?: unknown }).requirements;
-    return Array.isArray(requirements) && requirements.some((r) => typeof r === 'string' && r.startsWith('on-page:'));
+  const chain = [...ancestors, block];
+  const configs = chain.flatMap((node, i) => {
+    const child = chain[i + 1];
+    const config = node.type === 'conditional' && child ? branchConfig(node, child) : undefined;
+    return config ? [config] : [];
   });
+  return [unit.node, ...chain, ...configs].some(hasOnPageRequirement);
 }

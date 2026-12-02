@@ -92,7 +92,8 @@ describe('quality hints over MCP', () => {
     await add({ type: 'html', content: '<p>x</p>' });
     const validated = await call('pathfinder_validate', { sessionToken: TOKEN });
     const second = await add({ type: 'html', content: '<p>y</p>' });
-    const finalized = await call('pathfinder_finalize_for_app_platform', { sessionToken: TOKEN });
+    const finalized = await call('pathfinder_finalize_for_app_platform', { artifact: validated.artifact });
+    expect(finalized.status).toBe('ready');
     const order = (payload: Payload, short: string, large: string[]) => {
       const keys = Object.keys(payload);
       expect(keys.indexOf('qualityHints')).toBeGreaterThan(keys.indexOf(short));
@@ -102,6 +103,9 @@ describe('quality hints over MCP', () => {
     };
     order(second, 'generation', ['summary', 'artifact']);
     order(validated, 'status', ['summary', 'artifact']);
+    expect(Object.keys(finalized)).toEqual(
+      expect.arrayContaining(['validation', 'qualityHints', 'appPlatform', 'resource'])
+    );
     order(finalized, 'validation', ['appPlatform', 'resource']);
   });
 
@@ -128,7 +132,7 @@ describe('quality hints over MCP', () => {
     expect(codes).not.toContain('KIND_NOT_GIVEN');
   });
 
-  it('ignores a kind passed with a sessionToken', async () => {
+  it('reports a kind passed with a sessionToken as ignored', async () => {
     const created = await call('pathfinder_create_package', { opts: { title: 'Taught' }, kind: 'teach' });
     const token = created.sessionToken as string;
     await call('pathfinder_manage_block', {
@@ -139,6 +143,9 @@ describe('quality hints over MCP', () => {
     const validated = await call('pathfinder_validate', { sessionToken: token, kind: 'reference' });
     const codes = validated.qualityHints.guide.map((h: { code: string }) => h.code);
     expect(codes).toContain('TEACH_NO_QUIZ');
+    expect(validated.ignoredParams).toEqual([expect.objectContaining({ param: 'kind' })]);
+    const finalized = await call('pathfinder_finalize_for_app_platform', { sessionToken: token, kind: 'reference' });
+    expect(finalized.ignoredParams).toEqual([expect.objectContaining({ param: 'kind' })]);
   });
 
   it('stateless validate still takes kind', async () => {
@@ -214,10 +221,10 @@ describe('quality hints over MCP', () => {
       ...(hint.blockId ? { blockId: hint.blockId } : {}),
       reason: 'test',
     }));
+    expect(keep.length).toBeGreaterThan(5);
     const finalized = await call('pathfinder_finalize_for_app_platform', { sessionToken: TOKEN, keep });
     expect(finalized.status).toBe('ready');
-    const { blocks, guide } = finalized.qualityHints;
-    expect(blocks.length + guide.length).toBeGreaterThan(5);
+    expect(finalized.keptHints).toHaveLength(keep.length);
   });
 
   describe('UNVERIFIED_SELECTOR', () => {
@@ -242,11 +249,11 @@ describe('quality hints over MCP', () => {
       expect(unverified(step)).toEqual([]);
     });
 
-    it('is dropped for a guessed selector once the index is loaded, where SELECTOR_NOT_VERIFIED takes over', async () => {
+    it('is dropped for a guessed selector once the index is loaded, where UNVERIFIED_SELECTOR takes over', async () => {
       const guessed = await interactive('highlight', '[data-testid="guess"]');
       expect(unverified(guessed)).toEqual([]);
       expect(guessed.qualityHints.blocks).toEqual(
-        expect.arrayContaining([expect.objectContaining({ code: 'SELECTOR_NOT_VERIFIED' })])
+        expect.arrayContaining([expect.objectContaining({ code: 'UNVERIFIED_SELECTOR' })])
       );
     });
 
@@ -261,7 +268,7 @@ describe('quality hints over MCP', () => {
       const guessed = await addStateless('[data-testid="guess"]');
       expect(unverified(guessed)).toEqual([]);
       expect(guessed.qualityHints.blocks).toEqual(
-        expect.arrayContaining([expect.objectContaining({ code: 'SELECTOR_NOT_VERIFIED' })])
+        expect.arrayContaining([expect.objectContaining({ code: 'UNVERIFIED_SELECTOR' })])
       );
       expect(unverified(await addStateless('[data-testid="TODO-x"]'))).toEqual([]);
     });
@@ -308,6 +315,23 @@ describe('quality hints over MCP', () => {
         reason,
       }));
 
+    it('stays in review for a code-block with a TODO- reftarget, even with the lead present', async () => {
+      await add({
+        type: 'code-block',
+        id: 'c',
+        code: 'up',
+        content: '**⚠️ TODO: add the selector for editor**',
+        reftarget: '[data-testid="TODO-editor"]',
+      });
+      const reviewed = await finalize();
+      expect(reviewed.status).toBe('review');
+      expect(reviewed.qualityHints.blocks).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ code: 'PLACEHOLDER_UNRESOLVED', blockId: 'c', path: 'blocks[0].reftarget' }),
+        ])
+      );
+    });
+
     it('stays in review on an immediate second call with no edits', async () => {
       await add({ type: 'html', content: '<p>x</p>' });
       const first = await finalize();
@@ -336,13 +360,13 @@ describe('quality hints over MCP', () => {
       expect(third.keptHints.map((k: Payload) => k.blockId)).not.toContain(fixedId);
     });
 
-    it('goes ready with keep, echoes keptHints beside qualityHints, and spends the session', async () => {
+    it('goes ready with keep, returns keptHints without repeating qualityHints, and spends the session', async () => {
       await add({ type: 'html', content: '<p>x</p>' });
       const first = await finalize();
       const keep = keepAll(first, '  user asked for raw html  ');
       const second = await finalize({ sessionToken: TOKEN, keep });
       expect(second.status).toBe('ready');
-      expect(second.qualityHints.blocks.length).toBeGreaterThan(0);
+      expect(second.qualityHints).toBeUndefined();
       expect(second.keptHints).toEqual(keep.map((k: Payload) => ({ ...k, reason: 'user asked for raw html' })));
       expect(JSON.stringify(second.artifact)).not.toContain('user asked for raw html');
       expect((await finalize()).code).toBe('SESSION_NOT_FOUND');
@@ -682,7 +706,7 @@ describe('quality hints over MCP', () => {
       expect(finalized.status).toBe('ready');
     });
 
-    it('leaves stateless finalize unchanged and ignores keep', async () => {
+    it('leaves stateless finalize unchanged and reports keep as ignored', async () => {
       const created = await call('pathfinder_create_package', { kind: 'reference', opts: { title: 'Plain' } });
       const withBlock = await call('pathfinder_manage_block', {
         operation: 'add-block',
@@ -693,6 +717,7 @@ describe('quality hints over MCP', () => {
       const kept = await finalize({ artifact: withBlock.artifact, keep: [{ code: 'KIND_NOT_GIVEN', reason: 'x' }] });
       expect(kept.status).toBe('ready');
       expect(kept.keptHints).toBeUndefined();
+      expect(kept.ignoredParams).toEqual([expect.objectContaining({ param: 'keep' })]);
     });
   });
 

@@ -4,7 +4,7 @@ import type { ContentJson } from '../../../../types/package.types';
 import { BLOCK_SUITES } from './block-rules';
 import { GUIDE_SUITE } from './guide-rules';
 import { KIND_SUITES } from './kind-rules';
-import { joinPath, walk, type GuideKind, type GuideSuite } from './suite';
+import { firstActionUnit, joinPath, walk, type GuideKind, type GuideSuite } from './suite';
 
 export { suite } from './suite';
 export type { GuideKind } from './suite';
@@ -61,19 +61,24 @@ interface KeyedBlockHint {
   key: string;
 }
 
-function keyedBlockHints(content: ContentJson, verifiedSelectors?: ReadonlySet<string>): KeyedBlockHint[] {
+function keyedBlockHints(
+  content: ContentJson,
+  verifiedSelectors?: ReadonlySet<string>,
+  kind?: GuideKind
+): KeyedBlockHint[] {
   const hints: KeyedBlockHint[] = [];
+  const firstAction = firstActionUnit(content)?.unit.node;
   for (const { block, path, ...ctx } of walk(content.blocks)) {
     for (const { appliesTo, rules } of BLOCK_SUITES) {
       if (!appliesTo.has(block.type)) {
         continue;
       }
       for (const rule of rules) {
-        const result = rule.check(block, { ...ctx, verifiedSelectors });
+        const result = rule.check(block, { ...ctx, verifiedSelectors, kind, firstAction });
         const subPaths = result === true ? [''] : result === false ? [] : result;
         for (const sub of subPaths) {
           const hint = { blockId: block.id ?? path, path: joinPath(path, sub), code: rule.code, steer: rule.steer };
-          hints.push({ hint, key: JSON.stringify([hint.blockId, hint.code, hint.path, subjectAt(block, sub)]) });
+          hints.push({ hint, key: JSON.stringify([hint.blockId, hint.code, sub, subjectAt(block, sub)]) });
         }
       }
     }
@@ -81,14 +86,18 @@ function keyedBlockHints(content: ContentJson, verifiedSelectors?: ReadonlySet<s
   return hints;
 }
 
-export function blockHints(content: ContentJson, verifiedSelectors?: ReadonlySet<string>): BlockHint[] {
-  return keyedBlockHints(content, verifiedSelectors).map(({ hint }) => hint);
+export function blockHints(
+  content: ContentJson,
+  verifiedSelectors?: ReadonlySet<string>,
+  kind?: GuideKind
+): BlockHint[] {
+  return keyedBlockHints(content, verifiedSelectors, kind).map(({ hint }) => hint);
 }
 
 export function guideHints(content: ContentJson, kind?: GuideKind, session = false): GuideHint[] {
   const suites: GuideSuite[] = kind ? [GUIDE_SUITE, KIND_SUITES[kind]] : [GUIDE_SUITE];
   const hints = suites.flatMap(({ rules }) =>
-    rules.flatMap((rule) => rule.check(content).map((flag) => ({ code: rule.code, steer: rule.steer, ...flag })))
+    rules.flatMap((rule) => rule.check(content, kind).map((flag) => ({ code: rule.code, steer: rule.steer, ...flag })))
   );
   return kind || session ? hints : [...hints, KIND_NOT_GIVEN];
 }
@@ -96,10 +105,11 @@ export function guideHints(content: ContentJson, kind?: GuideKind, session = fal
 export function mutationQualityHints(
   before: ContentJson,
   after: ContentJson,
-  verifiedSelectors?: ReadonlySet<string>
+  verifiedSelectors?: ReadonlySet<string>,
+  kind?: GuideKind
 ): QualityHints | undefined {
-  const seen = new Set(keyedBlockHints(before, verifiedSelectors).map(({ key }) => key));
-  const added = keyedBlockHints(after, verifiedSelectors)
+  const seen = new Set(keyedBlockHints(before, verifiedSelectors, kind).map(({ key }) => key));
+  const added = keyedBlockHints(after, verifiedSelectors, kind)
     .filter(({ key }) => !seen.has(key))
     .map(({ hint }) => hint);
   return added.length === 0 ? undefined : { guide: [], blocks: added };
@@ -112,6 +122,6 @@ export function currentQualityHints(
   session = false
 ): QualityHints | undefined {
   const guide = guideHints(content, kind, session);
-  const blocks = blockHints(content, verifiedSelectors);
+  const blocks = blockHints(content, verifiedSelectors, kind);
   return guide.length + blocks.length === 0 ? undefined : { guide, blocks };
 }

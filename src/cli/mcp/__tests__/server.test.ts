@@ -1059,7 +1059,7 @@ describe('MCP server', () => {
       const unverified = warnings?.find((w) => w.code === 'UNVERIFIED_SELECTOR');
       expect(unverified).toBeUndefined();
       const hints = (stepped as { qualityHints?: { blocks: Array<{ code: string; path: string }> } }).qualityHints;
-      expect(hints?.blocks.find((h) => h.code === 'SELECTOR_NOT_VERIFIED')?.path).toContain('reftarget');
+      expect(hints?.blocks.find((h) => h.code === 'UNVERIFIED_SELECTOR')?.path).toContain('reftarget');
     } finally {
       await close();
     }

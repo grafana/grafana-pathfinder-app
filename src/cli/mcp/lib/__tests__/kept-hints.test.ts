@@ -56,6 +56,22 @@ describe('expandKeptHints', () => {
   });
 });
 
+describe('expandKeptHints at scale', () => {
+  it('keeps the result small and fast for many bare keeps against many open hints', () => {
+    const blocks = Array.from({ length: 2000 }, (_, i) => ({
+      code: 'MISSING_ON_PAGE',
+      blockId: `block-${i}-${'x'.repeat(50)}`,
+    }));
+    const keep = Array.from({ length: 200 }, () => ({ code: 'MISSING_ON_PAGE', reason: 'r' }));
+    const start = Date.now();
+    const { ignored } = expandKeptHints(open([], blocks), keep);
+    expect(Date.now() - start).toBeLessThan(500);
+    expect(ignored).toHaveLength(1);
+    expect(JSON.stringify(ignored).length).toBeLessThan(2000);
+    expect(ignored[0]?.message).toContain('and 1990 more');
+  });
+});
+
 describe('keep fingerprints', () => {
   const guide = (...blocks: unknown[]) => ({ id: 'g', title: 'G', blocks }) as unknown as ContentJson;
   const html = (id: string, content: string) => ({ type: 'html', id, content });

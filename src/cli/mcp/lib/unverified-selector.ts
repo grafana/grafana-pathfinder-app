@@ -33,7 +33,7 @@ export function dropVerifiedSelectorWarnings(
     if (warning.code !== 'UNVERIFIED_SELECTOR') {
       return true;
     }
-    // The SELECTOR_NOT_VERIFIED hint replaces this warning once the index is loaded.
+    // The UNVERIFIED_SELECTOR hint replaces this warning once the index is loaded.
     if (loadedSelectors) {
       return false;
     }

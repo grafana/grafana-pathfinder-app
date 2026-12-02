@@ -1,7 +1,15 @@
 import type { ContentJson } from '../../../../types/package.types';
 import { suite, walk, type GuideKind, type GuideSuite } from './suite';
 
-const ACTION_TYPES: ReadonlySet<string> = new Set(['interactive', 'multistep', 'guided']);
+const ACTION_TYPES: ReadonlySet<string> = new Set([
+  'interactive',
+  'multistep',
+  'guided',
+  'terminal',
+  'terminal-connect',
+  'code-block',
+  'challenge',
+]);
 
 const blocksOfType = (content: ContentJson, types: ReadonlySet<string>) =>
   [...walk(content.blocks)].filter(({ block }) => types.has(block.type));
@@ -12,7 +20,7 @@ export const KIND_SUITES: Record<GuideKind, GuideSuite> = {
       code: 'TEACH_NO_QUIZ',
       check: (content) => (blocksOfType(content, new Set(['quiz'])).length > 0 ? [] : [{}]),
       steer:
-        'Add a `quiz` block that tests only facts the guide states, at the end of a topic or in a closing "Check your knowledge" topic.',
+        'Add a `quiz` that tests only facts the guide states, at the end of a section or as a closing "Check your knowledge" block.',
     },
   ]),
   walkthrough: suite('walkthrough guide', 'walkthrough', [

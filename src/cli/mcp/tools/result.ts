@@ -93,10 +93,12 @@ export function outcomeResult(
   outcome: CommandOutcome,
   artifact?: { content: unknown; manifest?: unknown },
   summary?: TreeNode[],
-  qualityHints?: QualityHints
+  qualityHints?: QualityHints,
+  extra?: Record<string, unknown>
 ): ToolResult {
   const payload: Record<string, unknown> = {
     ...sanitizeOutcomeForMcp(outcome),
+    ...extra,
     ...(qualityHints ? { qualityHints } : {}),
   };
   if (artifact) {

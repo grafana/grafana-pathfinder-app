@@ -207,7 +207,9 @@ async function dispatchMutation(
       }
       const verifiedSelectors = getVerifiedSelectors();
       const qualityHints =
-        r.generation === undefined ? undefined : mutationQualityHints(r.before, r.artifact.content, verifiedSelectors);
+        r.generation === undefined
+          ? undefined
+          : mutationQualityHints(r.before, r.artifact.content, verifiedSelectors, r.kind);
       const outcome = dropVerifiedSelectorWarnings(r.outcome, r.artifact.content, verifiedSelectors);
       return sessionOutcomeResult(token, outcome, r.generation, r.summary, qualityHints);
     }

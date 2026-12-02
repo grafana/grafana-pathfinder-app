@@ -43,6 +43,7 @@ import {
   expandKeptHints,
   hintKey,
   KeptHintSchema,
+  MAX_KEEPS,
   mergeKeptHints,
   validKeptHints,
   withFingerprint,
@@ -59,7 +60,7 @@ import { stripAuthorNotes } from '../../../types/author-notes';
 import type { JsonBlock, JsonGuide } from '../../../types/json-guide.types';
 import type { AuthoringSessionStore } from '../lib/session-store';
 import { readOnly } from './annotations';
-import { resolveReadOnlyInput } from './read-input';
+import { ignoredParams, resolveReadOnlyInput } from './read-input';
 import { textResult, withToolErrorEnvelope, type ToolResult } from './result';
 import { ArtifactInputBase, SessionTokenBase } from './two-mode-input';
 
@@ -68,7 +69,7 @@ const APP_PLATFORM_KIND = 'InteractiveGuide';
 const APP_PLATFORM_RESOURCE = 'interactiveguides';
 const NAMESPACE_PLACEHOLDER = '{namespace}';
 const REVIEW_MESSAGE =
-  'Quality hints are open. Fix each listed hint with pathfinder_manage_block, or pass `keep: [{ code, blockId, reason }]` for each one you deliberately keep (`blockId` is required for a block hint and may be omitted only for a guide hint), then call pathfinder_finalize_for_app_platform again. Calling again without either returns this review. Nothing was saved and the session is still open.';
+  'Quality hints are open. Fix each listed hint with pathfinder_manage_block, or pass `keep: [{ code, blockId, reason }]` for each one you deliberately keep (`blockId` is required for a hint that shows one and omitted for one that shows none), then call pathfinder_finalize_for_app_platform again. Calling again without either returns this review. Nothing was saved and the session is still open.';
 
 const ArtifactSchema = ArtifactInputBase.describe(
   'STATELESS MODE. Pass an in-flight artifact directly. Pass EITHER `artifact` OR `sessionToken`, not both.'
@@ -87,7 +88,7 @@ export function registerFinalizeTool(
     'pathfinder_finalize_for_app_platform',
     {
       description:
-        'Use this tool when the user wants to publish a finished Pathfinder guide to Grafana. Validates the artifact, then returns the App Platform write payload (resource, path templates, viewer link) and a localExport fallback. The MCP does not perform the write — the controlling agent (e.g. Grafana Assistant) does. Pass `artifact` for stateless mode or `sessionToken` for session mode; the session is deleted on a successful finalize. In session mode, open `qualityHints` return `status: "review"` with nothing saved until each is fixed or listed in `keep` with a reason. Session mode checks the kind declared at pathfinder_create_package; `kind` applies only to stateless mode. Hints never fail validation or an edit, but session-mode finalize needs each open hint fixed or listed in `keep: [{ code, blockId, reason }]`; each `keep` names the `blockId` the hint shows (omit it only for a guide-wide hint with none), so one reason covers one site; a `keep` that matches no open hint, or that omits a `blockId` the hint has, is not applied and comes back in `ignoredKeep` (with a `message` naming the blockIds to pass).',
+        'Use this tool when the user wants to publish a finished Pathfinder guide to Grafana. Validates the artifact, then returns the App Platform write payload (resource, path templates, viewer link) and a localExport fallback. The MCP does not perform the write — the controlling agent (e.g. Grafana Assistant) does. Pass `artifact` for stateless mode or `sessionToken` for session mode; the session is deleted on a successful finalize. In session mode, open `qualityHints` return `status: "review"` with nothing saved until each is fixed or listed in `keep` with a reason. Session mode checks the kind declared at pathfinder_create_package; `kind` applies only to stateless mode. Hints never fail validation or an edit, but session-mode finalize needs each open hint fixed or listed in `keep: [{ code, blockId, reason }]`; each `keep` names the `blockId` the hint shows (omit it only for a guide-wide hint with none), so one reason covers every instance of that code in that block; a `keep` that matches no open hint, or that omits a `blockId` the hint has, is not applied and comes back in `ignoredKeep` (with a `message` naming the blockIds to pass).',
       annotations: readOnly('Finalize Pathfinder artifact'),
       inputSchema: {
         artifact: ArtifactSchema,
@@ -101,6 +102,7 @@ export function registerFinalizeTool(
         kind: KindSchema,
         keep: z
           .array(KeptHintSchema)
+          .max(MAX_KEEPS)
           .optional()
           .describe(
             'SESSION MODE only. Hints you deliberately keep, each with the hint `code`, its `blockId` as shown on the hint (required for a block hint, omit it only for a guide hint) and a short `reason`.'
@@ -202,6 +204,7 @@ async function finalizeImpl(args: {
           status: 'review',
           message: REVIEW_MESSAGE,
           qualityHints: undecided,
+          ...ignoredParams({ sessionToken: resolved.sessionToken, kind }),
           ...(ignoredKeep.length > 0 ? { ignoredKeep } : {}),
         })
       );
@@ -248,8 +251,9 @@ async function finalizeImpl(args: {
       errors: [],
       warnings: placeholderSelectorWarnings(content.blocks),
     },
-    ...(qualityHints ? { qualityHints } : {}),
+    ...(qualityHints && resolved.sessionToken === undefined ? { qualityHints } : {}),
     ...(keptHints.length > 0 ? { keptHints } : {}),
+    ...ignoredParams({ sessionToken: resolved.sessionToken, kind, keep }),
     ...(ignoredKeep.length > 0 ? { ignoredKeep } : {}),
     appPlatform: {
       apiVersion: APP_PLATFORM_API_VERSION,
