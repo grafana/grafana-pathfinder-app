@@ -2926,7 +2926,14 @@
                 "kinds": [
                     {
                         "kind": "Assignment",
-                        "permissionSet": "editor"
+                        "verbs": [
+                            "get",
+                            "list",
+                            "watch",
+                            "create",
+                            "update",
+                            "patch"
+                        ]
                     }
                 ]
             },
@@ -2936,7 +2943,14 @@
                 "kinds": [
                     {
                         "kind": "CompletionRecord",
-                        "permissionSet": "editor"
+                        "verbs": [
+                            "get",
+                            "list",
+                            "watch",
+                            "create",
+                            "update",
+                            "patch"
+                        ]
                     }
                 ]
             },

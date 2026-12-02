@@ -683,8 +683,15 @@ var appManifestData = app.ManifestData{
 			Description: "Create and update assignments",
 			Kinds: []app.ManifestRoleKind{
 				{
-					Kind:          "Assignment",
-					PermissionSet: new("editor"),
+					Kind: "Assignment",
+					Verbs: []string{
+						"get",
+						"list",
+						"watch",
+						"create",
+						"update",
+						"patch",
+					},
 				},
 			},
 			Routes: []string{},
@@ -694,8 +701,15 @@ var appManifestData = app.ManifestData{
 			Description: "Record guide completions",
 			Kinds: []app.ManifestRoleKind{
 				{
-					Kind:          "CompletionRecord",
-					PermissionSet: new("editor"),
+					Kind: "CompletionRecord",
+					Verbs: []string{
+						"get",
+						"list",
+						"watch",
+						"create",
+						"update",
+						"patch",
+					},
 				},
 			},
 			Routes: []string{},
