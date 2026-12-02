@@ -483,6 +483,12 @@ const ALLOWED_OFF_GRAPH_REACHABLE_ENTRIES: readonly AllowedArchitectureEntry[] =
     tracking: '#1923',
   },
   {
+    violation: 'validation/schema-version-match.ts',
+    reason:
+      'The schemaVersion rule shared by validation/validate-package.ts and src/cli/utils/package-io/state-validation.ts, both off-graph-reachable. The app runs neither gate.',
+    tracking: '#1923',
+  },
+  {
     violation: 'validation/test-helpers.ts',
     reason: 'Imported only by its sibling validate-guide.security.test.ts.',
     tracking: '#1923',
