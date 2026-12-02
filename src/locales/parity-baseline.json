@@ -7,7 +7,6 @@
         "de-DE",
         "es-ES",
         "hu-HU",
-        "id-ID",
         "it-IT",
         "ja-JP",
         "nl-NL",
@@ -67,7 +66,6 @@
         "de-DE",
         "es-ES",
         "hu-HU",
-        "id-ID",
         "it-IT",
         "ja-JP",
         "nl-NL",
@@ -82,20 +80,7 @@
       "tracking": "#2412"
     },
     {
-      "locales": [
-        "cs-CZ",
-        "de-DE",
-        "es-ES",
-        "hu-HU",
-        "id-ID",
-        "it-IT",
-        "ja-JP",
-        "nl-NL",
-        "pl-PL",
-        "pt-PT",
-        "ru-RU",
-        "sv-SE"
-      ],
+      "locales": ["cs-CZ", "de-DE", "es-ES", "hu-HU", "it-IT", "ja-JP", "nl-NL", "pl-PL", "pt-PT", "ru-RU", "sv-SE"],
       "violations": [
         "missing-key:coverPage.earnsBadge",
         "missing-key:coverPage.estimatedMinutes_other",
