@@ -17,6 +17,9 @@
       "unavailable": ""
     }
   },
+  "common": {
+    "retry": ""
+  },
   "contextPanel": {
     "categoryDocsPage": "Page de documentation",
     "categoryInteractiveGuide": "Guide interactif",
@@ -43,6 +46,7 @@
     "estimatedMinutes_many": "{{count}} min",
     "estimatedMinutes_one": "{{count}} min",
     "estimatedMinutes_other": "{{count}} min",
+    "foundationsTab": "",
     "getStarted": "Commencer",
     "locked": "Verrouillé",
     "moduleCount_many": "{{count}} modules",
@@ -63,12 +67,15 @@
     "classicHelpMenuSettings": "Paramètres du menu Aide classique",
     "closeSidebar": "Fermer la barre latérale",
     "closeTab": "Fermer {{title}}",
+    "copyLinkToGuide": "",
     "dock": "Ancrer",
     "documentation": "Documentation",
     "fullScreen": "Plein écran",
     "giveFeedback": "Donner un avis",
     "interactiveJourney": "Parcours interactif",
     "learningJourney": "Parcours d’apprentissage",
+    "linkCopied": "",
+    "linkCopyFailed": "",
     "loading": "Chargement...",
     "menuAriaLabel": "Plus d’options",
     "menuTooltip": "Plus d’options",
@@ -93,6 +100,7 @@
     "previousMilestone": "Étape précédente",
     "previousMilestoneTooltip": "Étape précédente (Alt + ←)",
     "recommendations": "Recommandations",
+    "refreshGuideErrorTitle": "",
     "resetGuide": "Réinitialiser le guide",
     "resetGuideErrorMessage": "Impossible de réinitialiser la progression du guide. Réessayez ou rechargez la page.",
     "resetGuideErrorTitle": "Échec de la réinitialisation",
@@ -103,6 +111,10 @@
     "showMoreTabs_other": "Afficher {{count}} onglets de plus",
     "switchToTab": "Basculer vers {{title}}"
   },
+  "guideProgress": {
+    "label": "",
+    "percentComplete": ""
+  },
   "guideVersionNotice": {
     "body": "Ce guide est prévu pour Grafana {{required}} ou une version ultérieure ; cette instance utilise la version {{current}}. Certaines étapes peuvent ne pas correspondre à ce que vous voyez.",
     "title": "Ce guide nécessite une version plus récente de Grafana"
@@ -111,13 +123,24 @@
     "body": "Les guides interactifs vous accompagnent pas à pas dans Grafana. Le bouton « Show me » met en évidence l’élément à utiliser, et « Do it » effectue l’étape à votre place.",
     "title": "Apprendre par la pratique"
   },
+  "learnJourney": {
+    "sectionFallbackTitle": "",
+    "stepFallbackTitle": ""
+  },
   "markComplete": {
     "completed": "Terminé",
     "guideButton": "Marquer comme terminé",
-    "milestoneButton": "Marquer comme terminé et continuer",
-    "percentComplete": "{{percent}} % terminé"
+    "milestoneButton": "Marquer comme terminé et continuer"
   },
   "myLearning": {
+    "assignedBadge": "",
+    "assignedBy": "",
+    "assignedTrack": "",
+    "assignmentResetBody": "",
+    "assignmentResetCancel": "",
+    "assignmentResetConfirm": "",
+    "assignmentResetTitle": "",
+    "assignmentsLoadError": "",
     "badges": "Badges",
     "badgesDescription": "Obtenez des badges en terminant des parcours et en apprenant plusieurs jours d’affilée",
     "badgesEarned": "Badges obtenus",
@@ -135,6 +158,13 @@
     "discoverMoreMilestones_other": "{{count}} étapes",
     "discoverMoreOpening": "Ouverture…",
     "discoverMoreStart": "Commencer",
+    "dueDayCount_many": "",
+    "dueDayCount_one": "",
+    "dueDayCount_other": "",
+    "dueDetail": "",
+    "dueLeft": "",
+    "dueOverdue": "",
+    "dueRelativeToday": "",
     "expand": "Développer",
     "fundamentals": "Fondamentaux",
     "guidesCompleted": "Guides terminés",
@@ -142,6 +172,7 @@
     "launchErrorTitle": "Impossible d’ouvrir le guide",
     "learningAltitude": "Niveau d’apprentissage",
     "learningPaths": "Parcours d’apprentissage",
+    "loadingAssignments": "",
     "loadingGuides": "Chargement des guides…",
     "myCourses": "Mes parcours",
     "myCoursesDescription": "Parcours à explorer et à poursuivre",
@@ -151,12 +182,22 @@
     "privatePathsDescription": "Parcours publiés pour votre organisation",
     "resetPathErrorMessage": "Une partie de la progression de ce parcours n’a pas pu être effacée. Rechargez la page et réessayez.",
     "resetPathErrorTitle": "Réinitialisation incomplète",
-    "subtitle": "Suivez votre progression, obtenez des badges et maîtrisez Grafana"
+    "subtitle": "Suivez votre progression, obtenez des badges et maîtrisez Grafana",
+    "summaryBadges": "",
+    "summaryGuides": "",
+    "summaryOneBadge": "",
+    "summaryOneGuide": "",
+    "summaryOnePath": "",
+    "summaryPaths": "",
+    "welcome": "",
+    "welcomeName": "",
+    "yourBadges": ""
   },
   "sidebarHub": {
     "actionLabel": "",
     "assignments": "",
     "continueLabel": "",
+    "dueInDays_many": "",
     "dueInDays_one": "",
     "dueInDays_other": "",
     "dueOn": "",
@@ -170,6 +211,7 @@
     "showAll": "",
     "start": "",
     "subtitle": "",
+    "track": "",
     "welcomeBack": "",
     "welcomeBackName": ""
   },

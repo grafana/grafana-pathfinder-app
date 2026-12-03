@@ -50,6 +50,11 @@ COPY src/lib/guide-version.ts ./src/lib/guide-version.ts
 # compile step; hash.util.ts is the digest that definition calls.
 COPY src/lib/guide-translation ./src/lib/guide-translation
 COPY src/lib/hash.util.ts ./src/lib/hash.util.ts
+# The text-dependent-selector check decides button text with the runtime's isCssSelector.
+COPY src/lib/dom/selector-detector.ts ./src/lib/dom/selector-detector.ts
+# The sidecar language-tag check parses tags the way a reader's language is parsed.
+COPY src/lib/guide-language.ts ./src/lib/guide-language.ts
+COPY src/lib/guide-content-file.ts ./src/lib/guide-content-file.ts
 
 RUN npm ci --no-audit --no-fund
 

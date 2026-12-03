@@ -2,6 +2,8 @@ package provider
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 
@@ -12,6 +14,7 @@ type completionWriterIdentity struct {
 	Subject     string
 	Login       string
 	DisplayName string
+	EmailHash   string
 	Namespace   string
 	OrgID       int64
 }
@@ -42,5 +45,15 @@ func completionCaller(ctx context.Context, routeNamespace string) (completionWri
 		return completionWriterIdentity{}, errors.New("organization-unavailable")
 	}
 	claims, _ := callerClaims(ctx, namespace)
-	return completionWriterIdentity{Subject: identity.GetSubject(), Login: identity.GetUsername(), DisplayName: claims.Name, Namespace: namespace, OrgID: info.OrgID}, nil
+	caller := completionWriterIdentity{
+		Subject: identity.GetSubject(), Login: identity.GetUsername(), DisplayName: claims.Name,
+		Namespace: namespace, OrgID: info.OrgID,
+	}
+	if info.StackID > 0 && identity.GetIdentityType() == authlib.TypeUser {
+		if email := identity.GetEmail(); email != "" {
+			digest := sha256.Sum256([]byte(email))
+			caller.EmailHash = hex.EncodeToString(digest[:])
+		}
+	}
+	return caller, nil
 }

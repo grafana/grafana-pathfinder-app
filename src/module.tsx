@@ -6,6 +6,7 @@ import { reportAppInteraction, UserInteraction } from './lib/analytics';
 import { toAnalyticsValue } from './lib/analytics-values';
 import { logger } from './lib/logging';
 import { retryChunkImport } from './lib/retry-chunk-import';
+import { isPlayPublicCatalogHost } from './lib/play-public-catalog';
 import { createTranslatedComponent } from './components/App/TranslatedComponent';
 import { ensurePluginTranslations } from './lib/plugin-translations';
 import pluginJson from './plugin.json';
@@ -227,6 +228,9 @@ plugin.init = function () {
   }
 
   setPackageResolverFactory(async () => {
+    if (isPlayPublicCatalogHost() && !window.__pathfinderPluginConfig) {
+      return (await import('./package-engine/composite-resolver')).createPublicCatalogResolver();
+    }
     const config = await waitForPathfinderPluginConfig();
     return (await import('./package-engine/composite-resolver')).createCompositeResolver(config);
   });

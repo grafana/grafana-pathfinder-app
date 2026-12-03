@@ -77,6 +77,8 @@ export interface PathGuide {
    * misclassify the next load as the cover page.
    */
   guideId?: string;
+  /** Heading shown above this row; set only on the first row of a group, and only for Grafana Learn journeys. */
+  sectionHeading?: string;
 }
 
 /**
@@ -251,16 +253,6 @@ export interface ProgressRingProps {
    * sequence can ever be shown.
    */
   ariaLabel?: string;
-}
-
-/**
- * Props for the BadgesDisplay component
- */
-export interface BadgesDisplayProps {
-  /** All available badges with earned state */
-  badges: EarnedBadge[];
-  /** Callback when user clicks a badge */
-  onBadgeClick?: (badge: EarnedBadge) => void;
 }
 
 /**

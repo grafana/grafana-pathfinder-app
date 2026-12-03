@@ -49,10 +49,6 @@ export function isCodaProbeSupported(): boolean {
  * `grafana-coda-app` itself, so a response means installed and enabled, and a
  * failure means not reachable — the same question, answered by the party that
  * knows. `CodaClient` suppresses the error toast, so a miss is silent.
- *
- * This is why the terminal keeps working across the whole
- * `grafanaDependency` range in `plugin.json` (`>=12.3.0-0`) rather than
- * needing 13.1: nothing else in the SDK's data path does.
  */
 function capabilitiesOnce(): Promise<CodaCapabilities | null> {
   if (!cachedCapabilities) {

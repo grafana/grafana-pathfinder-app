@@ -562,6 +562,58 @@ const getBaseContentStyles = (theme: GrafanaTheme2) => ({
     },
   },
 
+  // Grafana Learn journey cover: the published `dl` of duration and level, as one compact row of label/value pairs.
+  '& dl.learn-cover-meta': {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    columnGap: theme.spacing(3),
+    rowGap: theme.spacing(0.5),
+    margin: `${theme.spacing(1)} 0 ${theme.spacing(2)}`,
+    fontSize: theme.typography.size.sm,
+    color: theme.colors.text.secondary,
+
+    '& dt': {
+      display: 'inline',
+      fontWeight: theme.typography.fontWeightMedium,
+      margin: 0,
+      '&::after': { content: '":"' },
+    },
+
+    '& dd': {
+      display: 'inline',
+      margin: `0 0 0 ${theme.spacing(0.5)}`,
+      color: theme.colors.text.primary,
+    },
+  },
+
+  // Grafana Learn home: the ordered journey directory built from the home index.
+  '& ol.learn-directory': {
+    listStyle: 'none',
+    margin: `${theme.spacing(2)} 0`,
+    padding: 0,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: theme.spacing(1.5),
+
+    '& > li': {
+      padding: theme.spacing(1.5, 2),
+      border: `1px solid ${theme.colors.border.weak}`,
+      borderRadius: theme.shape.radius.default,
+      backgroundColor: theme.colors.background.secondary,
+    },
+
+    '& > li > a': {
+      fontWeight: theme.typography.fontWeightMedium,
+    },
+
+    '& .learn-directory-description, & .learn-directory-duration': {
+      margin: `${theme.spacing(0.5)} 0 0`,
+      fontSize: theme.typography.size.sm,
+      color: theme.colors.text.secondary,
+    },
+  },
+
   // Tables
   '& table': {
     width: '100%',

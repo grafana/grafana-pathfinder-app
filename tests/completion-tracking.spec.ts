@@ -50,7 +50,7 @@ import {
   primeCompletionSession,
   readQueuedFacts,
   readStoredProgress,
-  seedRestoredTab,
+  seedRestoredTabs,
   stubAppPlatformGuide,
   waitForFooterHydrated,
   waitForQueuedFacts,
@@ -301,7 +301,7 @@ test.describe('completion tracking', () => {
     test('the same bundled guide launched by package path', async ({ page }) => {
       await primeCompletionSession(page);
       await page.goto('/');
-      await seedRestoredTab(page, {
+      await seedRestoredTabs(page, {
         id: 'restored-bundled-package-path',
         title: BUNDLED_GUIDE_TITLE,
         baseUrl: `bundled:${BUNDLED_GUIDE_ID}/content.json`,
@@ -425,6 +425,83 @@ test.describe('completion tracking', () => {
         expect(factsFor(facts, DEFAULT_GUIDE_SOURCE, milestoneId)).toHaveLength(1);
       }
     });
+  });
+
+  test('a PR preview completion leaves its real guide uncredited', async ({ page }) => {
+    const recorder = await primeCompletionSession(page);
+    const real = fixtureContentUrl(STANDALONE_GUIDE);
+    const preview = real + '#pf-pr-e2e2454';
+    await launchDoc(page, real);
+    expect(await footerPercentage(page)).toBe(0);
+
+    await launchDoc(page, preview);
+    await markComplete(page);
+    await expect.poll(async () => (await readStoredProgress(page)).interactiveCompletion[preview]).toBe(100);
+
+    expect((await readStoredProgress(page)).interactiveCompletion[real] ?? 0).toBe(0);
+    expect(await readQueuedFacts(page)).toEqual([]);
+    expect(recorder.requests).toEqual([]);
+  });
+
+  test('reopening after a UI reset mints no new completion fact', async ({ page }) => {
+    const recorder = await primeCompletionSession(page);
+    const guide = fixtureContentUrl(STANDALONE_GUIDE);
+    await launchDoc(page, guide);
+    await completeInteractiveStep(page);
+    await markComplete(page);
+    const earned = await waitForQueuedFacts(page, 1);
+    expect(earned).toHaveLength(1);
+    expect(earned[0]!.body.guideId).toBe(STANDALONE_GUIDE.id);
+    const checkpoint = earned[0]!.id;
+    await waitForWriteAttemptAfter(recorder, 0);
+
+    await page.getByTestId(testIds.docsPanel.resetGuideButton).click();
+    await expect.poll(() => footerPercentage(page), { timeout: TIMEOUTS.UI_READY }).toBe(0);
+    const attemptsBeforeReopen = recorder.requests.length;
+    await launchDoc(page, guide);
+    expect(await footerPercentage(page)).toBe(0);
+    await waitForWriteAttemptAfter(recorder, attemptsBeforeReopen);
+
+    expect((await readQueuedFacts(page)).map((fact) => fact.id)).toEqual([checkpoint]);
+    expect(new Set(recorder.requests.map((request) => request.idempotencyKey))).toEqual(new Set([checkpoint]));
+  });
+
+  test('switching guide tabs mid-progress leaves the second guide uncredited', async ({ page }) => {
+    const recorder = await primeCompletionSession(page);
+    const guideA = fixtureContentUrl(STANDALONE_GUIDE);
+    const second = PATH_MILESTONES[0]!;
+    const guideB = fixtureContentUrl(second);
+    await page.goto('/');
+    await seedRestoredTabs(
+      page,
+      { id: STANDALONE_GUIDE.id, title: STANDALONE_GUIDE.title, baseUrl: guideA, type: 'interactive' },
+      { id: second.id, title: second.title, baseUrl: guideB, type: 'interactive' }
+    );
+    await page.reload();
+    await openDocsPanel(page);
+    await expect(page.getByText('Guide step 1', { exact: true })).toBeVisible();
+    await completeInteractiveStep(page);
+    const earned = expectedPercentAtPosition(STANDALONE_GUIDE, fixtureCompletablePosition(STANDALONE_GUIDE, 1));
+    expect(earned).toBeGreaterThan(0);
+    expect(earned).toBeLessThan(100);
+    await expect.poll(async () => (await readStoredProgress(page)).interactiveCompletion[guideA]).toBe(earned);
+
+    const visibleTab = page.getByTestId(testIds.docsPanel.tabList).getByTitle(second.title, { exact: true });
+    const overflowButton = page.getByTestId(testIds.docsPanel.tabOverflowButton);
+    await expect(visibleTab.or(overflowButton)).toBeVisible({ timeout: 15_000 });
+    if (await visibleTab.isVisible()) {
+      await visibleTab.click();
+    } else {
+      await overflowButton.click();
+      await page.getByRole('menuitem', { name: `Switch to ${second.title}`, exact: true }).click();
+    }
+    await expect(page.getByText('Milestone 1 step 1', { exact: true })).toBeVisible();
+    expect(await footerPercentage(page)).toBe(0);
+    const stored = (await readStoredProgress(page)).interactiveCompletion;
+    expect(stored[guideA]).toBe(earned);
+    expect(stored[guideB] ?? 0).toBe(0);
+    expect(await readQueuedFacts(page)).toEqual([]);
+    expect(recorder.requests).toEqual([]);
   });
 
   /**

@@ -50,6 +50,7 @@ func completionWriteHandler(store services.CompletionRecordUpdater, syncAssignme
 		if err != nil {
 			return fail(http.StatusBadRequest, err.Error())
 		}
+		spec.UserEmailHash = caller.EmailHash
 		name := ""
 		status := http.StatusCreated
 		persisted := spec

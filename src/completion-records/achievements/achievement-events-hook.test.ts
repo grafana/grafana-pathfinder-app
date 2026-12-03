@@ -103,11 +103,17 @@ function arm(enabled: Promise<boolean>, outcome?: EventOutcome, refreshSources =
 }
 
 beforeEach(() => {
+  jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-10T12:00:00Z'));
   __resetAchievementEventsForTests();
   __resetEchoSourcesForTests();
   __resetRecorderForTests();
   invalidateAllEmittedCompletions();
   localStorage.clear();
+});
+
+afterEach(() => {
+  __resetAchievementEventsForTests();
+  jest.restoreAllMocks();
 });
 
 describe('toGuideCompletedEvent', () => {
