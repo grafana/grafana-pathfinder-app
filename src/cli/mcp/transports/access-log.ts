@@ -10,6 +10,8 @@
 
 import { isValidSessionToken, normalizeSessionToken, tokenLogHash, tokenLogPrefix } from '../lib/session-token';
 
+const MAX_LOGGED_VERBS = 20;
+
 export interface AccessLogEntry {
   ts: string;
   remote: string;
@@ -42,12 +44,11 @@ export interface AccessLogEntry {
   rpcToolName?: string;
   /**
    * For `tools/call` requests on suite tools, the `params.arguments.operation`
-   * value (e.g. "add-block", "remove-block"). Without it, an append and a
-   * cascade delete are indistinguishable in the log — `rpcToolName` collapsed
-   * to one value per suite when the per-verb tools were consolidated. Only
-   * emitted when the raw value matches `KNOWN_TOOL_OPERATIONS`; this field is
-   * extracted before Zod validation runs, so free-form params never reach the
-   * log.
+   * value (e.g. "set-manifest", "get-block"), or for an `operations` list the
+   * entries' verbs, in order, comma-joined (first 20).
+   * Only values in `KNOWN_TOOL_OPERATIONS` are emitted and unknown verbs are
+   * omitted; this field is extracted before Zod validation runs, so free-form
+   * params never reach the log.
    */
   rpcToolOperation?: string;
   /**
@@ -192,8 +193,16 @@ export function extractRpcInfo(body: unknown): RpcInfo {
     // logging the raw token. Best-effort: any shape we don't recognize is
     // silently skipped.
     if (params.arguments && typeof params.arguments === 'object') {
-      const operation = (params.arguments as { operation?: unknown }).operation;
-      if (typeof operation === 'string' && KNOWN_TOOL_OPERATIONS.has(operation)) {
+      const { operation, operations } = params.arguments as { operation?: unknown; operations?: unknown };
+      if (Array.isArray(operations)) {
+        const verbs = operations
+          .map((entry) => (entry as { operation?: unknown } | null)?.operation)
+          .filter((verb): verb is string => typeof verb === 'string' && KNOWN_TOOL_OPERATIONS.has(verb))
+          .slice(0, MAX_LOGGED_VERBS);
+        if (verbs.length > 0) {
+          info.rpcToolOperation = verbs.join(',');
+        }
+      } else if (typeof operation === 'string' && KNOWN_TOOL_OPERATIONS.has(operation)) {
         info.rpcToolOperation = operation;
       }
       const raw = (params.arguments as { sessionToken?: unknown }).sessionToken;

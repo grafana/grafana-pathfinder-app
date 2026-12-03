@@ -37,7 +37,8 @@ interface Outcome {
   status?: string;
   code?: string;
   artifact?: { content: Record<string, unknown>; manifest?: Record<string, unknown>; __etag?: string };
-  warnings?: Array<{ code: string; message: string; path?: string }>;
+  warnings?: Array<{ blockId?: string; code: string; message: string }>;
+  qualityHints?: { blocks: Array<{ blockId?: string; code: string }> };
   [key: string]: unknown;
 }
 
@@ -90,21 +91,22 @@ describe('MCP hardening — end-to-end composition', () => {
       // -------- Control: a markdown block emits no hardening warnings —
       // confirms the warning channel doesn't false-fire on unrelated calls.
       const markdownAdd = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'Intro' } }],
         artifact,
-        opts: { type: 'markdown', content: 'Intro' },
       });
       expect(markdownAdd.status).toBe('ok');
       expect(markdownAdd.warnings).toBeUndefined();
+      expect(markdownAdd.qualityHints).toBeUndefined();
       artifact = markdownAdd.artifact!;
 
       // -------- Issue #8: adding a multistep block fires the composition hint
       // at outcome-time so the agent gets a reinforcing nudge even if it
       // ignored the same rule in `_start.interactiveRules`.
       const multistepAdd = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          { operation: 'add-block', opts: { type: 'multistep', id: 'walk-1', content: 'walkthrough heading' } },
+        ],
         artifact,
-        opts: { type: 'multistep', id: 'walk-1', content: 'walkthrough heading' },
       });
       expect(multistepAdd.status).toBe('ok');
       const compositionHint = multistepAdd.warnings?.find((w) => w.code === 'MULTISTEP_COMPOSITION_HINT');
@@ -115,23 +117,24 @@ describe('MCP hardening — end-to-end composition', () => {
       // unverified-selector signal at outcome-time. The path carries the
       // position so a reviewer can grep for the exact step that took the risk.
       const stepAdd = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-step',
+        operations: [
+          {
+            operation: 'add-step',
+            opts: {
+              parent: 'walk-1',
+              action: 'button',
+              reftarget: '[data-testid="save"]',
+              description: 'Click Save',
+              lazyRender: true,
+            },
+          },
+        ],
         artifact,
-        opts: {
-          parent: 'walk-1',
-          action: 'button',
-          reftarget: '[data-testid="save"]',
-          description: 'Click Save',
-          lazyRender: true,
-        },
       });
       expect(stepAdd.status).toBe('ok');
       const unverified = stepAdd.warnings?.find((w) => w.code === 'UNVERIFIED_SELECTOR');
       expect(unverified).toBeUndefined();
-      const notVerified = (
-        stepAdd as unknown as { qualityHints?: { blocks: Array<{ code: string; path: string }> } }
-      ).qualityHints?.blocks.find((h) => h.code === 'UNVERIFIED_SELECTOR');
-      expect(notVerified?.path).toContain('reftarget');
+      expect(stepAdd.qualityHints?.blocks.find((h) => h.code === 'UNVERIFIED_SELECTOR')?.blockId).toBe('walk-1');
       const multistep = (stepAdd.artifact?.content.blocks as Array<Record<string, unknown>>).find(
         (block) => block.id === 'walk-1'
       );
@@ -158,14 +161,14 @@ describe('MCP hardening — end-to-end composition', () => {
       // to the embed form. The agent gets an INPUT_NORMALIZED warning, the
       // call succeeds, and the persisted block carries the embed URL.
       const videoAdd = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          { operation: 'add-block', opts: { type: 'video', src: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' } },
+        ],
         artifact,
-        opts: { type: 'video', src: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
       });
       expect(videoAdd.status).toBe('ok');
       const normalized = videoAdd.warnings?.find((w) => w.code === 'INPUT_NORMALIZED');
       expect(normalized).toBeDefined();
-      expect(normalized?.path).toBe('src');
       const videoBlock = (videoAdd.artifact?.content.blocks as Array<{ type: string; src?: string }>).find(
         (b) => b.type === 'video'
       );
@@ -183,9 +186,8 @@ describe('MCP hardening — end-to-end composition', () => {
         // agent would echo if it forgot to round-trip cleanly.
       };
       const mutated = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'should not be appended' } }],
         artifact: corrupted,
-        opts: { type: 'markdown', content: 'should not be appended' },
       });
       expect(mutated.status).toBe('error');
       expect(mutated.code).toBe('ARTIFACT_MUTATED');

@@ -76,9 +76,8 @@ describe('Mcp-Session-Id binding (P7 task 16)', () => {
       expect(await store.readMcpSessionPin(token)).toBe('transport-session-A');
 
       const r = await callTool(store, 'transport-session-A', 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'hello' } }],
         sessionToken: token,
-        opts: { type: 'markdown', content: 'hello' },
       });
       expect(r.status).toBe('ok');
       expect(r.generation).toBe(2);
@@ -114,9 +113,8 @@ describe('Mcp-Session-Id binding (P7 task 16)', () => {
       const token = await mintSession(store, 'transport-session-A');
 
       const r = await callTool(store, 'transport-session-B', 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'hello' } }],
         sessionToken: token,
-        opts: { type: 'markdown', content: 'hello' },
       });
       // 404 (SESSION_NOT_FOUND), not 403. The pin is a confidentiality
       // boundary; we don't leak "exists but not yours."
@@ -171,9 +169,8 @@ describe('Mcp-Session-Id binding (P7 task 16)', () => {
       // --allow-unauthenticated the token IS the credential, so an
       // HTTP request against a pinned session must carry the header.
       const r = await callTool(store, undefined, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'hello' } }],
         sessionToken: token,
-        opts: { type: 'markdown', content: 'hello' },
       });
       expect(r.code).toBe('SESSION_NOT_FOUND');
     });

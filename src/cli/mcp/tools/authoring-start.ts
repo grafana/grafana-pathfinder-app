@@ -49,7 +49,7 @@ const AUTHORING_CONTEXT = {
     '1. Decide what kind of guide is being built per `guideShape.decideFirst`. `kind` is required at creation and cannot change.',
     '2. Use the writer the user or conversation names (ask if unclear; defaults to pathfinder-mcp). Call pathfinder_create_package with `opts` (`title`, `authorName`, `authorTeam` if known) and the required top-level `kind`. Use its sessionToken; ignore the seed artifact.',
     '3. Plan with pathfinder_find_steps (skip it for a `reference` guide): send the independent sub-tasks in one call (up to 8 queries), each Grafana-specific sub-task its own 2-5 word procedure-level query ("create alert rule"), naming third-party products by the Grafana process ("configure contact point"). Gaps and weak matches: see `interactiveRules`.',
-    '4. Build with pathfinder_manage_block per `guideShape` and `interactiveRules`: "add-block" | "edit-block" | "remove-block" | "add-step" | "add-choice" | "add-hint". One block per call, addressed by id. Adds append under the parent, so author in display order. Steps, choices and hints are not editable or removable alone: cascade-remove the parent and rebuild. Address each ack\'s `qualityHints` as you build, unless the user asked otherwise.',
+    '4. Build with pathfinder_manage_block per `guideShape` and `interactiveRules`: "add-block" | "edit-block" | "remove-block" | "add-step" | "add-choice" | "add-hint". Pass `operations` (1-20 `{ operation, opts }` entries, applied in order, all or nothing; one entry for a single change), one batch per section; pass explicit `id`s on any block a later operation in the batch will address. Adds append under the parent, so author in display order. Steps, choices and hints are not editable or removable alone: cascade-remove the parent and rebuild. Read each ack\'s `warnings` and `qualityHints` first and address them as you build, unless the user asked otherwise.',
     '5. Navigate with the `summary` tree on each ack; read deeper with pathfinder_read_session ("list-blocks" | "get-block" | "get-manifest", {sessionToken}).',
     '6. Last, set guide metadata with pathfinder_manage_guide "set-manifest".',
     '7. Rarely, pathfinder_inspect {sessionToken, opts:{}} pulls the full artifact.',
@@ -76,8 +76,8 @@ const AUTHORING_CONTEXT = {
   rules: [
     'Before validating, check the guide against the request: everything the user asked to demonstrate or teach is covered, and nothing extra was copied in.',
     `Block ids: pass an explicit \`id\` whenever \`type\` is a container (${CONTAINER_TYPES_TEXT}) — they are rejected without one. Every other type auto-ids as <type>-<n> when you omit it.`,
-    'Append-only: pathfinder_manage_block operation "add-block" always appends to the end of the parent. Author in display order. To reorder, remove-block and add-block in the desired order (there is no move/insert-index on this tool). Removing a populated container requires `cascade: true` and deletes its entire subtree with no undo — read the children first (pathfinder_read_session operation "get-block") if you plan to rebuild them.',
-    'Tool scope: pathfinder_manage_block changes one block at a time inside the tree. pathfinder_manage_guide changes the guide as a whole (the manifest). Guide-level fields never go through pathfinder_manage_block, and block fields never go through pathfinder_manage_guide.',
+    'Append-only: pathfinder_manage_block "add-block" always appends to the end of the parent. Author in display order. To reorder, remove-block and add-block in the desired order (there is no move/insert-index on this tool). Removing a populated container requires `cascade: true` and deletes its entire subtree with no undo — read the children first (pathfinder_read_session operation "get-block") if you plan to rebuild them.',
+    'Tool scope: pathfinder_manage_block changes blocks inside the tree through an ordered list of operations applied in sequence. pathfinder_manage_guide changes the guide as a whole (the manifest). Guide-level fields never go through pathfinder_manage_block, and block fields never go through pathfinder_manage_guide.',
   ],
   // Modeled on the published standalone guides in grafana/interactive-tutorials
   // (git-sync-guide, knowledge-graph-guide, alerting-101).
@@ -114,13 +114,14 @@ const AUTHORING_CONTEXT = {
     summary:
       'Primary contract. Mint a sessionToken on first mutation, echo it back on every call. Mutation responses are acks (no artifact body). Reads are explicit. Finalize returns the artifact and deletes the session once ready; a review keeps it.',
     ackShape: {
-      status: 'ok | error',
+      status: 'ok | error (error adds code, message)',
+      warnings: 'optional: [{code, message, blockId?, path}]',
+      qualityHints: 'optional: block hints this edit introduced, with steers',
+      data: 'manage_block: results [{ index, operation, ...data }], one per operation',
       sessionToken: 'string — echo verbatim',
       generation:
         'number — monotonic; pass `expectedGeneration` next call to get CONCURRENT_MODIFICATION if the session moved',
-      qualityHints: 'optional: block hints this edit introduced, with steers',
       summary: 'compact tree {path, id, type, hint?, children?}',
-      outcome: 'CommandOutcome (code/message/data on error)',
     },
     rules: [
       'Echo `sessionToken` on every subsequent call. Do NOT echo back the artifact body — it is not in the ack and the server already has it.',
@@ -147,17 +148,16 @@ const AUTHORING_CONTEXT = {
       'Parameters a tool owns itself, or cannot honor, are withheld from help and rejected as UNSUPPORTED_PARAMETER. The `exposed` list on that error is authoritative — read it rather than guessing.',
     ],
     responses: [
-      "CLI spec out, always. Every tool returns the CLI runner's structured outcome verbatim: `status`, plus `code` and `message` on error, plus `summary` / `details` / `warnings` / `data` on success.",
+      'CLI spec out. Read ids and paths from `data` (`details` is display text). `pathfinder_manage_block` has no `details`: `data.results` holds one `{ index, operation, ...its data }` per operation, and its `warnings` are tracked per operation.',
       'The CLI runners are the sole validator. A `SCHEMA_VALIDATION` error lists every issue at once — fix all of them before retrying.',
-      '`warnings` are advisory and non-blocking (composition nudges, unverified selectors, normalized input). They do not fail the call, but they are the CLI telling you the guide will be worse if you ignore them.',
-      '`data` is the stable machine payload and `details` is display text — read ids and paths from `data`.',
+      'Mutation acks put `warnings` (composition nudges, unverified selectors, normalized input) and `qualityHints` right after `status`, each item with a `blockId` to fix. None fail the call, but ignoring them makes the guide worse.',
       'Mutation acks add a `summary` tree ({path, id, type, hint?, children?}). Navigate and address blocks from it instead of re-reading the artifact.',
-      'Mutation acks may carry `qualityHints` (blocks[]): block style issues that edit introduced, each with a `steer`; guide-wide and kind hints are not in acks. pathfinder_validate and pathfinder_finalize_for_app_platform carry the full current list, including guide hints; the kind checks use the `kind` declared at pathfinder_create_package. Hints never fail validation or an edit, but session-mode finalize needs each open hint fixed or listed in `keep: [{ code, blockId, reason }]`.',
+      "An ack's `qualityHints` are the block style issues the edit introduced; guide-wide and kind hints are not in acks. pathfinder_validate and pathfinder_finalize_for_app_platform carry the full current list, including guide hints; the kind checks use the `kind` declared at pathfinder_create_package. Hints never fail validation or an edit, but session-mode finalize needs each open hint fixed or listed in `keep: [{ code, blockId, reason }]`.",
       'Error messages may reference CLI flag names like `--parent` or `--show-me` for human readers. Map these to camelCase parameter names (`parent`, `showMe`) when reading the message. Ignore any suggestion to run a command — you call tools, not a shell. When a message mentions a withheld parameter, the `exposed` list from UNSUPPORTED_PARAMETER is authoritative.',
     ],
   },
   discovery: [
-    "pathfinder_help — the parameter interface for any CLI-backed tool's `opts`; read it per `interfaceContract.parameters`. For pathfinder_manage_block and pathfinder_manage_guide, pass `command` equal to that call's `operation`. Remember the addressing parameters help returns (`parent` for add-step / add-choice / add-hint).",
+    "pathfinder_help — the parameter interface for any CLI-backed tool's `opts`; read it per `interfaceContract.parameters`. For pathfinder_manage_block, pass `command` equal to an `operations` entry's `operation`; for pathfinder_manage_guide, the call's `operation`. Remember the addressing parameters help returns (`parent` for add-step / add-choice / add-hint).",
     'pathfinder_read_session — MCP-native explicit schema. Given a sessionToken and operation list-blocks | get-block | get-manifest (plus blockId for get-block), returns a cheap facet of the session artifact. Use freely.',
     'pathfinder_inspect — escape hatch. Given a sessionToken (or artifact) plus help-derived `opts`, returns the full artifact plus a tree summary.',
     'pathfinder_read_repository — MCP-native explicit schema. Given operation list-packages | get-package | get-manifest plus its documented top-level filters/id, discovers or inspects published CDN packages. Sibling of pathfinder_read_session for published (not session) content.',
