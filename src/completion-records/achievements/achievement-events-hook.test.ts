@@ -88,6 +88,7 @@ function arm(enabled: Promise<boolean>, outcome?: EventOutcome, refreshSources =
   const evaluated = jest.fn();
   let id = 0;
   armAchievementEvents({
+    now: () => Date.parse('2026-11-01T00:00:01.000Z'),
     refreshSources,
     enabled: () => enabled,
     ownerKey: () => 'user-1:org-1',
