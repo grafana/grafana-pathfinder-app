@@ -229,7 +229,7 @@ export function classifyGuideSideEffectsFromString(content: string): SideEffectC
   }
 }
 
-export function classifyChainSideEffectLevel(levels: readonly (SideEffectLevel | undefined)[]): SideEffectLevel {
+export function classifyChainSideEffectLevel(levels: ReadonlyArray<SideEffectLevel | undefined>): SideEffectLevel {
   return levels.length === 0
     ? 'unknown'
     : levels.reduce<SideEffectLevel>(
