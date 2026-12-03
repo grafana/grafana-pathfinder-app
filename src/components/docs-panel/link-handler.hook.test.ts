@@ -319,6 +319,29 @@ describe('useLinkClickHandler', () => {
         expect(mockModel.loadTab).not.toHaveBeenCalled();
       });
 
+      it('consumes a click on another journey step from an active journey and opens it as a new journey tab', () => {
+        jest.mocked(isLearnJourneyModeUrl).mockImplementation((classification) => classification.family === 'learn');
+        const tab = mockModel.getActiveTab();
+        tab.content.url = learnStep;
+        tab.content.metadata.learningJourney.baseUrl = 'https://grafana.com/docs/learning-hub/intro-to-data-sources/';
+        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, theme: mockTheme, model: mockModel }));
+        const otherJourneyStep =
+          'https://grafana.com/docs/learning-hub/basic-alerting/01-intro/02-how-alerting-works/';
+        const link = document.createElement('a');
+        link.href = otherJourneyStep;
+        link.textContent = 'How alerting works';
+        contentDiv.appendChild(link);
+
+        const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+
+        expect(link.dispatchEvent(click)).toBe(false);
+        expect(mockModel.openLearningJourney).toHaveBeenCalledWith(otherJourneyStep, 'How alerting works', {
+          source: 'content_link',
+        });
+        expect(mockModel.loadTab).not.toHaveBeenCalled();
+        expect(mockModel.openDocsPage).not.toHaveBeenCalled();
+      });
+
       it('does not route an untrusted lookalike into the active journey', () => {
         jest.mocked(isLearnJourneyModeUrl).mockReturnValue(true);
         const tab = mockModel.getActiveTab();
