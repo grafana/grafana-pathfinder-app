@@ -43,6 +43,8 @@ import { getLearningPreview } from '../LearningContentCard/learning-previews';
 import { CatalogDetails } from './CatalogDetails';
 import { LearningTopicIcon } from '../LearningContentCard/LearningTopicIcon';
 import { EnableRecommenderBanner } from '../EnableRecommenderBanner';
+import { isPlayPublicCatalogHost } from '../../lib/play-public-catalog';
+import { DEFAULT_RECOMMENDER_SERVICE_URL } from '../../constants';
 
 const SEARCH_REPORT_COOLDOWN_MS = 5000;
 
@@ -124,9 +126,14 @@ function PackageBrowserContent({
 }) {
   const styles = useStyles2(getPackageBrowserStyles);
   const { config: pluginConfig, isResolved } = usePathfinderPluginConfig();
-  const recommendationsEnabled = isResolved && pluginConfig.acceptedTermsAndConditions;
+  const publicDemo = isPlayPublicCatalogHost();
+  const recommendationsEnabled = publicDemo || (isResolved && pluginConfig.acceptedTermsAndConditions);
   const catalog = usePackageCatalog({
-    discovery: { enabled: recommendationsEnabled, serviceUrl: pluginConfig.recommenderServiceUrl },
+    publicOnly: publicDemo && !isResolved,
+    discovery: {
+      enabled: recommendationsEnabled,
+      serviceUrl: publicDemo ? DEFAULT_RECOMMENDER_SERVICE_URL : pluginConfig.recommenderServiceUrl,
+    },
   });
   const { selectedCardKey, selectCard } = useLearningCardSelection(catalog.scope);
   const viewScope = page ? `${catalog.scope}:homepage-explore` : catalog.scope;
