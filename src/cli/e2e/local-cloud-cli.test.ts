@@ -2003,7 +2003,7 @@ describe('local cloud package CLI preflight', () => {
     );
     expect(retireRequests).toHaveLength(1);
     expect(JSON.parse((retireRequests[0]![1] as RequestInit).body as string)).toMatchObject({
-      outcome: 'skipped',
+      outcome: 'runner_error',
       sideEffectLevel: 'unknown',
     });
     expect(exitSpy).not.toHaveBeenCalled();

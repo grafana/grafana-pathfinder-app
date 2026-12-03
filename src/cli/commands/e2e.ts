@@ -1140,7 +1140,7 @@ async function runChains(
           ? 'runner_error'
           : chainResults.every(({ status }) => status === 'passed')
             ? 'passed'
-            : 'skipped';
+            : 'runner_error';
       const warnings = await provisionedTargets.teardownAll({
         outcome,
         used: true,
