@@ -844,6 +844,8 @@ Per-chain service-account isolation mirrors how `--clean` resets the local docke
 
 Pool-manager stack routing is used when pool manager config is present for any cloud dependency chain that is classified as `possibly_mutating`, `mutating`, or `unknown`, or whose target host has no matching `--cloud-instance-admin-token`. Read-only chains with a matching admin token keep using the faster shared-stack service-account path; read-only chains without one route through the pool manager rather than being skipped.
 
+The E2E side-effect classifier treats guided highlight steps as clicks. A Save target is `mutating`; an ambiguous target is `possibly_mutating`. Highlights outside guided blocks remain `readonly`.
+
 ### Mutations on named testing stacks
 
 Named targets remain readonly by default. An admin token is authentication, not mutation authorization. For a dedicated testing stack only, pass both exact-host bindings:
