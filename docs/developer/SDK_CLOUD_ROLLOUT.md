@@ -28,16 +28,15 @@ workflow and the code to build. A release is dispatched once, from its `v<versio
 **environment=prod**. A branch or `main` builds `<version>+<commit>` and can go to dev or ops only.
 See [one version, one commit, one build](./RELEASE_PROCESS.md#one-version-one-commit-one-build).
 
-| Input           | Use                                                                                                    |
-| --------------- | ------------------------------------------------------------------------------------------------------ |
-| `environment`   | Defaults to `dev`. Dev and ops take a branch build. Prod needs a version tag and includes dev and ops. |
-| `frontend-only` | Defaults to false. Skip the SDK backend rollout.                                                       |
-| `docs-only`     | Publish documentation only, from `main` or a tag, without deploying the plugin or its SDK backend.     |
+| Input         | Use                                                                                                    |
+| ------------- | ------------------------------------------------------------------------------------------------------ |
+| `environment` | Defaults to `dev`. Dev and ops take a branch build. Prod needs a version tag and includes dev and ops. |
+| `docs-only`   | Publish documentation only, from `main` or a tag, without deploying the plugin.                        |
 
-A release starts one frontend rollout and one backend rollout. The backend run updates dev, then ops,
-then each production wave, and never starts a wave before the previous one has merged and exported.
-Dev and ops merge themselves. Review the prod0 backend PR after verifying dev and ops; prod1 to prod4
-then merge one after another without review. Approve the frontend canary only after prod4 is healthy. See the
+There is no separate backend rollout. Each environment's backend runs the version its stacks are
+provisioned with, so the frontend pull request for dev, ops or canary moves the matching backends in
+the same merge; every production backend moves with canary. A release must therefore work with the
+previous version on the other side. See the
 [release guide](./RELEASE_PROCESS.md#production-release-ordering).
 
 Grafana 13.3 is the plugin minimum. Bundled guides and the public recommendations feed remain available without registration. Features that persist data through SDK resources require a capable host and healthy registered routes.
