@@ -65,12 +65,12 @@ Selecting **frontend-only** skips the backend rollout while keeping publication 
 
 A release starts one frontend Argo run and one backend Argo run. Each walks its own environments strictly in order and opens the next pull request only after the previous one has merged and exported, so production can't start before dev and ops have the version. The two runs are independent of each other. Until the App SDK can roll both sides together outside dev, the release owner keeps them in step at the two points marked below: **backends go first in production**.
 
-| Step | Frontend run                      | Backend run (`grafana-pathfinder-app-release`) | Release owner                                                   |
-| ---- | --------------------------------- | ---------------------------------------------- | --------------------------------------------------------------- |
-| 1    | dev, ops PRs auto-merge           | dev0, dev1, ops PRs auto-merge                 | Verify served versions and the user journey in dev and ops      |
-| 2    | waits at **prod-canary approval** | prod0 PR opens                                 | **Review and merge prod0**, then verify it                      |
-| 3    | still waiting                     | prod1 → prod4 PRs auto-merge, one hour apart   | Watch. Stop the Argo run to hold; approve the wait to go sooner |
-| 4    | canary PR, then prod PR           | finished                                       | **Approve canary only after prod4 is healthy**, then prod       |
+| Step | Frontend run                      | Backend run (`grafana-pathfinder-app-release`)  | Release owner                                                  |
+| ---- | --------------------------------- | ----------------------------------------------- | -------------------------------------------------------------- |
+| 1    | dev, ops PRs auto-merge           | dev0, dev1, ops PRs auto-merge                  | Verify served versions and the user journey in dev and ops     |
+| 2    | waits at **prod-canary approval** | prod0 PR opens                                  | **Review and merge prod0.** Merging it releases prod1 to prod4 |
+| 3    | still waiting                     | prod1 → prod4 PRs auto-merge, one after another | Watch. Stop the Argo run to hold                               |
+| 4    | canary PR, then prod PR           | finished                                        | **Approve canary only after prod4 is healthy**, then prod      |
 
 That is three pull requests for the release owner to act on (backend prod0, frontend canary, frontend prod) out of the twelve a release creates. The other nine merge themselves.
 

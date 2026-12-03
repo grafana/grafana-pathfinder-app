@@ -37,7 +37,7 @@ See [one version, one commit, one build](./RELEASE_PROCESS.md#one-version-one-co
 A release starts one frontend rollout and one backend rollout. The backend run updates dev, then ops,
 then each production wave, and never starts a wave before the previous one has merged and exported.
 Dev and ops merge themselves. Review the prod0 backend PR after verifying dev and ops; prod1 to prod4
-then merge an hour apart. Approve the frontend canary only after prod4 is healthy. See the
+then merge one after another without review. Approve the frontend canary only after prod4 is healthy. See the
 [release guide](./RELEASE_PROCESS.md#production-release-ordering).
 
 Grafana 13.3 is the plugin minimum. Bundled guides and the public recommendations feed remain available without registration. Features that persist data through SDK resources require a capable host and healthy registered routes.
