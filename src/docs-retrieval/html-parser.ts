@@ -144,6 +144,12 @@ function mapHtmlAttributesToReactProps(element: Element, errorCollector: Parsing
   return props;
 }
 
+// Matches whole class tokens only, so a class such as x-language-mermaid declares no language.
+function declaredLanguage(element: Element | null): string | undefined {
+  const token = Array.from(element?.classList ?? []).find((name) => name.startsWith('language-'));
+  return token?.slice('language-'.length) || undefined;
+}
+
 /**
  * Main HTML parser with fail-fast error collection
  * Either succeeds completely or provides meaningful error information
@@ -388,7 +394,7 @@ export function parseHTMLToComponents(html: string, baseUrl?: string): ContentPa
           const language = languageMatch ? languageMatch[1] : undefined;
           const source = code?.trim() ?? '';
 
-          if (learn && language === 'mermaid' && source) {
+          if (learn && source && (declaredLanguage(codeEl) ?? declaredLanguage(el)) === 'mermaid') {
             return {
               type: 'mermaid-diagram',
               props: { code: source, sourceUrl: baseUrl },

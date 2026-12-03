@@ -27,8 +27,14 @@ test('Learn diagrams render while diagram-specified image requests are blocked',
   );
   await page.goto(`/?doc=${encodeURIComponent(LEARN_MERMAID_STEP_URL)}`);
   await blockedImage;
-  await expect(page.getByTestId('mermaid-diagram-canvas').locator('svg')).toBeVisible();
-  await expect(page.locator('pre code').filter({ hasText: image })).toBeVisible();
+  // The loading state already shows each diagram's source, so the fallback is only proven once drawing settles.
   await expect(page.locator('iframe[sandbox="allow-scripts"]')).toHaveCount(0);
+  const knownGood = page.getByTestId('mermaid-diagram-canvas');
+  await expect(knownGood).toHaveCount(1);
+  await expect(knownGood.locator('svg title')).toHaveText(
+    'Execution identity for automations configured to run as User'
+  );
+  await expect(knownGood.locator('svg')).toBeVisible();
+  await expect(page.locator('pre code').filter({ hasText: image })).toBeVisible();
   expect(imageRequests).toBe(0);
 });

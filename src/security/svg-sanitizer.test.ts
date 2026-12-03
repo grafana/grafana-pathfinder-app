@@ -10,6 +10,19 @@ const readSvg = (name: string) => readFileSync(join(__dirname, '__fixtures__', '
 const SVG_OPEN = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">';
 const wrap = (body: string) => `${SVG_OPEN}${body}</svg>`;
 
+// JavaScript treats these as whitespace and CSS does not, so CSS reads each one as part of a relative URL.
+const NON_CSS_WHITESPACE = [
+  ['vertical tab', '\u000B'],
+  ['no-break space', '\u00A0'],
+  ['ogham space mark', '\u1680'],
+  ['en quad', '\u2000'],
+  ['line separator', '\u2028'],
+  ['paragraph separator', '\u2029'],
+  ['narrow no-break space', '\u202F'],
+  ['ideographic space', '\u3000'],
+  ['byte order mark', '\uFEFF'],
+];
+
 function sanitized(svg: string): SVGSVGElement {
   const result = sanitizeDiagramSvg(svg);
   expect(result).not.toBeNull();
@@ -159,6 +172,41 @@ describe('sanitizeDiagramSvg with hostile input', () => {
     expect(external!.hasAttribute('xlink:href')).toBe(false);
   });
 
+  it.each(NON_CSS_WHITESPACE)('drops CSS that pads a fragment url with a %s', (_name, space) => {
+    const css = `fill: url(${space}#grad)`;
+    const svg = sanitized(
+      wrap(
+        `<style>.node { ${css} }</style><path style="${css}" fill="url(#grad${space})" marker-end="url(${space}'#arrow')"/>`
+      )
+    );
+    const path = svg.querySelector('path')!;
+
+    expect(svg.querySelector('style')).toBeNull();
+    expect(path.hasAttribute('style')).toBe(false);
+    expect(path.hasAttribute('fill')).toBe(false);
+    expect(path.hasAttribute('marker-end')).toBe(false);
+  });
+
+  it.each(NON_CSS_WHITESPACE)('never keeps a fragment href padded with a %s', (_name, space) => {
+    const svg = sanitized(
+      wrap(
+        `<path id="p" d="M0 0"/><text><textPath href="${space}#p">a</textPath><textPath xlink:href="#p${space}">b</textPath></text>`
+      )
+    );
+    const [leading, trailing] = Array.from(svg.querySelectorAll('textPath'));
+
+    expect([null, '#p']).toContain(leading!.getAttribute('href'));
+    expect([null, '#p']).toContain(trailing!.getAttribute('xlink:href'));
+  });
+
+  it('keeps fragment urls padded with CSS whitespace', () => {
+    const svg = sanitized(wrap('<path fill="url(\t#grad\n)" marker-end="url(\r\f #arrow )"/>'));
+    const path = svg.querySelector('path')!;
+
+    expect(path.hasAttribute('fill')).toBe(true);
+    expect(path.hasAttribute('marker-end')).toBe(true);
+  });
+
   it('removes use elements, which can pull in external documents', () => {
     expect(sanitized(wrap('<defs><g id="shape"/></defs><use href="#shape"/>')).querySelector('use')).toBeNull();
   });
@@ -190,6 +238,9 @@ describe('isSelfContainedCss', () => {
     'fill: #fff',
     'marker-end: url(#a)',
     "fill: url('#grad-1')",
+    'fill: url( #a )',
+    'fill: url(\t\n\f\r#a\t\n\f\r)',
+    'fill: url(\n"#a"\n)',
     '@keyframes dash { to { stroke-dashoffset: 0 } }',
   ])('accepts %s', (css) => expect(isSelfContainedCss(css)).toBe(true));
 
@@ -203,4 +254,10 @@ describe('isSelfContainedCss', () => {
     'x: cross-fade(url(#a), "y.png")',
     'x: src("y.png")',
   ])('rejects %s', (css) => expect(isSelfContainedCss(css)).toBe(false));
+
+  it.each(NON_CSS_WHITESPACE)('rejects a fragment url padded with a %s', (_name, space) => {
+    for (const css of [`url(${space}#a)`, `url(#a${space})`, `url(${space}"#a")`, `url("#a"${space})`]) {
+      expect(isSelfContainedCss(`fill: ${css}`)).toBe(false);
+    }
+  });
 });

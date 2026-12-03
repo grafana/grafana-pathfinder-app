@@ -45,7 +45,8 @@ const CSS_ATTRIBUTES = new Set([
   'cursor',
 ]);
 const FRAGMENT_REFERENCE = /^#[\w.:-]+$/;
-const FRAGMENT_URL = /url\(\s*(['"]?)#[\w.:-]+\1\s*\)/gi;
+// CSS whitespace only (CSS Syntax 3, section 4.2), never \s: CSS reads url(\u00A0#a) as a relative resource URL.
+const FRAGMENT_URL = /url\([\t\n\f\r ]*(['"]?)#[\w.:-]+\1[\t\n\f\r ]*\)/gi;
 const RESOURCE_CSS =
   /\\|@import|@font-face|javascript:|(?:url|image|image-set|cross-fade|element|expression|src)\s*\(/i;
 
@@ -68,7 +69,7 @@ function scrubElement(element: Element): void {
     return;
   }
   for (const { name, value } of Array.from(element.attributes)) {
-    const unsafeReference = (name === 'href' || name === 'xlink:href') && !FRAGMENT_REFERENCE.test(value.trim());
+    const unsafeReference = (name === 'href' || name === 'xlink:href') && !FRAGMENT_REFERENCE.test(value);
     if (unsafeReference || (CSS_ATTRIBUTES.has(name) && !isSelfContainedCss(value))) {
       element.removeAttribute(name);
     }

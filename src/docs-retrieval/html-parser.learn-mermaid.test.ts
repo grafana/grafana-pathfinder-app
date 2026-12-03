@@ -63,10 +63,36 @@ describe('Mermaid blocks on Grafana Learn pages', () => {
     ['another language', '<pre class="language-yaml">a: b</pre>', codeBlock('a: b', 'yaml')],
     ['a longer language name', '<pre class="language-mermaid-js">x</pre>', codeBlock('x', 'mermaid-js')],
     ['an empty Mermaid block', '<pre class="language-mermaid">   </pre>', codeBlock('', 'mermaid')],
+    [
+      'a class that only ends in the Mermaid marker',
+      '<pre class="x-language-mermaid">x</pre>',
+      { type: 'code-block', props: { code: 'x' } },
+    ],
+    [
+      'a code class that only ends in the Mermaid marker',
+      '<pre><code class="highlight-language-mermaid">x</code></pre>',
+      { type: 'code-block', props: { code: 'x' } },
+    ],
+    [
+      'a partial Mermaid match on pre over an explicit language on code',
+      '<pre class="x-language-mermaid"><code class="language-yaml">a: b</code></pre>',
+      { type: 'code-block', props: { code: 'a: b' } },
+    ],
+    [
+      'an exact Mermaid class on pre over an explicit language on code',
+      '<pre class="language-mermaid"><code class="language-yaml">a: b</code></pre>',
+      { type: 'code-block', props: { code: 'a: b' } },
+    ],
   ])('keeps %s as a code block', (_name, block, expected) => {
     const [element] = parse(block, LEARN_MERMAID_STEP_URL);
 
     expect(element).toMatchObject(expected);
+  });
+
+  it('accepts the exact Mermaid class among other class tokens', () => {
+    const block = `<pre class="highlight language-mermaid"><code class="source">flowchart LR\n  A--&gt;B</code></pre>`;
+
+    expect(collect(parse(block, LEARN_MERMAID_STEP_URL), 'mermaid-diagram')).toHaveLength(1);
   });
 
   it('leaves inline Mermaid code alone', () => {
