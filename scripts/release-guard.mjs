@@ -4,6 +4,9 @@ import { resolve } from 'node:path';
 
 const VERSION_TAG = /^v\d+\.\d+\.\d+$/;
 const RELEASE_TITLE_PREFIX = 'Release ';
+const GUARD_JOB_NAME = 'Check release ref';
+// A run this guard stopped never reached the build, so it must not block the real release.
+const STOPPED_BEFORE_BUILD = ['failure', 'cancelled', 'skipped'];
 
 /**
  * A version without a commit suffix must only ever be built once, from one commit. Shared CD drops
@@ -40,7 +43,9 @@ export function checkRelease({ refType, refName, environment, docsOnly, packageV
         `To try a build in ${environment} first, dispatch its branch: branch builds get a unique +<commit> version.`
     );
   }
-  const previous = priorRuns.filter((run) => run.display_title?.startsWith(RELEASE_TITLE_PREFIX));
+  const previous = priorRuns.filter(
+    (run) => run.display_title?.startsWith(RELEASE_TITLE_PREFIX) && !STOPPED_BEFORE_BUILD.includes(run.guard_conclusion)
+  );
   if (previous.length > 0) {
     errors.push(
       `${refName} was already built by ${previous.map((run) => run.html_url).join(', ')}. ` +
@@ -64,7 +69,25 @@ async function listRunsForRef({ apiUrl, repository, workflowFile, refName, runId
     throw new Error(`Could not list earlier runs for ${refName}: HTTP ${response.status}`);
   }
   const { workflow_runs: runs } = await response.json();
-  return runs.filter((run) => String(run.id) !== String(runId));
+  const others = runs.filter((run) => String(run.id) !== String(runId));
+  return Promise.all(
+    others.map(async (run) => ({
+      ...run,
+      guard_conclusion: await guardConclusion({ apiUrl, repository, runId: run.id, token }),
+    }))
+  );
+}
+
+async function guardConclusion({ apiUrl, repository, runId, token }) {
+  const response = await fetch(`${apiUrl}/repos/${repository}/actions/runs/${runId}/jobs?per_page=100`, {
+    headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!response.ok) {
+    throw new Error(`Could not read the jobs of run ${runId}: HTTP ${response.status}`);
+  }
+  const { jobs } = await response.json();
+  return jobs.find((job) => job.name === GUARD_JOB_NAME)?.conclusion ?? null;
 }
 
 async function main(env) {

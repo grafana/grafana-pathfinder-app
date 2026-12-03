@@ -16,7 +16,7 @@ type Workflow = {
   'run-name': string;
   on: { workflow_dispatch: { inputs: Record<string, { default?: unknown }> } };
   jobs: {
-    'release-guard': { steps: Array<{ run?: string; if?: string }> };
+    'release-guard': { name: string; steps: Array<{ run?: string; if?: string }> };
     cd: {
       if?: string;
       needs: string;
@@ -187,7 +187,9 @@ describe('SDK release workflow', () => {
       version: string;
     };
     const tag = `v${version}`;
-    const earlier = (title: string) => [{ display_title: title, html_url: 'https://example.test/runs/1' }];
+    const earlier = (title: string, guardConclusion: string | null = 'success') => [
+      { display_title: title, html_url: 'https://example.test/runs/1', guard_conclusion: guardConclusion },
+    ];
 
     function guard(refType: string, refName: string, environment: string, docsOnly = false, priorRuns: unknown = []) {
       const result = spawnSync('node', [resolve(__dirname, '../../scripts/release-guard.mjs')], {
@@ -229,6 +231,24 @@ describe('SDK release workflow', () => {
       const result = guard('tag', tag, 'prod', false, earlier(`Release ${tag} to prod by @octocat`));
       expect(result.passed).toBe(false);
       expect(result.output).toContain('https://example.test/runs/1');
+    });
+
+    it.each(['success', null])('counts an earlier run whose guard concluded %s, as it may have built', (conclusion) => {
+      expect(guard('tag', tag, 'prod', false, earlier(`Release ${tag} to prod by @octocat`, conclusion)).passed).toBe(
+        false
+      );
+    });
+
+    it.each([
+      ['a dev dispatch of the tag that the guard rejected', `Release ${tag} to dev by @octocat`, 'failure'],
+      ['a prod dispatch cancelled in the guard', `Release ${tag} to prod by @octocat`, 'cancelled'],
+    ])('does not let %s block the release', (_, title, conclusion) => {
+      expect(guard('tag', tag, 'prod', false, earlier(title, conclusion)).passed).toBe(true);
+    });
+
+    // release-guard.mjs finds its own job in earlier runs by this name.
+    it('keeps the job name the guard looks up', () => {
+      expect(workflow.jobs['release-guard'].name).toBe('Check release ref');
     });
 
     it('ignores earlier docs-only runs of the tag', () => {
