@@ -1,5 +1,11 @@
 import { fetchRawHtml, enforceHttps, generateUserFriendlyError } from './fetch-raw';
 import { logger } from '../../lib/logging';
+import { recordGuideRequest } from '../../lib/telemetry/facade';
+
+jest.mock('../../lib/telemetry/facade', () => ({
+  ...jest.requireActual('../../lib/telemetry/facade'),
+  recordGuideRequest: jest.fn(),
+}));
 
 // Mock AbortSignal.timeout for Node environments that don't support it
 if (!AbortSignal.timeout) {
@@ -349,4 +355,109 @@ it('keeps an explicitly requested JSON guide instead of fetching an HTML fallbac
   const result = await fetchRawHtml(url, {});
   expect(result).toMatchObject({ html: body, finalUrl: url, isNativeJson: true });
   expect(global.fetch).toHaveBeenCalledTimes(1);
+});
+
+describe('Grafana Learn direct unstyled fetch', () => {
+  const page = 'https://grafana.com/docs/learning-hub/example/section/step/';
+  const unstyled = `${page}unstyled.html`;
+  const missing = { ok: false, status: 404, statusText: 'Not Found', url: '' };
+
+  it('loads the sibling directly with the standard transport options', async () => {
+    (global.fetch as jest.Mock).mockResolvedValueOnce(htmlResponse('<p>Learn</p>', unstyled));
+    const result = await fetchRawHtml(page, { timeout: 1234 });
+    expect(result).toMatchObject({ html: '<p>Learn</p>', finalUrl: unstyled, isNativeJson: false });
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(global.fetch).toHaveBeenCalledWith(
+      unstyled,
+      expect.objectContaining({ redirect: 'follow', signal: expect.any(AbortSignal) })
+    );
+  });
+
+  it('falls back through the canonical redirect and its unstyled sibling after a 404', async () => {
+    const moved = 'https://grafana.com/docs/learning-hub/moved/section/step/';
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(missing)
+      .mockResolvedValueOnce(htmlResponse('canonical', moved))
+      .mockResolvedValueOnce(htmlResponse('moved content', `${moved}unstyled.html`));
+    const result = await fetchRawHtml(page, {});
+    expect(result).toMatchObject({ html: 'moved content', finalUrl: `${moved}unstyled.html` });
+    expect((global.fetch as jest.Mock).mock.calls.map(([url]) => url)).toEqual([
+      unstyled,
+      page,
+      `${moved}unstyled.html`,
+    ]);
+  });
+
+  it('keeps the canonical body when the redirect already targets unstyled HTML', async () => {
+    const moved = 'https://grafana.com/docs/learning-hub/moved/unstyled.html';
+    (global.fetch as jest.Mock).mockResolvedValueOnce(missing).mockResolvedValueOnce(htmlResponse('canonical', moved));
+    const result = await fetchRawHtml(page, {});
+    expect(result).toMatchObject({ html: 'canonical', finalUrl: moved });
+  });
+
+  it('preserves the final ladder failure after the direct 404', async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(missing)
+      .mockResolvedValueOnce(htmlResponse('canonical', page))
+      .mockResolvedValueOnce(missing);
+    const result = await fetchRawHtml(page, {});
+    expect(result.error).toMatchObject({
+      errorType: 'not-found',
+      statusCode: 404,
+      diagnostic: { reason: 'http-error', statusCode: 404 },
+    });
+    expect((global.fetch as jest.Mock).mock.calls.map(([url]) => url)).toEqual([unstyled, page, unstyled]);
+  });
+
+  it.each(['https://evil.example/unstyled.html', 'http://grafana.com/docs/learning-hub/example/unstyled.html'])(
+    'rejects an untrusted direct redirect to %s',
+    async (finalUrl) => {
+      (global.fetch as jest.Mock).mockResolvedValueOnce(htmlResponse('unsafe', finalUrl));
+      const result = await fetchRawHtml(page, {});
+      expect(result.error?.diagnostic?.reason).toBe('blocked-url');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it.each(['success', 'fallback', 'failure'] as const)('records request outcomes for %s', async (outcome) => {
+    const record = jest.mocked(recordGuideRequest);
+    record.mockClear();
+    const context = { loadId: 'load-1', source: 'docs' as const, guideRef: 'guide' };
+    const fetchMock = global.fetch as jest.Mock;
+    if (outcome === 'success') {
+      fetchMock.mockResolvedValueOnce(htmlResponse('direct', unstyled));
+    } else {
+      fetchMock.mockResolvedValueOnce(missing).mockResolvedValueOnce(htmlResponse('canonical', page));
+      fetchMock.mockResolvedValueOnce(outcome === 'fallback' ? htmlResponse('fallback', unstyled) : missing);
+    }
+    await fetchRawHtml(page, { loadContext: context });
+    const events = record.mock.calls.map(([event]) => ({
+      role: event.role,
+      status: event.statusCode,
+      reason: event.diagnostic?.reason,
+      loadId: event.context?.loadId,
+    }));
+    expect(events).toEqual(
+      outcome === 'success'
+        ? [{ role: 'unstyled-html', status: 200, reason: undefined, loadId: 'load-1' }]
+        : [
+            { role: 'unstyled-html', status: 404, reason: 'http-error', loadId: 'load-1' },
+            { role: 'page', status: 200, reason: undefined, loadId: 'load-1' },
+            {
+              role: 'unstyled-html',
+              status: outcome === 'fallback' ? 200 : 404,
+              reason: outcome === 'fallback' ? undefined : 'http-error',
+              loadId: 'load-1',
+            },
+          ]
+    );
+  });
+
+  it('keeps canonical-first order for other docs', async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(htmlResponse('canonical', DOC_URL))
+      .mockResolvedValueOnce(htmlResponse('docs', `${DOC_URL}unstyled.html`));
+    expect((await fetchRawHtml(DOC_URL, {})).html).toBe('docs');
+    expect((global.fetch as jest.Mock).mock.calls.map(([url]) => url)).toEqual([DOC_URL, `${DOC_URL}unstyled.html`]);
+  });
 });
