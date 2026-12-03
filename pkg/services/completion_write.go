@@ -18,6 +18,7 @@ type CompletionRecordWriteSpec struct {
 	Platform          string `json:"platform"`
 
 	UserID          string `json:"userId"`
+	UserEmailHash   string `json:"userEmailHash,omitempty"`
 	UserLogin       string `json:"userLogin"`
 	UserDisplayName string `json:"userDisplayName"`
 	RecordedAt      string `json:"recordedAt"`

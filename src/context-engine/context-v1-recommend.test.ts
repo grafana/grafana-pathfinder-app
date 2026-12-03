@@ -221,6 +221,7 @@ describe('V1 /api/v1/recommend endpoint integration', () => {
           type: 'interactive',
           title: 'Interactive Guide: How to set up your first Synthetic Monitoring check',
           description: 'Featured legacy guide.',
+          groupTitle: ' Alerting updates ',
           url: 'https://interactive-learning.grafana.net/guides/sm-setting-up-your-first-check',
         },
       ],
@@ -235,6 +236,7 @@ describe('V1 /api/v1/recommend endpoint integration', () => {
 
     const featured = result.featuredRecommendations[0];
     expect(featured).toBeDefined();
+    expect(featured!.groupTitle).toBe('Alerting updates');
     expect(featured!.type).toBe('package');
     expect(featured!.title).toBe('Interactive Guide: How to set up your first Synthetic Monitoring check');
     expect(featured!.summary).toBe('Featured legacy guide.');
