@@ -36,11 +36,17 @@ stored surface preference. Readers can still choose floating or full-screen
 after opening the guide. Legacy path launches through `openPreparedGuide` retain
 their content-based surface selection, as do Learn Home and full-page Explore launches.
 
-The course overview's Back button returns to Learn or Explore without opening a
-reader. It uses conditional `setMode('sidebar')` and clears the reader-mounted
-flag before navigation, so later links can open a fresh reader. This preserves
-the stored preference during an automatic launch session and records a return
-from a deliberately chosen full-screen surface outside one.
+The course overview's **Back to learning** button returns to Learn or Explore
+when opened from that catalog. A direct full-screen link returns to Learn.
+These exits use conditional `setMode('sidebar')` and clear the reader-mounted
+flag before navigation, so later links can open a fresh reader.
+
+If the reader expanded a course from the sidebar or popout on another Grafana
+page, **Back to learning** returns to that page and restores the course in the
+original reader surface. If another app owns the sidebar, the course reopens
+in the popout. These exits use conditional `setMode` with the restored surface.
+Both kinds of return preserve the stored preference during an automatic launch
+session and persist the return mode outside one.
 
 ## The two axes and the three mutators
 

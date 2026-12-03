@@ -458,6 +458,13 @@ The row sent when a reader accepts **Reset and continue** on an assignment is co
 
 `start_learning_journey_click` from a path's cover page carries `interaction_location` `get_started_cta`, `resume_cta` or `module_row_click`, with the path's `content_url` and `total_milestones`. Before the release after v2.26.0, only the "Up next" row was clickable, so `module_row_click` meant "continued from the next incomplete milestone". From that release every published milestone row is clickable, so it also counts revisits of completed milestones and jumps ahead. A `module_row_click` from then on carries `row_state`, the row's state when it was clicked: `up_next` for the next incomplete milestone, `completed` for a revisit, `ahead` for a jump past "Up next". Rows before that release have no `row_state`; read them as `up_next`. Split any trend on it there.
 
+### Course overview exits
+
+**Back to learning** on the full-screen course overview emits `full_screen_exit`. Use `return_page` to group these exits by the page the reader returned to.
+
+- A return to Learn or Explore sends `reason=return_to_learning`, `return_page=learn` or `explore`, and `destination=none`.
+- A return to another Grafana page that restores the reader sends `reason=manual_exit`, `return_page=grafana`, and `destination=sidebar` or `floating`. A popout uses `floating`, including when another app owns the sidebar.
+
 ### Progress resets
 
 `reset_progress_click` means the reader confirmed a reset, not that it succeeded: it fires before storage is cleared, like the per-guide reset. It carries `reset_scope`, so a re-completion can be told apart from a first completion by an earlier reset of matching scope in the reader's stream:
