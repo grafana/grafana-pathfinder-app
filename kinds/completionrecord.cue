@@ -63,7 +63,7 @@ completionrecordv1alpha1: completionRecordKind & {
 			platform: "oss" | "cloud"
 
 			// ---------------------------------------------------------------
-			// Writer-stamped fields (required).
+			// Writer-stamped fields (required unless marked optional).
 			//
 			// TRUTHFULNESS CAVEAT (captain decision 2026-07-21): these fields
 			// are required so the schema enforces their PRESENCE on every
@@ -85,6 +85,8 @@ completionrecordv1alpha1: completionRecordKind & {
 			// so dashboards remain readable years later even after the user is renamed or
 			// deleted (RFC §6.10).
 			userDisplayName: string
+			// Lowercase hex SHA-256 of the email from the authenticated Cloud user, when available.
+			userEmailHash?: string & =~"^[0-9a-f]{64}$"
 			// recordedAt is the ISO 8601 timestamp of WHEN THE LAST WRITE LANDED
 			// (authoritative), re-stamped on every write. Distinct from completedAt: a
 			// queued retry that lands hours later still reports the true completion time
