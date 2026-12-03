@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import type { RawContent } from '../../types/content.types';
 import { testIds } from '../../constants/testIds';
@@ -71,6 +71,21 @@ describe('Learn journey cover presentation', () => {
       expect(Array.from(dl!.querySelectorAll('dt, dd')).map((node) => node.textContent)).toEqual(COVER[fixture].meta);
     }
   );
+
+  it('shows a published course title once when Details is open', () => {
+    const fixture = 'cover-duration-only.unstyled.html';
+    const { title, description } = COVER[fixture];
+    render(<ContentRenderer fullPageOverview completion={UNTRACKED_COMPLETION} content={makeCover(fixture)} />);
+
+    expect(within(screen.getByRole('tabpanel', { name: 'Outline' })).getByText('Welcome')).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: 'Details' }));
+
+    const details = within(screen.getByRole('tabpanel', { name: 'Details' }));
+    expect(details.getByText(description)).toBeVisible();
+    expect(details.getByText('25 min')).toBeVisible();
+    expect(screen.getAllByRole('heading', { name: title })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1, name: title })).toBeVisible();
+  });
 
   it('keeps the cover title when no table of contents replaces it', () => {
     renderCover(makeCover('cover-duration-only.unstyled.html', { milestones: false }));

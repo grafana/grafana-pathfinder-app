@@ -14,7 +14,7 @@ import { ControlsLabel } from '@grafana/scenes';
 
 import { useLearningPageScroll, usePathfinderPluginConfig } from '../../hooks';
 import { resolvePackageNavLinks } from '../../docs-retrieval';
-import { milestoneCountText } from '../LearningContentCard/learning-effort';
+import { catalogModuleCountText } from '../LearningContentCard/learning-effort';
 import {
   CATALOG_BATCH_SIZE,
   EMPTY_CATALOG_VIEW,
@@ -253,7 +253,7 @@ function PackageBrowserContent({
             assignmentByTargetId: pageLearning.assignments.assignmentByTargetId,
             catalogItems: catalog.items,
             catalogProgress,
-            getPathProgress: pageLearning.learning.getPathProgress,
+            getPathProgressRollup: pageLearning.learning.getPathProgressRollup,
             getPathGuides: (id, path) => pageLearning.assignments.getPathGuides(id, false, path),
             includeCompleted: true,
           })
@@ -307,6 +307,7 @@ function PackageBrowserContent({
         merged.set(item.key, {
           ...merged.get(item.key),
           percent: entry.percent,
+          completion: entry.completion,
           nextId: nextGuide?.id ?? merged.get(item.key)?.nextId,
         });
       }
@@ -347,7 +348,6 @@ function PackageBrowserContent({
     progress,
     {
       onOpenGuide,
-      loadInSidebar: page,
       onAcceptedLaunch: (item) => {
         update({ focusKey: item.key });
         selectCard(item.key);
@@ -369,9 +369,9 @@ function PackageBrowserContent({
   }, [catalog.scope, view.focusKey]);
   const effort = (item: CatalogPackage) =>
     [
-      item.memberIds
-        ? milestoneCountText(item.memberIds.length)
-        : item.format === 'guide' && item.activityCount !== undefined
+      item.format === 'path'
+        ? catalogModuleCountText(item, catalog.items)
+        : item.format === 'guide' && typeof item.activityCount === 'number' && item.activityCount > 0
           ? t('packageBrowser.activities', '{{count}} activities', { count: item.activityCount })
           : null,
       !page && item.estimatedMinutes
@@ -397,6 +397,7 @@ function PackageBrowserContent({
       estimatedMinutes={page ? item.estimatedMinutes : undefined}
       organization={item.source === 'organization'}
       progress={progress.get(item.key)?.percent}
+      courseCompletion={page ? progress.get(item.key)?.completion : undefined}
       onLaunch={() => launch(item)}
       launching={launchingKey === item.key}
       launchDisabled={launchingKey !== null && launchingKey !== item.key}
@@ -409,8 +410,8 @@ function PackageBrowserContent({
             : [...view.expandedKeys, item.key],
         })
       }
-      disclosureLabel={item.memberIds?.length ? t('learningCard.showModules', 'Show milestones') : undefined}
-      collapseLabel={item.memberIds?.length ? t('learningCard.hideModules', 'Hide milestones') : undefined}
+      disclosureLabel={item.memberIds?.length ? t('learningCard.showModules', 'Show modules') : undefined}
+      collapseLabel={item.memberIds?.length ? t('learningCard.hideModules', 'Hide modules') : undefined}
       details={
         item.memberIds?.length ? (
           <CatalogDetails

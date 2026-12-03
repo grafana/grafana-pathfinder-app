@@ -1,5 +1,6 @@
 import { validateInternalNavigationPath } from '../../security/url-validator';
 import { currentUserIsAdmin } from '../../utils/current-user-role';
+import { PLUGIN_BASE_URL, ROUTES } from '../../constants';
 
 /**
  * `targetPath` (see `FullScreenPanel.tsx`'s `handleExitToSidebar`) is
@@ -16,6 +17,21 @@ export function resolveSafeTargetPath(candidate: string): string | undefined {
   // This feature treats root as no real signal (see
   // full-screen-fallback-location.ts), including root with search or hash.
   return new URL(safePath, window.location.origin).pathname !== '/' ? safePath : undefined;
+}
+
+export function resolveCourseReturnPath(candidate: string | null, hasReaderOrigin = false): string {
+  const safePath = candidate ? validateInternalNavigationPath(candidate, currentUserIsAdmin()) : null;
+  if (!safePath) {
+    return PLUGIN_BASE_URL;
+  }
+  const pathname = new URL(safePath, window.location.origin).pathname.replace(/\/+$/, '');
+  const fullScreenPath = `${PLUGIN_BASE_URL}/${ROUTES.FullScreen}`;
+  if (pathname === fullScreenPath || pathname.startsWith(`${fullScreenPath}/`)) {
+    return PLUGIN_BASE_URL;
+  }
+  return hasReaderOrigin || pathname === PLUGIN_BASE_URL || pathname === `${PLUGIN_BASE_URL}/${ROUTES.Browse}`
+    ? safePath
+    : PLUGIN_BASE_URL;
 }
 
 /**

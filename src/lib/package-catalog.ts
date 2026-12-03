@@ -189,25 +189,26 @@ export function eligibleDiscoveryCatalog(
 }
 
 export function organizationCatalog(entries: CustomGuideRepositoryEntry[]): CatalogPackage[] {
-  return entries.flatMap((entry) => {
-    if (entry.status !== 'published' || typeof entry.id !== 'string' || !ORGANIZATION_ID.test(entry.id)) {
-      return [];
-    }
+  const published = entries.filter(
+    (entry) => entry.status === 'published' && typeof entry.id === 'string' && ORGANIZATION_ID.test(entry.id)
+  );
+  const publishedIds = new Set(published.map((entry) => entry.id));
+  return published.map((entry) => {
     const manifest = { ...entry.manifest, id: entry.id, repository: 'app-platform' };
-    return [
-      {
-        key: `app-platform:${entry.id}`,
-        id: entry.id,
-        title: displayText(entry.title) || entry.id,
-        description: displayText(entry.manifest?.description),
-        format: manifest.type === 'path' || manifest.type === 'journey' ? ('path' as const) : ('guide' as const),
-        source: 'organization' as const,
-        category: displayText(entry.manifest?.category),
-        url: `backend-guide:${entry.id}`,
-        memberIds: members(manifest, (id) => ORGANIZATION_ID.test(id)),
-        packageInfo: { packageId: entry.id, packageManifest: manifest, repository: 'app-platform' },
-      },
-    ];
+    const isPath = manifest.type === 'path' || manifest.type === 'journey';
+    return {
+      key: `app-platform:${entry.id}`,
+      id: entry.id,
+      title: displayText(entry.title) || entry.id,
+      description: displayText(entry.manifest?.description),
+      format: isPath ? 'path' : 'guide',
+      source: 'organization',
+      category: displayText(entry.manifest?.category),
+      url: `backend-guide:${entry.id}`,
+      memberIds: members(manifest, (id) => ORGANIZATION_ID.test(id)),
+      ...(isPath && { publishedMemberIds: getManifestMemberIds(manifest).filter((id) => publishedIds.has(id)) }),
+      packageInfo: { packageId: entry.id, packageManifest: manifest, repository: 'app-platform' },
+    };
   });
 }
 

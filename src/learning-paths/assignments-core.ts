@@ -4,7 +4,7 @@
  */
 import type { AssignmentEntry } from '../lib/assignments-client';
 import { getManifestTracks, type ManifestTrack } from '../types/package.types';
-import type { LearningPath, PathGuide, ResolvedAssignment } from '../types/learning-paths.types';
+import type { LearningPath, PathCompletionCounts, PathGuide, ResolvedAssignment } from '../types/learning-paths.types';
 import { markCurrentGuide } from './mark-current-guide';
 
 /** The only target type this destination resolves into a path card. */
@@ -161,12 +161,15 @@ export function isOverdue(dueAt: string | undefined, satisfied: boolean, now: nu
  * outside the assignment's track, or drift from what's actually on record.
  * Missing evidence is unknown, never inferred from local progress.
  */
+export function assignmentCompletionCounts(guides: AssignmentEntry['guides']): PathCompletionCounts | undefined {
+  return guides?.length
+    ? { completed: guides.filter((guide) => guide.completed).length, total: guides.length }
+    : undefined;
+}
+
 export function assignmentProgress(guides: AssignmentEntry['guides'], _localProgress: number): number {
-  if (!guides || guides.length === 0) {
-    return 0;
-  }
-  const completed = guides.filter((guide) => guide.completed).length;
-  return Math.round((100 * completed) / guides.length);
+  const counts = assignmentCompletionCounts(guides);
+  return counts ? Math.round((100 * counts.completed) / counts.total) : 0;
 }
 
 /** Builds one row from a raw assignment plus its resolved path and progress, shared by every catalogue source. */

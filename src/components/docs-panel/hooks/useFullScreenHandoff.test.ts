@@ -14,7 +14,10 @@ jest.mock('@grafana/runtime', () => {
   return {
     ...actual,
     getAppEvents: jest.fn(),
-    locationService: { push: jest.fn() },
+    locationService: {
+      push: jest.fn(),
+      getLocation: () => ({ pathname: '/dashboards', search: '?orgId=7', hash: '#folder' }),
+    },
   };
 });
 
@@ -150,7 +153,7 @@ describe('useFullScreenHandoff', () => {
       type: 'learning-journey',
       packageInfo: { packageId: 'pkg-y' },
     });
-    expect(capturePriorPathSpy).toHaveBeenCalledTimes(1);
+    expect(capturePriorPathSpy).toHaveBeenCalledWith('/dashboards?orgId=7#folder', 'sidebar');
     expect(setModePersistedSpy).toHaveBeenCalledWith('fullscreen');
     const pushedUrl = (locationService.push as jest.Mock).mock.calls[0][0];
     expect(pushedUrl).toContain('doc=');

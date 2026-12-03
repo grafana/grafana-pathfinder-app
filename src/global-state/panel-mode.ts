@@ -15,6 +15,11 @@ import pluginJson from '../plugin.json';
 
 export type PanelMode = 'sidebar' | 'floating' | 'fullscreen';
 
+interface FullScreenOrigin {
+  path: string;
+  surface?: Exclude<PanelMode, 'fullscreen'>;
+}
+
 export interface PendingGuide {
   /**
    * URL of the guide to open. Optional — `'editor'` handoffs carry no URL
@@ -98,7 +103,7 @@ export interface PendingGuide {
  */
 class PanelModeManager {
   private _pendingGuide: PendingGuide | null = null;
-  private _priorPath: string | null = null;
+  private _fullScreenOrigin: FullScreenOrigin | null = null;
   /**
    * In-memory current surface, and the single source of truth for whether a
    * transient auto-launch session is active (`_transientMode !== null`). When
@@ -227,9 +232,9 @@ class PanelModeManager {
     }
 
     if (mode === 'floating' || mode === 'fullscreen') {
-      // Close the extension sidebar to free the slot (full screen avoids colliding panel instances).
-      // Floating skips it when another plugin owns the slot: core's close clears it regardless of owner.
-      if (!(mode === 'floating' && isExtensionSidebarOwnedByOther(pluginJson.id))) {
+      // Close the docked Pathfinder instance before switching surfaces. Grafana's
+      // close event applies to the current sidebar, so check who owns it first.
+      if (!isExtensionSidebarOwnedByOther(pluginJson.id)) {
         getAppEvents().publish({ type: 'close-extension-sidebar', payload: {} });
       }
       reportPathfinderSurface(mode);
@@ -296,24 +301,24 @@ class PanelModeManager {
   }
 
   /**
-   * Capture the Grafana route the user was on right before entering full
-   * screen, so the explicit "Return to sidebar" button can land them back
-   * where they came from instead of the plugin home (My Learning).
-   *
-   * Called from the sidebar / floating "switch to full screen" handlers,
-   * immediately before the route push to `/fullscreen`.
+   * Remember the route and any reader surface the user explicitly expanded.
    */
-  public capturePriorPath(path: string): void {
-    this._priorPath = path;
+  public capturePriorPath(path: string, surface?: FullScreenOrigin['surface']): void {
+    this._fullScreenOrigin = { path, surface };
   }
 
-  /**
-   * Consume and clear the captured prior path. Returns null if nothing
-   * was captured (e.g. cold-loaded `/fullscreen` URL with no entry route).
-   */
+  public getFullScreenOrigin(): Readonly<FullScreenOrigin> | null {
+    return this._fullScreenOrigin;
+  }
+
+  public getPriorPath(): string | null {
+    return this._fullScreenOrigin?.path ?? null;
+  }
+
+  /** Consume the entry route once; cold-loaded full-screen URLs have none. */
   public consumePriorPath(): string | null {
-    const path = this._priorPath;
-    this._priorPath = null;
+    const path = this.getPriorPath();
+    this._fullScreenOrigin = null;
     return path;
   }
 }

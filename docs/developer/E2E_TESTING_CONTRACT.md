@@ -254,7 +254,7 @@ The Learn Home page uses `home-page-container` (`testIds.homePage.container`). I
 - **`learning-path-card-${pathId}`** (`testIds.learningPaths.card(pathId)`): a learning path card.
 - **`my-learning-badges-section`** (`testIds.learningPaths.badgesSection`): the Home badge summary or full Badges page collection.
 - **`learning-paths-badges-modal`** and **`learning-paths-badges-modal-close`**: badge details and its close control. Details render through a portal outside the page layout.
-- **`package-browser`**: the Explore catalogue. Page mode exposes search and filters directly and opens content in the sidebar.
+- **`package-browser`**: the Explore catalogue. Page mode exposes search and filters directly. Reading-only content opens full screen. Content that needs the live Grafana UI opens beside Grafana in the sidebar or popout.
 - **`learning-paths-reset-progress`**: the global reset action.
 
 `my-learning-courses-section`, `my-learning-private-paths-section`, `my-learning-discover-section`, `my-learning-completed-section`, and the `discover-more-*` actions belong to the legacy `MyLearningTab` layout (`homepage=false`). The shipped Home page does not render those sections; passing legacy tests does not verify Home's layout.

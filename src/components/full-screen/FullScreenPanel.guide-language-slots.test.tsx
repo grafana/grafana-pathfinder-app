@@ -1,14 +1,30 @@
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
+import { PLUGIN_BASE_URL, ROUTES } from '../../constants';
+import { EXTENSION_SIDEBAR_DOCKED_KEY } from '../../lib/storage/extension-sidebar';
+import pluginJson from '../../plugin.json';
+
+const mockPublish = jest.fn();
+const mockSetPageState = jest.fn();
 
 jest.mock('@grafana/runtime', () => ({
   config: { bootData: { user: {} } },
   usePluginUserStorage: jest.fn(),
-  getAppEvents: () => ({ publish: jest.fn() }),
-  locationService: { push: jest.fn(), getHistory: () => ({ listen: () => () => undefined }) },
+  getAppEvents: () => ({ publish: mockPublish }),
+  locationService: {
+    push: jest.fn(),
+    getLocation: () => window.location,
+    getHistory: () => ({ listen: () => () => undefined }),
+  },
 }));
 
-jest.mock('@grafana/scenes', () => ({ SceneObjectBase: class {} }));
+jest.mock('@grafana/scenes', () => ({
+  SceneObjectBase: class {},
+  SceneAppPage: class {
+    constructor(readonly state: { url: string }) {}
+  },
+  sceneGraph: { getAncestor: () => ({ setState: mockSetPageState }) },
+}));
 
 jest.mock('@grafana/ui', () => ({
   useStyles2: () => ({}),
@@ -26,7 +42,7 @@ const mockTab = {
     url: 'https://example.com/remote-guide/content.json',
     type: 'docs',
     content: '',
-    metadata: { title: 'Remote guide' },
+    metadata: { title: 'Remote guide', trackMemberBaseUrl: undefined as string | undefined },
     lastFetched: '',
   },
 };
@@ -77,12 +93,11 @@ jest.mock('../../utils/experiments/interactive-learning-banner', () => ({
   enrollInteractiveLearningBannerExperiment: jest.fn(),
 }));
 jest.mock('../../global-state/panel-mode', () => ({
-  panelModeManager: { getMode: () => 'fullscreen', setModeTransient: jest.fn() },
+  panelModeManager: { getMode: () => 'fullscreen', getPriorPath: () => null, setModeTransient: jest.fn() },
 }));
 jest.mock('../../global-state/sidebar', () => ({ sidebarState: { setIsSidebarMounted: jest.fn() } }));
 jest.mock('../../lib/analytics', () => ({ reportAppInteraction: jest.fn(), UserInteraction: {} }));
 jest.mock('../../lib/telemetry/surface', () => ({ reportPathfinderSurface: jest.fn() }));
-jest.mock('../../lib/storage/extension-sidebar', () => ({ isExtensionSidebarOwnedByOther: () => false }));
 
 jest.mock('../../docs-retrieval', () => ({
   resolveActiveMilestoneSequence: () => undefined,
@@ -103,13 +118,51 @@ jest.mock('../guide-language', () => ({
 
 import { FullScreenPanel } from './FullScreenPanel';
 
+const Renderer = FullScreenPanel.Component as unknown as React.ComponentType<{ model: unknown }>;
+
 describe('FullScreenPanel guide language slots', () => {
   it('mounts both slots for the active guide', async () => {
-    const Renderer = FullScreenPanel.Component as unknown as React.ComponentType<{ model: unknown }>;
     render(<Renderer model={{}} />);
     await act(async () => {});
 
     expect(screen.getByTestId('guide-language-slot')).toHaveAttribute('data-guide-url', mockTab.baseUrl);
     expect(screen.getByTestId('translation-notice-slot')).toHaveAttribute('data-guide-url', mockTab.baseUrl);
+  });
+});
+
+describe('FullScreenPanel course breadcrumb', () => {
+  it('links to the course overview without copying lesson URL state', async () => {
+    const originalUrl = window.location.href;
+    const courseUrl = 'https://example.com/course';
+    const overviewUrl = `${PLUGIN_BASE_URL}/${ROUTES.FullScreen}?doc=${encodeURIComponent(courseUrl)}&type=learning-journey`;
+    mockTab.content.metadata.trackMemberBaseUrl = courseUrl;
+    window.history.replaceState(null, '', `${overviewUrl}&source=lesson#lesson-section`);
+
+    try {
+      render(<Renderer model={{}} />);
+      await act(async () => {});
+
+      const [pageState] = mockSetPageState.mock.lastCall!;
+      expect(pageState.getParentPage().state.url).toBe(overviewUrl);
+    } finally {
+      mockTab.content.metadata.trackMemberBaseUrl = undefined;
+      window.history.replaceState(null, '', originalUrl);
+    }
+  });
+});
+
+describe('FullScreenPanel docked sidebar on mount', () => {
+  beforeEach(() => mockPublish.mockClear());
+  afterEach(() => localStorage.removeItem(EXTENSION_SIDEBAR_DOCKED_KEY));
+
+  it.each([
+    { id: 'grafana-assistant-app', close: false },
+    { id: pluginJson.id, close: true },
+  ])('closes the dock owned by $id: $close', async ({ id, close }) => {
+    localStorage.setItem(EXTENSION_SIDEBAR_DOCKED_KEY, JSON.stringify({ pluginId: id }));
+    render(<Renderer model={{}} />);
+    await act(async () => {});
+
+    expect(mockPublish.mock.calls.some(([event]) => event.type === 'close-extension-sidebar')).toBe(close);
   });
 });
