@@ -587,6 +587,26 @@ const getBaseContentStyles = (theme: GrafanaTheme2) => ({
     },
   },
 
+  // Grafana Learn Mermaid diagram: the sanitized SVG sits in a shadow root, with its source collapsed below it.
+  '& figure.mermaid-diagram': {
+    margin: `${theme.spacing(2)} 0`,
+
+    '& .mermaid-diagram-canvas': {
+      overflowX: 'auto',
+      padding: theme.spacing(1),
+      border: `1px solid ${theme.colors.border.weak}`,
+      borderRadius: theme.shape.radius.default,
+      backgroundColor: theme.colors.background.primary,
+    },
+
+    '& .mermaid-diagram-source > summary': {
+      cursor: 'pointer',
+      marginTop: theme.spacing(1),
+      fontSize: theme.typography.size.sm,
+      color: theme.colors.text.secondary,
+    },
+  },
+
   // Grafana Learn home: the ordered journey directory built from the home index.
   '& ol.learn-directory': {
     listStyle: 'none',

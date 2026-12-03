@@ -112,6 +112,7 @@
     "title": "Learn by doing"
   },
   "learnJourney": {
+    "diagramSource": "Diagram source",
     "sectionFallbackTitle": "Section {{number}}",
     "stepFallbackTitle": "Step {{number}}"
   },

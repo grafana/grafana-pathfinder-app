@@ -46,6 +46,15 @@ const config = async (env: Env): Promise<Configuration> => {
 
   return merge(baseConfig, {
     externals: ['react/jsx-runtime', 'react/jsx-dev-runtime'],
+    module: {
+      rules: [
+        {
+          resourceQuery: /^\?mermaid-frame$/,
+          type: 'asset/source',
+          use: [path.resolve(__dirname, 'scripts/mermaid/frame-loader.cjs')],
+        },
+      ],
+    },
     resolve: {
       alias: {
         // Fix dual-package hazard: @grafana/i18n ships separate ESM and CJS entry points

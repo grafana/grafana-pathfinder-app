@@ -32,6 +32,7 @@ import {
   VideoRenderer,
   YouTubeVideoRenderer,
   VimeoVideoRenderer,
+  MermaidDiagram,
   GuideResponseProvider,
   useGuideResponses,
   isJourneyCoverPage,
@@ -2039,6 +2040,8 @@ function renderParsedElement(
           inline={element.props.inline}
         />
       );
+    case 'mermaid-diagram':
+      return <MermaidDiagram key={key} code={element.props.code} sourceUrl={element.props.sourceUrl} />;
     case 'collapsible':
       return (
         <CollapsibleBlock

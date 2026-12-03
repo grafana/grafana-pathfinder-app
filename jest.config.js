@@ -31,6 +31,7 @@ module.exports = {
   // Asset imports are rendered as test stubs.
   moduleNameMapper: {
     ...require('./.config/jest.config').moduleNameMapper,
+    '\\?mermaid-frame$': '<rootDir>/__mocks__/imageMock.js',
     '\\.(png|jpe?g|webp)$': '<rootDir>/__mocks__/imageMock.js',
     '\\.(svg)$': '<rootDir>/__mocks__/svgMock.js', // Mock SVG files
     // The real entry eagerly loads runtime internals that suites' partial

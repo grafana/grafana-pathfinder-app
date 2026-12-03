@@ -10,6 +10,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { CURRENT_SCHEMA_VERSION } from '../../../types/json-guide.schema';
+import { useStepIndexFixture } from '../../../test-utils/mcp-step-index';
 import { readGitUserName } from '../../utils/local-identity';
 import { InMemorySessionStore } from '../lib/session-store';
 import { buildServer, type BuildServerOptions } from '../server';
@@ -60,21 +61,34 @@ beforeEach(() => {
   gitName.mockReturnValue('Git User');
 });
 
+type Hint = { code: string; blockId?: string };
+
 describe('pathfinder_create_package author', () => {
+  useStepIndexFixture();
   it('writes the supplied author and carries it through the session to finalize', async () => {
     await withServer({}, async (call) => {
       const created = await call('pathfinder_create_package', {
+        kind: 'teach',
         opts: { title: 'Authored', authorName: 'Ada', authorTeam: 'Docs' },
       });
       expect(created.artifact?.manifest?.author).toEqual({ name: 'Ada', team: 'Docs' });
 
       await call('pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', id: 'md-1', content: 'Hello world' } }],
         sessionToken: created.sessionToken,
-        opts: { type: 'markdown', id: 'md-1', content: 'Hello world' },
       });
 
-      const finalized = await call('pathfinder_finalize_for_app_platform', { sessionToken: created.sessionToken });
+      const review = await call('pathfinder_finalize_for_app_platform', { sessionToken: created.sessionToken });
+      const hints = review.qualityHints as { guide: Hint[]; blocks: Hint[] };
+      const keep = [...hints.guide, ...hints.blocks].map((h) => ({
+        code: h.code,
+        ...(h.blockId ? { blockId: h.blockId } : {}),
+        reason: 'test',
+      }));
+      const finalized = await call('pathfinder_finalize_for_app_platform', {
+        sessionToken: created.sessionToken,
+        keep,
+      });
       expect(finalized.status).toBe('ready');
       expect(finalized.artifact?.manifest?.author).toEqual({ name: 'Ada', team: 'Docs' });
       expect(finalized.resource?.spec.manifest?.author).toEqual({ name: 'Ada', team: 'Docs' });
@@ -83,14 +97,14 @@ describe('pathfinder_create_package author', () => {
 
   it('defaults to pathfinder-mcp when no author is supplied', async () => {
     await withServer({}, async (call) => {
-      const created = await call('pathfinder_create_package', { opts: { title: 'Anonymous' } });
+      const created = await call('pathfinder_create_package', { kind: 'reference', opts: { title: 'Anonymous' } });
       expect(created.artifact?.manifest?.author).toEqual({ name: 'pathfinder-mcp' });
     });
   });
 
   it('never reads host identity on a hosted server, even though git is configured', async () => {
     await withServer({}, async (call) => {
-      const created = await call('pathfinder_create_package', { opts: { title: 'Hosted' } });
+      const created = await call('pathfinder_create_package', { kind: 'reference', opts: { title: 'Hosted' } });
       expect(created.artifact?.manifest?.author).toEqual({ name: 'pathfinder-mcp' });
     });
     expect(gitName).not.toHaveBeenCalled();
@@ -98,14 +112,17 @@ describe('pathfinder_create_package author', () => {
 
   it('uses git identity on a stdio-style server when no author is supplied', async () => {
     await withServer({ identityFromEnvironment: true }, async (call) => {
-      const created = await call('pathfinder_create_package', { opts: { title: 'Local' } });
+      const created = await call('pathfinder_create_package', { kind: 'reference', opts: { title: 'Local' } });
       expect(created.artifact?.manifest?.author).toEqual({ name: 'Git User' });
     });
   });
 
   it('lets a supplied author beat git identity on a stdio-style server', async () => {
     await withServer({ identityFromEnvironment: true }, async (call) => {
-      const created = await call('pathfinder_create_package', { opts: { title: 'Local', authorName: 'Ada' } });
+      const created = await call('pathfinder_create_package', {
+        kind: 'reference',
+        opts: { title: 'Local', authorName: 'Ada' },
+      });
       expect(created.artifact?.manifest?.author).toEqual({ name: 'Ada' });
     });
   });
@@ -113,13 +130,14 @@ describe('pathfinder_create_package author', () => {
   it('falls back to pathfinder-mcp on a stdio-style server with no git identity', async () => {
     gitName.mockReturnValue(undefined);
     await withServer({ identityFromEnvironment: true }, async (call) => {
-      const created = await call('pathfinder_create_package', { opts: { title: 'Local' } });
+      const created = await call('pathfinder_create_package', { kind: 'reference', opts: { title: 'Local' } });
       expect(created.artifact?.manifest?.author).toEqual({ name: 'pathfinder-mcp' });
     });
   });
 });
 
 describe('pathfinder_finalize_for_app_platform author', () => {
+  useStepIndexFixture();
   const finalize = (options: BuildServerOptions, manifest: Record<string, unknown> | undefined) =>
     withServer(options, (call) =>
       call('pathfinder_finalize_for_app_platform', {
