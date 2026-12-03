@@ -286,6 +286,109 @@ describe('useLinkClickHandler', () => {
         expect(mockModel.openDocsPage).not.toHaveBeenCalled();
       });
 
+      it('loads a relative step in the active journey with its milestone identity', () => {
+        jest.mocked(isLearnJourneyModeUrl).mockReturnValue(true);
+        const tab = mockModel.getActiveTab();
+        tab.content.url = 'https://grafana.com/docs/learning-hub/intro-to-data-sources/01-data-source-tour/06-intro/';
+        tab.content.metadata.learningJourney = {
+          baseUrl: 'https://grafana.com/docs/learning-hub/intro-to-data-sources/',
+          currentMilestone: 1,
+          totalMilestones: 2,
+          milestones: [{ id: 'prometheus', number: 2, url: learnStep }],
+        };
+        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, theme: mockTheme, model: mockModel }));
+        const link = document.createElement('a');
+        link.setAttribute('href', '../07-prometheus/?source=guide#details');
+        contentDiv.appendChild(link);
+
+        fireEvent.click(link);
+
+        expect(mockModel.loadTab).toHaveBeenCalledWith('tab1', `${learnStep}?source=guide#details`, {
+          explicitGuideId: 'prometheus',
+        });
+        expect(mockModel.openLearningJourney).not.toHaveBeenCalled();
+        expect(mockModel.openDocsPage).not.toHaveBeenCalled();
+      });
+
+      it('opens a different Learn journey in a new tab', () => {
+        jest.mocked(isLearnJourneyModeUrl).mockReturnValue(true);
+        mockModel.getActiveTab().content.metadata.learningJourney.baseUrl =
+          'https://grafana.com/docs/learning-hub/another-journey/';
+        clickLearnLink();
+        expect(mockModel.openLearningJourney).toHaveBeenCalledWith(learnStep, 'Prometheus', { source: 'content_link' });
+        expect(mockModel.loadTab).not.toHaveBeenCalled();
+      });
+
+      it('does not route an untrusted lookalike into the active journey', () => {
+        jest.mocked(isLearnJourneyModeUrl).mockReturnValue(true);
+        const tab = mockModel.getActiveTab();
+        tab.content.metadata.learningJourney.baseUrl = 'https://grafana.com/docs/learning-hub/intro-to-data-sources/';
+        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, theme: mockTheme, model: mockModel }));
+        const link = document.createElement('a');
+        link.href = learnStep.replace('grafana.com', 'grafana.com.evil.example');
+        contentDiv.appendChild(link);
+        fireEvent.click(link);
+        expect(mockModel.loadTab).not.toHaveBeenCalled();
+        expect(mockModel.openLearningJourney).not.toHaveBeenCalled();
+        expect(mockModel.openDocsPage).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['https://grafana.com/docs/learning-paths/get-started/', 'journey'],
+        ['https://interactive-learning.grafana.net/tutorial/content.json', 'docs'],
+        ['https://grafana.com/tutorials/get-started/', 'docs'],
+        ['https://grafana.com/docs/grafana/latest/', 'docs'],
+      ])('preserves routing for %s while a Learn journey is active', (url, route) => {
+        jest.mocked(isLearnJourneyModeUrl).mockImplementation((classification) => classification.family === 'learn');
+        const tab = mockModel.getActiveTab();
+        tab.content.metadata.learningJourney.baseUrl = 'https://grafana.com/docs/learning-hub/intro-to-data-sources/';
+        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, theme: mockTheme, model: mockModel }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.textContent = 'Link';
+        contentDiv.appendChild(link);
+        fireEvent.click(link);
+        expect(route === 'journey' ? mockModel.openLearningJourney : mockModel.openDocsPage).toHaveBeenCalledWith(
+          url,
+          'Link',
+          { source: 'content_link' }
+        );
+        expect(mockModel.loadTab).not.toHaveBeenCalled();
+      });
+
+      it('leaves a same-journey target=_blank link to the browser', () => {
+        jest.mocked(isLearnJourneyModeUrl).mockReturnValue(true);
+        const tab = mockModel.getActiveTab();
+        tab.content.metadata.learningJourney.baseUrl = 'https://grafana.com/docs/learning-hub/intro-to-data-sources/';
+        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, theme: mockTheme, model: mockModel }));
+        const link = document.createElement('a');
+        link.href = learnStep;
+        link.target = '_blank';
+        contentDiv.appendChild(link);
+        const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+        expect(link.dispatchEvent(click)).toBe(true);
+        expect(mockModel.loadTab).not.toHaveBeenCalled();
+        expect(mockModel.openLearningJourney).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        'http://[invalid',
+        'javascript:void(0)',
+        'https://grafana.com.evil.example/docs/learning-hub/intro-to-data-sources/01-data-source-tour/07-prometheus/',
+      ])('does not navigate the active journey for an invalid or untrusted URL: %s', (url) => {
+        jest.mocked(isLearnJourneyModeUrl).mockReturnValue(true);
+        const tab = mockModel.getActiveTab();
+        tab.content.metadata.learningJourney.baseUrl = 'https://grafana.com/docs/learning-hub/intro-to-data-sources/';
+        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, theme: mockTheme, model: mockModel }));
+        const link = document.createElement('a');
+        link.setAttribute('href', url);
+        contentDiv.appendChild(link);
+        fireEvent.click(link);
+        expect(mockModel.loadTab).not.toHaveBeenCalled();
+        expect(mockModel.openLearningJourney).not.toHaveBeenCalled();
+        expect(mockModel.openDocsPage).not.toHaveBeenCalled();
+      });
+
       it('keeps opening a Learn step as a docs page while the flag is off', () => {
         clickLearnLink();
 
