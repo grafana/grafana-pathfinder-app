@@ -317,10 +317,12 @@ function toHubGuides({
   };
   const featured = featuredRecommendations.filter(isLaunchable);
   const launchable = [...featured, ...recommendations.filter(isLaunchable)];
-  const groupTitle = featured[0]?.placement === 'suggestion' ? featured[0].groupTitle : undefined;
-  const featuredCount = groupTitle
-    ? featured.filter((rec) => rec.placement === 'suggestion' && rec.groupTitle === groupTitle).length
-    : featured.length || Math.min(1, launchable.length);
+  const firstFeatured = featured[0];
+  const groupTitle = firstFeatured?.groupTitle;
+  const groupEnd = groupTitle
+    ? featured.findIndex((rec) => rec.placement !== firstFeatured?.placement || rec.groupTitle !== groupTitle)
+    : -1;
+  const featuredCount = groupEnd >= 0 ? groupEnd : featured.length || Math.min(1, launchable.length);
 
   const guides = launchable.map((recommendation, index): HubGuide => {
     const contentUrl = getRecommendationContentUrl(recommendation);

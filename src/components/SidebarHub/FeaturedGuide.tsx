@@ -10,11 +10,13 @@ import type { HubGuide } from './GuideRow';
 
 export function FeaturedGuide({
   guide,
+  heading,
   disabled,
   onLaunch,
   onOpenModule,
 }: {
   guide: HubGuide;
+  heading?: string;
   disabled: boolean;
   onLaunch: () => void | Promise<void>;
   onOpenModule: (module: Milestone) => void | Promise<void>;
@@ -25,7 +27,7 @@ export function FeaturedGuide({
   return (
     <LearningContentCard
       variant="featured"
-      eyebrow={t('sidebarHub.recommendedForYou', 'Recommended for you')}
+      eyebrow={heading ?? t('sidebarHub.recommendedForYou', 'Recommended for you')}
       expandableDescription
       actionAtBottom
       title={guide.title}

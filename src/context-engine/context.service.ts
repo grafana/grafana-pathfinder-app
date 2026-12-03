@@ -544,6 +544,8 @@ export class ContextService {
       missingCriteria: Array.isArray(rec.missingCriteria)
         ? rec.missingCriteria.filter((v): v is string => typeof v === 'string').slice(0, 100)
         : undefined,
+      groupTitle:
+        typeof rec.groupTitle === 'string' ? sanitizeTextForDisplay(rec.groupTitle).trim() || undefined : undefined,
       title: sanitizeTextForDisplay(rec.title || ''),
       url: typeof rec.url === 'string' ? rec.url : '',
       summary: sanitizeTextForDisplay(rec.description || ''),

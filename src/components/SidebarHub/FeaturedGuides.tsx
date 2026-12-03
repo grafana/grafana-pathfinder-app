@@ -28,6 +28,7 @@ export function FeaturedGuides({
     return (
       <FeaturedGuide
         guide={guide}
+        heading={title}
         disabled={disabled}
         onLaunch={() => run(guide.onLaunch)}
         onOpenModule={(module) => run(() => guide.expansion?.onOpenModule(module))}

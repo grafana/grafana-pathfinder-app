@@ -19,6 +19,8 @@ const fetchOnlinePackageRecommendationsMock = fetchOnlinePackageRecommendations 
 >;
 
 const BASE_URL = 'https://recommender.example.com';
+let mockPublicDemo = false;
+jest.mock('../lib/play-public-catalog', () => ({ isPlayPublicCatalogHost: () => mockPublicDemo }));
 
 const FIXTURE_RESOLUTION = {
   id: 'alerting-101',
@@ -47,9 +49,44 @@ describe('RecommenderPackageResolver', () => {
   let resolver: RecommenderPackageResolver;
 
   beforeEach(() => {
+    mockPublicDemo = false;
     resolver = new RecommenderPackageResolver(BASE_URL);
     jest.clearAllMocks();
     fetchOnlinePackageRecommendationsMock.mockResolvedValue({ baseUrl: '', packages: [] });
+  });
+
+  it('loads Play guide content and manifests without the backend package index', async () => {
+    mockPublicDemo = true;
+    fetchOnlinePackageRecommendationsMock.mockImplementation(() => new Promise(() => {}));
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => FIXTURE_RESOLUTION })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => FIXTURE_CONTENT })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => FIXTURE_MANIFEST });
+    const result = await resolver.resolve('alerting-101', { loadContent: true });
+    expect(result).toMatchObject({ ok: true, content: FIXTURE_CONTENT, manifest: FIXTURE_MANIFEST });
+    expect(fetchOnlinePackageRecommendationsMock).not.toHaveBeenCalled();
+  });
+
+  it('loads Play learning path metadata and its member without the backend package index', async () => {
+    mockPublicDemo = true;
+    fetchOnlinePackageRecommendationsMock.mockImplementation(() => new Promise(() => {}));
+    const pathManifest = { id: 'alerting-path', type: 'path', milestones: ['alerting-101'] };
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ ...FIXTURE_RESOLUTION, id: 'alerting-path' }),
+      })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => pathManifest })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => FIXTURE_RESOLUTION })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => FIXTURE_CONTENT })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => FIXTURE_MANIFEST });
+
+    const path = await resolver.resolve('alerting-path', { loadContent: 'metadata-only' });
+    expect(path).toMatchObject({ ok: true, manifest: pathManifest });
+    const member = await resolver.resolve(pathManifest.milestones[0]!, { loadContent: true });
+    expect(member).toMatchObject({ ok: true, content: FIXTURE_CONTENT, manifest: FIXTURE_MANIFEST });
+    expect(fetchOnlinePackageRecommendationsMock).not.toHaveBeenCalled();
   });
 
   describe('resolve (metadata only)', () => {

@@ -7,9 +7,12 @@ import { fetchEligibleCatalog } from '../../lib/eligible-catalog-client';
 import catalogResponse from '../../lib/testdata/eligible-catalog-response.json';
 
 let mockConsent = true;
+let mockResolved = true;
+let mockPublicDemo = false;
+jest.mock('../../lib/play-public-catalog', () => ({ isPlayPublicCatalogHost: () => mockPublicDemo }));
 jest.mock('../../hooks/usePathfinderPluginConfig', () => ({
   usePathfinderPluginConfig: () => ({
-    isResolved: true,
+    isResolved: mockResolved,
     config: { acceptedTermsAndConditions: mockConsent, recommenderServiceUrl: 'https://recommender.grafana.com' },
   }),
 }));
@@ -69,6 +72,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   updateCatalogView('catalog-test:1:1', { mode: 'all', query: '', source: 'all', format: 'all', category: 'all' });
   mockConsent = true;
+  mockResolved = true;
+  mockPublicDemo = false;
   jest.mocked(fetchEligibleCatalog).mockResolvedValue({
     available: true,
     items: [
@@ -82,6 +87,40 @@ beforeEach(() => {
       },
     ],
   });
+});
+
+it.each([false, true])('searches public guides while Play settings remain unresolved (page=%s)', async (page) => {
+  mockPublicDemo = true;
+  mockResolved = false;
+  mockConsent = false;
+  const { rerender } = render(<PackageBrowser page={page} onOpenGuide={jest.fn()} />);
+  expect(await screen.findByText('Create your first dashboard')).toBeInTheDocument();
+  expect(fetchCustomGuideCatalogue).not.toHaveBeenCalled();
+  expect(screen.queryByText('Enable recommendations')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search guides and learning paths' }), {
+    target: { value: 'dashboard' },
+  });
+  expect(screen.getByText('Create your first dashboard')).toBeInTheDocument();
+
+  jest.mocked(fetchCustomGuideCatalogue).mockResolvedValue({
+    available: true,
+    entries: [{ id: 'team-guide', name: 'team-guide', title: 'Team dashboard', status: 'published' }],
+  });
+  mockResolved = true;
+  rerender(<PackageBrowser page={page} onOpenGuide={jest.fn()} />);
+  expect(await screen.findByText('Team dashboard')).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Search guides and learning paths' })).toHaveValue('dashboard');
+});
+
+it('retries public search on Play without waiting for settings or organization guides', async () => {
+  mockPublicDemo = true;
+  mockResolved = false;
+  jest.mocked(fetchEligibleCatalog).mockResolvedValueOnce({ available: false, items: [] });
+  render(<PackageBrowser onOpenGuide={jest.fn()} />);
+  expect(await screen.findByText('Public learning content could not be loaded. Try again.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('Create your first dashboard')).toBeInTheDocument();
+  expect(fetchCustomGuideCatalogue).not.toHaveBeenCalled();
 });
 
 it.each([false, true])('shows private guides and an enablement CTA without consent (page=%s)', async (page) => {

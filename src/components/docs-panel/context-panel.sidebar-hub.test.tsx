@@ -221,6 +221,13 @@ describe('ContextPanelRenderer sidebar hub', () => {
     });
   });
 
+  it.each([1, 2])('shows the configured spotlight heading for %i featured guides', (count) => {
+    const groupTitle = 'Alerting updates';
+    const featured = ['a', 'b'].slice(0, count).map((id) => pkg(id, { editorialFeatured: true, groupTitle }));
+    setup({ featured });
+    expect(screen.getByText(groupTitle)).toBeVisible();
+  });
+
   it('groups named event picks, preserves completion, and keeps other spotlights outside the group', async () => {
     const groupTitle = "What's new";
     const picks = ['a', 'b'].map((id) => pkg(id, { placement: 'suggestion', groupTitle }));

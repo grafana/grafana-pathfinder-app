@@ -19,4 +19,4 @@ export { BundledPackageResolver, createBundledResolver } from './resolver';
 export { RecommenderPackageResolver } from './recommender-resolver';
 export { OnlineCdnPackageResolver } from './online-cdn-resolver';
 export { AppPlatformPackageResolver } from './app-platform-resolver';
-export { CompositePackageResolver, createCompositeResolver } from './composite-resolver';
+export { CompositePackageResolver, createCompositeResolver, createPublicCatalogResolver } from './composite-resolver';

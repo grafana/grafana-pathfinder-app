@@ -16,6 +16,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { ContentJsonSchema, ManifestJsonSchema } from '../../../types/package.schema';
+import type { JsonBlock } from '../../../types/json-guide.types';
 import type { ContentJson, ManifestJson } from '../../../types/package.types';
 import { assignMissingIds } from './auto-id';
 import { PackageIOError, type PackageIOIssue } from './errors';
@@ -59,8 +60,9 @@ export interface ReadPackageOptions {
   /**
    * Mint `<type>-<n>` ids for blocks that lack one (default true). `stamp-ids`
    * turns it off: it applies its own rule and must see the ids as they are.
+   * A function mints ids only for the blocks it accepts.
    */
-  mintIds?: boolean;
+  mintIds?: boolean | ((block: JsonBlock) => boolean);
 }
 
 /**
@@ -115,7 +117,9 @@ export function readPackage(packageDir: string, options: ReadPackageOptions = {}
   // hand-authored content with `move-block`, `remove-block`, etc. The walk
   // order is deterministic so a read-only inspect and a subsequent mutation
   // see the same ids; mutateAndValidate persists them on the next write.
-  const { assigned } = options.mintIds === false ? { assigned: 0 } : assignMissingIds(content);
+  const mint = options.mintIds ?? true;
+  const { assigned } =
+    mint === false ? { assigned: 0 } : assignMissingIds(content, typeof mint === 'function' ? mint : undefined);
 
   return { content, manifest, manifestSchemaVersionAuthored, idsAssignedOnRead: assigned };
 }
