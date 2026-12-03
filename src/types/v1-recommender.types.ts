@@ -66,6 +66,7 @@ export interface V1PackageManifest {
  * is still surfaced for graceful client-side degradation.
  */
 export interface V1Recommendation {
+  groupTitle?: string;
   relevance?: RecommendationRelevance;
   type: string;
   title: string;
