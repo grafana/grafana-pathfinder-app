@@ -24,6 +24,7 @@ import { useGuideResponsesOptional } from '../../docs-retrieval';
 import { setGuideSectionVisibility, forgetGuideSectionVisibility } from '../../global-state/active-guide-index';
 import { logger } from '../../lib/logging';
 import { setFaroUserActionAttributes, USER_ACTION_TIMEOUT_LONG_MS, withFaroUserAction } from '../../lib/faro';
+import { isPrivateCDNTelemetry } from '../../lib/telemetry/private-source';
 import { CompletionWaitingStatus } from './completion-waiting-status';
 import { InteractiveStep, resetStepCounter } from './interactive-step';
 import { InteractiveMultiStep, resetMultiStepCounter } from './interactive-multi-step';
@@ -1427,6 +1428,7 @@ export function InteractiveSection({
         },
         USER_ACTION_TIMEOUT_LONG_MS,
         {
+          privateSource: isPrivateCDNTelemetry(resolveOwnerContentKey?.()),
           critical: true,
           // The work callback swallows errors and always resolves — cancellation
           // and the loop exit reason must be read from the refs/flags it sets,
@@ -1451,6 +1453,7 @@ export function InteractiveSection({
     startSectionBlocking,
     stopSectionBlocking,
     title,
+    resolveOwnerContentKey,
     handleSectionCancel,
     currentStepIndex,
     controllerRequirements,

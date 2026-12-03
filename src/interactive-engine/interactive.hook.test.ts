@@ -258,7 +258,7 @@ describe('useInteractiveElements', () => {
         { target_action: 'highlight', ref_target: '#target' },
         expect.any(Function),
         undefined,
-        { critical: false, outcomeFrom: expect.any(Function) }
+        { privateSource: false, critical: false, outcomeFrom: expect.any(Function) }
       );
     });
 
@@ -274,7 +274,7 @@ describe('useInteractiveElements', () => {
         { target_action: 'button', ref_target: 'Save' },
         expect.any(Function),
         undefined,
-        { critical: true, outcomeFrom: expect.any(Function) }
+        { privateSource: false, critical: true, outcomeFrom: expect.any(Function) }
       );
 
       const options = (withFaroUserAction as jest.Mock).mock.calls.at(-1)![4];

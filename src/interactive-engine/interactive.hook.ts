@@ -5,6 +5,7 @@ import { addGlobalInteractiveStyles, updateInteractiveThemeColors } from '../sty
 import { sleep, waitForReactUpdates } from '../lib/async-utils';
 import { logger } from '../lib/logging';
 import { withFaroUserAction } from '../lib/faro';
+import { isPrivateCDNTelemetry } from '../lib/telemetry/private-source';
 import { createInteractionName, UserInteraction } from '../lib/analytics';
 import type { StepOutcome } from '../lib/telemetry';
 import { assertExhaustive } from '../lib/assert-exhaustive';
@@ -286,6 +287,7 @@ export function useInteractiveElements(_options: UseInteractiveElementsOptions =
       if (activeRuns.current.size > 0) {
         return 'error';
       }
+      const privateSource = isPrivateCDNTelemetry();
       const run = { controller: new AbortController(), handoff: false };
       activeRuns.current.add(run);
       const abort = () => run.controller.abort();
@@ -395,6 +397,7 @@ export function useInteractiveElements(_options: UseInteractiveElementsOptions =
           },
           undefined,
           {
+            privateSource,
             critical: !isShowMode,
             outcomeFrom: () => executionResult.outcome,
           }

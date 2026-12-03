@@ -357,7 +357,9 @@ export function installLiveTabExecutor(
         setFaroUserActionAttributes({ step_ok: ok });
         transport.post({ kind: 'step-complete', stepId, runId, ok });
       },
-      USER_ACTION_TIMEOUT_LONG_MS
+      USER_ACTION_TIMEOUT_LONG_MS,
+      // Remote commands do not carry a trusted content source.
+      { privateSource: true }
     );
   };
 

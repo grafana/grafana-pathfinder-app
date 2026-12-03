@@ -24,7 +24,8 @@ import { GUIDE_STATS_VERSION } from './guide-stats/version';
 import type { GuideBlockIndex } from './guide-stats/block-index';
 import { getGuideIndex, getHiddenGuideSections } from '../global-state/active-guide-index';
 import { choicePathCompletionKeys } from './guide-stats/choice-progress';
-import { getActiveTabUrl, getContentKey, getContentKeyOverride } from '../global-state/content-key';
+import { getContentKey } from '../global-state/content-key';
+import { isPrivateCDNTelemetry } from './telemetry/private-source';
 import type { ExperimentConfig, ExperimentAnalyticsEntry } from '../utils/openfeature';
 import type { LearningJourneyTabType } from '../types/content-panel.types';
 
@@ -299,11 +300,7 @@ export function reportAppInteraction(
   try {
     const interactionName = createInteractionName(type);
 
-    const privateCDN = [getActiveTabUrl(), getContentKeyOverride(), ...Object.values(properties)].some(
-      (value) =>
-        typeof value === 'string' &&
-        (value.startsWith('private-cdn:') || value === 'private-cdn' || value === 'private_cdn')
-    );
+    const privateCDN = isPrivateCDNTelemetry(...Object.values(properties));
     const safeProperties = privateCDN
       ? Object.fromEntries(
           Object.entries(properties).flatMap(([key, value]) =>

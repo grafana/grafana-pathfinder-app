@@ -12,6 +12,17 @@ import {
 } from '../../lib/user-storage';
 import { guideVariableCheck } from '../../requirements-manager/checks/vars';
 import { InputBlock } from './input-block';
+import { recordGuideCompletion, __resetRecorderForTests } from '../../completion-records/completion-recorder';
+import {
+  armCompletionWriteHook,
+  __resetCompletionWriteHookForTests,
+} from '../../completion-records/completion-write-hook';
+import { createCompletionWriteStorage } from '../../completion-records/completion-write-storage';
+
+jest.mock('@grafana/runtime', () => ({
+  getBackendSrv: () => ({ fetch: jest.fn() }),
+  config: { bootData: { user: { id: 7, orgId: 3 }, settings: { buildInfo: { versionString: 'Grafana Cloud' } } } },
+}));
 
 jest.mock('../../docs-retrieval', () => ({
   useGuideResponsesOptional: jest.requireActual('../../docs-retrieval/GuideResponseContext').useGuideResponsesOptional,
@@ -25,6 +36,8 @@ const option = 'private-option';
 const remote = { getItem: jest.fn(async () => null), setItem: jest.fn(async () => {}) };
 
 beforeEach(async () => {
+  __resetCompletionWriteHookForTests();
+  __resetRecorderForTests();
   localStorage.clear();
   remote.getItem.mockClear();
   remote.setItem.mockClear();
@@ -33,6 +46,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  __resetCompletionWriteHookForTests();
+  __resetRecorderForTests();
   await guideResponseStorage.clearForGuide(privateId);
   setGlobalStorage(createLocalStorage());
 });
@@ -76,6 +91,75 @@ it('keeps private checkbox responses available to requirements without persisten
   expect(await guideVariableCheck(`var-${variable}:includes:${option}`, privateId)).toMatchObject({ pass: false });
   view.unmount();
   expect(JSON.stringify(localStorage)).not.toContain(variable);
+});
+
+it('keeps interaction data private through completion queue retry', async () => {
+  let drain: (() => void) | undefined;
+  let clock = 0;
+  const send = jest.fn().mockResolvedValueOnce({ kind: 'transient' }).mockResolvedValue({ kind: 'created' });
+  armCompletionWriteHook({
+    platform: () => 'cloud',
+    send,
+    now: () => clock,
+    random: () => 0.5,
+    setTimer: (fn) => {
+      drain = fn;
+      return 1 as unknown as ReturnType<typeof setTimeout>;
+    },
+    clearTimer: () => {
+      drain = undefined;
+    },
+  });
+  render(
+    <GuideResponseProvider guideId={privateId}>
+      <InputBlock
+        inputType="checkbox-group"
+        variableName={variable}
+        prompt="Private question"
+        required
+        choices={[{ id: option, text: 'Private answer' }]}
+      />
+      <button
+        onClick={() =>
+          recordGuideCompletion({
+            kind: 'guide',
+            guideSource: 'private-cdn',
+            guideId: 'builders-observability-foundations',
+            guideTitle: 'Approved reporting title',
+            guideCategory: 'interactive',
+            completionPercent: 100,
+            source: 'manual',
+            completedAt: '2026-12-02T00:00:00.000Z',
+          })
+        }
+      >
+        Complete
+      </button>
+    </GuideResponseProvider>
+  );
+  const checkbox = screen.getByRole('checkbox', { name: 'Private answer' });
+  await waitFor(() => expect(checkbox).toBeEnabled());
+  fireEvent.click(checkbox);
+  await waitFor(async () => expect(await guideResponseStorage.getResponse(privateId, variable)).toBe(option));
+  fireEvent.click(screen.getByRole('button', { name: 'Complete' }));
+  const queue = createCompletionWriteStorage('user-7:org-3');
+  expect(queue.list()).toHaveLength(1);
+  await act(async () => {
+    drain?.();
+  });
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(queue.list()).toHaveLength(1);
+  clock = 60_000;
+  await act(async () => {
+    drain?.();
+  });
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(queue.list()).toHaveLength(0);
+  expect(send.mock.calls[1][0]).toMatchObject({ guideTitle: 'Approved reporting title', guideSource: 'private-cdn' });
+  const persisted = JSON.stringify([localStorage, remote.setItem.mock.calls, send.mock.calls]);
+  for (const text of [variable, option, 'Private question', 'Private answer']) {
+    expect(persisted).not.toContain(text);
+  }
 });
 
 it('does not restore private responses after a module reload', async () => {

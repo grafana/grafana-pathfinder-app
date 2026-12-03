@@ -139,7 +139,8 @@ const mockedConfig = {
   featureToggles: {} as { faroSessionReplay?: boolean },
 };
 
-jest.mock('@grafana/runtime', () => ({ config: mockedConfig }));
+const mockReportInteraction = jest.fn();
+jest.mock('@grafana/runtime', () => ({ config: mockedConfig, reportInteraction: mockReportInteraction }));
 
 // stampFaroUser() is fire-and-forget inside initFaro() — flush the
 // microtask queue so its `await hashUserData(...)` resolves before assertions.
@@ -1014,6 +1015,113 @@ describe('pushFaroUserAction fallback while a real action is active', () => {
 });
 
 describe('withFaroUserAction', () => {
+  it.each([false, true])(
+    'keeps private attributes out of both pipelines after a tab change, nested=%s',
+    async (nested) => {
+      const faro = freshFaro();
+      await faro.initFaro();
+      const { setActiveTabUrl } = require('../global-state/content-key');
+      const { reportAppInteraction, UserInteraction } = require('./analytics');
+      const secret = { section_title: 'Confidential section', ref_target: 'Confidential choice' };
+      const parent = { name: 'parent', attributes: { public: 'true' } };
+      if (nested) {
+        mockGetActiveUserAction.mockReturnValueOnce(parent);
+      }
+      setActiveTabUrl('private-cdn:builders-observability-foundations');
+      await faro.withFaroUserAction('pathfinder_section_run', secret, async () => {
+        setActiveTabUrl('bundled:public-guide');
+        await Promise.resolve();
+        const active = nested ? parent : mockStartUserAction.mock.results[0]!.value;
+        mockGetActiveUserAction.mockReturnValueOnce(active);
+        faro.setFaroUserActionAttributes(secret);
+        reportAppInteraction(UserInteraction.DoItButtonClick, secret);
+        await faro.withFaroUserAction('pathfinder_step_do', secret, () => 'done');
+        expect(JSON.stringify(active.attributes ?? {})).not.toContain('Confidential');
+      });
+      expect(mockReportInteraction).toHaveBeenCalled();
+      for (const mock of [mockStartUserAction, mockPushEvent, mockReportInteraction]) {
+        expect(JSON.stringify(mock.mock.calls)).not.toContain('Confidential');
+      }
+      await faro.withFaroUserAction('pathfinder_step_do', { ref_target: 'Public target' }, () => 'done');
+      expect(mockStartUserAction).toHaveBeenLastCalledWith(
+        'pathfinder_step_do',
+        { ref_target: 'Public target' },
+        undefined
+      );
+    }
+  );
+
+  it('keeps explicit private origins private and releases the scope after rejection', async () => {
+    const faro = freshFaro();
+    await faro.initFaro();
+    const { isPrivateCDNTelemetry } = require('./telemetry/private-source');
+    const boom = new Error('failure');
+    await expect(
+      faro.withFaroUserAction(
+        'pathfinder_step_do',
+        { ref_target: 'Confidential choice' },
+        () => {
+          expect(isPrivateCDNTelemetry()).toBe(true);
+          throw boom;
+        },
+        undefined,
+        { privateSource: true }
+      )
+    ).rejects.toBe(boom);
+    expect(isPrivateCDNTelemetry()).toBe(false);
+    expect(mockStartUserAction).toHaveBeenCalledWith('pathfinder_step_do', {}, undefined);
+    expect(mockStartUserAction.mock.results[0]!.value.attributes).toEqual({ outcome: 'error' });
+  });
+
+  it('keeps reports private after the action timeout until work settles', async () => {
+    const faro = freshFaro();
+    await faro.initFaro();
+    const { isPrivateCDNTelemetry } = require('./telemetry/private-source');
+    let settle!: () => void;
+    jest.useFakeTimers();
+    try {
+      const work = faro.withFaroUserAction(
+        'pathfinder_step_do',
+        {},
+        () =>
+          new Promise<void>((resolve) => {
+            settle = resolve;
+          }),
+        10,
+        { privateSource: true }
+      );
+      jest.advanceTimersByTime(10);
+      expect(mockStartUserAction.mock.results[0]!.value.attributes).toEqual({ outcome: 'timeout' });
+      expect(isPrivateCDNTelemetry()).toBe(true);
+      settle();
+      await work;
+      expect(isPrivateCDNTelemetry()).toBe(false);
+      expect(mockActionEnd).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('protects private interaction reports before Faro initializes', async () => {
+    const faro = freshFaro();
+    const { reportAppInteraction, UserInteraction } = require('./analytics');
+    const { isPrivateCDNTelemetry } = require('./telemetry/private-source');
+    await faro.withFaroUserAction(
+      'pathfinder_step_do',
+      {},
+      async () => {
+        await Promise.resolve();
+        reportAppInteraction(UserInteraction.DoItButtonClick, { ref_target: 'Confidential choice' });
+      },
+      undefined,
+      { privateSource: true }
+    );
+    expect(mockReportInteraction).toHaveBeenCalled();
+    expect(JSON.stringify(mockReportInteraction.mock.calls)).not.toContain('Confidential');
+    expect(isPrivateCDNTelemetry()).toBe(false);
+    expect(mockStartUserAction).not.toHaveBeenCalled();
+  });
+
   it('runs the work directly before initialization and never starts an action', async () => {
     const faro = freshFaro();
     await expect(faro.withFaroUserAction('pathfinder_step_do', {}, () => 42)).resolves.toBe(42);

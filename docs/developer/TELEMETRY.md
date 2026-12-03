@@ -173,6 +173,11 @@ Checkbox-group submission events reuse `InputBlockSubmit` with `input_type: chec
 ### Identity policy
 
 Private CDN interactions are an exception to the identity policy below.
+Timed actions discard authored attributes at the Faro boundary and retain only the fixed action name and outcome.
+Their private-source scope remains active until the work settles, including after tab changes and action timeouts.
+Nested reports and concurrent reports discard their properties while private work is active.
+Remote commands have no trusted source identity, so all remote timed actions use this restriction.
+Public local actions retain their attributes when no private work is active.
 Before either analytics destination receives an event, `reportAppInteraction` removes caller-supplied properties except anonymized `guide_url`, `content_url`, and `source_document` references.
 The event name and app-generated metadata remain available.
 The check recognizes private CDN references, the `private-cdn` source, and the active tab or content-key context.
