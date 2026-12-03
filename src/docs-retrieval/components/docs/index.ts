@@ -7,6 +7,7 @@ export { ImageRenderer } from './image-renderer';
 export { VideoRenderer } from './video-renderer';
 export { YouTubeVideoRenderer } from './youtube-video-renderer';
 export { VimeoVideoRenderer } from './vimeo-video-renderer';
+export { MermaidDiagram } from './mermaid-diagram';
 export { resolveAssetUrl } from './resolve-asset-url';
 export { ContentParsingError } from './content-parsing-error';
 
@@ -19,4 +20,5 @@ export type { ImageRendererProps } from './image-renderer';
 export type { VideoRendererProps } from './video-renderer';
 export type { YouTubeVideoRendererProps } from './youtube-video-renderer';
 export type { VimeoVideoRendererProps } from './vimeo-video-renderer';
+export type { MermaidDiagramProps } from './mermaid-diagram';
 export type { ContentParsingErrorProps } from './content-parsing-error';

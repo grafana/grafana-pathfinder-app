@@ -127,6 +127,7 @@
     "title": "Yaparak öğrenin"
   },
   "learnJourney": {
+    "diagramSource": "",
     "sectionFallbackTitle": "",
     "stepFallbackTitle": ""
   },
