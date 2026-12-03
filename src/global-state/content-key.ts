@@ -14,10 +14,11 @@ import { canonicalContentFileUrl } from '../lib/guide-content-file';
  * remove it until those remaining consumers also use the typed API.
  *
  * Resolution order:
- *   1. Active tab URL (canonical: each guide-rendering surface — sidebar,
- *      floating, full screen, guide reader — publishes its own key while
- *      mounted; the sidebar via `useGlobalActiveTabExposure`, the others via
- *      `usePublishSurfaceContentKey`)
+ *   1. Ambient active tab URL: the sidebar publishes via
+ *      `useGlobalActiveTabExposure`; ordinary reader surfaces use
+ *      `usePublishSurfaceContentKey`. The companion does not publish here.
+ *      Inside a renderer, GuideContentKeyContext and the scoped completion
+ *      hooks own progress; this module is the fallback outside that context.
  *   2. Content-key override (set when the active tab URL is not yet
  *      available — e.g. during preview mode)
  *   3. `window.location.pathname` (last-resort fallback)

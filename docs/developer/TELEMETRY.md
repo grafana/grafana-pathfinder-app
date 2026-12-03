@@ -77,6 +77,8 @@ The companion reports once per open session. Repeated launch clicks while it rem
 
 Lesson progress and completion use the existing `pathfinder_guide_progress` and `pathfinder_guide_completed` events. Filter those events by the same `guide_source` and `guide_id`. Progress milestones still require `pathfinder.progress-analytics`. The lesson does not enable that flag or add a second completion reporter.
 
+Legacy step-event block metadata still uses the ambient guide index. For companion steps, `block_position` is not reliable and can be absent. Do not use this field to measure lesson progress. Use the guide progress and completion events instead.
+
 Draft saves, publishing, and return authoring usage remain outside this instrumentation.
 
 ## Guide progress events

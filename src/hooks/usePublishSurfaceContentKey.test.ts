@@ -48,6 +48,15 @@ it('keeps a newer sidebar key even when only the legacy global changed', () => {
   expect(getContentKey()).toBe('bundled:other/content.json');
 });
 
+it('removes the preview global when no previous key existed', () => {
+  const { unmount } = renderHook(() =>
+    usePublishSurfaceContentKey('block-editor://preview/practice', { restorePrevious: true })
+  );
+  unmount();
+  expect(Object.hasOwn(window, '__DocsPluginActiveTabUrl')).toBe(false);
+  expect(getContentKey()).toBe(window.location.pathname);
+});
+
 it('retains the default legacy-global behavior for normal surface handoff', () => {
   const { unmount } = renderHook(() => usePublishSurfaceContentKey('bundled:guide/content.json'));
   unmount();

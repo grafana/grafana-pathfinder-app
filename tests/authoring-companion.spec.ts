@@ -187,7 +187,12 @@ for (const layout of ['labeled', 'icon-only'] as const) {
     await expect(previewRadio).toHaveCount(1);
     const preview = floating.locator('[data-interactive-section][id$="try-the-guide"]');
     await preview.getByRole('button', { name: /Start guided interaction/ }).click();
-    await clickGuided(page.getByRole('button', { name: 'Clear', exact: true }), 'Clear the dashboard search filter');
+    const dashboardSearch = page.locator(
+      "input[data-testid='Browse dashboards search input'], input[data-testid='data-testid Browse dashboards search input']"
+    );
+    await expect(dashboardSearch).toHaveClass(/interactive-guided-active/);
+    await dashboardSearch.fill('');
+    await dashboardSearch.press('Tab');
     await clickGuided(previewRadio, 'Select Preview');
     await expect(previewRadio).toBeChecked();
     await expect(page.getByLabel('Guide title', { exact: true })).toHaveCount(0);

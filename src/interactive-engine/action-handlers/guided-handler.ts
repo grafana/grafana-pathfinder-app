@@ -1178,7 +1178,7 @@ export class GuidedHandler {
 
       // Check if initial value already matches (auto-complete without showing checking state)
       const initialValue = getElementValue();
-      if (initialValue.trim() !== '') {
+      if (initialValue.trim() !== '' || (validateInput === true && targetValue)) {
         // If validation disabled, any non-empty initial value completes the step
         if (validateInput !== true) {
           showSuccessAndComplete();

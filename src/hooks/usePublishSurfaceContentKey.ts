@@ -34,7 +34,11 @@ export function usePublishSurfaceContentKey(
         setActiveTabUrl(undefined);
         if (restorePrevious && window.__DocsPluginActiveTabUrl === contentKey) {
           setActiveTabUrl(previousKey);
-          Reflect.set(window, '__DocsPluginActiveTabUrl', previousKey);
+          if (previousKey === undefined) {
+            delete window.__DocsPluginActiveTabUrl;
+          } else {
+            window.__DocsPluginActiveTabUrl = previousKey;
+          }
         }
       }
     };
