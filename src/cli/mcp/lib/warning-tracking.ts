@@ -21,10 +21,12 @@ function ownerBlockId(content: ContentJson, path: string): string | undefined {
   const locus = path.replace(/\/\w+$/, '');
   let node: unknown = content;
   let id: string | undefined;
+  let inSteps = false;
   for (const [, key, index] of locus.matchAll(PATH_TOKEN)) {
     node = (node as Record<string, unknown> | undefined)?.[key ?? Number(index)];
     const found = (node as { id?: unknown } | undefined)?.id;
-    id = typeof found === 'string' ? found : id;
+    id = !inSteps && typeof found === 'string' ? found : id;
+    inSteps = key === undefined ? inSteps : key === 'steps';
   }
   return id ?? locus;
 }

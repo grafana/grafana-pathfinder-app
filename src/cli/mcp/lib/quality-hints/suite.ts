@@ -16,7 +16,7 @@ export interface BlockContext {
 
 export interface RuleContext extends BlockContext {
   kind?: GuideKind;
-  /** The guide's first action unit, which may anchor itself. */
+  /** The guide's first action unit; UNANCHORED_FIRST_STEP owns it. */
   firstAction?: ActionUnit['node'];
   /** `undefined` while the step index is not loaded. */
   verifiedSelectors: ReadonlySet<string> | undefined;
@@ -107,8 +107,7 @@ export function actionUnits(block: JsonBlock): ActionUnit[] {
 
 export const ACTION_BLOCK_TYPES: ReadonlySet<string> = new Set(['interactive', 'multistep', 'guided']);
 
-export const isAnchorAction = (unit: ActionUnit): boolean =>
-  ['navigate', 'highlight'].includes(String(unitField(unit, 'action')));
+export const isAnchorAction = (unit: ActionUnit): boolean => unitField(unit, 'action') === 'navigate';
 
 /** The first action unit in document order, with the block holding it. */
 export function firstActionUnit(

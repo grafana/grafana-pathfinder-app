@@ -20,6 +20,8 @@ const section = (title: string, ...blocks: unknown[]): JsonBlock =>
 const codes = (content: ContentJson) => blockHints(content).map((h) => h.code);
 const guideCodes = (content: ContentJson, kind?: GuideKind) => guideHints(content, kind).map((h) => h.code);
 
+const anchor = { ...interactive({ action: 'navigate', requirements: [] }), id: 'anchor' } as JsonBlock;
+
 type Case = [rule: string, flagged: JsonBlock, clean: JsonBlock];
 
 const para = (n: number) => Array.from({ length: n }, (_, i) => `Paragraph ${i}.`).join('\n\n');
@@ -169,7 +171,9 @@ describe('block rules', () => {
             block,
             block === flagged ? (rule === 'ADJACENT_SECTIONS' ? section('B') : callout('c2')) : md('between')
           )
-        : guide(block);
+        : rule === 'MISSING_ON_PAGE'
+          ? guide(anchor, block)
+          : guide(block);
     expect(codes(wrap(flagged))).toContain(rule);
     expect(codes(wrap(clean))).not.toContain(rule);
   });
@@ -213,19 +217,84 @@ describe('guide rules', () => {
         .filter((h) => h.code === 'CALLOUTS_PER_TOPIC')
         .map((h) => h.blockId);
 
-    it('flags a second callout between the same ## headings, wherever it sits', () => {
+    const conditional = (whenTrue: unknown[], whenFalse: unknown[]) =>
+      ({ type: 'conditional', id: 'cond', conditions: ['is-admin'], whenTrue, whenFalse }) as JsonBlock;
+    const collapsible = (...blocks: unknown[]) => ({ type: 'collapsible', id: 'col', blocks }) as JsonBlock;
+    const assistant = (...blocks: unknown[]) =>
+      ({ type: 'assistant', id: 'asst', assistantType: 'block', blocks }) as unknown as JsonBlock;
+    const sectionNamed = (id: string, ...blocks: unknown[]) => ({ ...section(id, ...blocks), id }) as JsonBlock;
+
+    it('flags a second callout between the same ## headings', () => {
       expect(flagged(guide(md('## A'), callout('c1'), callout('c2')))).toEqual(['c2']);
-      expect(flagged(guide(md('## A'), section('S', callout('c1')), callout('c2')))).toEqual(['c2']);
     });
 
     it('starts a new topic at a markdown block with a ## line', () => {
       expect(flagged(guide(md('## A'), callout('c1'), md('## B'), callout('c2')))).toEqual([]);
-      expect(flagged(guide(section('S', callout('c1'), md('## B'), callout('c2'))))).toEqual([]);
     });
 
-    it('does not reset at a section, branch or divider', () => {
+    it('gives each of four sibling sections its own count', () => {
+      const sections = ['a', 'b', 'c', 'd'].map((id) => sectionNamed(id, callout(`c-${id}`)));
+      expect(flagged(guide(...sections))).toEqual([]);
+    });
+
+    it('still flags two callouts inside one section', () => {
+      expect(flagged(guide(sectionNamed('a', callout('c1'), callout('c2'))))).toEqual(['c2']);
+    });
+
+    it('leaves the outer count unchanged after a section', () => {
+      expect(flagged(guide(md('## A'), sectionNamed('s', callout('c1')), callout('c2')))).toEqual([]);
+      expect(flagged(guide(md('## A'), callout('c1'), sectionNamed('s', callout('c2')), callout('c3')))).toEqual([
+        'c3',
+      ]);
+    });
+
+    it('resets inside a section at a ## that is a direct child of it', () => {
+      expect(flagged(guide(sectionNamed('s', callout('c1'), md('## B'), callout('c2'))))).toEqual([]);
+    });
+
+    it('does not let a ## inside a section reset the outer count', () => {
+      const inner = sectionNamed('s', md('## Inner'), callout('c2'));
+      expect(flagged(guide(md('## A'), callout('c1'), inner, callout('c3')))).toEqual(['c3']);
+    });
+
+    it.each([
+      ['a collapsible', collapsible],
+      ['an assistant', assistant],
+    ])('does not reset the enclosing count at a ## inside %s', (_name, wrap) => {
+      expect(flagged(guide(md('## A'), callout('c1'), wrap(md('## B')), callout('c2')))).toEqual(['c2']);
+    });
+
+    it('does not reset the enclosing count at a ## inside a conditional branch', () => {
+      const branch = conditional([md('## B')], []);
+      expect(flagged(guide(md('## A'), callout('c1'), branch, callout('c2')))).toEqual(['c2']);
+    });
+
+    it('counts each conditional branch separately', () => {
+      expect(flagged(guide(conditional([callout('t')], [callout('f')])))).toEqual([]);
+    });
+
+    it('continues after a conditional with the larger branch count', () => {
+      expect(flagged(guide(conditional([callout('t')], [callout('f')]), callout('later')))).toEqual(['later']);
+      expect(flagged(guide(callout('c1'), conditional([callout('t')], [])))).toEqual(['t']);
+    });
+
+    it('treats a display:section conditional as its own topic', () => {
+      const sectioned = (id: string) =>
+        ({
+          type: 'conditional',
+          id,
+          conditions: ['is-admin'],
+          display: 'section',
+          whenTrue: [callout(`t-${id}`)],
+          whenFalse: [callout(`f-${id}`)],
+        }) as unknown as JsonBlock;
+      expect(flagged(guide(...['a', 'b', 'c', 'd'].map(sectioned)))).toEqual([]);
+      expect(flagged(guide(md('## A'), callout('c1'), sectioned('x'), callout('c2')))).toEqual(['c2']);
+      expect(flagged(guide(md('## A'), sectioned('x'), callout('c1')))).toEqual([]);
+    });
+
+    it('does not reset at a divider', () => {
       const divider = { type: 'divider', id: 'd' } as JsonBlock;
-      expect(flagged(guide(section('A', callout('c1')), section('B', callout('c2'))))).toEqual(['c2']);
       expect(flagged(guide(callout('c1'), divider, callout('c2')))).toEqual(['c2']);
     });
   });
@@ -233,7 +302,7 @@ describe('guide rules', () => {
   it('UNANCHORED_FIRST_STEP', () => {
     const first = (extra: Record<string, unknown>) => guide(md('# T'), interactive({ requirements: [], ...extra }));
     expect(guideCodes(first({ action: 'button' }))).toContain('UNANCHORED_FIRST_STEP');
-    expect(guideCodes(first({ action: 'highlight' }))).not.toContain('UNANCHORED_FIRST_STEP');
+    expect(guideCodes(first({ action: 'highlight' }))).toContain('UNANCHORED_FIRST_STEP');
     expect(guideCodes(guide(md('# T'), interactive({ action: 'navigate', requirements: [] })))).not.toContain(
       'UNANCHORED_FIRST_STEP'
     );
@@ -314,10 +383,10 @@ describe('on-page from a conditional section config', () => {
     }) as unknown as JsonBlock;
 
   it('credits the config of the branch the step is in, and only that one', () => {
-    const inTrue = codes(guide(conditional('whenTrue')));
+    const inTrue = codes(guide(anchor, conditional('whenTrue')));
     expect(inTrue).not.toContain('MISSING_ON_PAGE');
     expect(guideCodes(guide(conditional('whenTrue')))).not.toContain('UNANCHORED_FIRST_STEP');
-    const inFalse = codes(guide(conditional('whenFalse')));
+    const inFalse = codes(guide(anchor, conditional('whenFalse')));
     expect(inFalse).toContain('MISSING_ON_PAGE');
     expect(guideCodes(guide(conditional('whenFalse')))).toContain('UNANCHORED_FIRST_STEP');
   });
@@ -337,10 +406,22 @@ describe('PROSE_UI_STEP sentences', () => {
 });
 
 describe('first action anchors', () => {
-  it('does not ask for on-page on the guide first highlight, but does on a later one', () => {
-    const later = [interactive({ requirements: [] }), { ...interactive({ requirements: [] }), id: 'j' }];
-    const found = blockHints(guide(...later));
-    expect(found.filter((h) => h.code === 'MISSING_ON_PAGE').map((h) => h.blockId)).toEqual(['j']);
+  const missing = (...blocks: unknown[]) =>
+    blockHints(guide(...blocks))
+      .filter((h) => h.code === 'MISSING_ON_PAGE')
+      .map((h) => h.blockId);
+  const later = { ...interactive({ requirements: [] }), id: 'j' };
+
+  it('leaves the guide first action to UNANCHORED_FIRST_STEP and asks for on-page on later steps', () => {
+    expect(missing(interactive({ requirements: [] }), later)).toEqual(['j']);
+    expect(missing(anchor, later)).toEqual(['j']);
+  });
+
+  it('gives a first highlight on a permanent fixture only UNANCHORED_FIRST_STEP', () => {
+    const fixture = interactive({ requirements: [], reftarget: '[data-testid="data-testid Nav menu"]' });
+    const content = guide(md('# T'), fixture, md('end'));
+    expect(missing(...(content.blocks as unknown[]))).toEqual([]);
+    expect(guideCodes(content)).toContain('UNANCHORED_FIRST_STEP');
   });
 });
 
@@ -404,6 +485,15 @@ describe('UNVERIFIED_SELECTOR', () => {
     const hints = blockHints(guide(interactive({ reftarget: '[data-testid="made-up"]' })), verified);
     expect(hints.map((h) => h.code)).toContain('UNVERIFIED_SELECTOR');
     expect(hints.find((h) => h.code === 'UNVERIFIED_SELECTOR')?.path).toMatch(/reftarget$/);
+  });
+
+  it('accepts a bare grafana: path when the index holds its braced token, and still flags an invented path', () => {
+    const set = new Set(['{grafana:components.RefreshPicker.runButton}']);
+    const target = (reftarget: string) => flagged(interactive({ reftarget }), set);
+    expect(target('grafana:components.RefreshPicker.runButton')).not.toContain('UNVERIFIED_SELECTOR');
+    expect(target('{grafana:components.RefreshPicker.runButton}')).not.toContain('UNVERIFIED_SELECTOR');
+    expect(target('grafana:components.Invented.path')).toContain('UNVERIFIED_SELECTOR');
+    expect(target('grafana:components.RefreshPicker.runButton button')).toContain('UNVERIFIED_SELECTOR');
   });
 
   it('flags a guessed selector on a multistep step', () => {
@@ -563,9 +653,17 @@ describe('rule scopes and guide alignment', () => {
     );
   });
 
-  it('keeps aria-label and :contains selectors but still flags placeholder and title', () => {
+  it('does not ask for verify on an external navigate, but does on a protocol-relative one', () => {
+    const verify = (reftarget: string) => codes(guide(interactive({ action: 'navigate', reftarget })));
+    expect(verify('https://grafana.com/docs')).not.toContain('MISSING_VERIFY');
+    expect(verify('HTTP://grafana.com/docs')).not.toContain('MISSING_VERIFY');
+    expect(verify('//grafana.com/docs')).toContain('MISSING_VERIFY');
+  });
+
+  it('keeps aria-label selectors but flags :contains, :text, placeholder and title', () => {
     expect(codes(guide(interactive({ reftarget: 'button[aria-label="Save"]' })))).not.toContain('TEXT_SELECTOR');
-    expect(codes(guide(interactive({ reftarget: 'a:contains("Save")' })))).not.toContain('TEXT_SELECTOR');
+    expect(codes(guide(interactive({ reftarget: 'a:contains("Save")' })))).toContain('TEXT_SELECTOR');
+    expect(codes(guide(interactive({ reftarget: 'button:text("Save")' })))).toContain('TEXT_SELECTOR');
     expect(codes(guide(interactive({ reftarget: 'input[placeholder="Save"]' })))).toContain('TEXT_SELECTOR');
   });
 

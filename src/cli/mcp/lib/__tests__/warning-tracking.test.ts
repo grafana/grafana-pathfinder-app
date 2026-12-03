@@ -111,6 +111,24 @@ describe('trackWarnings', () => {
     expect(tracked.map(({ blockId }) => blockId)).toEqual(['ms']);
   });
 
+  it('owns a step warning by its parent block even when the step has an id, and keeps it past a later add-block', () => {
+    const withStepId = {
+      id: 'g',
+      title: 'G',
+      blocks: [{ type: 'multistep', id: 'ms', content: 'y', steps: [{ id: 'step-a' }, { id: 'step-b' }] }],
+    } as unknown as ContentJson;
+    const [warning] = trackWarnings([], op('add-step', {}, 'ms'), undefined, withStepId, [
+      { code: 'W', message: 'm', path: 'blocks[0].steps[1]/reftarget' },
+    ]);
+    expect(warning?.blockId).toBe('ms');
+    const later = {
+      ...withStepId,
+      blocks: [...(withStepId.blocks as unknown[]), { type: 'markdown', id: 'next', content: 'z' }],
+    } as unknown as ContentJson;
+    const kept = trackWarnings([warning!], op('add-block', {}, 'next'), undefined, later, []);
+    expect(kept.map(({ blockId }) => blockId)).toEqual(['ms']);
+  });
+
   it('drops warnings whose block no longer exists', () => {
     expect(
       trackWarnings([{ blockId: 'gone', code: 'W', message: 'm' }], op('add-block', {}), undefined, empty, [])

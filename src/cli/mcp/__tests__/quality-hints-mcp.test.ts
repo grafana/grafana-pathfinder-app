@@ -8,6 +8,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { runAddBlock } from '../../commands/add-block';
 import { runCreate } from '../../commands/create';
 import { readPackage } from '../../utils/package-io';
+import { MAX_KEEPS } from '../lib/kept-hints';
 import { InMemorySessionStore, SESSION_GENERATION_ABSENT } from '../lib/session-store';
 import { buildServer } from '../server';
 import { getVerifiedSelectors } from '../../utils/step-index/cache';
@@ -391,6 +392,17 @@ describe('quality hints over MCP', () => {
       expect((await finalize()).code).toBe('SESSION_NOT_FOUND');
     });
 
+    it('asks only UNANCHORED_FIRST_STEP of a first highlight on a permanent fixture, and a keep reaches ready', async () => {
+      await add({ type: 'interactive', action: 'highlight', reftarget: VERIFIED_SELECTOR, content: 'Open the menu' });
+      await add({ type: 'markdown', content: 'You opened the menu. Next, explore the other pages.' });
+      const first = await finalize();
+      expect(first.status).toBe('review');
+      expect(first.qualityHints.blocks).toEqual([]);
+      expect(first.qualityHints.guide.map((h: Payload) => h.code)).toEqual(['UNANCHORED_FIRST_STEP']);
+      const second = await finalize({ sessionToken: TOKEN, keep: keepAll(first, 'permanent nav fixture') });
+      expect(second.status).toBe('ready');
+    });
+
     it('rejects an empty reason', async () => {
       await add({ type: 'html', content: '<p>x</p>' });
       const first = await finalize();
@@ -564,6 +576,20 @@ describe('quality hints over MCP', () => {
         await seededClient.close();
         await seeded.close();
       }
+    });
+
+    it('rejects a finalize call with more keep entries than the cap', async () => {
+      await add({ type: 'html', content: '<p>x</p>' });
+      const keep = Array.from({ length: MAX_KEEPS + 1 }, (_, i) => ({
+        code: 'HTML_BLOCK',
+        blockId: `b${i}`,
+        reason: 'r',
+      }));
+      const result = await client.callTool({
+        name: 'pathfinder_finalize_for_app_platform',
+        arguments: { sessionToken: TOKEN, keep },
+      });
+      expect(result.isError).toBe(true);
     });
 
     it('reports a keep entry for a hint that is not open as ignoredKeep', async () => {

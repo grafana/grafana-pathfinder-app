@@ -4,7 +4,6 @@ import {
   actionUnits,
   ACTION_BLOCK_TYPES,
   hasOnPage,
-  isAnchorAction,
   joinPath,
   suite,
   unitField,
@@ -21,7 +20,8 @@ const ACTION_BLOCKS = [...ACTION_BLOCK_TYPES] as ['interactive', 'multistep', 'g
 const VISUAL_BLOCKS: ReadonlySet<string> = new Set(['callout', 'divider', 'image', 'video']);
 const PLACEHOLDER_REFTARGET = /TODO-/;
 const PLACEHOLDER_LEAD = '**⚠️ TODO:';
-const TRANSLATED_TARGET = /placeholder=|title=/;
+const TRANSLATED_TARGET = /placeholder=|title=|:contains\(|:text\(/;
+const EXTERNAL_URL = /^https?:\/\//i;
 const PLAIN_TEXT_TARGET = /^[A-Z][^#.[\]:>=*~+()]*$/;
 const NUMBERED_TITLE = /^\s*(?:\d+\s*[.)]|step\s*\d+)/i;
 const SENTENCE_START_VERB =
@@ -124,7 +124,7 @@ const actionRules: BlockRule[] = [
         block,
         (unit) =>
           !['navigate', 'noop', 'popout'].includes(String(actionOf(unit))) &&
-          !(unit.node === ctx.firstAction && isAnchorAction(unit)) &&
+          unit.node !== ctx.firstAction &&
           !hasOnPage(unit, block, ctx.ancestors)
       ),
     steer: 'Add an `on-page:/path` entry to the step `requirements`.',
@@ -142,7 +142,7 @@ const actionRules: BlockRule[] = [
         }
         const text = action === 'button' ? [unit.node.content, reftargetOf(unit)] : [unit.node.content];
         return (
-          action === 'navigate' ||
+          (action === 'navigate' && !EXTERNAL_URL.test(reftargetOf(unit))) ||
           ((action === 'button' || action === 'highlight') &&
             text.some((t) => typeof t === 'string' && STATE_CHANGING.test(t)))
         );

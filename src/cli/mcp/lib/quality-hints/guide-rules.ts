@@ -15,6 +15,32 @@ const stepCount = (blocks: JsonBlock[] | undefined): number =>
     return total + (block.type === 'assistant' ? stepCount(block.blocks) : 1);
   }, 0);
 
+/** Callouts counted per topic: a section (or display:'section' conditional) is its own topic, another conditional continues with its larger branch. */
+function scanTopics(blocks: unknown, prefix: string, start: number, resets: boolean, flags: Flag[]): number {
+  let count = start;
+  (Array.isArray(blocks) ? (blocks as JsonBlock[]) : []).forEach((block, i) => {
+    const path = `${prefix}[${i}]`;
+    if (block.type === 'markdown' && resets && H2_LINE.test(block.content)) {
+      count = 0;
+    } else if (block.type === 'callout' && ++count > MAX_CALLOUTS_PER_TOPIC) {
+      flags.push({ blockId: block.id, path });
+    } else if (block.type === 'section') {
+      scanTopics(block.blocks, `${path}.blocks`, 0, true, flags);
+    } else if (block.type === 'conditional' && block.display === 'section') {
+      scanTopics(block.whenTrue, `${path}.whenTrue`, 0, true, flags);
+      scanTopics(block.whenFalse, `${path}.whenFalse`, 0, true, flags);
+    } else if (block.type === 'conditional') {
+      count = Math.max(
+        scanTopics(block.whenTrue, `${path}.whenTrue`, count, false, flags),
+        scanTopics(block.whenFalse, `${path}.whenFalse`, count, false, flags)
+      );
+    } else if (block.type === 'assistant' || block.type === 'collapsible') {
+      count = scanTopics(block.blocks, `${path}.blocks`, count, false, flags);
+    }
+  });
+  return count;
+}
+
 export const GUIDE_SUITE = suite('guide', 'guide', [
   {
     code: 'CLOSING_SUMMARY',
@@ -49,18 +75,10 @@ export const GUIDE_SUITE = suite('guide', 'guide', [
     code: 'CALLOUTS_PER_TOPIC',
     check: (content) => {
       const flags: Flag[] = [];
-      let count = 0;
-      for (const { block, path } of walk(content.blocks)) {
-        if (block.type === 'markdown' && H2_LINE.test(block.content)) {
-          count = 0;
-        }
-        if (block.type === 'callout' && ++count > MAX_CALLOUTS_PER_TOPIC) {
-          flags.push({ blockId: block.id, path });
-        }
-      }
+      scanTopics(content.blocks, 'blocks', 0, true, flags);
       return flags;
     },
-    steer: `Keep to ${MAX_CALLOUTS_PER_TOPIC} callout per topic (between \`##\` headings); merge or drop the extra.`,
+    steer: `Keep to ${MAX_CALLOUTS_PER_TOPIC} callout per topic (a section, or the text between \`##\` headings); merge or drop the extra.`,
   },
   {
     code: 'UNANCHORED_FIRST_STEP',
@@ -71,6 +89,6 @@ export const GUIDE_SUITE = suite('guide', 'guide', [
         : [{ blockId: first.block.id, path: first.path }];
     },
     steer:
-      'Anchor the first interactive step with an `on-page:/path` requirement, or start with a `navigate` or `highlight` action.',
+      'Anchor the first interactive step with an `on-page:/path` requirement or a `navigate` step. A permanent screen fixture present on every page (nav menu, app chrome) needs no navigate; keep this hint with a reason if that is the first target. Page-specific steps with neither a navigate nor an on-page are the bug.',
   },
 ]);

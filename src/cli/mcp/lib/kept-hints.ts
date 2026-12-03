@@ -7,16 +7,15 @@ import { canonicalize } from '../../utils/etag';
 import { walk } from './quality-hints/suite';
 
 export const MAX_KEEP_REASON = 200;
-const MAX_KEEP_ID = 100;
+const MAX_KEEP_CODE = 100;
 export const MAX_KEEPS = 200;
 const MAX_LISTED_BLOCK_IDS = 10;
 
 export const KeptHintSchema = z.object({
-  code: z.string().min(1).max(MAX_KEEP_ID).describe('The hint `code`.'),
+  code: z.string().min(1).max(MAX_KEEP_CODE).describe('The hint `code`.'),
   blockId: z
     .string()
     .min(1)
-    .max(MAX_KEEP_ID)
     .optional()
     .describe(
       '`blockId` as shown on the hint; required whenever the hint shows one; one keep covers every instance of that `code` inside that block (a multistep and its steps count as one block). Omit it only for a guide-wide hint that has no `blockId`.'

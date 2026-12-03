@@ -1,5 +1,13 @@
 import type { ContentJson } from '../../../../types/package.types';
-import { expandKeptHints, keepFingerprint, validKeptHints, withFingerprint, withoutFingerprint } from '../kept-hints';
+import {
+  KeptHintSchema,
+  MAX_KEEP_REASON,
+  expandKeptHints,
+  keepFingerprint,
+  validKeptHints,
+  withFingerprint,
+  withoutFingerprint,
+} from '../kept-hints';
 
 const open = (
   guide: Array<{ code: string; blockId?: string }>,
@@ -7,6 +15,19 @@ const open = (
 ) => ({
   guide,
   blocks,
+});
+
+describe('KeptHintSchema caps', () => {
+  const keep = { code: 'SMALL_SECTION', blockId: 'a', reason: 'r' };
+
+  it('accepts a long block id, which the guide schema does not cap', () => {
+    expect(KeptHintSchema.safeParse({ ...keep, blockId: 'b'.repeat(300) }).success).toBe(true);
+  });
+
+  it('rejects an over-long reason and an over-long code', () => {
+    expect(KeptHintSchema.safeParse({ ...keep, reason: 'r'.repeat(MAX_KEEP_REASON + 1) }).success).toBe(false);
+    expect(KeptHintSchema.safeParse({ ...keep, code: 'C'.repeat(101) }).success).toBe(false);
+  });
 });
 
 describe('expandKeptHints', () => {

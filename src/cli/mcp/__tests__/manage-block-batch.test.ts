@@ -15,6 +15,11 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
+jest.mock('../../utils/step-index/cache', () => ({
+  ...jest.requireActual('../../utils/step-index/cache'),
+  getVerifiedSelectors: jest.fn(() => undefined),
+}));
+
 type Payload = Record<string, any>;
 
 const TOKEN = 'aaaaaaaaaaaaaaaaaaaaaa';
