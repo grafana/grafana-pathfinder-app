@@ -33,10 +33,10 @@ See [one version, one commit, one build](./RELEASE_PROCESS.md#one-version-one-co
 | `environment` | Defaults to `dev`. Dev and ops take a branch build. Prod needs a version tag and includes dev and ops. |
 | `docs-only`   | Publish documentation only, from `main` or a tag, without deploying the plugin.                        |
 
-There is no separate backend rollout. Each environment's backend runs the version its stacks are
-provisioned with, so the frontend pull request for dev, ops or canary moves the matching backends in
-the same merge; every production backend moves with canary. A release must therefore work with the
-previous version on the other side. See the
+There is no separate backend rollout. Each backend runs the version its cluster's stacks are
+provisioned with, so the frontend pull request for dev, ops, canary or prod moves the backends in the
+same clusters, in the same merge. Which side updates first can't be guaranteed, so a release must
+work with the previous version on the other side. See the
 [release guide](./RELEASE_PROCESS.md#production-release-ordering).
 
 Grafana 13.3 is the plugin minimum. Bundled guides and the public recommendations feed remain available without registration. Features that persist data through SDK resources require a capable host and healthy registered routes.

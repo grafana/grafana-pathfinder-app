@@ -52,33 +52,31 @@ Tags aren't protected by a repository ruleset today, so the guard can't stop som
 
 ## Deployment environments
 
-The SDK backend has no rollout of its own. In `deployment_tools`, each backend wave runs the version its environment's stacks are provisioned with, so the pull request that moves an environment's frontend moves its backend in the same merge.
+The SDK backend has no rollout of its own. In `deployment_tools`, each backend runs the version its cluster's stacks are provisioned with, so the pull request that moves a wave's frontend moves the backends in the same clusters, in the same merge.
 
-| Dispatch                     | Version built        | Rollout                        | Backends that move with it                      |
-| ---------------------------- | -------------------- | ------------------------------ | ----------------------------------------------- |
-| Branch or `main`, **dev**    | `<version>+<commit>` | dev                            | dev0, dev1                                      |
-| Branch or `main`, **ops**    | `<version>+<commit>` | ops                            | ops                                             |
-| Version tag, **prod**        | `<version>`          | dev → ops → prod-canary → prod | dev0, dev1 → ops → prod0 to prod4 (with canary) |
-| `main` or tag, **docs-only** | none                 | none                           | none                                            |
+| Dispatch                     | Version built        | Rollout                        | Backends that move with it         |
+| ---------------------------- | -------------------- | ------------------------------ | ---------------------------------- |
+| Branch or `main`, **dev**    | `<version>+<commit>` | dev                            | every dev cluster                  |
+| Branch or `main`, **ops**    | `<version>+<commit>` | ops                            | ops                                |
+| Version tag, **prod**        | `<version>`          | dev → ops → prod-canary → prod | each step's own clusters, as below |
+| `main` or tag, **docs-only** | none                 | none                           | none                               |
 
 ### Production release ordering
 
-| Step | Pull request     | What moves                                       | Release owner                                      |
-| ---- | ---------------- | ------------------------------------------------ | -------------------------------------------------- |
-| 1    | dev, auto-merges | dev frontend, dev0 and dev1 backends             | Verify served versions and the user journey        |
-| 2    | ops, auto-merges | ops frontend, ops backend                        | Verify again                                       |
-| 3    | prod-canary      | canary frontend and **every** production backend | **Approve in Argo, review and merge**, then verify |
-| 4    | prod             | frontend on the remaining production stacks      | **Approve in Argo, review and merge**, then verify |
+| Step | Pull request     | What moves, frontend and backend together             | Release owner                                      |
+| ---- | ---------------- | ----------------------------------------------------- | -------------------------------------------------- |
+| 1    | dev, auto-merges | every dev cluster                                     | Verify served versions and the user journey        |
+| 2    | ops, auto-merges | ops                                                   | Verify again                                       |
+| 3    | prod-canary      | the two canary clusters, `prod-us-central-3` and `-4` | **Approve in Argo, review and merge**, then verify |
+| 4    | prod             | every other production cluster                        | **Approve in Argo, review and merge**, then verify |
 
 A release creates four pull requests and the release owner acts on two.
 
-Production backends follow the canary pin because canary stacks sit in every production wave. Between steps 3 and 4 the remaining production stacks run the previous frontend against the new backend.
-
 ### Every release must tolerate the previous version on the other side
 
-The frontend pin takes effect as soon as a stack reads it, and backend pods take minutes to roll. In dev, in ops and on canary stacks the new frontend calls the previous backend for that window; on the rest of production the previous frontend calls the new backend until step 4.
+Frontend and backend move in the same merge but not at the same instant. A stack picks up its frontend pin as soon as it reads it, and backend pods take minutes to roll, so in every step the new frontend calls the previous backend for a while. Which side updates first can't be guaranteed.
 
-So a release must work with the previous version on the other side, in both directions. Add a route or field in one release and depend on it in the next. A release that can't do that needs its backend rolled first by hand, as the [deployment_tools release guide](https://github.com/grafana/deployment_tools/blob/master/docs/grafana-pathfinder/RELEASE.md#what-this-asks-of-every-release) describes. Rolling a pin back takes its backend with it.
+So ship a backend change in one release and the frontend that depends on it in the next, or put the new code behind a feature flag and enable it once both sides are out. Rolling a pin back takes its backends with it. The [deployment_tools release guide](https://github.com/grafana/deployment_tools/blob/master/docs/grafana-pathfinder/RELEASE.md#what-this-asks-of-every-release) covers pinning a backend by hand when a release can't do this.
 
 If the backend needs access to another API group, add it to `api_access_cap` in `deployment_tools` before the release: nothing reads it from the plugin's manifest.
 
