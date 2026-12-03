@@ -653,10 +653,10 @@ describe('rule scopes and guide alignment', () => {
     );
   });
 
-  it('does not ask for verify on an external navigate, but does on a protocol-relative one', () => {
+  it('does not ask for verify on an external navigate, but does on an uppercase-scheme or protocol-relative one', () => {
     const verify = (reftarget: string) => codes(guide(interactive({ action: 'navigate', reftarget })));
     expect(verify('https://grafana.com/docs')).not.toContain('MISSING_VERIFY');
-    expect(verify('HTTP://grafana.com/docs')).not.toContain('MISSING_VERIFY');
+    expect(verify('HTTPS://grafana.com/docs')).toContain('MISSING_VERIFY');
     expect(verify('//grafana.com/docs')).toContain('MISSING_VERIFY');
   });
 

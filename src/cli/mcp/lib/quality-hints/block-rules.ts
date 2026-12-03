@@ -21,7 +21,7 @@ const VISUAL_BLOCKS: ReadonlySet<string> = new Set(['callout', 'divider', 'image
 const PLACEHOLDER_REFTARGET = /TODO-/;
 const PLACEHOLDER_LEAD = '**⚠️ TODO:';
 const TRANSLATED_TARGET = /placeholder=|title=|:contains\(|:text\(/;
-const EXTERNAL_URL = /^https?:\/\//i;
+const EXTERNAL_URL = /^https?:\/\//;
 const PLAIN_TEXT_TARGET = /^[A-Z][^#.[\]:>=*~+()]*$/;
 const NUMBERED_TITLE = /^\s*(?:\d+\s*[.)]|step\s*\d+)/i;
 const SENTENCE_START_VERB =

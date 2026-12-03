@@ -78,7 +78,7 @@ export const GUIDE_SUITE = suite('guide', 'guide', [
       scanTopics(content.blocks, 'blocks', 0, true, flags);
       return flags;
     },
-    steer: `Keep to ${MAX_CALLOUTS_PER_TOPIC} callout per topic (a section, or the text between \`##\` headings); merge or drop the extra.`,
+    steer: `Keep to ${MAX_CALLOUTS_PER_TOPIC} callout per topic (a section, a conditional shown as a section, or the text between \`##\` headings); merge or drop the extra.`,
   },
   {
     code: 'UNANCHORED_FIRST_STEP',
