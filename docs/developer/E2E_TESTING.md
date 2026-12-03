@@ -882,7 +882,7 @@ Pool-backed run behavior:
 
 - A configured but unreachable pool manager fails the run during setup with a pool-manager request error. The runner does not silently fall back to a shared cloud stack for unsafe chains.
 - `--cloud-stack-max-wait-seconds` is sent to the manager as the maximum lease wait budget. If the budget expires, the manager should return an error such as `no_capacity` or a timeout-specific code; the affected chain is reported as failed.
-- Each successful lease is retired with `POST /v1/leases/{leaseId}/retire` during teardown. The retire request includes `sideEffectLevel` for the full resolved guide chain. A missing guide classification counts as `unknown`, not `readonly`. The lease request does not include this classification. If the runner crashes before teardown, the pool manager recovers the orphaned lease through its TTL-based expiry, currently one hour.
+- Each successful lease is retired with `POST /v1/leases/{leaseId}/retire` during teardown. The retire request includes `sideEffectLevel` for the full resolved guide chain only if every guide passed. A non-passing outcome or missing guide classification counts as `unknown`, not `readonly`. The lease request does not include this classification. If the runner crashes before teardown, the pool manager recovers the orphaned lease through its TTL-based expiry, currently one hour.
 - When pool capacity is exhausted, CI should treat the result as infrastructure capacity exhaustion, not content drift. Operators should increase hot-pool capacity, free stuck leases, or retry after capacity recovers.
 
 ### Known gaps and follow-up

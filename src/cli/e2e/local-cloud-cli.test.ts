@@ -1176,6 +1176,8 @@ describe('local cloud package CLI preflight', () => {
     ]);
     expect(runPlaywrightTests).toHaveBeenCalledTimes(1);
     expect(JSON.parse(readFileSync(reportPath, 'utf8'))).toMatchObject({ outcome: 'passed' });
+    const retireRequest = fetchSpy.mock.calls.at(-1)![1] as RequestInit;
+    expect(JSON.parse(retireRequest.body as string)).toMatchObject({ outcome: 'passed', sideEffectLevel: 'readonly' });
   });
 
   it.each([
@@ -2000,7 +2002,36 @@ describe('local cloud package CLI preflight', () => {
       ([input]) => new URL(input.toString()).pathname === '/v1/leases/lease-for-cloud-guide/retire'
     );
     expect(retireRequests).toHaveLength(1);
+    expect(JSON.parse((retireRequests[0]![1] as RequestInit).body as string)).toMatchObject({
+      outcome: 'skipped',
+      sideEffectLevel: 'unknown',
+    });
     expect(exitSpy).not.toHaveBeenCalled();
+  });
+
+  it('does not report a pass when result processing throws after browser execution', async () => {
+    allowRequiredPlugin();
+    jest.mocked(runPlaywrightTests).mockResolvedValueOnce({
+      success: true,
+      exitCode: ExitCode.SUCCESS,
+      get resultsData(): never {
+        throw new Error('Synthetic result processing error');
+      },
+    });
+
+    await expect(runE2e(cloudOptions(join(root, 'cloud-guide'), join(root, 'processing-error.json')))).rejects.toThrow(
+      `CLI exited with ${ExitCode.CONFIGURATION_ERROR}`
+    );
+
+    expect(runPlaywrightTests).toHaveBeenCalledTimes(1);
+    const retireRequests = fetchSpy.mock.calls.filter(([input]) =>
+      new URL(input.toString()).pathname.endsWith('/retire')
+    );
+    expect(retireRequests).toHaveLength(1);
+    expect(JSON.parse((retireRequests[0]![1] as RequestInit).body as string)).toMatchObject({
+      outcome: 'runner_error',
+      sideEffectLevel: 'unknown',
+    });
   });
 
   it('retires a provisioned fake lease once when SIGTERM interrupts pending browser execution', async () => {
@@ -2032,6 +2063,7 @@ describe('local cloud package CLI preflight', () => {
     expect(retireRequests).toHaveLength(1);
     expect(JSON.parse((retireRequests[0]![1] as RequestInit).body as string)).toMatchObject({
       outcome: 'cancelled',
+      sideEffectLevel: 'unknown',
       used: true,
       summary: 'Interrupted by SIGTERM',
     });

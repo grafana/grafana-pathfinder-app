@@ -345,6 +345,27 @@ describe('CloudStackPoolManager', () => {
     expect(JSON.parse(request.body as string)).toMatchObject({ sideEffectLevel: expected });
   });
 
+  it.each(['failed', 'cancelled', undefined] as const)(
+    'reports unknown for a readonly chain with teardown outcome %s',
+    async (outcome) => {
+      const fetchImpl = jest
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(leaseResponse(), 201, 'Created'))
+        .mockResolvedValueOnce(jsonResponse({ leaseId: 'lease-1', status: 'retired' }));
+      const manager = new CloudStackPoolManager(CONFIG, false, fetchImpl as unknown as typeof fetch);
+      const lease = await manager.leaseForChain({
+        chain: [{ id: 'root' }],
+        packageMetaById: new Map([['root', { packageId: 'root', sideEffects: { level: 'readonly', reasons: [] } }]]),
+      });
+      await lease.teardownChain(outcome === undefined ? undefined : { outcome });
+      const request = fetchImpl.mock.calls[1]![1] as RequestInit;
+      expect(JSON.parse(request.body as string)).toMatchObject({
+        outcome: outcome ?? 'runner_error',
+        sideEffectLevel: 'unknown',
+      });
+    }
+  );
+
   it('collects requiredPlugins from packageMetaById, deduplicating across chain entries', async () => {
     const fetchImpl = jest.fn().mockResolvedValueOnce(jsonResponse(leaseResponse(), 201, 'Created'));
     const manager = new CloudStackPoolManager(CONFIG, false, fetchImpl as unknown as typeof fetch);

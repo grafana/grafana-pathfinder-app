@@ -434,9 +434,10 @@ export class CloudStackPoolManagerLease implements CloudChainEnvironment {
   }
 
   private async runTeardown(context: CloudChainTeardownContext): Promise<string[]> {
+    const outcome = context.outcome ?? 'runner_error';
     const request: RetireLeaseRequest = {
-      outcome: context.outcome ?? 'runner_error',
-      sideEffectLevel: this.sideEffectLevel,
+      outcome,
+      sideEffectLevel: outcome === 'passed' ? this.sideEffectLevel : 'unknown',
       used: context.used ?? this.provisioned,
       runId: this.runId,
       chainId: this.chainId,
