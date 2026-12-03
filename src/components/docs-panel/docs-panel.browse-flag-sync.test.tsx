@@ -1,7 +1,14 @@
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
+import { getConfigWithDefaults } from '../../constants';
 
 let mockBrowseFlag = true;
+let mockPublicDemo = false;
+jest.mock('../../lib/play-public-catalog', () => ({ isPlayPublicCatalogHost: () => mockPublicDemo }));
+afterEach(() => {
+  mockPublicDemo = false;
+  delete window.__pathfinderPluginConfig;
+});
 const mockFlagListeners = new Set<() => void>();
 
 function setBrowseFlag(value: boolean) {
@@ -91,6 +98,7 @@ jest.mock('../../docs-retrieval', () => ({
 
 jest.mock('../../package-engine', () => ({
   createCompositeResolver: jest.fn(),
+  createPublicCatalogResolver: jest.fn(),
 }));
 
 jest.mock('../../lib/user-storage', () => ({
@@ -172,6 +180,33 @@ jest.mock('./components', () => ({
 
 import { tabStorage } from '../../lib/user-storage';
 import { CombinedLearningJourneyPanel } from './docs-panel';
+import { createCompositeResolver, createPublicCatalogResolver } from '../../package-engine';
+import { setPackageResolver } from '../../docs-retrieval';
+
+it('keeps the Play public resolver when opening the sidebar before settings arrive', () => {
+  jest.clearAllMocks();
+  mockPublicDemo = true;
+  const publicResolver = { resolve: jest.fn() };
+  jest.mocked(createPublicCatalogResolver).mockReturnValue(publicResolver as never);
+
+  new CombinedLearningJourneyPanel();
+
+  expect(createPublicCatalogResolver).toHaveBeenCalledTimes(1);
+  expect(createCompositeResolver).not.toHaveBeenCalled();
+  expect(setPackageResolver).toHaveBeenCalledWith(publicResolver);
+  expect(window.__pathfinderPluginConfig).toBeUndefined();
+});
+
+it('uses the authoritative Play settings when opening another sidebar after recovery', () => {
+  jest.clearAllMocks();
+  mockPublicDemo = true;
+  window.__pathfinderPluginConfig = getConfigWithDefaults({ acceptedTermsAndConditions: true });
+
+  new CombinedLearningJourneyPanel();
+
+  expect(createPublicCatalogResolver).not.toHaveBeenCalled();
+  expect(createCompositeResolver).toHaveBeenCalledWith(window.__pathfinderPluginConfig);
+});
 
 function renderPanel(panel: CombinedLearningJourneyPanel) {
   const Renderer = CombinedLearningJourneyPanel.Component;

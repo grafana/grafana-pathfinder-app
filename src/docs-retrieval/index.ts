@@ -11,6 +11,9 @@ export * from './learning-journey-helpers';
 // HTML parser for React component conversion
 export * from './html-parser';
 
+// Learn presentation helpers used by the renderer's cover handling.
+export { omitLearnCoverTitle } from './learn-presentation';
+
 // JSON guide parser (re-exported for tests + adjacent modules that import via
 // the barrel; the runtime entry remains in `./json-parser`).
 export { parseJsonGuide, isJsonGuideContent } from './json-parser';

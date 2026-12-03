@@ -17,8 +17,11 @@ jest.mock('./context.service', () => ({
   },
 }));
 let mockPluginConfig: object = {};
+let mockResolved = true;
+let mockPublicDemo = false;
+jest.mock('../lib/play-public-catalog', () => ({ isPlayPublicCatalogHost: () => mockPublicDemo }));
 jest.mock('../hooks', () => ({
-  usePathfinderPluginConfig: () => ({ config: mockPluginConfig }),
+  usePathfinderPluginConfig: () => ({ config: mockPluginConfig, isResolved: mockResolved }),
 }));
 jest.mock('@grafana/runtime', () => ({
   locationService: {
@@ -83,6 +86,8 @@ beforeEach(() => {
   detectedDatasource = null;
   mockPluginConfig = {};
   mockAuthoringGuideEnabled = false;
+  mockResolved = true;
+  mockPublicDemo = false;
   mockGetContextData.mockResolvedValue(context());
   mockFetchRecommendations.mockResolvedValue(recommendationsResult());
 });
@@ -111,6 +116,22 @@ it('filters cached authoring recommendations immediately and refreshes when the 
   rerender();
   expect(result.current.contextData.recommendations).toEqual([ordinary]);
   expect(result.current.contextData.featuredRecommendations).toEqual([]);
+});
+
+it('does not start personalized recommendations from unresolved Play defaults', async () => {
+  mockPublicDemo = true;
+  mockResolved = false;
+  mockPluginConfig = { acceptedTermsAndConditions: true };
+  const view = renderHook(() => useContextPanel());
+  await settle();
+  expect(mockFetchRecommendations).not.toHaveBeenCalled();
+  act(() => view.result.current.refreshRecommendations());
+  expect(mockFetchRecommendations).not.toHaveBeenCalled();
+  mockResolved = true;
+  view.rerender();
+  await settle();
+  expect(mockFetchRecommendations).toHaveBeenCalledTimes(1);
+  view.unmount();
 });
 
 it('does not refresh when repeated query events report the datasource it already knows', async () => {

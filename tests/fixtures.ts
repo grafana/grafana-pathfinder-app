@@ -1,6 +1,6 @@
 import { AppConfigPage, AppPage, test as base } from '@grafana/plugin-e2e';
 import pluginJson from '../src/plugin.json';
-import { dismissWhatsNewOnInteraction } from './helpers/grafana.helpers';
+import { suppressWhatsNewSplashForContext } from './helpers/grafana.helpers';
 
 type AppTestFixture = {
   appConfigPage: AppConfigPage;
@@ -8,9 +8,9 @@ type AppTestFixture = {
 };
 
 export const test = base.extend<AppTestFixture>({
-  page: async ({ page }, use) => {
-    await dismissWhatsNewOnInteraction(page);
-    await use(page);
+  context: async ({ context }, use) => {
+    await suppressWhatsNewSplashForContext(context);
+    await use(context);
   },
   appConfigPage: async ({ gotoAppConfigPage }, use) => {
     const configPage = await gotoAppConfigPage({

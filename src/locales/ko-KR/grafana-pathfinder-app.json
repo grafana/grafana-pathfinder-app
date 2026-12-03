@@ -17,6 +17,9 @@
       "unavailable": ""
     }
   },
+  "common": {
+    "retry": ""
+  },
   "contextPanel": {
     "categoryDocsPage": "문서 페이지",
     "categoryInteractiveGuide": "대화형 가이드",
@@ -38,6 +41,7 @@
     "viewDocumentation": "문서 보기"
   },
   "coverPage": {
+    "foundationsTab": "",
     "tableOfContents": "학습 경로 구성",
     "getStarted": "시작하기",
     "resume": "이어서 하기",
@@ -56,12 +60,15 @@
   "docsPanel": {
     "closeSidebar": "사이드바 닫기",
     "closeTab": "{{title}} 닫기",
+    "copyLinkToGuide": "",
     "dock": "사이드바로 되돌리기",
     "documentation": "문서",
     "fullScreen": "전체 화면",
     "giveFeedback": "피드백 보내기",
     "interactiveJourney": "대화형 여정",
     "learningJourney": "학습 경로",
+    "linkCopied": "",
+    "linkCopyFailed": "",
     "loading": "로딩 중...",
     "menuAriaLabel": "추가 옵션",
     "menuTooltip": "추가 옵션",
@@ -83,6 +90,7 @@
     "previousMilestone": "이전 마일스톤",
     "previousMilestoneTooltip": "이전 마일스톤 (Alt + ←)",
     "recommendations": "추천",
+    "refreshGuideErrorTitle": "",
     "resetGuide": "가이드 재설정",
     "resetGuideErrorMessage": "가이드 진행 상황을 재설정할 수 없습니다. 다시 시도하거나 페이지를 새로고침하세요.",
     "resetGuideErrorTitle": "재설정 실패",
@@ -98,6 +106,14 @@
     "ariaLabel": "이 플러그인에 대한 피드백 보내기",
     "text": "피드백 보내기",
     "title": "이 플러그인에 대한 피드백 보내기"
+  },
+  "guideProgress": {
+    "label": "",
+    "percentComplete": ""
+  },
+  "guideVersionNotice": {
+    "body": "",
+    "title": ""
   },
   "helpFooter": {
     "buttons": {
@@ -126,13 +142,24 @@
     "body": "대화형 가이드가 Grafana를 한 단계씩 안내합니다. \"Show me\"는 사용할 컨트롤을 강조 표시하고, \"Do it\"은 해당 단계를 대신 수행합니다.",
     "title": "직접 해보며 배우기"
   },
+  "learnJourney": {
+    "sectionFallbackTitle": "",
+    "stepFallbackTitle": ""
+  },
   "markComplete": {
     "completed": "완료됨",
     "guideButton": "완료로 표시",
-    "milestoneButton": "완료로 표시하고 계속",
-    "percentComplete": "{{percent}}% 완료"
+    "milestoneButton": "완료로 표시하고 계속"
   },
   "myLearning": {
+    "assignedBadge": "",
+    "assignedBy": "",
+    "assignedTrack": "",
+    "assignmentResetBody": "",
+    "assignmentResetCancel": "",
+    "assignmentResetConfirm": "",
+    "assignmentResetTitle": "",
+    "assignmentsLoadError": "",
     "badges": "배지",
     "badgesDescription": "학습 경로를 완료하고 연속 학습을 이어가며 배지를 획득하세요",
     "badgesEarned": "획득한 배지",
@@ -149,6 +176,11 @@
     "discoverMoreMilestones_other": "마일스톤 {{count}}개",
     "discoverMoreOpening": "여는 중…",
     "discoverMoreStart": "시작",
+    "dueDayCount_other": "",
+    "dueDetail": "",
+    "dueLeft": "",
+    "dueOverdue": "",
+    "dueRelativeToday": "",
     "expand": "펼치기",
     "fundamentals": "기초",
     "guidesCompleted": "완료한 가이드",
@@ -156,6 +188,7 @@
     "launchErrorTitle": "가이드를 열 수 없습니다",
     "learningAltitude": "학습 수준",
     "learningPaths": "학습 경로",
+    "loadingAssignments": "",
     "loadingGuides": "가이드 로딩 중...",
     "myCourses": "내 학습 경로",
     "myCoursesDescription": "살펴보고 이어서 학습할 경로",
@@ -165,7 +198,16 @@
     "privatePathsDescription": "조직에 게시된 학습 경로",
     "resetPathErrorMessage": "이 경로의 일부 진행 상황을 삭제하지 못했습니다. 페이지를 새로고침한 후 다시 시도해 주세요.",
     "resetPathErrorTitle": "재설정 미완료",
-    "subtitle": "진행 상황을 추적하고 배지를 획득하며 Grafana를 마스터하세요"
+    "subtitle": "진행 상황을 추적하고 배지를 획득하며 Grafana를 마스터하세요",
+    "summaryBadges": "",
+    "summaryGuides": "",
+    "summaryOneBadge": "",
+    "summaryOneGuide": "",
+    "summaryOnePath": "",
+    "summaryPaths": "",
+    "welcome": "",
+    "welcomeName": "",
+    "yourBadges": ""
   },
   "sidebarHub": {
     "actionLabel": "",
@@ -184,6 +226,7 @@
     "showAll": "",
     "start": "",
     "subtitle": "",
+    "track": "",
     "welcomeBack": "",
     "welcomeBackName": ""
   },
