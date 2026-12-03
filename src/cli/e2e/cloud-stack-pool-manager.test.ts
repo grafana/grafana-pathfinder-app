@@ -5,6 +5,7 @@ import {
   type CloudStackPoolManagerConfig,
 } from './cloud-stack-pool-manager';
 import type { PackageMeta } from './e2e-results';
+import { classifyGuideSideEffectsFromString } from './side-effects';
 
 const CONFIG: CloudStackPoolManagerConfig = {
   managerUrl: 'https://pool.example/',
@@ -290,6 +291,7 @@ describe('CloudStackPoolManager', () => {
       expect.objectContaining({ method: 'POST' })
     );
     const createBody = JSON.parse((fetchImpl.mock.calls[0]![1] as RequestInit).body as string);
+    expect(createBody).not.toHaveProperty('sideEffectLevel');
     expect(createBody).toMatchObject({
       poolId: 'nightly',
       chainId: 'a>b',
@@ -311,11 +313,36 @@ describe('CloudStackPoolManager', () => {
     const retireBody = JSON.parse((fetchImpl.mock.calls[1]![1] as RequestInit).body as string);
     expect(retireBody).toMatchObject({
       outcome: 'failed',
+      sideEffectLevel: 'unknown',
       used: true,
       chainId: 'a>b',
       summary: 'One or more guides failed',
     });
     expect(retireBody).not.toHaveProperty('reportUrl');
+  });
+
+  it.each([
+    ['guided', 'mutating'],
+    ['multistep', 'readonly'],
+  ])('includes the classification of a %s highlight in the retire request', async (type, expected) => {
+    const fetchImpl = jest
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(leaseResponse(), 201, 'Created'))
+      .mockResolvedValueOnce(jsonResponse({ leaseId: 'lease-1', status: 'retired' }));
+    const manager = new CloudStackPoolManager(CONFIG, false, fetchImpl as unknown as typeof fetch);
+    const sideEffects = classifyGuideSideEffectsFromString(
+      JSON.stringify({ blocks: [{ type, steps: [{ action: 'highlight', reftarget: 'button:has-text("Save")' }] }] })
+    );
+    const lease = await manager.leaseForChain({
+      chain: [{ id: 'prerequisite' }, { id: 'root' }],
+      packageMetaById: new Map([
+        ['prerequisite', { packageId: 'prerequisite', sideEffects }],
+        ['root', { packageId: 'root', sideEffects: { level: 'readonly', reasons: [] } }],
+      ]),
+    });
+    await expect(lease.teardownChain({ outcome: 'passed', used: true })).resolves.toEqual([]);
+    const request = fetchImpl.mock.calls[1]![1] as RequestInit;
+    expect(JSON.parse(request.body as string)).toMatchObject({ sideEffectLevel: expected });
   });
 
   it('collects requiredPlugins from packageMetaById, deduplicating across chain entries', async () => {

@@ -229,6 +229,15 @@ export function classifyGuideSideEffectsFromString(content: string): SideEffectC
   }
 }
 
+export function classifyChainSideEffectLevel(levels: readonly (SideEffectLevel | undefined)[]): SideEffectLevel {
+  return levels.length === 0
+    ? 'unknown'
+    : levels.reduce<SideEffectLevel>(
+        (highest, level = 'unknown') => (LEVEL_SCORE[level] > LEVEL_SCORE[highest] ? level : highest),
+        'readonly'
+      );
+}
+
 export function isUnsafeSideEffectLevel(level: SideEffectLevel): boolean {
   return level !== 'readonly';
 }
