@@ -9,7 +9,6 @@ import { load } from 'js-yaml';
 type Inputs = {
   environment: string;
   'docs-only': boolean;
-  'frontend-only': boolean;
 };
 
 type Workflow = {
@@ -22,23 +21,13 @@ type Workflow = {
       needs: string;
       with: Record<string, unknown> & { branch: string; 'release-reference-regex': string };
     };
-    'update-plugin-version': {
-      if: string;
-      strategy?: unknown;
-      steps: Array<{
-        run?: string;
-        with?: { workflow_template: string; parameters: string; namespace: string; instance: string };
-      }>;
-    };
   };
 };
 
 const workflow = load(readFileSync(resolve(__dirname, '../../.github/workflows/publish.yml'), 'utf8')) as Workflow;
-const backend = workflow.jobs['update-plugin-version'];
 const defaults: Inputs = {
   environment: 'dev',
   'docs-only': false,
-  'frontend-only': false,
 };
 
 // Evaluate the workflow's boolean/string expressions; actionlint checks GitHub expression syntax.
@@ -67,77 +56,16 @@ function evaluate(expression: string, inputs: Inputs, result: string, cancelled 
 }
 
 describe('SDK release workflow', () => {
-  const trigger = backend.steps.find((step) => step.with?.workflow_template)?.with;
-  const dispatches: Array<[string, Partial<Inputs>, string, boolean, string | null, string]> = [
-    ['dev main', {}, 'success', false, 'grafana-pathfinder-app', 'main'],
-    ['dev branch', {}, 'success', false, 'grafana-pathfinder-app', 'codex/release-v3-sdk'],
-    ['ops branch', { environment: 'ops' }, 'success', false, 'grafana-pathfinder-app-ops', 'codex/release-v3-sdk'],
-    ['production tag', { environment: 'prod' }, 'success', false, 'grafana-pathfinder-app-release', 'v3.2.0'],
-    ['docs only', { 'docs-only': true }, 'success', false, null, 'main'],
-    ['production docs only', { environment: 'prod', 'docs-only': true }, 'success', false, null, 'main'],
-    ['dev frontend only', { 'frontend-only': true }, 'success', false, null, 'main'],
-    ['production frontend only', { environment: 'prod', 'frontend-only': true }, 'success', false, null, 'v3.2.0'],
-    ['failed publish', {}, 'failure', false, null, 'main'],
-    ['failed production publish', { environment: 'prod' }, 'failure', false, null, 'v3.2.0'],
-    ['cancelled publish', { environment: 'prod' }, 'cancelled', true, null, 'v3.2.0'],
-    ['cancellation after publish', { environment: 'prod' }, 'success', true, null, 'v3.2.0'],
-    ['unexpected skipped publish', {}, 'skipped', false, null, 'main'],
-  ];
-
-  it.each(dispatches)('%s starts one backend rollout at most', (_, overrides, result, cancelled, expected, ref) => {
-    const inputs = { ...defaults, ...overrides };
-    const template = evaluate(backend.if, inputs, result, cancelled, ref)
-      ? evaluate(trigger!.workflow_template, inputs, result, cancelled, ref)
-      : null;
-    expect(template).toBe(expected);
-  });
-
-  it('submits a single backend run so waves cannot start out of order', () => {
-    expect(backend.strategy).toBeUndefined();
-    expect(backend.steps.filter((step) => step.with?.workflow_template)).toHaveLength(1);
+  it('starts no separate backend rollout', () => {
+    expect(Object.keys(workflow.jobs)).toEqual(['release-guard', 'cd']);
+    expect(workflow.on.workflow_dispatch.inputs['frontend-only']).toBeUndefined();
+    expect(readFileSync(resolve(__dirname, '../../.github/workflows/publish.yml'), 'utf8')).not.toContain(
+      'appplugins-cd'
+    );
   });
 
   it.each(['main', 'codex/release-v3-sdk', 'v3.0.0'])('builds the selected workflow ref %s', (ref) => {
     expect(evaluate(workflow.jobs.cd.with.branch, defaults, 'success', false, ref)).toBe(ref);
-  });
-
-  it('defaults to deploying both frontend and backend', () => {
-    expect(workflow.on.workflow_dispatch.inputs['frontend-only']?.default).toBe(false);
-    expect(evaluate(backend.if, defaults, 'success')).toBe(true);
-  });
-
-  it.each(['dev', 'ops', 'prod'])('frontend-only still publishes to %s', (environment) => {
-    const inputs = { ...defaults, environment, 'frontend-only': true };
-    const publish = workflow.jobs.cd.if ? evaluate(workflow.jobs.cd.if, inputs, 'success') : true;
-    expect(publish).toBe(true);
-  });
-
-  it('passes the published version to the appplugins-cd namespace on ops Argo', () => {
-    expect(trigger!.parameters).toContain('dockertag=${{ fromJSON(needs.cd.outputs.plugin).version }}');
-    expect(trigger!.namespace).toBe('appplugins-cd');
-    expect(trigger!.instance).toBe('ops');
-  });
-
-  const validationCases: Array<[string, boolean]> = [
-    ['3.0.0', true],
-    ['3.0.0+test', true],
-    ['3.0.0-rc.1', true],
-    ['3.0.0\nother=bad', false],
-    ['', false],
-    ['latest', false],
-  ];
-
-  it.each(validationCases)('validates published version %s', (version, expected) => {
-    const script = backend.steps.find((step) => step.run)?.run;
-    expect(script).toBeDefined();
-    const result = spawnSync('bash', ['-e', '-c', script!], {
-      env: {
-        ...process.env,
-        PLUGIN_VERSION: version,
-      },
-    });
-    expect(result.error).toBeUndefined();
-    expect(result.status === 0).toBe(expected);
   });
 
   it('keeps frontend auto-merge for dev and ops', () => {

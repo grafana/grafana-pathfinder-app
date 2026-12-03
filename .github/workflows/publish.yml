@@ -14,10 +14,6 @@ on:
           - 'dev'
           - 'ops'
           - 'prod'
-      frontend-only:
-        description: Frontend only (skip backend deployment)
-        default: false
-        type: boolean
       docs-only:
         description: Publish docs only (skip frontend and backend)
         default: false
@@ -57,6 +53,8 @@ jobs:
         if: ${{ github.ref_type == 'tag' && !inputs.docs-only }}
         run: node scripts/check-bundled-tutorial-publication.mjs
 
+  # The SDK backend has no rollout of its own: deployment_tools runs it at the provisioned plugin
+  # version, so each environment's frontend pull request moves its backend too.
   cd:
     name: CD
     needs: release-guard
@@ -83,34 +81,3 @@ jobs:
 
       # TODO: add here any other CI custom inputs you may need:
       #   https://enghub.grafana-ops.net/docs/default/component/grafana-plugins-platform/plugins-ci-github-actions/010-plugins-ci-github-actions/#customizing-the-workflows-with-inputs
-
-  # One appplugins-cd run per publish. The release template walks dev, ops and prod in order.
-  update-plugin-version:
-    name: Update SDK backend
-    needs: cd
-    if: ${{ !cancelled() && needs.cd.result == 'success' && !inputs.docs-only && !inputs.frontend-only }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - name: Validate the published version
-        shell: bash
-        env:
-          PLUGIN_VERSION: ${{ fromJSON(needs.cd.outputs.plugin).version }}
-        run: |
-          version_pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
-          if ! [[ "$PLUGIN_VERSION" =~ $version_pattern ]]; then
-            echo "::error::The published plugin version is missing or invalid. Expected a version such as 3.0.0 or 3.0.0+<commit>."
-            exit 1
-          fi
-
-      - name: Trigger the deployment_tools workflow
-        uses: grafana/shared-workflows/actions/trigger-argo-workflow@5a212d56e9d224851dc4b3c2643bbc5bac484d5d # trigger-argo-workflow/v2.0
-        with:
-          instance: ops
-          namespace: appplugins-cd
-          workflow_template: ${{ inputs.environment == 'dev' && 'grafana-pathfinder-app' || inputs.environment == 'ops' && 'grafana-pathfinder-app-ops' || 'grafana-pathfinder-app-release' }}
-          parameters: |
-            dockertag=${{ fromJSON(needs.cd.outputs.plugin).version }}
-            prCommentContext= Triggered by ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}.

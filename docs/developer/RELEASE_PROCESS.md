@@ -26,7 +26,7 @@ Because the tag pins the commit, `main` can keep moving during a release. Nothin
 ## Release process steps
 
 1. **Prepare.** Open the version and changelog PR with `/release-prep` and run source CI. Review compatibility with the SDK backend routes, persisted settings, APIs and external content.
-2. **Try the build in dev (optional).** Dispatch **Plugins - CD** with the PR branch in **Use workflow from** and **environment=dev**. This publishes `<version>+<commit>` to dev only, frontend and backend. Validate the affected journey there.
+2. **Try the build in dev (optional).** Dispatch **Plugins - CD** with the PR branch in **Use workflow from** and **environment=dev**. This publishes `<version>+<commit>` to dev only. The dev backend moves to the same build with the frontend. Validate the affected journey there.
 3. **Merge and tag.** Merge the PR, then tag its merge commit and push the tag:
 
    ```bash
@@ -37,7 +37,7 @@ Because the tag pins the commit, `main` can keep moving during a release. Nothin
 
    Tag the merge commit itself, not whatever `main` points at by then.
 
-4. **Release once.** Dispatch **Plugins - CD** with the **tag** selected in **Use workflow from**, **environment=prod**, and **frontend-only** and **docs-only** unchecked. This is the only build of the version. It publishes to the dev, ops and production catalogs and starts two Argo runs: the frontend rollout and the SDK backend rollout.
+4. **Release once.** Dispatch **Plugins - CD** with the **tag** selected in **Use workflow from**, **environment=prod**, and **docs-only** unchecked. This is the only build of the version. It publishes to the dev, ops and production catalogs and starts one Argo rollout.
 5. **Follow the rollout** in the order below, then verify artifact provenance and publish the draft GitHub release that shared CD creates for the tag.
 
 If a job fails, re-run the failed jobs in the same run. If the run succeeded but a rollout stalled, recover the Argo run with the release or platform owner. A second dispatch of the tag is rejected.
@@ -52,31 +52,35 @@ Tags aren't protected by a repository ruleset today, so the guard can't stop som
 
 ## Deployment environments
 
-| Dispatch                     | Version built        | Frontend rollout               | SDK backend rollout                   |
-| ---------------------------- | -------------------- | ------------------------------ | ------------------------------------- |
-| Branch or `main`, **dev**    | `<version>+<commit>` | dev                            | dev0 → dev1                           |
-| Branch or `main`, **ops**    | `<version>+<commit>` | ops                            | ops                                   |
-| Version tag, **prod**        | `<version>`          | dev → ops → prod-canary → prod | dev0 → dev1 → ops → prod0 → … → prod4 |
-| `main` or tag, **docs-only** | none                 | none                           | none                                  |
+The SDK backend has no rollout of its own. In `deployment_tools`, each backend runs the version its cluster's stacks are provisioned with, so the pull request that moves a wave's frontend moves the backends in the same clusters, in the same merge.
 
-Selecting **frontend-only** skips the backend rollout while keeping publication and the frontend rollout unchanged. Use it for a frontend quick fix with a compatible backend already running.
+| Dispatch                     | Version built        | Rollout                        | Backends that move with it         |
+| ---------------------------- | -------------------- | ------------------------------ | ---------------------------------- |
+| Branch or `main`, **dev**    | `<version>+<commit>` | dev                            | every dev cluster                  |
+| Branch or `main`, **ops**    | `<version>+<commit>` | ops                            | ops                                |
+| Version tag, **prod**        | `<version>`          | dev → ops → prod-canary → prod | each step's own clusters, as below |
+| `main` or tag, **docs-only** | none                 | none                           | none                               |
 
 ### Production release ordering
 
-A release starts one frontend Argo run and one backend Argo run. Each walks its own environments strictly in order and opens the next pull request only after the previous one has merged and exported, so production can't start before dev and ops have the version. The two runs are independent of each other. Until the App SDK can roll both sides together outside dev, the release owner keeps them in step at the two points marked below: **backends go first in production**.
+| Step | Pull request     | What moves, frontend and backend together             | Release owner                                      |
+| ---- | ---------------- | ----------------------------------------------------- | -------------------------------------------------- |
+| 1    | dev, auto-merges | every dev cluster                                     | Verify served versions and the user journey        |
+| 2    | ops, auto-merges | ops                                                   | Verify again                                       |
+| 3    | prod-canary      | the two canary clusters, `prod-us-central-3` and `-4` | **Approve in Argo, review and merge**, then verify |
+| 4    | prod             | every other production cluster                        | **Approve in Argo, review and merge**, then verify |
 
-| Step | Frontend run                      | Backend run (`grafana-pathfinder-app-release`)  | Release owner                                                  |
-| ---- | --------------------------------- | ----------------------------------------------- | -------------------------------------------------------------- |
-| 1    | dev, ops PRs auto-merge           | dev0, dev1, ops PRs auto-merge                  | Verify served versions and the user journey in dev and ops     |
-| 2    | waits at **prod-canary approval** | prod0 PR opens                                  | **Review and merge prod0.** Merging it releases prod1 to prod4 |
-| 3    | still waiting                     | prod1 → prod4 PRs auto-merge, one after another | Watch. Stop the Argo run to hold                               |
-| 4    | canary PR, then prod PR           | finished                                        | **Approve canary only after prod4 is healthy**, then prod      |
+A release creates four pull requests and the release owner acts on two.
 
-That is three pull requests for the release owner to act on (backend prod0, frontend canary, frontend prod) out of the twelve a release creates. The other nine merge themselves.
+### Every release must tolerate the previous version on the other side
 
-Dev and ops frontend and backend PRs may reconcile in either order; a short mismatch there is accepted. Export is not a health check: a merged PR means configuration shipped, not that pods are serving. Record previous frontend and backend pins before each change. The frontend manual PR wait allows 24 hours and backend PR waits allow seven days. If one expires, recover the existing run rather than dispatching again.
+Frontend and backend move in the same merge but not at the same instant. A stack picks up its frontend pin as soon as it reads it, and backend pods take minutes to roll, so in every step the new frontend calls the previous backend for a while. Which side updates first can't be guaranteed.
 
-The detailed checks and rollback sequence live in the [deployment_tools release guide](https://github.com/grafana/deployment_tools/blob/master/docs/grafana-pathfinder/RELEASE.md).
+So ship a backend change in one release and the frontend that depends on it in the next, or put the new code behind a feature flag and enable it once both sides are out. Rolling a pin back takes its backends with it. The [deployment_tools release guide](https://github.com/grafana/deployment_tools/blob/master/docs/grafana-pathfinder/RELEASE.md#what-this-asks-of-every-release) covers pinning a backend by hand when a release can't do this.
+
+If the backend needs access to another API group, add it to `api_access_cap` in `deployment_tools` before the release: nothing reads it from the plugin's manifest.
+
+Export is not a health check: a merged PR means configuration shipped, not that pods are serving. Record previous pins before each change. The manual PR wait allows 24 hours. If it expires, recover the existing run rather than dispatching again.
 
 ## Build process
 
