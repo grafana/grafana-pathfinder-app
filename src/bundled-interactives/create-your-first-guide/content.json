@@ -270,9 +270,11 @@
           "completeEarly": true,
           "steps": [
             {
-              "action": "button",
-              "reftarget": "button:contains('Clear')",
-              "description": "Clear the dashboard search filter. Your recorded action will enter the search term again."
+              "action": "formfill",
+              "reftarget": "input[data-testid='Browse dashboards search input'], input[data-testid='data-testid Browse dashboards search input']",
+              "targetvalue": "/^$/",
+              "validateInput": true,
+              "description": "Delete the text in the dashboard search field, then press Tab. Your recorded action will enter the search term again."
             },
             {
               "action": "button",
