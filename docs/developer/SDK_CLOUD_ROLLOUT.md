@@ -23,22 +23,21 @@ An empty assignments array is valid. Record the stack, rollout version, and resu
 
 ## Publish workflow inputs
 
-Select the source in GitHub's **Use workflow from** selector, choose the target environment, and
-leave **frontend-only** and **docs-only** unchecked for a normal plugin release. The selected branch
-supplies both the workflow and the code to build. Use `main` for production or documentation-only
-runs; select the trial branch for a dev test.
+Select the source in GitHub's **Use workflow from** selector. The selected ref supplies both the
+workflow and the code to build. A release is dispatched once, from its `v<version>` tag, with
+**environment=prod**. A branch or `main` builds `<version>+<commit>` and can go to dev or ops only.
+See [one version, one commit, one build](./RELEASE_PROCESS.md#one-version-one-commit-one-build).
 
-Normal releases start both frontend and SDK backend rollouts. Select **frontend-only** for a frontend
-quick fix or while backend automation is pending, with a compatible backend already running. It
-skips all backend targets without changing publication or frontend rollout. If you use this option
-for first production activation, manually deploy and verify the backends before approving the frontend gates.
+| Input           | Use                                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------ |
+| `environment`   | Defaults to `dev`. Dev and ops take a branch build. Prod needs a version tag and includes dev and ops. |
+| `frontend-only` | Defaults to false. Skip the SDK backend rollout.                                                       |
+| `docs-only`     | Publish documentation only, from `main` or a tag, without deploying the plugin or its SDK backend.     |
 
-| Input           | Use                                                                                                   |
-| --------------- | ----------------------------------------------------------------------------------------------------- |
-| `environment`   | Defaults to `dev`. Dev targets dev only; ops targets ops only; prod includes dev, ops and production. |
-| `frontend-only` | Defaults to false. Skip SDK backend deployment in every target environment.                           |
-| `docs-only`     | Publish documentation only, without deploying the plugin or its SDK backend.                          |
-
-Dev/ops frontend PRs auto-merge and backend updates reconcile asynchronously. Unless **frontend-only** is selected, the same release workflow creates backend version-and-manifest PRs; ops PRs auto-merge after required checks, while production PRs require review as described in the release guide. Verify backend readiness before approving the existing production gates, then continue the same Argo run; see the [release guide](./RELEASE_PROCESS.md#production-release-ordering).
+A release starts one frontend rollout and one backend rollout. The backend run updates dev, then ops,
+then each production wave, and never starts a wave before the previous one has merged and exported.
+Dev and ops merge themselves. Review the prod0 backend PR after verifying dev and ops; prod1 to prod4
+then merge an hour apart. Approve the frontend canary only after prod4 is healthy. See the
+[release guide](./RELEASE_PROCESS.md#production-release-ordering).
 
 Grafana 13.3 is the plugin minimum. Bundled guides and the public recommendations feed remain available without registration. Features that persist data through SDK resources require a capable host and healthy registered routes.

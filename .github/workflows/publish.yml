@@ -1,11 +1,12 @@
 name: Plugins - CD
-run-name: Release ${{ github.ref_name }} to ${{ inputs.environment }} by @${{ github.actor }}
+# release-guard.mjs tells release builds from docs-only runs by the "Release " prefix.
+run-name: ${{ inputs.docs-only && 'Publish docs from' || 'Release' }} ${{ github.ref_name }} to ${{ inputs.environment }} by @${{ github.actor }}
 
 on:
   workflow_dispatch:
     inputs:
       environment:
-        description: Environment (prod also includes dev and ops)
+        description: Environment (prod needs a version tag and also rolls dev and ops)
         required: true
         type: choice
         default: dev
@@ -32,8 +33,33 @@ env:
   SCOPES: universal
 
 jobs:
+  release-guard:
+    name: Check release ref
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check this ref may publish this version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_ENVIRONMENT: ${{ inputs.environment }}
+          RELEASE_DOCS_ONLY: ${{ inputs.docs-only }}
+        run: node scripts/release-guard.mjs
+      - name: Verify upstream tutorial publication
+        if: ${{ github.ref_type == 'tag' && !inputs.docs-only }}
+        run: node scripts/check-bundled-tutorial-publication.mjs
+
   cd:
     name: CD
+    needs: release-guard
     uses: grafana/plugin-ci-workflows/.github/workflows/cd.yml@ci-cd-workflows/v12.1.1
     permissions:
       contents: write
@@ -42,6 +68,9 @@ jobs:
       pull-requests: read
     with:
       branch: ${{ github.ref_name }}
+      # Only a version tag builds a version without a +<commit> suffix, so a version maps to one commit
+      # however far main has moved. Docs carry no build, so main may still publish them.
+      release-reference-regex: ${{ inputs.docs-only && '^(main|v\d+\.\d+\.\d+)$' || '^v\d+\.\d+\.\d+$' }}
       environment: ${{ inputs.environment }}
       docs-only: ${{ inputs.docs-only }}
       scopes: universal
@@ -55,15 +84,11 @@ jobs:
       # TODO: add here any other CI custom inputs you may need:
       #   https://enghub.grafana-ops.net/docs/default/component/grafana-plugins-platform/plugins-ci-github-actions/010-plugins-ci-github-actions/#customizing-the-workflows-with-inputs
 
-  # Backend pins and manifests advance through the existing appplugins-cd PR updater.
+  # One appplugins-cd run per publish. The release template walks dev, ops and prod in order.
   update-plugin-version:
-    name: Update SDK backend (${{ matrix.environment }})
+    name: Update SDK backend
     needs: cd
     if: ${{ !cancelled() && needs.cd.result == 'success' && !inputs.docs-only && !inputs.frontend-only }}
-    strategy:
-      fail-fast: false
-      matrix:
-        environment: ${{ fromJSON(inputs.environment == 'prod' && '["dev","ops","prod"]' || format('["{0}"]', inputs.environment)) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -85,7 +110,7 @@ jobs:
         with:
           instance: ops
           namespace: appplugins-cd
-          workflow_template: ${{ matrix.environment == 'dev' && 'grafana-pathfinder-app' || format('grafana-pathfinder-app-{0}', matrix.environment) }}
+          workflow_template: ${{ inputs.environment == 'dev' && 'grafana-pathfinder-app' || inputs.environment == 'ops' && 'grafana-pathfinder-app-ops' || 'grafana-pathfinder-app-release' }}
           parameters: |
             dockertag=${{ fromJSON(needs.cd.outputs.plugin).version }}
             prCommentContext= Triggered by ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}.

@@ -7,49 +7,76 @@ Cloud plugin promotion and rollback are governed by the [deployment_tools releas
 | Workflow                                                  | Trigger and responsibility                                                                        |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | [Plugins - CD](../../.github/workflows/publish.yml)       | Manual dispatch; build/catalog publication and provisioned Cloud deployment via shared CD v12.1.1 |
-| [Tag-based release](../../.github/workflows/release.yml)  | A pushed `v*` tag builds GitHub plugin artifacts; it is not the Cloud deployment procedure        |
 | [CLI publishing](../../.github/workflows/cli-publish.yml) | Relevant PRs build/test; relevant main pushes publish the CLI container as described below        |
 
-## Version management
+## One version, one commit, one build
 
-`package.json` owns the plugin semantic version; keep lockfile version entries and changelog aligned using the repository's release-prep workflow. `src/plugin.json` contains `%VERSION%`, replaced during the build. Prepare a reviewed new version for a fix rather than replacing a published artifact.
+Stacks verify the plugin files they load against the hashes recorded when that version was built. Building the same version a second time, from any commit, replaces those files and every stack already on that version stops loading the plugin. That is what took dev and ops down on 2 December 2026: `3.0.0` was dispatched from `main` to dev and ops, another PR merged, and the production dispatch from `main` built `3.0.0` again from the newer commit.
 
-Shared CD normally leaves the main-branch version unsuffixed, uses a commit suffix for other branches, and applies special prod-canary suffix behavior. Do not assume all dev builds have a suffix: inspect the resolved commit and published version in the run. **Use workflow from** selects both the workflow and the source to build; select `main` for production and verify the resulting tag SHA.
+The workflow now makes that impossible to do by accident:
+
+- **Only a version tag builds a bare version.** `v3.2.0` builds `3.2.0`. Every other ref, `main` included, builds `3.2.0+<commit>`, which is unique per commit and can't collide with a release.
+- **Only a version tag reaches production.** Dispatching `main` or a branch with **environment=prod** fails before anything is built.
+- **A tag is built once.** The `release-guard` job fails if the tag doesn't match `package.json`, if the tag is dispatched to anything other than prod, or if an earlier run already built it. The rules live in `scripts/release-guard.mjs`.
+
+Because the tag pins the commit, `main` can keep moving during a release. Nothing merged after the tag is part of it.
+
+`package.json` owns the plugin semantic version; keep lockfile version entries and changelog aligned using the repository's release-prep workflow. `src/plugin.json` contains `%VERSION%`, replaced during the build. To fix a release, release a new version. Never rebuild, re-tag or re-dispatch a published one.
 
 ## Release process steps
 
-1. Prepare the version/changelog PR from current main and run required source CI. Review compatibility with the SDK backend routes, persisted settings, APIs and external content.
-2. Dispatch **Plugins - CD** with the release branch selected in **Use workflow from**, **environment=dev**, and **frontend-only** and **docs-only** unchecked. This starts both frontend and SDK backend rollouts. Record the exact build SHA/version and validate the affected user journey in dev under the operational guide.
-3. Merge the reviewed source PR. Check the resulting main commit and repeat relevant checks if it differs from what was tested.
-4. Dispatch main to **prod** once to publish the release and start its Argo rollout. Follow the SDK rollout order below before approving production frontend deployment. The current workflow disables Playwright in CD; its success does not replace browser validation.
-5. Verify tag/artifact provenance and complete GitHub release notes/publication after operational verification. Record release and deployment evidence separately.
+1. **Prepare.** Open the version and changelog PR with `/release-prep` and run source CI. Review compatibility with the SDK backend routes, persisted settings, APIs and external content.
+2. **Try the build in dev (optional).** Dispatch **Plugins - CD** with the PR branch in **Use workflow from** and **environment=dev**. This publishes `<version>+<commit>` to dev only, frontend and backend. Validate the affected journey there.
+3. **Merge and tag.** Merge the PR, then tag its merge commit and push the tag:
+
+   ```bash
+   git fetch origin
+   git tag -a v<version> <merge commit> -m "Release v<version>"
+   git push origin v<version>
+   ```
+
+   Tag the merge commit itself, not whatever `main` points at by then.
+
+4. **Release once.** Dispatch **Plugins - CD** with the **tag** selected in **Use workflow from**, **environment=prod**, and **frontend-only** and **docs-only** unchecked. This is the only build of the version. It publishes to the dev, ops and production catalogs and starts two Argo runs: the frontend rollout and the SDK backend rollout.
+5. **Follow the rollout** in the order below, then verify artifact provenance and publish the draft GitHub release that shared CD creates for the tag.
+
+If a job fails, re-run the failed jobs in the same run. If the run succeeded but a rollout stalled, recover the Argo run with the release or platform owner. A second dispatch of the tag is rejected.
+
+A hotfix follows the same steps from a branch cut at the released tag: bump the patch version there, tag that commit, and dispatch the new tag. It doesn't have to go through `main` first.
 
 ### Tag and GitHub release responsibilities
 
-Shared CD can create `v<version>` and a **draft GitHub release** after successful catalog publication when production is targeted. It does not wait for Argo deployment health. Do not push a separate tag as a routine prerequisite to Cloud publishing.
+The release owner pushes the tag; nothing runs when it is pushed. Shared CD finds the tag already present, leaves it alone, and attaches the signed artifacts to a **draft GitHub release** for it after catalog publication. It does not wait for Argo deployment health.
 
-The shared workflow's tag creation uses the workflow context SHA; verify it matches the intended tested commit. An existing tag can be retained by the workflow, so a green run does not prove a pre-existing tag is correct. Stop and resolve mismatched provenance with the release owner; do not overwrite released tags/artifacts to hide a mismatch.
-
-A deliberate tag push invokes `release.yml` for artifact publication. Use that route only when artifact publication is the intended operation, not to bypass Cloud promotion gates. Its signing configuration is commented out; this does not describe the separate shared CD signing path. Inspect the actual artifact/signing result rather than assuming all plugin releases are unsigned.
+Tags aren't protected by a repository ruleset today, so the guard can't stop someone deleting and recreating one. Don't move a release tag. Ask a repository admin to add a tag ruleset for `v*` that blocks updates and deletions.
 
 ## Deployment environments
 
-Use **Plugins - CD** for publication and the complete Cloud rollout. By default, a production dispatch publishes to all three catalogs and starts the frontend Argo run through **dev → ops → prod-canary → prod**, plus backend updater runs for dev, ops and production. Dev and ops frontend PRs keep their existing auto-merge behavior. Their frontend and backend updates may reconcile asynchronously. Production canary and production retain their existing Argo approvals and manual frontend PR merges.
+| Dispatch                     | Version built        | Frontend rollout               | SDK backend rollout                   |
+| ---------------------------- | -------------------- | ------------------------------ | ------------------------------------- |
+| Branch or `main`, **dev**    | `<version>+<commit>` | dev                            | dev0 → dev1                           |
+| Branch or `main`, **ops**    | `<version>+<commit>` | ops                            | ops                                   |
+| Version tag, **prod**        | `<version>`          | dev → ops → prod-canary → prod | dev0 → dev1 → ops → prod0 → … → prod4 |
+| `main` or tag, **docs-only** | none                 | none                           | none                                  |
 
-Every successful plugin publication starts both frontend and SDK backend rollouts by default, including dev branch builds. A dev publish updates only dev; an ops publish updates only ops; prod includes all three environments. Selecting **frontend-only** skips every backend target while keeping publication and frontend rollout unchanged. Use it for a frontend quick fix or while backend automation is pending, with a compatible backend already running. Docs-only runs deploy neither the plugin nor its SDK backend. Ops and production backend runs are serialized separately. Ops PRs auto-merge after required checks; production PRs require review.
+Selecting **frontend-only** skips the backend rollout while keeping publication and the frontend rollout unchanged. Use it for a frontend quick fix with a compatible backend already running.
 
 ### Production release ordering
 
-The sequence below uses backend automation. If **frontend-only** is selected for the first production activation, deploy and verify the backends through manual per-wave PRs before approving the frontend gates.
+A release starts one frontend Argo run and one backend Argo run. Each walks its own environments strictly in order and opens the next pull request only after the previous one has merged and exported, so production can't start before dev and ops have the version. The two runs are independent of each other. Until the App SDK can roll both sides together outside dev, the release owner keeps them in step at the two points marked below: **backends go first in production**.
 
-1. Merge and reconcile [generic ops promotion support](https://github.com/grafana/deployment_tools/pull/837546), [generic production promotion support](https://github.com/grafana/deployment_tools/pull/837575) and [Pathfinder setup and trigger permissions](https://github.com/grafana/deployment_tools/pull/837240), then merge the release PR containing the source, version and workflow updates. Dispatch **Plugins - CD** with `main` selected in **Use workflow from**, **environment=prod**, and **frontend-only** and **docs-only** unchecked. Record the published version, resolved source/tag SHA and artifact provenance. Argo advances dev/ops through their auto-merging frontend PRs, then pauses for production canary approval.
-2. The workflow automatically creates **dev and ops SDK backend** version-and-manifest PRs. Dev and ops backend PRs auto-merge after required checks. Allow frontend and backend updates to reconcile asynchronously, then verify their served versions and end-to-end behavior.
-3. While frontend Argo waits at its **prod-canary approval**, review the automatically generated backend PRs in **prod0 → prod1 → prod2 → prod3 → prod4** order. The updater reads the production catalog and waits for each PR to merge and export before opening the next. Verify dev/ops before merging prod0 and each production wave before merging the next; export alone does not prove health. Backend activation also exposes its routes. All five backend waves must be ready before frontend canary: frontend cohorts and backend cluster waves are different groupings.
-4. Approve the existing prod-canary Argo step, review/merge its frontend PR, and verify browser journeys and telemetry. After canary acceptance, approve the prod step, merge its frontend PR and verify again. Continue the same Argo run; there is no second publication or promotion workflow.
+| Step | Frontend run                      | Backend run (`grafana-pathfinder-app-release`) | Release owner                                                   |
+| ---- | --------------------------------- | ---------------------------------------------- | --------------------------------------------------------------- |
+| 1    | dev, ops PRs auto-merge           | dev0, dev1, ops PRs auto-merge                 | Verify served versions and the user journey in dev and ops      |
+| 2    | waits at **prod-canary approval** | prod0 PR opens                                 | **Review and merge prod0**, then verify it                      |
+| 3    | still waiting                     | prod1 → prod4 PRs auto-merge, one hour apart   | Watch. Stop the Argo run to hold; approve the wait to go sooner |
+| 4    | canary PR, then prod PR           | finished                                       | **Approve canary only after prod4 is healthy**, then prod       |
 
-For **3.0.0**, creating the production backends is the one-time bootstrap: run `make ksonnet/lib/meta/raw/environments.json` on each activation PR branch and commit any generated changes. Subsequent version bumps need no manual wave edits. Backend-first deployment remains the production release rule afterwards; the workflow does not need to be changed back. The manual PR merge is the readiness gate, not an automated backend health check: the release owner must verify the backend is actually running before merging the production frontend PR.
+That is three pull requests for the release owner to act on (backend prod0, frontend canary, frontend prod) out of the twelve a release creates. The other nine merge themselves.
 
-The detailed checks and rollback sequence live in the [deployment_tools release guide](https://github.com/grafana/deployment_tools/blob/master/docs/grafana-pathfinder/RELEASE.md). Record previous frontend/backend pins before each change. Actions completion means the Argo run was submitted; PR merge and live reconciliation are separate milestones. The frontend manual PR wait allows 24 hours; backend PR waits allow seven days; if it expires, recover the existing run with the release/platform owner rather than republishing the same version.
+Dev and ops frontend and backend PRs may reconcile in either order; a short mismatch there is accepted. Export is not a health check: a merged PR means configuration shipped, not that pods are serving. Record previous frontend and backend pins before each change. The frontend manual PR wait allows 24 hours and backend PR waits allow seven days. If one expires, recover the existing run rather than dispatching again.
+
+The detailed checks and rollback sequence live in the [deployment_tools release guide](https://github.com/grafana/deployment_tools/blob/master/docs/grafana-pathfinder/RELEASE.md).
 
 ## Build process
 
