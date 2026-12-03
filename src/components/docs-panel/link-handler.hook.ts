@@ -285,7 +285,7 @@ export function useLinkClickHandler({ contentRef, activeTab, theme, model }: Use
                 const location = classifyDocsUrl(item.url).learn;
                 return (
                   location?.journeyBaseUrl === targetLearn.journeyBaseUrl &&
-                  location.relativePath === targetLearn.relativePath
+                  location?.relativePath === targetLearn.relativePath
                 );
               });
               loadJourneyTab(activeTab.id, fullUrl, milestone?.id);

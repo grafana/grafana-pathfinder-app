@@ -325,8 +325,7 @@ describe('useLinkClickHandler', () => {
         tab.content.url = learnStep;
         tab.content.metadata.learningJourney.baseUrl = 'https://grafana.com/docs/learning-hub/intro-to-data-sources/';
         renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, theme: mockTheme, model: mockModel }));
-        const otherJourneyStep =
-          'https://grafana.com/docs/learning-hub/basic-alerting/01-intro/02-how-alerting-works/';
+        const otherJourneyStep = 'https://grafana.com/docs/learning-hub/basic-alerting/01-intro/02-how-alerting-works/';
         const link = document.createElement('a');
         link.href = otherJourneyStep;
         link.textContent = 'How alerting works';
