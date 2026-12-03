@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { InMemorySessionStore } from '../lib/session-store';
+import { useStepIndexFixture } from '../../../test-utils/mcp-step-index';
 import { isValidSessionToken } from '../lib/session-token';
 import { buildServer } from '../server';
 
@@ -54,9 +55,11 @@ async function withHarness<T>(
 }
 
 describe('pathfinder_create_package — session mint', () => {
+  useStepIndexFixture();
   it('mints a session token at generation 1 and persists the seed artifact', async () => {
     await withHarness(async (call, store) => {
       const r = await call('pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'My Guide', description: 'A test' },
       });
       expect(r.status).toBe('ok');
@@ -77,8 +80,8 @@ describe('pathfinder_create_package — session mint', () => {
 
   it('mints distinct tokens for two distinct calls', async () => {
     await withHarness(async (call, store) => {
-      const a = await call('pathfinder_create_package', { opts: { title: 'A' } });
-      const b = await call('pathfinder_create_package', { opts: { title: 'B' } });
+      const a = await call('pathfinder_create_package', { kind: 'reference', opts: { title: 'A' } });
+      const b = await call('pathfinder_create_package', { kind: 'reference', opts: { title: 'B' } });
       expect(a.sessionToken).toBeDefined();
       expect(b.sessionToken).toBeDefined();
       expect(a.sessionToken).not.toBe(b.sessionToken);
@@ -90,13 +93,12 @@ describe('pathfinder_create_package — session mint', () => {
 
   it('the minted token works for subsequent session-mode add-block calls', async () => {
     await withHarness(async (call, store) => {
-      const created = await call('pathfinder_create_package', { opts: { title: 'Chained' } });
+      const created = await call('pathfinder_create_package', { kind: 'reference', opts: { title: 'Chained' } });
       expect(created.sessionToken).toBeDefined();
 
       const added = await call('pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'Hello' } }],
         sessionToken: created.sessionToken,
-        opts: { type: 'markdown', content: 'Hello' },
       });
       expect(added.status).toBe('ok');
       expect(added.sessionToken).toBe(created.sessionToken);
@@ -112,11 +114,15 @@ describe('pathfinder_create_package — session mint', () => {
 
   it('accepts authorNote on a multistep block', async () => {
     await withHarness(async (call) => {
-      const created = await call('pathfinder_create_package', { opts: { title: 'Notes' } });
+      const created = await call('pathfinder_create_package', { kind: 'reference', opts: { title: 'Notes' } });
       const added = await call('pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          {
+            operation: 'add-block',
+            opts: { type: 'multistep', id: 'ms', content: 'Do it', authorNote: 'Placeholder selector — replace it.' },
+          },
+        ],
         sessionToken: created.sessionToken,
-        opts: { type: 'multistep', id: 'ms', content: 'Do it', authorNote: 'Placeholder selector — replace it.' },
       });
       expect(added.status).toBe('ok');
     });
@@ -124,7 +130,7 @@ describe('pathfinder_create_package — session mint', () => {
 
   it('returns INVALID_TITLE when the title has no alphanumeric chars (regression — sessionToken branch must not mask this)', async () => {
     await withHarness(async (call) => {
-      const r = await call('pathfinder_create_package', { opts: { title: '!!!' } });
+      const r = await call('pathfinder_create_package', { kind: 'reference', opts: { title: '!!!' } });
       expect(r.code).toBe('INVALID_TITLE');
       // No sessionToken on errors — sessionToken only appears on success.
       expect(r.sessionToken).toBeUndefined();
