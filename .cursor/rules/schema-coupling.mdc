@@ -66,7 +66,7 @@ If you change validation rules in `json-guide.schema.ts`:
 
 - Several non-recursive schemas in `package.schema.ts` use `satisfies z.ZodType<T>`. This is a one-way assignability check, not proof that the schema and type accept exactly the same shapes. `ContentJsonSchema` and the defaulting/refining manifest schemas do not use it.
 - `src/validation/type-coupling.test.ts` checks representative root-guide assignments and parsing. Recursive `blocks` require a cast, so the test cannot prove the full `JsonBlock` union matches its schemas.
-- The same test compares `KNOWN_FIELDS` with a subset of block-schema keys. It does not derive fields from TypeScript interfaces and does not cover every schema, so a passing test is not a substitute for reviewing both coupled files.
+- `KNOWN_FIELDS` is derived from the block schemas in `json-guide.schema.ts`, whose `satisfies BlockSchemas` clause makes typecheck fail when a block interface key (legacy interactive aliases excluded) has no schema field, and `JsonGuideSchemaStrict` uses `satisfies Record<keyof JsonGuide, z.ZodType>`. This checks key presence only, not that field types match, and a schema field absent from the interface is not caught.
 
 ## Coupling markers
 
@@ -94,7 +94,7 @@ When you see a `@coupling` tag, **always check the linked file** before making c
 - Unknown fields generate warnings, not errors (unless `--strict` mode)
 - The `KNOWN_FIELDS` object determines what triggers warnings
 
-`KNOWN_FIELDS` is **total** over `JsonBlock['type']`, enforced by its trailing `satisfies` clause: a block type with no entry is invisible to `detectUnknownFields`, which returns no warnings for it, so a typo'd optional field would pass `--strict`. Its public type stays `Record<string, ReadonlySet<string>>` so callers can index it with an unvalidated `block.type`. `VALID_BLOCK_TYPES` is derived from its non-`_` keys — never hand-maintain a parallel list of block types.
+`KNOWN_FIELDS` is **total** over `JsonBlock['type']`, enforced by the `satisfies` clause on `fieldSchemas`, the registry it derives from: a block type with no entry is invisible to `detectUnknownFields`, which returns no warnings for it, so a typo'd optional field would pass `--strict`. Its public type stays `Record<string, ReadonlySet<string>>` so callers can index it with an unvalidated `block.type`. `VALID_BLOCK_TYPES` is derived from its non-`_` keys — never hand-maintain a parallel list of block types.
 
 ## Validation module structure
 
@@ -106,7 +106,7 @@ src/validation/
 ├── condition-validator.ts     # Requirement and condition checks
 ├── unknown-fields.ts          # Forward compatibility warnings
 ├── errors.ts                  # Error formatting utilities
-└── type-coupling.test.ts      # Partial schema/type and KNOWN_FIELDS guards
+└── type-coupling.test.ts      # Partial schema/type guards
 
 src/types/
 ├── json-guide.types.ts  # TypeScript interfaces for single-file guides (source of truth)
@@ -141,7 +141,7 @@ When modifying JSON guide types or schemas:
 
 - [ ] Type change has corresponding schema change
 - [ ] Schema change has corresponding type change (if structural)
-- [ ] `KNOWN_FIELDS` updated for new fields, and given an entry for any new block type
+- [ ] Any new block type's schema registered in `fieldSchemas`, which `KNOWN_FIELDS` derives from
 - [ ] `npm run typecheck` passes
 - [ ] `npm run validate:strict` passes
 - [ ] Validation tests pass
