@@ -90,9 +90,11 @@ export function scanEslintDisableComments(relPath: string, content: string): Sca
     directiveCount++;
     const lineDirective = match[1] ?? '';
     const blockDirective = match[2];
-    const afterDirective = line.slice((match.index ?? 0) + match[0].length);
+    const tail = line.slice((match.index ?? 0) + match[0].length);
+    const afterDirective = blockDirective ? tail.split('*/', 1)[0]! : tail;
     directiveForms[directiveForm(lineDirective, blockDirective)]++;
-    if (!afterDirective.includes(JUSTIFICATION_SEPARATOR)) {
+    const reasonStart = afterDirective.indexOf(JUSTIFICATION_SEPARATOR);
+    if (reasonStart === -1 || !afterDirective.slice(reasonStart + JUSTIFICATION_SEPARATOR.length).trim()) {
       const baseKey = `${relPath}::${directiveRule(afterDirective)}`;
       const occurrence = (occurrences.get(baseKey) ?? 0) + 1;
       occurrences.set(baseKey, occurrence);
@@ -178,6 +180,14 @@ describe('eslint-disable justifications', () => {
       undescribed: new Set(),
       undescribedLocations: new Map(),
     });
+  });
+
+  it.each([
+    `// ${ESLINT_DISABLE_DIRECTIVE}-next-line no-console --   `,
+    `/* ${ESLINT_DISABLE_DIRECTIVE} no-console -- */`,
+    `/* ${ESLINT_DISABLE_DIRECTIVE} no-console */ const example = ' -- unrelated';`,
+  ])('requires a reason inside the directive comment', (line) => {
+    expect(scanEslintDisableComments('example.ts', line).undescribed).toEqual(new Set(['example.ts::no-console#1']));
   });
 
   it('does not treat a separator before the directive as its justification', () => {
