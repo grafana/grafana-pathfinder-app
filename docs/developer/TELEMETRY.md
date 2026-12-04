@@ -456,7 +456,7 @@ The row sent when a reader accepts **Reset and continue** on an assignment is co
 
 ### Learn step links
 
-`pathfinder_open_extra_resource` uses `interaction_location=same_journey_step_link` when a Learn step link is routed into the active journey tab. Other content links, including Learn links that open a new journey tab, continue to use `interaction_location=content_link`. The event measures the click and routing decision, not a successful load. Before this change, both routes used `content_link`.
+`pathfinder_open_extra_resource` uses `interaction_location=same_journey_step_link` when a Learn step link is routed into the active journey tab. Other content links, including Learn links that open a new journey tab, continue to use `interaction_location=content_link`. The event measures the click and routing decision, not a successful load. Before the release after v3.1.0 (#2517), both routes used `content_link`; split any trend on it there.
 
 ### Cover-page starts
 
