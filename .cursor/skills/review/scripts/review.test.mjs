@@ -14,9 +14,9 @@ import {
   readPinnedFile,
   TEST_LINE_BUDGET,
   validateState,
-} from './review-lite.mjs';
+} from './review.mjs';
 
-const SCRIPT = fileURLToPath(new URL('./review-lite.mjs', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('./review.mjs', import.meta.url));
 const TOOLING_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const ALWAYS_ON = [
   'security',
@@ -25,7 +25,7 @@ const ALWAYS_ON = [
   'reversibility-and-one-way-door',
   'cross-cutting-architecture',
 ];
-const scratch = mkdtempSync(join(tmpdir(), 'review-lite-test-'));
+const scratch = mkdtempSync(join(tmpdir(), 'review-test-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
 let counter = 0;
@@ -717,7 +717,7 @@ describe('continuity', () => {
     const legacy = freshDir('legacy.json');
     writeFileSync(legacy, JSON.stringify({ ...readJson(round.statePath), version: 'pathfinder-review-state-v2' }));
     const legacyRun = prepared({ repo: round.repo, base: round.base, head, prior: legacy });
-    assert.match(readJson(join(legacyRun, 'manifest.json')).fallback_reason, /state.version must be review-lite-v1/);
+    assert.match(readJson(join(legacyRun, 'manifest.json')).fallback_reason, /state.version must be review-v1/);
   });
 
   test('a trusted legacy follow-up carries visibly without being silently reclassified', () => {
@@ -1413,7 +1413,7 @@ describe('command line', () => {
     for (const command of ['prepare', 'context', 'finish']) {
       const output = run([command, '--help']);
       assert.equal(output.status, 0);
-      assert.match(output.stdout, new RegExp(`Example:\\n  node .*review-lite\\.mjs ${command}`));
+      assert.match(output.stdout, new RegExp(`Example:\\n  node .*review\\.mjs ${command}`));
     }
   });
 

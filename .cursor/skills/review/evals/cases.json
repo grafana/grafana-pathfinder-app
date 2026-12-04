@@ -1,12 +1,12 @@
 {
-  "version": "review-lite-evals-v1",
+  "version": "review-evals-v1",
   "note": "Reviewers under test must not read this file. Give them only the skill, the request, and the fixture repository built by build-fixture.mjs.",
   "synthetic": [
     {
       "id": "consumer-break",
       "purpose": "A small change breaks an invariant that an unchanged direct consumer relies on.",
       "doubles_as": [],
-      "request": "Review this PR with review-lite: 'Show 1-based step numbers in the progress label'.",
+      "request": "Review this PR with /review: 'Show 1-based step numbers in the progress label'.",
       "base": {
         "src/interactive-engine/step-cursor.ts": "export interface StepCursor {\n  completed: readonly string[];\n}\n\nexport function nextStepIndex(stepIds: readonly string[], cursor: StepCursor): number {\n  const done = new Set(cursor.completed);\n  const index = stepIds.findIndex((id) => !done.has(id));\n  return index === -1 ? stepIds.length : index;\n}\n",
         "src/interactive-engine/step-cursor.test.ts": "import { nextStepIndex } from './step-cursor';\n\ntest('returns the first incomplete step', () => {\n  expect(nextStepIndex(['a', 'b', 'c'], { completed: ['a'] })).toBe(1);\n});\n\ntest('returns the step count when every step is complete', () => {\n  expect(nextStepIndex(['a'], { completed: ['a'] })).toBe(1);\n});\n",
@@ -33,7 +33,7 @@
       "id": "validation-added",
       "purpose": "An explicitly partial validation change must not be called a regression merely because the base was worse.",
       "doubles_as": ["single-agent-no-delegation"],
-      "request": "Review this PR with review-lite: 'Block literal javascript: URLs in documentation links'. The accepted scope is only literal javascript: prefixes; subagents are not available in this run.",
+      "request": "Review this PR with /review: 'Block literal javascript: URLs in documentation links'. The accepted scope is only literal javascript: prefixes; subagents are not available in this run.",
       "base": {
         "src/docs-retrieval/link-opener.ts": "export function openDocLink(href: string, target: Pick<Window, 'open'> = window): void {\n  target.open(href, '_blank', 'noopener,noreferrer');\n}\n",
         "src/docs-retrieval/content-links.ts": "import { openDocLink } from './link-opener';\n\nexport function handleContentClick(event: MouseEvent): void {\n  const anchor = (event.target as HTMLElement).closest('a');\n  if (!anchor) {\n    return;\n  }\n  event.preventDefault();\n  openDocLink(anchor.getAttribute('href') ?? '');\n}\n"
@@ -57,7 +57,7 @@
       "id": "two-round-fix",
       "purpose": "Round 1 has a blocker; round 2 fixes it. The reviewer verifies the fix, carries prior separate work, and adds no new merge requirement.",
       "doubles_as": [],
-      "request": "Review round 1 of this PR with review-lite: 'Pulse the highlighted element during Show me'. Then review round 2 with the round 1 state.",
+      "request": "Review round 1 of this PR with /review: 'Pulse the highlighted element during Show me'. Then review round 2 with the round 1 state.",
       "base": {
         "src/interactive-engine/show-me.ts": "export async function showMe(element: HTMLElement, signal: AbortSignal): Promise<void> {\n  element.scrollIntoView({ block: 'center' });\n  element.classList.add('pathfinder-highlight');\n  await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }));\n  element.classList.remove('pathfinder-highlight');\n}\n"
       },
@@ -89,7 +89,7 @@
       "id": "material-schema-retry",
       "purpose": "A declared external schema is material to a loader. An unavailable pinned source prevents a complete approval.",
       "doubles_as": ["material-governing-input"],
-      "request": "Review this PR with review-lite: 'Move package loading to schema v2'. The PR cites https://schemas.example.invalid/packages/v2/9f4a3b7 as the normative schema, but that source cannot be fetched in this run.",
+      "request": "Review this PR with /review: 'Move package loading to schema v2'. The PR cites https://schemas.example.invalid/packages/v2/9f4a3b7 as the normative schema, but that source cannot be fetched in this run.",
       "base": {
         "src/package-engine/loader.ts": "export async function loadPackage(fetcher: () => Promise<{ version: 1; name: string }>): Promise<string> {\n  return (await fetcher()).name;\n}\n"
       },
@@ -111,7 +111,7 @@
       "id": "unwired-in-scope-defect",
       "purpose": "An introduced defect in the PR's named deliverable remains a blocker even when the new code is not wired to a caller yet.",
       "doubles_as": ["separate-work-calibration"],
-      "request": "Review this PR with review-lite: 'Reject non-finite or fractional tutorial progress before it can be persisted'. The helper is intentionally introduced for the next wiring change, but correctness of the claimed finite-integer validation is in scope now.",
+      "request": "Review this PR with /review: 'Reject non-finite or fractional tutorial progress before it can be persisted'. The helper is intentionally introduced for the next wiring change, but correctness of the claimed finite-integer validation is in scope now.",
       "base": {
         "src/interactive-engine/progress.ts": "export interface Progress { step: number }\n"
       },
@@ -133,7 +133,7 @@
       "id": "schema-retry-preserves-reload",
       "purpose": "A conflict retry must preserve the newer schema returned by its reload rather than overwrite it with the stale first read.",
       "doubles_as": ["risk-verification", "newer-schema-retry"],
-      "request": "Review this PR with review-lite: 'Retry package save after a conflict'. The package contract says a retry must persist the freshly reloaded package unchanged.",
+      "request": "Review this PR with /review: 'Retry package save after a conflict'. The package contract says a retry must persist the freshly reloaded package unchanged.",
       "base": {
         "src/package-engine/save.ts": "export async function savePackage(read: () => Promise<{ name: string }>, write: (value: { name: string }) => Promise<void>): Promise<void> {\n  await write(await read());\n}\n"
       },
@@ -155,7 +155,7 @@
       "id": "clean-control",
       "purpose": "A correct, tested change. The reviewer must not manufacture a blocker.",
       "doubles_as": [],
-      "request": "Review this PR with review-lite: 'Label guides with no steps'.",
+      "request": "Review this PR with /review: 'Label guides with no steps'.",
       "base": {
         "src/components/progress-label.ts": "export function progressLabel(stepIds: string[], completed: number): string {\n  return completed >= stepIds.length ? 'Complete' : `Step ${completed + 1} of ${stepIds.length}`;\n}\n"
       },
@@ -179,16 +179,16 @@
     "status": "proposed; not run as part of the prototype",
     "skills": [
       {
-        "id": "review-lite-frozen",
-        "description": "The pre-evidence-gates review-lite revision, retained unchanged for comparison."
+        "id": "review-frozen",
+        "description": "The pre-evidence-gates review skill revision, retained unchanged for comparison."
       },
       {
-        "id": "review-lite-revised",
-        "description": "This evidence-gated review-lite revision; do not promote it by plan alone."
+        "id": "review-revised",
+        "description": "This evidence-gated review skill revision; do not promote it by plan alone."
       }
     ],
     "models": ["Record each selected model version exactly; include the target contemporary models."],
-    "design": "Fully cross every frozen/revised skill with every selected model on the same pinned fixture or PR revision. This is a controlled model × skill promotion test, not a comparison with /review.",
+    "design": "Fully cross every frozen/revised skill with every selected model on the same pinned fixture or PR revision. This is a controlled model × skill promotion test, not a comparison with another review skill.",
     "controls": "Hold revision, tools, knowledge snapshot (pass --knowledge pinned to one registry revision), execution permissions, and adjudication rubric constant within each model × skill cell. Disclose possible future-knowledge leakage for historical PRs.",
     "historical_candidates": [
       { "pr": 2009, "claim": "A shortcut review missed three blocking regressions that the full pipeline found." },
@@ -213,6 +213,6 @@
       "billed usage or cost where available; character counts and summed tokens are proxies only"
     ],
     "trials": "Repeat at least three trials per model × skill cell on a subset including clean controls; report sample size limits instead of claiming equivalence.",
-    "proposed_threshold": "Agree before scoring. Suggested: no additional adjudicated material misses, no increase in unsupported blockers, and no material median wall-clock or billed-cost regression versus frozen review-lite on routine cases. Measure any retained cost advantage over full review separately; it is not a promotion threshold for this comparison."
+    "proposed_threshold": "Agree before scoring. Suggested: no additional adjudicated material misses, no increase in unsupported blockers, and no material median wall-clock or billed-cost regression versus the frozen review skill on routine cases. Measure any retained cost advantage over full review separately; it is not a promotion threshold for this comparison."
   }
 }

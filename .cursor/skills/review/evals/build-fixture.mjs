@@ -9,7 +9,7 @@ Builds a Git repository for one synthetic case in evals/cases.json and prints it
 per-round head SHAs as JSON. The printed output omits the case's expectations.
 
 Example:
-  node .cursor/skills/review-lite/evals/build-fixture.mjs --case consumer-break --out /abs/fixtures/consumer-break`;
+  node .cursor/skills/review/evals/build-fixture.mjs --case consumer-break --out /abs/fixtures/consumer-break`;
 
 function git(repo, ...args) {
   return execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).trim();

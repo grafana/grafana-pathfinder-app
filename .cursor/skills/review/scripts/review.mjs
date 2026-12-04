@@ -8,7 +8,7 @@ import { extractConcernContext, validateConcernRegistry } from '../../../review-
 import { findTable, unquote } from '../../../review-shared/registry-table.mjs';
 import { deltaTriggers, isTestPath, scanSync } from './sync-scan.mjs';
 
-export const STATE_VERSION = 'review-lite-v1';
+export const STATE_VERSION = 'review-v1';
 export const INITIAL_CONTEXT_BUDGET = 12_000;
 
 const TOOLING_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -46,20 +46,20 @@ const PLACEHOLDER_REASONS = new Set(['', 'n/a', 'na', 'none', 'not applicable', 
 export class UsageError extends Error {}
 
 const HELP = {
-  prepare: `Usage: review-lite.mjs prepare --repo DIR --base REV --head REV --review-key KEY --round N --out DIR [--prior FILE] [--knowledge DIR]
+  prepare: `Usage: review.mjs prepare --repo DIR --base REV --head REV --review-key KEY --round N --out DIR [--prior FILE] [--knowledge DIR]
 
 Resolves the base and head commits in the target repository, inventories the merge-base-to-head
 diff, copies the concern registries from the trusted tooling checkout (or --knowledge DIR), and
 writes routing candidates plus the always-on checklist into a new, empty run directory.
---prior takes state.json from an earlier trusted review-lite run; it enables incremental review
+--prior takes state.json from an earlier trusted review run; it enables incremental review
 when the review key, comparison base, and registries match and the reviewed head is an ancestor.
 --round is the positive review round, independent of full or incremental inspection.
 
 Example:
-  node .cursor/skills/review-lite/scripts/review-lite.mjs prepare \\
+  node .cursor/skills/review/scripts/review.mjs prepare \\
     --repo /abs/target-repo --base 1a2b3c4 --head 5d6e7f8 \\
     --review-key grafana/grafana-pathfinder-app#123 --round 1 --out /abs/runs/pr-123-r1`,
-  context: `Usage: review-lite.mjs context --run DIR --concerns ID[,ID...] [--governing FILE] [--risk FILE]
+  context: `Usage: review.mjs context --run DIR --concerns ID[,ID...] [--governing FILE] [--risk FILE]
 
 Writes compact packets for the named concerns into DIR/context/ and records them as selected.
 Any concern in the run's registry may be requested, not only the routing candidates. --governing
@@ -68,24 +68,24 @@ inspection obligations; --risk adds reviewer-discovered risky behavior (a JSON a
 Use them for a PR-cited RFC, an unchanged contract anchor, or a risk the bounded scan missed.
 
 Example:
-  node .cursor/skills/review-lite/scripts/review-lite.mjs context \\
+  node .cursor/skills/review/scripts/review.mjs context \\
     --run /abs/runs/pr-123-r1 --concerns interactive-engine,requirements-manager`,
-  read: `Usage: review-lite.mjs read --run DIR --path REPOSITORY_PATH --scope full|changed_hunks [--range START:END]
+  read: `Usage: review.mjs read --run DIR --path REPOSITORY_PATH --scope full|changed_hunks [--range START:END]
 
 Reads at most 200 pinned-head lines and records exactly what the helper delivered. Without --range,
 it starts at the first required range. Use the returned next range until all required ranges are read.
 Use changed_hunks only for a scope allowed by the test-size rule; a deletion-only hunk includes adjacent head lines.
 
 Example:
-  node .cursor/skills/review-lite/scripts/review-lite.mjs read \\
+  node .cursor/skills/review/scripts/review.mjs read \\
     --run /abs/runs/pr-123-r1 --path src/engine/runner.test.ts --scope changed_hunks`,
-  finish: `Usage: review-lite.mjs finish --run DIR --input FILE
+  finish: `Usage: review.mjs finish --run DIR --input FILE
 
 Validates the reviewer's result object (see references/result-format.md), then writes
 DIR/report.md and, for a complete assessment, DIR/state.json for the next round.
 
 Example:
-  node .cursor/skills/review-lite/scripts/review-lite.mjs finish \\
+  node .cursor/skills/review/scripts/review.mjs finish \\
     --run /abs/runs/pr-123-r1 --input /abs/runs/pr-123-r1/result.json`,
 };
 
@@ -98,7 +98,7 @@ const FLAGS = {
 const PATH_FLAGS = new Set(['repo', 'out', 'prior', 'knowledge', 'run', 'input', 'governing', 'risk']);
 
 function topHelp() {
-  return `Usage: review-lite.mjs <prepare|context|read|finish> [options]\n\n${Object.values(HELP).join('\n\n')}`;
+  return `Usage: review.mjs <prepare|context|read|finish> [options]\n\n${Object.values(HELP).join('\n\n')}`;
 }
 
 export function parseArgs(command, argv) {
@@ -897,7 +897,7 @@ export function prepare(options) {
 
 function readRun(run) {
   if (!existsSync(join(run, 'manifest.json'))) {
-    throw new Error(`${run} is not a prepared review-lite run (manifest.json is missing).`);
+    throw new Error(`${run} is not a prepared review run (manifest.json is missing).`);
   }
   return {
     manifest: readJson(join(run, 'manifest.json'), 'run manifest'),
@@ -1178,7 +1178,7 @@ function validateTestReview(errors, result, inventory, reads = [], manifest = {}
         const expectedRanges = file ? changedLineRanges(manifest.target_repo, reviewBase, manifest.head, file) : [];
         if (!coversRanges(receipts, expectedRanges)) {
           errors.push(
-            `${label} needs pinned read receipts covering every changed head range; run review-lite.mjs read with --scope changed_hunks until next is empty`
+            `${label} needs pinned read receipts covering every changed head range; run review.mjs read with --scope changed_hunks until next is empty`
           );
         }
       } else {
@@ -1186,7 +1186,7 @@ function validateTestReview(errors, result, inventory, reads = [], manifest = {}
         const receipts = reads.filter((receipt) => receipt.path === entry.path && receipt.scope === 'full');
         if (!coversRanges(receipts, lines === 0 ? [] : [{ start: 1, end: lines }])) {
           errors.push(
-            `${label} needs pinned full-read receipts; run review-lite.mjs read with --scope full until next is empty`
+            `${label} needs pinned full-read receipts; run review.mjs read with --scope full until next is empty`
           );
         }
       }
@@ -1715,7 +1715,7 @@ export function main(argv) {
   if (command === 'read') {
     const { content, receipt, next } = readPinnedFile(options);
     return {
-      output: `${content}\n\n[review-lite read: ${receipt.path} ${receipt.scope} ${receipt.ranges
+      output: `${content}\n\n[review read: ${receipt.path} ${receipt.scope} ${receipt.ranges
         .map(({ start, end, revision }) => `${revision === 'base' ? 'base:' : ''}${start}-${end}`)
         .join(
           ', '
