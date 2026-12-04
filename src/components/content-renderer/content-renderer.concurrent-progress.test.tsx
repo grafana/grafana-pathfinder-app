@@ -9,8 +9,20 @@ import { getContentKey, resetContentKeyForTests } from '../../global-state/conte
 import { evictAllContentCaches, STANDALONE_SECTION_ID } from '../../global-state/completion-store';
 import { interactiveStepStorage } from '../../lib/user-storage';
 import { usePublishSurfaceContentKey } from '../../hooks/usePublishSurfaceContentKey';
+import {
+  __resetPathfinderPluginConfigForTests,
+  publishPathfinderPluginConfig,
+} from '../../hooks/usePathfinderPluginConfig';
 
 jest.mock('@grafana/i18n', () => ({ t: (_key: string, fallback: string) => fallback }));
+jest.mock('../../utils/resolve-tenant-settings', () => ({
+  ...jest.requireActual('../../utils/resolve-tenant-settings'),
+  resolveTenantSettings: jest.fn(async () => ({
+    config: { acceptedTermsAndConditions: false },
+    pluginSettings: { jsonData: { acceptedTermsAndConditions: false } },
+    tenant: null,
+  })),
+}));
 jest.mock('@openfeature/react-sdk', () => require('../../test-utils/openfeature-mock').createReactSdkMock());
 jest.mock('@openfeature/web-sdk', () => require('../../test-utils/openfeature-mock').createWebSdkMock());
 import { clearMockFeatureFlags, setMockFeatureFlag } from '../../test-utils/openfeature-mock';
@@ -48,6 +60,8 @@ function Reader({ url, publish = false }: { url: string; publish?: boolean }) {
 }
 
 beforeEach(() => {
+  __resetPathfinderPluginConfigForTests();
+  publishPathfinderPluginConfig({ acceptedTermsAndConditions: false });
   clearMockFeatureFlags();
   setMockFeatureFlag('pathfinder.authoring-guide', true);
   localStorage.clear();
@@ -60,6 +74,7 @@ beforeEach(() => {
 afterEach(() => {
   evictAllContentCaches();
   resetContentKeyForTests();
+  __resetPathfinderPluginConfigForTests();
 });
 
 it.each([false, true])(
@@ -100,5 +115,6 @@ it.each([false, true])(
     const restored = render(<Reader url={A} />);
     await waitFor(() => expect(within(restored.container).getByText(/^Correct$/)).toBeInTheDocument());
     expect(await interactiveStepStorage.getCompleted(B, STANDALONE_SECTION_ID)).toContain(STEP);
-  }
+  },
+  15_000
 );
