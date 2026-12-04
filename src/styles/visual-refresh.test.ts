@@ -5,7 +5,24 @@ import { getContainerStyles as docsContainer } from './docs-panel.styles';
 import { getInteractiveStyles } from './interactive.styles';
 import { journeyContentHtml, docsContentHtml } from './content-html.styles';
 
-const rules = (className: string) => cache.registered[className];
+const rules = (classNames: string) =>
+  classNames
+    .split(' ')
+    .map((name) => cache.registered[name])
+    .join('');
+
+it('uses the available body typography for interactive guide styles', () => {
+  const theme = createTheme();
+  theme.typography.sm = { ...theme.typography.sm, fontSize: '13px' };
+  Object.assign(theme.typography, { bodySmall: { ...theme.typography.sm, fontSize: '11px' } });
+
+  expect(rules(getInteractiveStyles(theme))).toMatch(/\.code-block-pre\{[^}]*font-size:13px/);
+
+  Reflect.deleteProperty(theme.typography, 'sm');
+  Reflect.deleteProperty(theme.typography, 'base');
+
+  expect(rules(getInteractiveStyles(theme))).toMatch(/\.code-block-pre\{[^}]*font-size:11px/);
+});
 
 describe.each(['dark', 'light'] as const)('visual refresh in %s mode', (mode) => {
   const theme = createTheme({ colors: { mode } });

@@ -8,11 +8,12 @@ import { GuideLoadTelemetryContext, GuideRenderBoundary } from './GuideRenderBou
 import { finishGuideLoad, pauseGuideLoad, resumeGuideLoad } from '../../lib/telemetry/guide-load';
 import { useIsAlignmentPaused } from '../../global-state/alignment-pending-context';
 import React, { useRef, useEffect, useLayoutEffect, useMemo, useState, useCallback, useSyncExternalStore } from 'react';
-import { css } from '@emotion/css';
+import { css, cx } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
-import { TabsBar, Tab, TabContent, Badge, Tooltip, LoadingPlaceholder, Button, useStyles2 } from '@grafana/ui';
+import { TabsBar, Tab, TabContent, Badge, Tooltip, LoadingPlaceholder, Button, Icon, useStyles2 } from '@grafana/ui';
 import { getSelectionStyles } from './content-renderer.styles';
-import { journeyContentHtml, docsContentHtml } from '../../styles/content-html.styles';
+import { getMilestoneScrollKey, useMilestoneScroll } from './useMilestoneScroll';
+import { getContentHtmlClass, guideArticleHeadings } from '../../styles/content-html.styles';
 import { getTypographyVariant } from '../../styles/typography-compat';
 
 import { RawContent, ContentParseResult, GuideCountingSource, Milestone } from '../../types/content.types';
@@ -193,7 +194,10 @@ function recordCompletion(
 
 interface ContentRendererProps {
   fullPageOverview?: boolean;
+  panelOverviewActions?: React.ReactNode;
+  showGeneratedTitle?: boolean;
   content: RawContent;
+  milestoneScrollReader?: string;
   onContentReady?: () => void;
   completion: ContentRendererCompletion;
   /**
@@ -244,7 +248,10 @@ const COMPLETION_SETTLE_MS = 200;
 
 const ContentRendererInner = React.memo(function ContentRendererInner({
   fullPageOverview = false,
+  panelOverviewActions,
+  showGeneratedTitle = true,
   content,
+  milestoneScrollReader,
   onContentReady,
   completion,
   onContinueToNextMilestone,
@@ -563,19 +570,6 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
     return guideContent;
   }, [content]);
 
-  // Handle fragment scrolling after content renders
-  useEffect(() => {
-    if (content.hashFragment && activeRef.current) {
-      // Wait for content to fully render before scrolling
-      const timer = setTimeout(() => {
-        scrollToFragment(content.hashFragment!, activeRef.current!);
-      }, 100);
-      return () => clearTimeout(timer);
-    }
-    return undefined;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [processedContent, content.hashFragment]);
-
   const guideId = useMemo(() => getGuideResponseId(content.url, window.location.origin), [content.url]);
 
   // Mirror this guide for compatibility callers outside the scoped provider.
@@ -618,6 +612,15 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
     onContentReadyRef.current = onContentReady;
   }, [onContentReady]);
   const [readyFor, setReadyFor] = useState<{ url: string; contentKey: string } | null>(null);
+  const contentReady = readyFor?.url === content.url;
+  const restorePendingScroll = useMilestoneScroll(
+    activeRef,
+    milestoneScrollReader,
+    getMilestoneScrollKey(content),
+    contentReady ? content.hashFragment : undefined,
+    scrollToFragment,
+    contentReady
+  );
   const handleContentReady = useCallback(() => {
     if (contentReadyAtRef.current?.url !== content.url) {
       contentReadyAtRef.current = { url: content.url, at: Date.now() };
@@ -645,6 +648,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
     isCoverPage && journey?.milestones.length
       ? {
           fullPage: fullPageOverview,
+          panelActions: panelOverviewActions,
           organization,
           estimatedMinutes:
             typeof packageManifest?.estimatedMinutes === 'number' ? packageManifest.estimatedMinutes : undefined,
@@ -765,14 +769,16 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
                 countingSource={content.countingSource}
                 contentType={content.type}
                 baseUrl={content.url}
-                title={content.metadata.title}
+                title={showGeneratedTitle ? content.metadata.title : undefined}
                 isNativeJson={content.isNativeJson ?? false}
                 onContentReady={handleContentReady}
+                onLayoutReady={restorePendingScroll}
                 activeRef={activeRef}
                 className={className}
                 selectionState={selectionState}
                 documentContext={documentContext}
                 beforeContent={beforeContent}
+                isCoverPage={isCoverPage}
                 coverTocSuppliesTitle={Boolean(pathContents)}
                 overview={overview}
                 afterContent={afterContent}
@@ -799,14 +805,16 @@ interface ContentWithVariablesProps {
   countingSource?: GuideCountingSource;
   contentType: 'learning-journey' | 'single-doc' | 'interactive';
   baseUrl: string;
-  title: string;
+  title?: string;
   isNativeJson: boolean;
   onContentReady?: () => void;
+  onLayoutReady: () => void;
   activeRef: React.RefObject<HTMLDivElement | null>;
   className?: string;
   selectionState: TextSelectionState;
   documentContext: ReturnType<typeof buildDocumentContext>;
   beforeContent?: React.ReactNode;
+  isCoverPage: boolean;
   coverTocSuppliesTitle: boolean;
   overview?: LearningPathOverview;
   afterContent?: React.ReactNode;
@@ -822,11 +830,13 @@ function ContentWithVariables({
   title,
   isNativeJson,
   onContentReady,
+  onLayoutReady,
   activeRef,
   className,
   selectionState,
   documentContext,
   beforeContent,
+  isCoverPage,
   coverTocSuppliesTitle,
   overview,
   afterContent,
@@ -891,21 +901,27 @@ function ContentWithVariables({
     font-size: 28px;
     font-weight: 500;
     line-height: 1.3;
-    margin: 0 0 24px 0;
     padding: 0;
     color: inherit;
+
+    && {
+      margin: 0 0 ${isCoverPage ? 24 : 12}px;
+    }
   `;
 
   const overviewArticleClassName = overview
-    ? contentType === 'learning-journey'
-      ? overviewArticleStyles.journey
-      : overviewArticleStyles.docs
+    ? cx(
+        contentType === 'learning-journey' ? overviewArticleStyles.journey : overviewArticleStyles.docs,
+        overview.path.panelActions !== undefined && overviewArticleStyles.panel
+      )
     : undefined;
 
   return (
     <div
       ref={activeRef}
       data-guide-content-root="true"
+      data-guide-admonitions={contentType !== 'single-doc' || undefined}
+      data-journey-cover-page={isCoverPage || undefined}
       className={`${className} ${selectionStyle}`}
       data-pathfinder-content="true"
       onClick={handleContentClick}
@@ -925,6 +941,7 @@ function ContentWithVariables({
         contentType={contentType}
         baseUrl={baseUrl}
         onReady={onContentReady}
+        onLayoutReady={onLayoutReady}
         responses={responses}
         responsesLoading={responsesLoading}
         fullScreenFallbackLocation={fullScreenFallbackLocation}
@@ -952,6 +969,7 @@ interface ContentProcessorProps {
   theme?: GrafanaTheme2;
   baseUrl: string;
   onReady?: () => void;
+  onLayoutReady: () => void;
   /** User responses for variable substitution at render time */
   responses: Record<string, unknown>;
   responsesLoading: boolean;
@@ -1006,6 +1024,7 @@ function ContentProcessor({
   overviewArticleClassName,
   overview,
   onReady,
+  onLayoutReady,
 }: ContentProcessorProps) {
   const ref = useRef<HTMLDivElement>(null);
   const loadContext = React.useContext(GuideLoadTelemetryContext);
@@ -1195,6 +1214,26 @@ function ContentProcessor({
   const parseResult = currentSnippetOverlay?.result ?? baseParseResult;
   const isResolvingSnippets = guideWithSnippetRefs !== null && !overlayMatchesCurrent;
 
+  useLayoutEffect(() => {
+    const article = ref.current;
+    if (!article) {
+      return;
+    }
+
+    let previousLevel = 6;
+    for (const heading of article.querySelectorAll(guideArticleHeadings)) {
+      const level = Number(heading.tagName.slice(1));
+      heading.toggleAttribute('data-guide-subheading', level > previousLevel);
+      previousLevel = level;
+    }
+  }, [parseResult]);
+
+  useLayoutEffect(() => {
+    if (!isResolvingSnippets && !alignmentPaused && parseResult.isValid && parseResult.data?.elements.length) {
+      onLayoutReady();
+    }
+  }, [alignmentPaused, isResolvingSnippets, onLayoutReady, parseResult]);
+
   const readyReported = useRef<string | null>(null);
   useEffect(() => {
     if (isResolvingSnippets || alignmentPaused || readyReported.current === overlayKey) {
@@ -1304,7 +1343,7 @@ function ContentProcessor({
   const hasBadges = overview && getCourseCompletionBadges(overview.path).length > 0;
   const renderContent = (children: React.ReactNode) => {
     const article = (
-      <div ref={ref} className={overviewArticleClassName}>
+      <div ref={ref} className={overviewArticleClassName} data-guide-article="true">
         {hasOverviewContent && (
           <h2 className="course-about-heading">{t('coverPage.aboutThisPath', 'About this path')}</h2>
         )}
@@ -1645,6 +1684,25 @@ interface StandaloneGroupInfo {
 interface DocumentLayoutInfo {
   standaloneGroupMap: Map<number, StandaloneGroupInfo>;
   totalStandaloneSteps: number;
+}
+
+const guideAdmonitions = [
+  { className: 'admonition-tip', tone: 'success', icon: 'lightbulb-alt' },
+  { className: 'admonition-note', tone: 'info', icon: 'info-circle' },
+  { className: 'admonition-warning', tone: 'warning', icon: 'exclamation-triangle' },
+  { className: 'admonition-caution', tone: 'warning', icon: 'exclamation-triangle' },
+] as const;
+
+function getGuideAdmonition(element: ParsedElement) {
+  if (
+    element.type !== 'div' ||
+    typeof element.props.className !== 'string' ||
+    !element.children.some((child) => typeof child !== 'string' && child.type === 'blockquote')
+  ) {
+    return undefined;
+  }
+  const classes = element.props.className.split(/\s+/);
+  return guideAdmonitions.find(({ className }) => classes.includes(className));
 }
 
 function renderParsedElement(
@@ -2208,11 +2266,32 @@ function renderParsedElement(
           })
           .filter((child: React.ReactNode) => child !== null);
 
-        return React.createElement(
-          element.type,
-          { key, ...element.props },
-          ...(children && children.length > 0 ? children : [])
+        const admonition = getGuideAdmonition(element);
+        const icon = admonition && (
+          <span key="admonition-icon" className="guide-admonition-icon" aria-hidden="true">
+            <Icon name={admonition.icon} size="lg" />
+          </span>
         );
+        const rendered = React.createElement(
+          element.type,
+          { key, ...element.props, 'data-guide-admonition': admonition?.tone },
+          ...(icon ? [icon] : []),
+          ...(children ?? [])
+        );
+        if (element.type === 'table') {
+          return (
+            <div
+              key={key}
+              className="guide-table-scroll"
+              role="region"
+              tabIndex={0}
+              aria-label={t('contentRenderer.scrollableTable', 'Scrollable table')}
+            >
+              {rendered}
+            </div>
+          );
+        }
+        return rendered;
       }
   }
 }
@@ -2242,7 +2321,10 @@ const getOverviewArticleStyles = (theme: GrafanaTheme2) => {
     },
   };
   return {
-    journey: css(journeyContentHtml(theme), layout),
-    docs: css(docsContentHtml(theme), layout),
+    journey: css(getContentHtmlClass(theme, 'journey'), layout),
+    docs: css(getContentHtmlClass(theme, 'docs'), layout),
+    panel: css({
+      '&& > :last-child, && > :is(.markdown-block, .html-block):last-child > :last-child': { marginBottom: 0 },
+    }),
   };
 };

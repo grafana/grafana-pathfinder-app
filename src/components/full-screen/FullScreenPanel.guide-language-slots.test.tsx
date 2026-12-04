@@ -28,11 +28,20 @@ jest.mock('@grafana/scenes', () => ({
 
 jest.mock('@grafana/ui', () => ({
   useStyles2: () => ({}),
-  useTheme2: () => ({}),
+  useTheme2: () => ({ typography: { body: {}, bodySmall: {} } }),
   IconButton: () => null,
+  Text: ({
+    element: Element = 'p',
+    variant,
+    children,
+  }: {
+    element?: 'p' | 'h1';
+    variant?: string;
+    children: React.ReactNode;
+  }) => <Element data-variant={variant}>{children}</Element>,
 }));
 
-const mockTab = {
+let mockTab = {
   id: 'tab-1',
   title: 'My guide',
   type: 'docs',
@@ -86,7 +95,6 @@ jest.mock('../docs-panel/link-handler.hook', () => ({ useLinkClickHandler: jest.
 jest.mock('../../hooks', () => ({
   useGuideProgressState: () => ({ hasInteractiveProgress: false, progressKey: null }),
   useAutoLaunchTutorial: jest.fn(),
-  useStepProgressFromEvents: () => undefined,
   usePublishSurfaceContentKey: jest.fn(),
 }));
 jest.mock('../../utils/experiments/interactive-learning-banner', () => ({
@@ -100,12 +108,22 @@ jest.mock('../../lib/analytics', () => ({ reportAppInteraction: jest.fn(), UserI
 jest.mock('../../lib/telemetry/surface', () => ({ reportPathfinderSurface: jest.fn() }));
 
 jest.mock('../../docs-retrieval', () => ({
-  resolveActiveMilestoneSequence: () => undefined,
+  resolveActiveMilestoneSequence: jest.requireActual('../../docs-retrieval/active-milestone-sequence')
+    .resolveActiveMilestoneSequence,
+  resolveActiveMilestoneToolbarContext: jest.requireActual('../../docs-retrieval/active-milestone-sequence')
+    .resolveActiveMilestoneToolbarContext,
   isJourneyCoverPage: () => false,
 }));
-jest.mock('../content-renderer/content-renderer', () => ({ ContentRenderer: () => null }));
+jest.mock('../content-renderer/content-renderer', () => ({
+  ContentRenderer: ({ showGeneratedTitle }: { showGeneratedTitle?: boolean }) => (
+    <div data-testid="guide-content" data-show-generated-title={showGeneratedTitle} />
+  ),
+}));
+jest.mock('../reader-assistant/ReaderAssistant', () => ({ ReaderAssistant: () => <button>Ask Assistant</button> }));
 jest.mock('../InteractiveLearningBanner', () => ({ InteractiveLearningBanner: () => null }));
-jest.mock('../guide-progress', () => ({ GuideProgressBar: () => null }));
+jest.mock('../guide-progress', () => ({
+  GuideProgressBar: ({ inToolbar }: { inToolbar?: boolean }) => <div role="progressbar" data-in-toolbar={inToolbar} />,
+}));
 
 jest.mock('../guide-language', () => ({
   GuideLanguageSlot: ({ guideUrl }: { guideUrl?: string }) => (
@@ -127,7 +145,39 @@ describe('FullScreenPanel guide language slots', () => {
 
     expect(screen.getByTestId('guide-language-slot')).toHaveAttribute('data-guide-url', mockTab.baseUrl);
     expect(screen.getByTestId('translation-notice-slot')).toHaveAttribute('data-guide-url', mockTab.baseUrl);
+    expect(screen.getByRole('heading', { level: 1, name: 'Remote guide' })).toHaveAttribute('data-variant', 'body');
+    expect(screen.queryByText(mockTab.title)).not.toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('data-in-toolbar', 'true');
+    expect(screen.getByTestId('guide-content')).toHaveAttribute('data-show-generated-title', 'false');
+    expect(screen.getByRole('button', { name: 'Ask Assistant' })).toBeInTheDocument();
   });
+});
+
+it('uses the full-screen path toolbar for the native lesson title', async () => {
+  const originalTab = mockTab;
+  const content = {
+    ...mockTab.content,
+    type: 'learning-journey',
+    isNativeJson: true,
+    metadata: {
+      ...mockTab.content.metadata,
+      learningJourney: {
+        baseUrl: 'https://example.com/course',
+        currentMilestone: 1,
+        milestones: [{ number: 1, title: 'Remote guide', url: mockTab.content.url, isActive: true }],
+      },
+    },
+  };
+  mockTab = { ...mockTab, type: 'learning-journey', content };
+
+  try {
+    render(<Renderer model={{}} />);
+    await act(async () => {});
+    expect(screen.getByTestId('guide-content')).toHaveAttribute('data-show-generated-title', 'false');
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  } finally {
+    mockTab = originalTab;
+  }
 });
 
 describe('FullScreenPanel course breadcrumb', () => {

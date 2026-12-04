@@ -1,30 +1,11 @@
-/**
- * Learning-journey milestone toolbar — the consolidated header shown above
- * journey content: nav arrows flanking a title, a "Milestone X of Y"
- * subtitle, a segmented per-milestone progress bar, and a kebab menu for
- * Open / Reset guide / Pop out (or Dock) / Full screen.
- *
- * Why this exists: ~130 lines of identical JSX previously lived in both
- * the sidebar (`docs-panel.tsx`) and the fullscreen panel
- * (`FullScreenPanel.tsx`). Drift between the two copies has produced real
- * bugs (e.g. analytics inconsistencies, missing reset-guide flow on one
- * surface). Centralizing here keeps milestone navigation behavior identical
- * across surfaces and gives us one place to evolve future actions.
- *
- * Surface-specific bits stay in props:
- * - `surface` controls the analytics `interaction_location` for "Open".
- *
- * The kebab uses `usePanelModeControls()` directly rather than taking a
- * consumer-injected slot, so Pop out/Dock and Full screen are correct on
- * all three surfaces (sidebar, fullscreen, floating) for free — including
- * surfaces that previously had no way to change panel mode from here.
- */
-
-import React, { useSyncExternalStore } from 'react';
-import { Button, Dropdown, Menu, useStyles2 } from '@grafana/ui';
+import React from 'react';
+import { IconButton, Tooltip, useStyles2 } from '@grafana/ui';
 import { t } from '@grafana/i18n';
 
-import { SegmentedProgressBar, type ProgressSegmentState } from '../../LearningPaths/SegmentedProgressBar';
+import { PathLessonHeader } from '../../LearningPaths/PathLessonHeader';
+import { ReaderAssistantIconButton } from '../../reader-assistant/ReaderAssistant';
+import { useIsAssistantAvailable } from '../../../integrations/assistant-integration/assistant-dev-mode';
+import { usePathLessonProgress } from '../../LearningPaths/PathLessonProgressBar';
 
 import {
   reportAppInteraction,
@@ -33,13 +14,7 @@ import {
   tabTypeToContentType,
   AnalyticsLinkType,
 } from '../../../lib/analytics';
-import {
-  journeyMilestonePercentages,
-  percentagesToProgress,
-  resolveActiveMilestoneToolbarContext,
-} from '../../../docs-retrieval';
-import { getGuideProgressRevision, subscribeGuideProgressRevision } from '../../../global-state/progress-events';
-import { usePanelModeControls } from '../../../global-state/use-panel-mode';
+import { percentagesToProgress, resolveActiveMilestoneToolbarContext } from '../../../docs-retrieval';
 import { getMilestoneStyles } from '../../../styles/docs-panel.styles';
 import { testIds } from '../../../constants/testIds';
 import type { LearningJourneyTab } from '../../../types/content-panel.types';
@@ -48,6 +23,7 @@ import { cleanDocsUrl } from '../utils';
 import { usePathfinderPluginConfig } from '../../../hooks';
 import { parseUrlSafely } from '../../../security';
 import { pickControllerTabOpenAction } from '../utils/controller-tab-open-action';
+import { ReaderActionsMenu } from './ReaderActionsMenu';
 
 export type MilestoneToolbarSurface = 'sidebar' | 'fullscreen' | 'floating';
 
@@ -60,6 +36,7 @@ export interface LearningJourneyMilestoneToolbarProps {
    * sidebar from fullscreen interactions.
    */
   surface: MilestoneToolbarSurface;
+  actionsOnly?: boolean;
   /**
    * From `useGuideProgressState`. Drives the visibility of the
    * "Reset guide" button.
@@ -73,8 +50,6 @@ export interface LearningJourneyMilestoneToolbarProps {
    * must stay aligned with the parent's lifecycle).
    */
   onResetGuide: (progressKey: string, tab: LearningJourneyTab) => Promise<void> | void;
-  /** Hides the kebab menu in space-constrained layouts (the floating panel's compact header). */
-  compact?: boolean;
 }
 
 /**
@@ -86,38 +61,38 @@ export function LearningJourneyMilestoneToolbar({
   panel,
   activeTab,
   surface,
+  actionsOnly = false,
   hasInteractiveProgress,
   progressKey,
   onResetGuide,
-  compact = false,
 }: LearningJourneyMilestoneToolbarProps) {
-  const styles = useStyles2(getMilestoneStyles);
+  const styles = useStyles2(getMilestoneStyles, surface);
+  const assistantAvailable = useIsAssistantAvailable();
   const { config: pluginConfig } = usePathfinderPluginConfig();
-  const { panelMode, handleTogglePanelMode, handleGoFullScreen } = usePanelModeControls();
-  // The segments below read each milestone's percentage out of storage, so the
-  // store's announcement is what keeps them from painting a stale fill.
-  useSyncExternalStore(subscribeGuideProgressRevision, getGuideProgressRevision, getGuideProgressRevision);
-
   // Scoped to whichever sequence the reader actually navigated through —
   // base Foundations or their active Path Track (`activeTab.activeTrackId`/
   // `activeTrackMilestones`) — so a track-only guide (no `learningJourney` at
   // all) still gets nav/label/progress, and a guide that's a member of BOTH
   // sequences shows the one the reader is actually in rather than always the
   // base sequence. See `resolveActiveMilestoneToolbarContext`.
-  const activeMilestoneContext = activeTab.content
-    ? resolveActiveMilestoneToolbarContext(activeTab.content, activeTab.activeTrackId, activeTab.activeTrackMilestones)
-    : null;
-  const showMilestoneProgress = activeTab.type === 'learning-journey' && Boolean(activeMilestoneContext);
+  const activeMilestoneContext =
+    activeTab.type === 'learning-journey' && activeTab.content
+      ? resolveActiveMilestoneToolbarContext(
+          activeTab.content,
+          activeTab.activeTrackId,
+          activeTab.activeTrackMilestones
+        )
+      : null;
+  const progress = usePathLessonProgress(activeMilestoneContext);
 
-  if (!showMilestoneProgress || !activeMilestoneContext) {
+  if (!activeMilestoneContext) {
     return null;
   }
 
-  const milestonePercentages = journeyMilestonePercentages(
-    activeMilestoneContext.baseUrl,
-    activeMilestoneContext.milestones
-  );
-  const completionPercentage = percentagesToProgress(milestonePercentages);
+  const currentTitle =
+    activeMilestoneContext.milestones.find(({ number }) => number === activeMilestoneContext.currentMilestone)?.title ||
+    activeTab.title;
+  const completionPercentage = percentagesToProgress(progress.percentages);
 
   const handlePrev = () => {
     // Log the destination milestone (where the user is heading TO), not the
@@ -209,123 +184,71 @@ export function LearningJourneyMilestoneToolbar({
     }
   };
 
-  const controllerAction = pickControllerTabOpenAction(activeMilestoneContext.baseUrl, activeTab.type, {
+  const { createControllerUrl } = pickControllerTabOpenAction(activeMilestoneContext.baseUrl, activeTab.type, {
     milestoneUrl: currentMs?.url,
     trackId: activeTab.activeTrackId,
   });
-  const kebabMenu = (
-    <Menu>
-      {pluginConfig.enableTwoTabController && controllerAction.createControllerUrl && (
-        <Menu.Item
-          label={t('docsPanel.openControllerInNewTab', 'Open in interactive window')}
-          icon="external-link-alt"
-          testId={testIds.docsPanel.openControllerTabButton}
-          onClick={() => window.open(controllerAction.createControllerUrl!(), '_blank', 'noopener,noreferrer')}
-        />
-      )}
-      {externalUrl && <Menu.Item label={t('docsPanel.open', 'Open')} icon="external-link-alt" onClick={handleOpen} />}
-      {showReset && (
-        <Menu.Item
-          label={t('docsPanel.resetGuide', 'Reset guide')}
-          icon="history-alt"
-          testId={testIds.docsPanel.resetGuideButton}
-          onClick={handleReset}
-        />
-      )}
-      {(externalUrl || showReset) && <Menu.Divider />}
-      <Menu.Item
-        label={panelMode === 'sidebar' ? t('docsPanel.popOut', 'Pop out') : t('docsPanel.dock', 'Dock')}
-        ariaLabel={panelMode === 'sidebar' ? 'Pop out to floating panel' : 'Dock guide'}
-        icon={panelMode === 'sidebar' ? 'corner-up-right' : 'corner-down-right-alt'}
-        onClick={handleTogglePanelMode}
-        testId={testIds.docsPanel.popOutButton}
-      />
-      {panelMode !== 'fullscreen' && (
-        <Menu.Item
-          label={t('docsPanel.fullScreen', 'Full screen')}
-          ariaLabel="Open in full screen"
-          icon="expand-arrows"
-          onClick={handleGoFullScreen}
-          testId={testIds.docsPanel.fullScreenButton}
-        />
-      )}
-    </Menu>
-  );
-
-  // Fill comes from the shared calculation (docs/design/COMPLETION-MODEL.md,
-  // decision 4), the same numbers the journey percentage is the mean of, so a
-  // reader who only pages forward leaves the segments behind them unfilled.
-  // The label and the current-position highlight stay navigation-derived.
-  const completedMilestoneNumbers = new Set(
-    milestonePercentages.filter(({ percent }) => percent === 100).map(({ milestone }) => milestone.number)
-  );
-
-  const segments: ProgressSegmentState[] = Array.from({ length: activeMilestoneContext.totalMilestones }, (_, i) => {
-    const number = i + 1;
-    if (number === activeMilestoneContext.currentMilestone) {
-      return 'current';
-    }
-    return completedMilestoneNumbers.has(number) ? 'done' : 'upcoming';
-  });
+  const openController = pluginConfig.enableTwoTabController && createControllerUrl;
+  const showPanelModeActions = surface !== 'floating';
+  const showMenu = showPanelModeActions || (actionsOnly && Boolean(externalUrl || openController || showReset));
+  const isLesson = activeMilestoneContext.currentMilestone !== 0;
+  const showModuleNavigation = isLesson || !activeTab.content?.metadata.learningJourney?.milestones.length;
+  const previousDisabled = activeTab.isLoading || !panel.canNavigatePrevious();
+  const nextDisabled = activeTab.isLoading || !panel.canNavigateNext();
 
   return (
-    <div className={styles.milestoneProgress}>
-      <div className={styles.progressInfo}>
-        <div className={styles.progressHeader}>
-          <Button
-            icon="arrow-left"
-            size="md"
-            variant="primary"
-            aria-label={t('docsPanel.previousMilestone', 'Previous milestone')}
-            onClick={handlePrev}
-            tooltip={t('docsPanel.previousMilestoneTooltip', 'Previous milestone (Alt + ←)')}
-            tooltipPlacement="top"
-            disabled={!panel.canNavigatePrevious() || activeTab.isLoading}
-            data-testid={testIds.docsPanel.previousMilestoneButton}
-          />
-          <div className={styles.titleBlock}>
-            <div className={styles.milestoneTitle} title={activeTab.title}>
-              {activeTab.title}
-            </div>
-            <div className={styles.milestoneSubtitle}>
-              {activeMilestoneContext.currentMilestone === 0
-                ? t('docsPanel.milestoneIntroduction', 'Introduction ({{total}} milestones)', {
-                    total: activeMilestoneContext.totalMilestones,
-                  })
-                : t('docsPanel.milestoneProgress', 'Milestone {{current}} of {{total}}', {
-                    current: activeMilestoneContext.currentMilestone,
-                    total: activeMilestoneContext.totalMilestones,
-                  })}
-            </div>
-          </div>
-          <Button
-            icon="arrow-right"
-            size="md"
-            variant="primary"
-            aria-label={t('docsPanel.nextMilestone', 'Next milestone')}
-            onClick={handleNext}
-            tooltip={t('docsPanel.nextMilestoneTooltip', 'Next milestone (Alt + →)')}
-            tooltipPlacement="top"
-            disabled={!panel.canNavigateNext() || activeTab.isLoading}
-            data-testid={testIds.docsPanel.nextMilestoneButton}
-          />
-          {!compact && (
-            <Dropdown overlay={kebabMenu} placement="bottom-end">
-              <Button
-                variant="secondary"
-                size="md"
-                icon="ellipsis-v"
-                tooltip={t('docsPanel.moreActions', 'More actions')}
-                aria-label={t('docsPanel.moreActions', 'More actions')}
-                data-testid={testIds.docsPanel.milestoneMoreActionsButton}
-              />
-            </Dropdown>
+    <PathLessonHeader
+      className={actionsOnly ? undefined : styles.milestoneProgress}
+      title={actionsOnly ? undefined : currentTitle}
+      titleElement={isLesson && activeTab.content?.isNativeJson ? 'h1' : undefined}
+      progress={progress}
+      showProgressBar={isLesson && !actionsOnly}
+      actions={
+        <>
+          {showModuleNavigation && (
+            <>
+              <Tooltip
+                content={t('docsPanel.previousMilestoneTooltip', 'Previous milestone (Alt + ←)')}
+                placement="top"
+              >
+                <IconButton
+                  name={isLesson ? 'angle-left' : 'arrow-left'}
+                  size="md"
+                  aria-label={t('docsPanel.previousMilestone', 'Previous milestone')}
+                  onClick={previousDisabled ? undefined : handlePrev}
+                  aria-disabled={previousDisabled || undefined}
+                  className={styles.milestoneNavButton}
+                  data-testid={testIds.docsPanel.previousMilestoneButton}
+                />
+              </Tooltip>
+              <Tooltip content={t('docsPanel.nextMilestoneTooltip', 'Next milestone (Alt + →)')} placement="top">
+                <IconButton
+                  name={isLesson ? 'angle-right' : 'arrow-right'}
+                  size="md"
+                  aria-label={t('docsPanel.nextMilestone', 'Next milestone')}
+                  onClick={nextDisabled ? undefined : handleNext}
+                  aria-disabled={nextDisabled || undefined}
+                  className={styles.milestoneNavButton}
+                  data-testid={testIds.docsPanel.nextMilestoneButton}
+                />
+              </Tooltip>
+            </>
           )}
-        </div>
-        <div className={styles.progressSegments}>
-          <SegmentedProgressBar segments={segments} />
-        </div>
-      </div>
-    </div>
+          {surface !== 'fullscreen' && assistantAvailable && activeTab.content && (
+            <ReaderAssistantIconButton content={activeTab.content} activeTab={activeTab} />
+          )}
+          {showMenu && (
+            <ReaderActionsMenu
+              showPanelModeActions={showPanelModeActions}
+              onOpen={externalUrl ? handleOpen : undefined}
+              onOpenController={
+                openController ? () => window.open(openController(), '_blank', 'noopener,noreferrer') : undefined
+              }
+              onReset={showReset ? handleReset : undefined}
+            />
+          )}
+        </>
+      }
+    />
   );
 }

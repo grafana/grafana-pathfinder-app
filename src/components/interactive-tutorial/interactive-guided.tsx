@@ -13,7 +13,7 @@ import React, {
   useRef,
   useSyncExternalStore,
 } from 'react';
-import { Button } from '@grafana/ui';
+import { Button, Icon } from '@grafana/ui';
 import { getAppEvents } from '@grafana/runtime';
 
 import {
@@ -931,47 +931,51 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
           checker.explanation && (
             <div className={`interactive-guided-requirements${checker.isChecking ? ' rechecking' : ''}`}>
               <div className="interactive-guided-requirement-box">
-                <span className="interactive-guided-requirement-icon">👣</span>
+                <span className="interactive-notice-icon" aria-hidden="true">
+                  <Icon name="lock" size="md" />
+                </span>
                 <span id={`requirement-explanation-${renderedStepId}`} className="interactive-guided-requirement-text">
                   {checker.explanation}
                 </span>
                 {checker.isChecking && <span className="interactive-requirement-spinner">⟳</span>}
               </div>
-              <button
-                className="interactive-guided-fix-btn"
-                data-testid={
-                  checker.canFixRequirement
-                    ? testIds.interactive.requirementFixButton(renderedStepId)
-                    : testIds.interactive.requirementRetryButton(renderedStepId)
-                }
-                title={
-                  checker.canFixRequirement
-                    ? 'Apply the automatic fix for this requirement'
-                    : 'Check whether this requirement is now met'
-                }
-                aria-describedby={`requirement-explanation-${renderedStepId}`}
-                onClick={async () => {
-                  if (checker.canFixRequirement && checker.fixRequirement) {
-                    await checker.fixRequirement();
-                  } else {
-                    checker.checkStep();
+              <div className="interactive-step-requirement-buttons">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  data-testid={
+                    checker.canFixRequirement
+                      ? testIds.interactive.requirementFixButton(renderedStepId)
+                      : testIds.interactive.requirementRetryButton(renderedStepId)
                   }
-                }}
-              >
-                {checker.canFixRequirement ? 'Fix this' : 'Check again'}
-              </button>
-              {isEligibleForChecking && aiFixEnabled && checker.requiresDomElement && !checker.canFixRequirement && (
-                <AiFixButton
-                  className="interactive-guided-ai-fix-btn"
-                  testId={testIds.interactive.guidedAiFixButton(renderedStepId)}
-                  detail={{
-                    stepId: stepId ?? renderedStepId,
-                    renderedStepId,
-                    refTarget: firstActionRefTarget,
-                    action: firstActionTargetAction,
+                  title={
+                    checker.canFixRequirement
+                      ? 'Apply the automatic fix for this requirement'
+                      : 'Check whether this requirement is now met'
+                  }
+                  aria-describedby={`requirement-explanation-${renderedStepId}`}
+                  onClick={async () => {
+                    if (checker.canFixRequirement && checker.fixRequirement) {
+                      await checker.fixRequirement();
+                    } else {
+                      checker.checkStep();
+                    }
                   }}
-                />
-              )}
+                >
+                  {checker.canFixRequirement ? 'Fix this' : 'Check again'}
+                </Button>
+                {isEligibleForChecking && aiFixEnabled && checker.requiresDomElement && !checker.canFixRequirement && (
+                  <AiFixButton
+                    testId={testIds.interactive.guidedAiFixButton(renderedStepId)}
+                    detail={{
+                      stepId: stepId ?? renderedStepId,
+                      renderedStepId,
+                      refTarget: firstActionRefTarget,
+                      action: firstActionTargetAction,
+                    }}
+                  />
+                )}
+              </div>
             </div>
           )}
 
@@ -1041,7 +1045,9 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
         {uiState === 'error' && (
           <div className="interactive-guided-error" data-testid={testIds.interactive.errorMessage(renderedStepId)}>
             <div className="interactive-guided-error-box">
-              <span className="interactive-guided-error-icon">✕</span>
+              <span className="interactive-notice-icon" aria-hidden="true">
+                <Icon name="exclamation-triangle" size="md" />
+              </span>
               <div className="interactive-guided-error-content">
                 <span className="interactive-guided-error-title">Step {failedStepIndex + 1} didn&apos;t complete</span>
                 <span className="interactive-guided-error-detail">
@@ -1062,7 +1068,6 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
               </Button>
               {aiFixEnabled && failedStepIndex >= 0 && (
                 <AiFixButton
-                  className="interactive-guided-ai-fix-btn"
                   testId={testIds.interactive.guidedAiFixButton(`${renderedStepId}-runtime`)}
                   detail={{
                     stepId: stepId ?? renderedStepId,

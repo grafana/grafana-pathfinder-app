@@ -6,7 +6,7 @@ AI auto-heal is a separate feature that repairs failing interactive steps at run
 
 ## Full-page course questions
 
-`CourseAssistant` registers page context scoped to the full-screen route and updates it when the course, track, or lesson changes. Leaving the reader removes the registration.
+`ReaderAssistant` registers page context scoped to the full-screen route and updates it when the course, track, or lesson changes. Leaving the reader removes the registration.
 
 Context includes the path title and description, the selected altitude's outline, and up to 24,000 characters of the current lesson JSON. The context indicates when that content has been truncated. Clicking **Ask Assistant** opens Assistant with that context and fills in the editable question **What will I learn here?** for the learner to send.
 
