@@ -11,6 +11,13 @@ const pulseAnimation = keyframes`
   }
 `;
 
+/**
+ * The floating Assistant's shadow, Grafana's classic z3: black in dark mode, so the window lifts off the near-black
+ * page, where the refreshed z3, tinted the page color, barely shows.
+ */
+const floatingShadow = (theme: GrafanaTheme2) =>
+  `0 ${theme.spacing(1)} ${theme.spacing(3)} ${theme.isDark ? 'rgb(0, 0, 0)' : 'rgba(24, 27, 31, 0.18)'}`;
+
 export const getFloatingPanelStyles = (theme: GrafanaTheme2) => ({
   /** Outer container — fixed-positioned, draggable, resizable */
   panel: css({
@@ -19,23 +26,20 @@ export const getFloatingPanelStyles = (theme: GrafanaTheme2) => ({
     zIndex: INTERACTIVE_Z_INDEX.FLOATING_PANEL,
     display: 'flex',
     flexDirection: 'column',
-    backgroundColor: theme.colors.background.primary,
+    // The floating Assistant's fill: the page color, so cards in the guide read as raised on it.
+    backgroundColor: theme.colors.background.page,
     border: `1px solid ${theme.colors.border.weak}`,
     borderRadius: theme.shape.radius.lg,
-    boxShadow: theme.shadows.z3,
+    boxShadow: floatingShadow(theme),
     overflow: 'hidden',
     transition: 'box-shadow 300ms ease, border-color 300ms ease',
-
-    '&:hover': {
-      boxShadow: `${theme.shadows.z3}, 0 0 0 1px ${theme.colors.border.medium}`,
-    },
   }),
 
   /** Animated position transition used during highlight dodge */
   panelDodging: css({
     transition: 'left 200ms ease-out, top 200ms ease-out, box-shadow 300ms ease, border-color 300ms ease',
     borderColor: theme.colors.warning.border,
-    boxShadow: `${theme.shadows.z3}, 0 0 6px ${theme.colors.warning.transparent}`,
+    boxShadow: `${floatingShadow(theme)}, 0 0 6px ${theme.colors.warning.transparent}`,
   }),
 
   /** Header bar — drag handle */
@@ -46,7 +50,7 @@ export const getFloatingPanelStyles = (theme: GrafanaTheme2) => ({
     boxSizing: 'content-box',
     minHeight: theme.spacing(4.5),
     padding: theme.spacing(0, 1),
-    backgroundColor: theme.colors.background.primary,
+    backgroundColor: theme.colors.background.page,
     borderBottom: `1px solid ${theme.colors.border.weak}`,
     cursor: 'grab',
     userSelect: 'none',
@@ -54,6 +58,21 @@ export const getFloatingPanelStyles = (theme: GrafanaTheme2) => ({
 
     '&:active': {
       cursor: 'grabbing',
+    },
+  }),
+
+  /** Divider between the guide's actions and the window's own controls, as in the floating Assistant */
+  separator: css({
+    width: 1,
+    height: 20,
+    flexShrink: 0,
+    backgroundColor: theme.colors.border.weak,
+  }),
+
+  /** Grafana has no window-minimize glyph; lowering its centered minus makes it read as "_", as the Assistant's does */
+  minimizeIcon: css({
+    '& svg': {
+      transform: `translateY(${theme.spacing(0.5)})`,
     },
   }),
 
@@ -66,7 +85,8 @@ export const getFloatingPanelStyles = (theme: GrafanaTheme2) => ({
     whiteSpace: 'nowrap',
     fontSize: theme.typography.bodySmall.fontSize,
     fontWeight: theme.typography.fontWeightMedium,
-    color: theme.colors.text.primary,
+    // Secondary, as the floating Assistant's conversation name: the window's label, not the guide's heading.
+    color: theme.colors.text.secondary,
   }),
 
   /** Step counter badge */
@@ -81,8 +101,12 @@ export const getFloatingPanelStyles = (theme: GrafanaTheme2) => ({
   headerActions: css({
     display: 'flex',
     alignItems: 'center',
-    gap: theme.spacing(0.5),
+    // The floating Assistant's spacing; the gap replaces IconButton's trailing margin so the gaps stay even.
+    gap: theme.spacing(1.25),
     flexShrink: 0,
+    '& > button': {
+      margin: 0,
+    },
   }),
 
   /** Scrollable content area */

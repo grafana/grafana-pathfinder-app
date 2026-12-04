@@ -30,6 +30,7 @@ jest.mock('@grafana/ui', () => ({
   useStyles2: () => ({}),
   useTheme2: () => ({ typography: { body: {}, bodySmall: {} } }),
   IconButton: () => null,
+  Tooltip: ({ children }: { children: React.ReactNode }) => children,
   Text: ({
     element: Element = 'p',
     variant,

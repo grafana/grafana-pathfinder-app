@@ -6,6 +6,7 @@ import { copyTextToClipboard } from '../../lib/clipboard';
 import { testIds } from '../../constants/testIds';
 import type { ReaderPosition } from '../../types/cross-tab.types';
 import { buildPathfinderShareUrl } from '../../utils/pathfinder-search-params';
+import { LayoutButton, PanelFloatingIcon } from '../layout-button';
 import { getFullScreenStyles } from './full-screen.styles';
 
 export interface FullScreenLayoutProps {
@@ -161,12 +162,10 @@ export function FullScreenLayout({
               />
             )}
             {onGoFloating && hasActiveGuide && (
-              <IconButton
-                name="corner-up-right"
-                size="md"
-                tooltip="Pop out to floating panel"
+              <LayoutButton
+                label="Pop out to floating panel"
+                icon={PanelFloatingIcon}
                 onClick={onGoFloating}
-                aria-label="Pop out to floating panel"
                 data-testid={testIds.fullScreenMode.goFloatingButton}
               />
             )}

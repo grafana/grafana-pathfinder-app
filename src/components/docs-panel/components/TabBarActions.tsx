@@ -1,12 +1,14 @@
 /**
  * Tab bar actions component for docs-panel.
  * Contains My learning, the overflow menu (kiosk when enabled, feedback,
- * settings, optional Refresh (dev), Create guide, Dev tools), plus close.
+ * settings, optional Refresh (dev), Create guide, Dev tools), then, after a divider,
+ * the layout controls (pop out, full screen) and close, as in the docked Assistant.
  */
 
 import React, { useState, useEffect } from 'react';
 import { css } from '@emotion/css';
-import { IconButton, Dropdown, Menu, Tooltip, Badge } from '@grafana/ui';
+import { IconButton, Dropdown, Menu, Tooltip, Badge, useStyles2 } from '@grafana/ui';
+import { GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config, getAppEvents, locationService } from '@grafana/runtime';
 import {
@@ -26,12 +28,26 @@ import { usePrivateGuideCopy } from '../hooks/usePrivateGuideCopy';
 import type { LearningJourneyTab } from '../../../types/content-panel.types';
 import { useIsAssistantAvailable } from '../../../integrations/assistant-integration';
 import { buildSidebarGuideLink } from '../../../utils/guide-share-link';
+import { LayoutButton, PanelFloatingIcon } from '../../layout-button';
 import { CustomizeGuideModal } from './CustomizeGuideModal';
 
 const previewMenuItemClass = css({
   flexDirection: 'row',
   alignItems: 'center',
   justifyContent: 'space-between',
+});
+
+// As in the docked Assistant's top bar, a divider sets the window's own controls apart from the panel's actions.
+const getStyles = (theme: GrafanaTheme2) => ({
+  separator: css({
+    width: 1,
+    height: 20,
+    flexShrink: 0,
+    backgroundColor: theme.colors.border.weak,
+    // The ellipsis glyph sits inside its box, so the divider after it moves closer to look evenly spaced.
+    marginLeft: theme.spacing(-0.5),
+    marginRight: theme.spacing(0.25),
+  }),
 });
 
 function PreviewBadge() {
@@ -55,7 +71,7 @@ export interface TabBarActionsProps {
   onOpenDevToolsTab?: () => void;
 }
 
-/** Renders My learning, the overflow menu, and close actions. */
+/** Renders My learning, the overflow menu, the layout controls and close. */
 export const TabBarActions: React.FC<TabBarActionsProps> = ({
   className,
   activeTab,
@@ -65,6 +81,7 @@ export const TabBarActions: React.FC<TabBarActionsProps> = ({
   onOpenEditorTab,
   onOpenDevToolsTab,
 }) => {
+  const styles = useStyles2(getStyles);
   const privateCopy = usePrivateGuideCopy(activeTab, onOpenEditorTab);
   const isAssistantAvailable = useIsAssistantAvailable();
   const user = config.bootData?.user;
@@ -74,6 +91,9 @@ export const TabBarActions: React.FC<TabBarActionsProps> = ({
   const reloadContentTab = contentTab && onReloadActiveTab ? () => onReloadActiveTab(contentTab) : null;
 
   const shareLink = contentTab ? buildSidebarGuideLink(contentTab) : null;
+  // The docked panel pops out a guide or the editor, and opens a guide in full screen.
+  const canPopOut = contentTab !== null || activeTab?.type === 'editor';
+  const canOpenFullScreen = contentTab !== null;
 
   const handleCopyLinkClick = () => {
     if (!shareLink) {
@@ -203,7 +223,6 @@ export const TabBarActions: React.FC<TabBarActionsProps> = ({
       />
       <IconButton
         name="book-open"
-        size="sm"
         tooltip={t('docsPanel.myLearning', 'My learning')}
         onClick={handleMyLearningClick}
         aria-label={t('docsPanel.myLearning', 'My learning')}
@@ -286,14 +305,30 @@ export const TabBarActions: React.FC<TabBarActionsProps> = ({
       >
         <IconButton
           name="ellipsis-v"
-          size="sm"
           aria-label={t('docsPanel.menuAriaLabel', 'More options')}
           tooltip={t('docsPanel.menuTooltip', 'More options')}
         />
       </Dropdown>
+      <div className={styles.separator} />
+      {canPopOut && (
+        <LayoutButton
+          label="Pop out to floating panel"
+          icon={PanelFloatingIcon}
+          onClick={() => document.dispatchEvent(new CustomEvent('pathfinder-request-pop-out'))}
+          data-testid={testIds.docsPanel.headerPopOutButton}
+        />
+      )}
+      {canOpenFullScreen && (
+        <IconButton
+          name="expand-arrows"
+          tooltip="Open in full screen"
+          aria-label="Open in full screen"
+          onClick={() => document.dispatchEvent(new CustomEvent('pathfinder-request-full-screen'))}
+          data-testid={testIds.docsPanel.headerFullScreenButton}
+        />
+      )}
       <IconButton
         name="times"
-        size="sm"
         tooltip={t('docsPanel.closeSidebar', 'Close sidebar')}
         onClick={handleCloseSidebar}
         aria-label="Close sidebar"

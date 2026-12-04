@@ -22,7 +22,11 @@ const mockTheme = {
   // dock-back chrome floats above scrolling content. The mock only needs
   // a numeric stand-in.
   zIndex: { navbarFixed: 1000 },
+  // LayoutButton (the go-floating control) styles itself like IconButton, with these.
+  transitions: { handleMotion: () => '@media (prefers-reduced-motion: no-preference)' },
   colors: {
+    primary: { main: '#36f' },
+    secondary: { text: '#666' },
     text: { primary: '#000', secondary: '#666', disabled: '#aaa' },
     background: { primary: '#fff', secondary: '#f5f5f5', canvas: '#fafafa' },
     border: { weak: '#ddd', medium: '#bbb', strong: '#888' },
@@ -46,6 +50,7 @@ jest.mock('@grafana/ui', () => {
         { onClick, 'aria-label': rest['aria-label'] || tooltip, title: tooltip, ...rest },
         name
       ),
+    Tooltip: ({ children }: any) => children,
     useStyles2: (fn: any) => fn(mockTheme),
   };
 });

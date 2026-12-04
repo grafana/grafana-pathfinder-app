@@ -3,6 +3,7 @@ import { Dropdown, IconButton, Menu } from '@grafana/ui';
 import { t } from '@grafana/i18n';
 
 import { testIds } from '../../../constants/testIds';
+import { floatingMenuItemIcon } from '../../layout-button';
 import { usePanelModeControls } from '../../../global-state/use-panel-mode';
 
 interface ReaderActionsMenuProps {
@@ -53,7 +54,8 @@ export function ReaderActionsMenu({
         <Menu.Item
           label={panelMode === 'sidebar' ? t('docsPanel.popOut', 'Pop out') : t('docsPanel.dock', 'Dock')}
           ariaLabel={panelMode === 'sidebar' ? 'Pop out to floating panel' : 'Dock guide'}
-          icon={panelMode === 'sidebar' ? 'corner-up-right' : 'corner-down-right-alt'}
+          icon={panelMode === 'sidebar' ? undefined : 'corner-down-right-alt'}
+          className={panelMode === 'sidebar' ? floatingMenuItemIcon : undefined}
           onClick={handleTogglePanelMode}
           testId={testIds.docsPanel.popOutButton}
         />

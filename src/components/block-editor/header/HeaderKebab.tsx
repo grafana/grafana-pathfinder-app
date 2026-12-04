@@ -2,6 +2,7 @@ import React from 'react';
 import { Button, Dropdown, Menu, useStyles2 } from '@grafana/ui';
 import type { ViewMode } from '../types';
 import { testIds } from '../../../constants/testIds';
+import { floatingMenuItemIcon } from '../../layout-button';
 import { usePanelModeControls } from '../../../global-state/use-panel-mode';
 import { getHeaderStyles } from './header.styles';
 
@@ -134,7 +135,8 @@ export function HeaderKebab({
       <Menu.Item
         label={panelMode === 'sidebar' ? 'Pop out' : 'Dock'}
         ariaLabel={panelMode === 'sidebar' ? 'Pop out editor' : 'Dock editor'}
-        icon={panelMode === 'sidebar' ? 'corner-up-right' : 'corner-down-right-alt'}
+        icon={panelMode === 'sidebar' ? undefined : 'corner-down-right-alt'}
+        className={panelMode === 'sidebar' ? floatingMenuItemIcon : undefined}
         onClick={handleTogglePanelMode}
         testId="pathfinder-block-editor-toggle-popout"
       />
