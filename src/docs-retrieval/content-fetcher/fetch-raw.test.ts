@@ -388,6 +388,64 @@ describe('Grafana Learn direct unstyled fetch', () => {
     ]);
   });
 
+  it('recovers a moved page when the browser hides the direct 404 as a network error', async () => {
+    const moved = 'https://grafana.com/docs/learning-hub/moved/section/step/';
+    const record = jest.mocked(recordGuideRequest);
+    record.mockClear();
+    const context = { loadId: 'load-1', source: 'docs' as const, guideRef: 'guide' };
+    (global.fetch as jest.Mock)
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(htmlResponse('canonical', moved))
+      .mockResolvedValueOnce(htmlResponse('moved content', `${moved}unstyled.html`));
+    const result = await fetchRawHtml(page, { loadContext: context });
+    expect(result).toMatchObject({ html: 'moved content', finalUrl: `${moved}unstyled.html` });
+    expect((global.fetch as jest.Mock).mock.calls.map(([url]) => url)).toEqual([
+      unstyled,
+      page,
+      `${moved}unstyled.html`,
+    ]);
+    expect(
+      record.mock.calls.map(([event]) => ({
+        role: event.role,
+        reason: event.diagnostic?.reason,
+        loadId: event.context?.loadId,
+      }))
+    ).toEqual([
+      { role: 'unstyled-html', reason: 'network-error', loadId: 'load-1' },
+      { role: 'page', reason: undefined, loadId: 'load-1' },
+      { role: 'unstyled-html', reason: undefined, loadId: 'load-1' },
+    ]);
+  });
+
+  it('stops on a direct non-404 HTTP error', async () => {
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      statusText: 'Unavailable',
+      url: unstyled,
+    });
+    const result = await fetchRawHtml(page, {});
+    expect(result.error).toMatchObject({ errorType: 'server-error', statusCode: 503 });
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops on empty direct content', async () => {
+    (global.fetch as jest.Mock).mockResolvedValueOnce(htmlResponse('  ', unstyled));
+    const result = await fetchRawHtml(page, {});
+    expect(result.error?.diagnostic?.reason).toBe('empty-content');
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [new Error('unexpected'), 'unexpected-error'],
+    [new DOMException('timed out', 'TimeoutError'), 'timeout'],
+  ])('stops on a direct %s error', async (error, reason) => {
+    (global.fetch as jest.Mock).mockRejectedValueOnce(error);
+    const result = await fetchRawHtml(page, {});
+    expect(result.error?.diagnostic?.reason).toBe(reason);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the canonical body when the redirect already targets unstyled HTML', async () => {
     const moved = 'https://grafana.com/docs/learning-hub/moved/unstyled.html';
     (global.fetch as jest.Mock).mockResolvedValueOnce(missing).mockResolvedValueOnce(htmlResponse('canonical', moved));

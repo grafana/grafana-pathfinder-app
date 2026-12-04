@@ -397,15 +397,16 @@ export async function fetchRawHtml(url: string, options: ContentFetchOptions): P
       }
     } catch (error) {
       const diagnostic = diagnoseGuideError(error, guideSource(url));
-      return {
-        html: null,
-        error: {
-          message: error instanceof Error ? error.message : 'Unknown error',
-          errorType:
-            diagnostic.reason === 'timeout' ? 'timeout' : diagnostic.reason === 'network-error' ? 'network' : 'other',
-          diagnostic,
-        },
-      };
+      if (diagnostic.reason !== 'network-error') {
+        return {
+          html: null,
+          error: {
+            message: error instanceof Error ? error.message : 'Unknown error',
+            errorType: diagnostic.reason === 'timeout' ? 'timeout' : 'other',
+            diagnostic,
+          },
+        };
+      }
     }
   }
 
