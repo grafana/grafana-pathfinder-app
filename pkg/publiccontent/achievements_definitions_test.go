@@ -574,12 +574,17 @@ func TestNewDefinitionsSource_RefusesAnythingButAnAllowlistedHTTPSHost(t *testin
 			t.Errorf("%s was accepted", base)
 		}
 	}
-	source, err := processDefinitions()
+	definitions, err := processDefinitions()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if source.url != achievementsCDNBase+achievements.DefinitionsPath || source.client.CheckRedirect == nil || source.client.Timeout != definitionsFetchTimeout {
-		t.Fatalf("process source = %q, timeout %v", source.url, source.client.Timeout)
+	if definitions.host != &processInstanceHost {
+		t.Fatal("process definitions do not read the process instance host")
+	}
+	for base, source := range map[string]*definitionsSource{achievementsCDNBase: definitions.prod, achievementsDevCDNBase: definitions.dev} {
+		if source.url != base+achievements.DefinitionsPath || source.artBase != base+"achievements/art/" || source.client.CheckRedirect == nil || source.client.Timeout != definitionsFetchTimeout {
+			t.Fatalf("process source = %q art %q, timeout %v", source.url, source.artBase, source.client.Timeout)
+		}
 	}
 }
 

@@ -22,7 +22,8 @@ import { useStepChecker, validateInteractiveRequirements } from '../../requireme
 import { clearAndInsertCode, useInteractiveElements } from '../../interactive-engine';
 import { STEP_STATES, type StepStateValue } from './step-states';
 import type { ProgressReason } from '../../global-state/progress-events';
-import { markStepCompleted, resetStep, useStepCompletion } from '../../global-state/completion-store';
+import { useStepCompletion } from '../../global-state/completion-store';
+import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import { panelModeManager, requestSidebarHandoffAndWait } from '../../global-state/panel-mode';
 import { CodeBlock } from '../../docs-retrieval';
 import { testIds } from '../../constants/testIds';
@@ -179,6 +180,7 @@ export const CodeBlockStep = forwardRef<
 
     const { executeInteractiveAction } = useInteractiveElements();
 
+    const { markStepCompleted, resetStep } = useScopedCompletionStore();
     const { completed: storedCompleted } = useStepCompletion(renderedStepId, sectionId);
     const isStandalone = !onStepComplete;
     const isCompleted = storedCompleted;
@@ -203,7 +205,7 @@ export const CodeBlockStep = forwardRef<
       if (isStandalone) {
         resetStep(renderedStepId, sectionId);
       }
-    }, [isStandalone, renderedStepId, sectionId]);
+    }, [isStandalone, renderedStepId, resetStep, sectionId]);
 
     // The section owns store resets so preceding completions survive a later step's redo.
     useEffect(() => {
@@ -229,7 +231,7 @@ export const CodeBlockStep = forwardRef<
         }
         onComplete?.();
       },
-      [isCompleted, onStepComplete, onComplete, renderedStepId, sectionId, isStandalone]
+      [isCompleted, isStandalone, onStepComplete, renderedStepId, onComplete, markStepCompleted, sectionId]
     );
 
     const handleSkip = useCallback(() => {

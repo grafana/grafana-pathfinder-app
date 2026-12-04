@@ -2,7 +2,7 @@ import React from 'react';
 import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { config } from '@grafana/runtime';
 import { StorageKeys } from '../lib/storage-keys';
-import { resetGuideLanguageStateForTests } from '../global-state/guide-language';
+import { resetGuideLanguageStateForTests, setGuideLanguageOverride } from '../global-state/guide-language';
 import { resetGuideTranslationsFlagCache } from '../utils/guide-translations-enablement';
 import { useGuideLanguage } from './useGuideLanguage';
 
@@ -290,6 +290,17 @@ describe('useGuideLanguage with the gate on', () => {
       expect(result.current.override).toBeNull();
       expect(result.current.effective).toBe('en-US');
     });
+
+    it('says whether the override came from a link hint', () => {
+      const guideA = renderHook(() => useGuideLanguage({ guideKey: 'guide-a' }));
+      act(() => guideA.result.current.applyOneShotOverride('ja'));
+      expect(guideA.result.current).toMatchObject({ override: 'ja', overrideFromLink: false });
+
+      act(() => setGuideLanguageOverride('ko', null, { fromLink: true }));
+      expect(guideA.result.current).toMatchObject({ override: null, overrideFromLink: false });
+      const guideB = renderHook(() => useGuideLanguage({ guideKey: 'guide-b' }));
+      expect(guideB.result.current).toMatchObject({ override: 'ko', overrideFromLink: true });
+    });
   });
 });
 
@@ -341,5 +352,11 @@ describe('useGuideLanguage with the gate off', () => {
     const off = renderHook(() => useGuideLanguage());
     expect(off.result.current.override).toBeNull();
     expect(off.result.current.effective).toBe('en');
+  });
+
+  it('never reports a link hint', () => {
+    setGuideLanguageOverride('ja', null, { fromLink: true });
+    const { result } = renderHook(() => useGuideLanguage());
+    expect(result.current).toMatchObject({ override: null, overrideFromLink: false });
   });
 });

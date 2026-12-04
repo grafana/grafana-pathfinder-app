@@ -135,20 +135,21 @@ function classifyAction(
   return reason('unknown', path, `Unrecognized action: ${action}`);
 }
 
-function classifyStep(step: JsonStep, path: string): SideEffectClassification {
+function classifyStep(step: JsonStep, path: string, guided: boolean): SideEffectClassification {
+  const action = step.action ?? step.targetAction;
   return classifyAction(
-    step.action ?? step.targetAction,
+    guided && action === 'highlight' ? 'button' : action,
     step.reftarget ?? step.refTarget,
     step.targetvalue ?? step.targetValue,
     path
   );
 }
 
-function classifySteps(steps: JsonStep[] | undefined, path: string): SideEffectClassification {
+function classifySteps(steps: JsonStep[] | undefined, path: string, guided: boolean): SideEffectClassification {
   if (!Array.isArray(steps)) {
     return reason('unknown', path, 'Step list is missing or invalid');
   }
-  return mergeClassifications(steps.map((step, index) => classifyStep(step, `${path}.steps[${index}]`)));
+  return mergeClassifications(steps.map((step, index) => classifyStep(step, `${path}.steps[${index}]`, guided)));
 }
 
 function classifyBlocks(blocks: JsonBlock[] | undefined, path: string): SideEffectClassification {
@@ -181,7 +182,8 @@ function classifyBlock(block: JsonBlock, path: string): SideEffectClassification
     );
   }
   if (isMultistepBlock(block) || isGuidedBlock(block)) {
-    return classifySteps(block.steps, path);
+    // The guided E2E driver clicks highlight targets just like button targets.
+    return classifySteps(block.steps, path, isGuidedBlock(block));
   }
   if (isSectionBlock(block)) {
     return classifyBlocks(block.blocks, `${path}.blocks`);
@@ -225,6 +227,15 @@ export function classifyGuideSideEffectsFromString(content: string): SideEffectC
       `Guide JSON could not be parsed: ${err instanceof Error ? err.message : 'Unknown error'}`
     );
   }
+}
+
+export function classifyChainSideEffectLevel(levels: ReadonlyArray<SideEffectLevel | undefined>): SideEffectLevel {
+  return levels.length === 0
+    ? 'unknown'
+    : levels.reduce<SideEffectLevel>(
+        (highest, level = 'unknown') => (LEVEL_SCORE[level] > LEVEL_SCORE[highest] ? level : highest),
+        'readonly'
+      );
 }
 
 export function isUnsafeSideEffectLevel(level: SideEffectLevel): boolean {

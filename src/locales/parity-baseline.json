@@ -2,7 +2,7 @@
   "version": 1,
   "groups": [
     {
-      "locales": ["cs-CZ", "de-DE", "hu-HU", "it-IT", "ja-JP", "pl-PL", "pt-PT", "ru-RU", "tr-TR"],
+      "locales": ["cs-CZ", "de-DE", "hu-HU", "it-IT", "ja-JP", "pl-PL", "pt-PT", "ru-RU"],
       "violations": [
         "missing-key:common.retry",
         "missing-key:coverPage.foundationsTab",
@@ -42,13 +42,13 @@
       "tracking": "#2412"
     },
     {
-      "locales": ["cs-CZ", "de-DE", "hu-HU", "it-IT", "pl-PL", "pt-PT", "ru-RU", "tr-TR"],
+      "locales": ["cs-CZ", "de-DE", "hu-HU", "it-IT", "pl-PL", "pt-PT", "ru-RU"],
       "violations": ["missing-key:myLearning.dueDayCount_one"],
       "reason": "Existing catalog drift before translation parity enforcement.",
       "tracking": "#2412"
     },
     {
-      "locales": ["cs-CZ", "de-DE", "hu-HU", "it-IT", "ja-JP", "pl-PL", "pt-PT", "ru-RU", "tr-TR"],
+      "locales": ["cs-CZ", "de-DE", "hu-HU", "it-IT", "ja-JP", "pl-PL", "pt-PT", "ru-RU"],
       "violations": ["missing-key:guideVersionNotice.body", "missing-key:guideVersionNotice.title"],
       "reason": "Existing catalog drift before translation parity enforcement.",
       "tracking": "#2412"

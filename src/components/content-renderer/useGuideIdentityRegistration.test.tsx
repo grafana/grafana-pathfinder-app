@@ -15,7 +15,10 @@ jest.mock('../../docs-retrieval', () => ({
     guideCategory: 'interactive',
   }),
 }));
-jest.mock('../../global-state/guide-content-key', () => ({ resolveGuideContentKey: () => 'bundled:g' }));
+jest.mock('../../global-state/guide-content-key', () => {
+  const resolve = () => 'bundled:g';
+  return { resolveGuideContentKey: resolve, useResolvedGuideContentKey: () => resolve };
+});
 
 function Surface() {
   useGuideIdentityRegistration('bundled:g', { contentUrl: 'bundled:g', metadata: { title: 'G' } });

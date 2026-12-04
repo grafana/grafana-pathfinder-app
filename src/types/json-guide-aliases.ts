@@ -1,9 +1,13 @@
-const FIELD_ALIASES: ReadonlyMap<string, string> = new Map([
+const aliasEntries = [
   ['targetAction', 'action'],
   ['refTarget', 'reftarget'],
   ['targetValue', 'targetvalue'],
   ['targetState', 'targetstate'],
-]);
+] as const;
+
+export type JsonGuideFieldAlias = (typeof aliasEntries)[number][0];
+
+const FIELD_ALIASES: ReadonlyMap<string, string> = new Map(aliasEntries);
 
 const BOOLEAN_VALUED_FIELDS: ReadonlySet<string> = new Set(['targetstate']);
 

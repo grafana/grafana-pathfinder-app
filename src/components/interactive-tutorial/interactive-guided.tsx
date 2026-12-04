@@ -1,6 +1,6 @@
 import { useObservedCompletion } from '../../global-state/observation/use-observed-completion';
 import { resolveWithRetry } from '../../lib/dom/selector-retry';
-import { getActiveTabUrl, getContentKey, getContentKeyOverride } from '../../global-state/content-key';
+import { useGuideContentKey } from '../../global-state/guide-content-key-context';
 import { getGuidedSession } from './guided-session';
 import type { ConditionInput } from '../../types/requirements.types';
 import React, {
@@ -40,7 +40,8 @@ import { sanitizeDocumentationHTML } from '../../security';
 import { STEP_STATES, type StepStateValue } from './step-states';
 import { AiFixButton } from './ai-fix-button';
 import { CompletionWaitingStatus } from './completion-waiting-status';
-import { resetStep, useStepCompletion } from '../../global-state/completion-store';
+import { useStepCompletion } from '../../global-state/completion-store';
+import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import { useInteractiveMode } from '../../global-state/interactive-mode-context';
 import { useControllerChannel } from '../../global-state/controller-channel';
 import { isGrafanaDrivingHandoffNeeded, requestSidebarHandoffAndWait } from '../../global-state/panel-mode';
@@ -231,12 +232,8 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
 
     const mode = useInteractiveMode();
     const controllerChannel = useControllerChannel();
-    const sessionKey = JSON.stringify([
-      getActiveTabUrl() ?? getContentKeyOverride() ?? getContentKey(),
-      sectionId,
-      renderedStepId,
-      internalActions,
-    ]);
+    const contentKey = useGuideContentKey();
+    const sessionKey = JSON.stringify([contentKey, sectionId, renderedStepId, internalActions]);
     const session = useMemo(() => getGuidedSession(sessionKey), [sessionKey]);
     const { isExecuting, currentStepIndex, failedStepIndex, currentStepStatus, executionError, wasCancelled } =
       useSyncExternalStore(session.subscribe, session.getSnapshot);
@@ -266,6 +263,7 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
     // checker's own skip bridge writes `'skipped'` first; without this
     // reason plumbing the standalone store write here would silently
     // overwrite it with `'manual'`, making the event lie about intent.
+    const { resetStep } = useScopedCompletionStore();
     const { completed: storedCompleted, reason: storedReason } = useStepCompletion(renderedStepId, sectionId);
     const isStandalone = !notifyStepComplete;
     const observation = useObservedCompletion({
@@ -290,7 +288,7 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
       if (isStandalone) {
         resetStep(renderedStepId, sectionId);
       }
-    }, [isStandalone, renderedStepId, sectionId]);
+    }, [isStandalone, renderedStepId, resetStep, sectionId]);
 
     useEffect(() => {
       const mountedLocation = window.location.href;
