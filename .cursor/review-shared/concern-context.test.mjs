@@ -295,7 +295,7 @@ test('route concerns that share handlers send reviewers to the pattern invariant
   }
 });
 
-test('every concern extracts within a budget that leaves headroom under the worker cap', () => {
+test('every concern packet extracts to fewer than 20,000 characters', () => {
   const ids = [...concerns.matchAll(/^\| `([a-z0-9-]+)` \| (AO|sub|xcut) \|/gm)].map((match) => match[1]);
   assert.ok(ids.length > 0);
   for (const concern of ids) {
