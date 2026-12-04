@@ -6,6 +6,7 @@ import { CombinedLearningJourneyPanel } from 'components/docs-panel/docs-panel';
 import { PathfinderFeatureProvider } from '../OpenFeatureProvider';
 import { panelModeManager, type PanelMode } from '../../global-state/panel-mode';
 import { PANEL_MODE_CHANGE_EVENT } from '../../lib/event-names';
+import { isPlayPublicCatalogHost } from '../../lib/play-public-catalog';
 
 export default function MemoizedContextPanel() {
   const [mode, setMode] = useState<PanelMode>(() => panelModeManager.getMode());
@@ -41,7 +42,7 @@ export default function MemoizedContextPanel() {
 
 function SidebarContent() {
   const { config, isResolved, hasError } = usePathfinderPluginConfig();
-  if (!isResolved && !hasError) {
+  if (!isResolved && !hasError && !isPlayPublicCatalogHost()) {
     return <LoadingPlaceholder text="Loading interactive learning settings" />;
   }
   return <ResolvedSidebarContent config={config} />;

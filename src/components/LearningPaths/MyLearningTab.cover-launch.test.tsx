@@ -66,6 +66,7 @@ jest.mock('../../learning-paths', () => ({
     progress: { completedGuides: [], earnedBadges: [], streakDays: 0 },
     getPathGuides: () => [{ id: 'guide-1', title: 'Guide one', completed: false, isCurrent: true }],
     getPathProgress: () => pathProgress,
+    getPathProgressRollup: () => ({ percent: pathProgress, complete: false }),
     isPathCompleted: () => false,
     getGuideUrlForPath: () => moduleUrl,
     resetPath: jest.fn(),

@@ -195,7 +195,7 @@ If the diff only adds files _inside_ an existing subsystem, this is not a "new s
 
 ### Detecting which tier a new subsystem belongs in
 
-The canonical tier model lives in `TIER_MAP` in `src/validation/import-graph.ts` and is documented in `AGENTS.md` "Frontend tier model" and `.cursor/rules/systemPatterns.mdc` "Frontend tier model". Imports flow downward only (higher tier may import lower; never the reverse).
+The canonical tier model lives in `src/validation/frontend-tiers.json` (read by `TIER_MAP` and `eslint.config.mjs`) and is documented in `AGENTS.md` "Frontend tier model" and `.cursor/rules/systemPatterns.mdc` "Frontend tier model". Imports flow downward only (higher tier may import lower; never the reverse).
 
 Tier 2 markers (engines & hooks):
 

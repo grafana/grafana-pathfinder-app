@@ -1,5 +1,6 @@
 import { GrafanaTheme2 } from '@grafana/data';
 import { css, keyframes } from '@emotion/css';
+import { getTypographyVariant } from '../../styles/typography-compat';
 
 export const getBadgeDetailStyles = (theme: GrafanaTheme2) => {
   const isDark = theme.isDark;
@@ -72,7 +73,7 @@ export const getBadgeDetailStyles = (theme: GrafanaTheme2) => {
     title: css({
       margin: 0,
       marginBottom: theme.spacing(1),
-      fontSize: theme.typography.md.fontSize,
+      fontSize: getTypographyVariant(theme, 'md').fontSize,
       fontWeight: theme.typography.fontWeightBold,
       color: theme.colors.text.primary,
     }),
@@ -80,7 +81,7 @@ export const getBadgeDetailStyles = (theme: GrafanaTheme2) => {
       display: 'inline-block',
       padding: `${theme.spacing(0.5)} ${theme.spacing(1.5)}`,
       borderRadius: theme.shape.radius.pill,
-      ...theme.typography.sm,
+      ...getTypographyVariant(theme, 'sm'),
       fontWeight: theme.typography.fontWeightMedium,
       marginBottom: theme.spacing(1.5),
     }),
@@ -101,13 +102,13 @@ export const getBadgeDetailStyles = (theme: GrafanaTheme2) => {
     earnedDate: css({
       margin: 0,
       marginBottom: theme.spacing(2),
-      ...theme.typography.sm,
+      ...getTypographyVariant(theme, 'sm'),
       color: theme.colors.text.secondary,
     }),
     description: css({
       margin: 0,
       marginBottom: theme.spacing(2),
-      ...theme.typography.base,
+      ...getTypographyVariant(theme, 'base'),
       color: theme.colors.text.secondary,
       lineHeight: 1.5,
     }),
@@ -127,7 +128,7 @@ export const getBadgeDetailStyles = (theme: GrafanaTheme2) => {
       marginBottom: theme.spacing(0.5),
     }),
     requirementText: css({
-      ...theme.typography.sm,
+      ...getTypographyVariant(theme, 'sm'),
       color: theme.colors.text.primary,
       lineHeight: 1.4,
     }),
@@ -149,7 +150,7 @@ export const getBadgeDetailStyles = (theme: GrafanaTheme2) => {
       color: accentColor,
     }),
     progressValue: css({
-      ...theme.typography.sm,
+      ...getTypographyVariant(theme, 'sm'),
       color: theme.colors.text.secondary,
     }),
     progressPercentage: css({

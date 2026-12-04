@@ -4,6 +4,7 @@ import type { GrafanaTheme2 } from '@grafana/data';
 import { Icon, useStyles2 } from '@grafana/ui';
 
 import type { EarnedBadge } from '../../types';
+import { getTypographyVariant } from '../../styles/typography-compat';
 import { BadgeIcon } from './BadgeIcon';
 
 export function BadgeMedallion({ badge, size = 'sm' }: { badge: EarnedBadge; size?: 'sm' | 'lg' }) {
@@ -44,7 +45,7 @@ const getStyles = (theme: GrafanaTheme2) => {
       borderRadius: theme.shape.radius.circle,
       background: theme.colors.background.secondary,
       color: theme.colors.text.secondary,
-      fontSize: theme.typography.xl.fontSize,
+      fontSize: getTypographyVariant(theme, 'xl').fontSize,
     }),
     large: css({ width: theme.spacing(11), height: theme.spacing(11), fontSize: theme.typography.pxToRem(36) }),
     earned: css({

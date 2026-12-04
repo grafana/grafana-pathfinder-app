@@ -9,10 +9,15 @@ import { catalogTopic } from '../../lib/catalog-discovery';
 import type { Milestone } from '../../types/content.types';
 import type { PackageOpenInfo } from '../../types/content-panel.types';
 import type { ResolvedAssignment } from '../../types/learning-paths.types';
-import { getManifestMilestoneIds, getManifestTracks, type ManifestTrack } from '../../types/package.types';
+import {
+  getManifestMemberIds,
+  getManifestMilestoneIds,
+  getManifestTracks,
+  type ManifestTrack,
+} from '../../types/package.types';
 import type { PublishedGuide } from '../../utils/usePublishedGuides';
 import { packageInfoForPath, pathTitle } from '../../utils/custom-guide-launch';
-import { learningEffort } from '../LearningContentCard/learning-effort';
+import { availablePathModuleCount, learningEffort } from '../LearningContentCard/learning-effort';
 import { AssignmentBadges } from '../LearningPaths/AssignmentBadges';
 import type { HubGuide } from './GuideRow';
 
@@ -86,16 +91,24 @@ export function toHubCustomGuides({
   assignments,
   openDocsPage,
 }: CustomGuidesOptions): CustomHubGuide[] {
+  const publishedIds = new Set(guides.map(({ id }) => id));
   const toRow = (guide: PublishedGuide, isPath: boolean): CustomHubGuide => {
     const kind = isPath ? 'path' : 'guide';
     const title = pathTitle(guide);
     const assignment = isPath ? assignments.find((candidate) => candidate.targetId === guide.id) : undefined;
+    const moduleCount = isPath
+      ? availablePathModuleCount(
+          guide.manifest,
+          getManifestMemberIds(guide.manifest).filter((id) => publishedIds.has(id)),
+          assignment?.trackId
+        )
+      : undefined;
     return {
       key: `custom:${guide.id}`,
       title,
       topic: catalogTopic({ id: guide.id, title, category: guide.manifest?.category }),
       kind,
-      effort: learningEffort(guide.manifest as unknown as Record<string, unknown>, kind),
+      effort: learningEffort(guide.manifest as unknown as Record<string, unknown>, kind, moduleCount),
       organization: true,
       badges: assignment && <AssignmentBadges assignment={assignment} />,
       members: isPath ? toPathMembers(guide, title, assignment, openDocsPage) : undefined,

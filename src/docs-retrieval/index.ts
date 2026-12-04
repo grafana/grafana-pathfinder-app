@@ -68,6 +68,7 @@ export {
   VideoRenderer,
   YouTubeVideoRenderer,
   VimeoVideoRenderer,
+  MermaidDiagram,
 } from './components/docs';
 export type { CodeBlockProps } from './components/docs';
 
@@ -92,4 +93,4 @@ registerLearningJourneyContentBridge({
 export { resolveAssetUrl } from './components/docs/resolve-asset-url';
 export { validateKioskDestination } from './kiosk-inputs';
 
-export { resolveActiveMilestoneSequence } from './active-milestone-sequence';
+export { resolveActiveMilestoneSequence, type ActiveMilestoneToolbarContext } from './active-milestone-sequence';

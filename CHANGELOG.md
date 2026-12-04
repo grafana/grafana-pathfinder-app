@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.1.0
+
+### Changed
+
+- Interactive learning now requires Grafana 13.3 or later. If you run Grafana 13.1 or 13.2, keep your current plugin version until you upgrade Grafana. (#2600)
+
+### Added
+
+- The Grafana Learn home page lists journeys in order. Journey covers show their metadata under a single title, and notes, warnings, cautions, and tips are easier to distinguish from quotations. (#2593)
+- When a guide includes translation files, the CLI assigns stable IDs to new translatable blocks and steps. Validation flags selectors that rely on English UI text, checks language tags, and reports hidden formatting characters in translations. (#2569, #2583, #2595)
+- Achievement authors can use `grantOnly` for badges earned elsewhere. An operator grants the tier directly. (#2502)
+
+### Chore
+
+- The French and Korean message catalogs now match the English catalog's keys. Entries awaiting translation fall back to English. (#2604, #2605)
+- Updated Grafana frontend dependencies and end-to-end test tooling, expanded translation validation tests, and stabilized the conditional completion test. (#2557, #2574, #2599)
+
 ## 3.0.0
 
 ### Changed

@@ -6,6 +6,7 @@ import type {
   ProvisionedCloudStack,
 } from './cloud-chain-environment';
 import type { PackageMeta } from './e2e-results';
+import { classifyChainSideEffectLevel, type SideEffectLevel } from './side-effects';
 
 const POOL_MANAGER_LEASE_TIMEOUT_MS = 90_000;
 const POOL_MANAGER_RETIRE_TIMEOUT_MS = 15_000;
@@ -82,6 +83,7 @@ interface CreateLeaseResponse {
 
 interface RetireLeaseRequest {
   outcome: CloudChainRetireOutcome;
+  sideEffectLevel: SideEffectLevel;
   used: boolean;
   runId: string;
   chainId: string;
@@ -379,7 +381,18 @@ export class CloudStackPoolManager {
       console.log(`   ☁️ Leased ${lease.source} Cloud stack ${lease.stackSlug} from pool ${lease.poolId}`);
     }
 
-    return new CloudStackPoolManagerLease(lease, this.config, this.runId, chainId, this.verbose, this.fetchImpl);
+    const sideEffectLevel = classifyChainSideEffectLevel(
+      packageIds.map((id) => options.packageMetaById.get(id)?.sideEffects?.level)
+    );
+    return new CloudStackPoolManagerLease(
+      lease,
+      this.config,
+      this.runId,
+      chainId,
+      sideEffectLevel,
+      this.verbose,
+      this.fetchImpl
+    );
   }
 }
 
@@ -401,6 +414,7 @@ export class CloudStackPoolManagerLease implements CloudChainEnvironment {
     private readonly config: CloudStackPoolManagerConfig,
     private readonly runId: string,
     private readonly chainId: string,
+    private readonly sideEffectLevel: SideEffectLevel,
     private readonly verbose: boolean,
     private readonly fetchImpl: typeof fetch = fetch
   ) {}
@@ -420,8 +434,10 @@ export class CloudStackPoolManagerLease implements CloudChainEnvironment {
   }
 
   private async runTeardown(context: CloudChainTeardownContext): Promise<string[]> {
+    const outcome = context.outcome ?? 'runner_error';
     const request: RetireLeaseRequest = {
-      outcome: context.outcome ?? 'runner_error',
+      outcome,
+      sideEffectLevel: outcome === 'passed' ? this.sideEffectLevel : 'unknown',
       used: context.used ?? this.provisioned,
       runId: this.runId,
       chainId: this.chainId,

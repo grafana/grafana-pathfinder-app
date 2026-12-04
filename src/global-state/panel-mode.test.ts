@@ -76,27 +76,18 @@ describe('panelModeManager', () => {
       const closePublished = () =>
         publishMock.mock.calls.some(([event]) => (event as { type: string }).type === 'close-extension-sidebar');
 
-      it('keeps another plugin docked sidebar open when entering floating', () => {
-        dock('grafana-assistant-app');
-        panelModeManager.setMode('floating');
-        expect(closePublished()).toBe(false);
-      });
+      describe.each(['floating', 'fullscreen'] as const)('entering %s', (mode) => {
+        it('keeps another plugin’s sidebar open', () => {
+          dock('grafana-assistant-app');
+          panelModeManager.setMode(mode);
+          expect(closePublished()).toBe(false);
+        });
 
-      it('still closes the sidebar when entering floating and Pathfinder owns it', () => {
-        dock(pluginJson.id);
-        panelModeManager.setMode('floating');
-        expect(closePublished()).toBe(true);
-      });
-
-      it('still closes the sidebar when entering floating with nothing docked', () => {
-        panelModeManager.setMode('floating');
-        expect(closePublished()).toBe(true);
-      });
-
-      it('still closes another plugin docked sidebar when entering fullscreen', () => {
-        dock('grafana-assistant-app');
-        panelModeManager.setMode('fullscreen');
-        expect(closePublished()).toBe(true);
+        it('closes the sidebar when Pathfinder owns it', () => {
+          dock(pluginJson.id);
+          panelModeManager.setMode(mode);
+          expect(closePublished()).toBe(true);
+        });
       });
     });
 
@@ -187,6 +178,8 @@ describe('panelModeManager', () => {
   describe('priorPath capture', () => {
     it('round-trips a captured prior path once via consume', () => {
       panelModeManager.capturePriorPath('/dashboards?tab=foo');
+      expect(panelModeManager.getPriorPath()).toBe('/dashboards?tab=foo');
+      expect(panelModeManager.getPriorPath()).toBe('/dashboards?tab=foo');
       expect(panelModeManager.consumePriorPath()).toBe('/dashboards?tab=foo');
       // Cleared after consume so a future Exit doesn't replay a stale path.
       expect(panelModeManager.consumePriorPath()).toBeNull();

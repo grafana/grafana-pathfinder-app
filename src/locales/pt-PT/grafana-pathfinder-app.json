@@ -50,6 +50,7 @@
     "giveFeedback": "Enviar feedback",
     "interactiveJourney": "Jornada interactiva",
     "learningJourney": "Jornada de Aprendizagem",
+    "learningPathNavigation": "Navegação pelo percurso de aprendizagem",
     "loading": "A carregar...",
     "menuAriaLabel": "Mais opções",
     "menuTooltip": "Mais opções",
@@ -114,6 +115,7 @@
     "title": ""
   },
   "learnJourney": {
+    "diagramSource": "",
     "sectionFallbackTitle": "",
     "stepFallbackTitle": ""
   },

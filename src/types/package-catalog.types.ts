@@ -15,6 +15,8 @@ export interface CatalogPackage {
   estimatedMinutes?: number;
   activityCount?: number;
   memberIds?: string[];
+  /** Members confirmed published by the organization catalog. */
+  publishedMemberIds?: string[];
   packageInfo?: PackageOpenInfo;
   curatedPath?: LearningPath;
 }

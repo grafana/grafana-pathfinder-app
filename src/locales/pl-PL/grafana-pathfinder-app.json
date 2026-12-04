@@ -51,6 +51,7 @@
     "giveFeedback": "Przekaż opinię",
     "interactiveJourney": "Interaktywna podróż",
     "learningJourney": "Podróż Edukacyjna",
+    "learningPathNavigation": "Nawigacja po ścieżce edukacyjnej",
     "loading": "Ładowanie...",
     "menuAriaLabel": "Więcej opcji",
     "menuTooltip": "Więcej opcji",
@@ -118,6 +119,7 @@
     "title": ""
   },
   "learnJourney": {
+    "diagramSource": "",
     "sectionFallbackTitle": "",
     "stepFallbackTitle": ""
   },

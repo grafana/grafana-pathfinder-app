@@ -33,6 +33,7 @@ import {
   PATH_FIXTURE,
   PATH_MILESTONES,
   PATH_MILESTONE_COUNT,
+  SECTIONED_GUIDE,
   STANDALONE_GUIDE,
   expectedPercentAtPosition,
   fixtureBlockCount,
@@ -42,7 +43,6 @@ import {
 import {
   completeInteractiveStep,
   factsFor,
-  footerPercentage,
   launchDoc,
   markComplete,
   openDocsPanel,
@@ -50,7 +50,8 @@ import {
   primeCompletionSession,
   readQueuedFacts,
   readStoredProgress,
-  seedRestoredTab,
+  seedRestoredTabs,
+  storedGuidePercentage,
   stubAppPlatformGuide,
   waitForFooterHydrated,
   waitForQueuedFacts,
@@ -87,20 +88,18 @@ test.describe('completion tracking', () => {
     await launchDoc(page, fixtureContentUrl(PATH_FIXTURE), { asPath: true });
 
     await expect(page.getByTestId(testIds.learningPaths.tableOfContents)).toBeVisible({ timeout: TIMEOUTS.UI_READY });
-    // Every read below goes through a helper that waits for the surface to have
-    // read its stored progress first. Both surfaces report 0 before that, for
-    // every guide and every path, so an assertion made inside that window
-    // cannot fail — which would make this case prove nothing at all.
     await expect
       .poll(() => pathPercentage(page), { message: 'path percentage on the cover', timeout: TIMEOUTS.UI_READY })
       .toBe(0);
 
-    for (let milestone = 1; milestone <= PATH_MILESTONE_COUNT; milestone++) {
-      await page.getByTestId(testIds.docsPanel.nextMilestoneButton).click();
-      await expect(page.getByTestId(testIds.markComplete.footer).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
-      await expect
-        .poll(() => footerPercentage(page), { message: `milestone ${milestone} forward`, timeout: TIMEOUTS.UI_READY })
-        .toBe(0);
+    await expect(page.getByTestId(testIds.docsPanel.nextMilestoneButton)).toHaveCount(0);
+    await page.getByTestId(testIds.learningPaths.tableOfContentsCta).click();
+    for (const [index, milestone] of PATH_MILESTONES.entries()) {
+      if (index > 0) {
+        await page.getByTestId(testIds.docsPanel.nextMilestoneButton).click();
+      }
+      await expect(page.getByText(`${milestone.title} step 1`, { exact: true })).toBeVisible();
+      expect(await storedGuidePercentage(page, fixtureContentUrl(milestone))).toBe(0);
     }
 
     // The last milestone is the end of the path: there is nowhere further to
@@ -109,12 +108,10 @@ test.describe('completion tracking', () => {
       timeout: TIMEOUTS.UI_READY,
     });
 
-    for (let milestone = PATH_MILESTONE_COUNT - 1; milestone >= 1; milestone--) {
+    for (const milestone of PATH_MILESTONES.slice(0, -1).reverse()) {
       await page.getByTestId(testIds.docsPanel.previousMilestoneButton).click();
-      await expect(page.getByTestId(testIds.markComplete.footer).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
-      await expect
-        .poll(() => footerPercentage(page), { message: `milestone ${milestone} back`, timeout: TIMEOUTS.UI_READY })
-        .toBe(0);
+      await expect(page.getByText(`${milestone.title} step 1`, { exact: true })).toBeVisible();
+      expect(await storedGuidePercentage(page, fixtureContentUrl(milestone))).toBe(0);
     }
 
     await page.getByTestId(testIds.docsPanel.previousMilestoneButton).click();
@@ -142,29 +139,45 @@ test.describe('completion tracking', () => {
    * counted blocks with the canonical counter, so it cannot drift from the
    * guide it describes.
    */
-  test('completing one interactive step earns exactly its share of the block count', async ({ page }) => {
+  test('the guide reader and My learning show the same partial completion', async ({ page }) => {
     await primeCompletionSession(page);
-    await launchDoc(page, fixtureContentUrl(STANDALONE_GUIDE));
+    const contentUrl = fixtureContentUrl(SECTIONED_GUIDE);
+    await launchDoc(page, contentUrl);
 
-    await expect(page.getByTestId(testIds.markComplete.footer).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
-    expect(await footerPercentage(page)).toBe(0);
+    const bar = page.getByTestId(testIds.guideProgress.bar);
+    const progress = page.getByTestId(testIds.guideProgress.percentage);
+    await expect(progress).toHaveText('0% complete');
+    expect(await storedGuidePercentage(page, contentUrl)).toBe(0);
 
-    const position = fixtureCompletablePosition(STANDALONE_GUIDE, 1);
-    const expectedPercent = expectedPercentAtPosition(STANDALONE_GUIDE, position);
+    const position = fixtureCompletablePosition(SECTIONED_GUIDE, 1);
+    const expectedPercent = expectedPercentAtPosition(SECTIONED_GUIDE, position);
     // Guard the fixture itself: a share of 0 or 100 would make the assertion
     // below pass without measuring anything.
     expect(expectedPercent).toBeGreaterThan(0);
     expect(expectedPercent).toBeLessThan(100);
-    expect(position).toBeLessThan(fixtureBlockCount(STANDALONE_GUIDE));
+    expect(position).toBeLessThan(fixtureBlockCount(SECTIONED_GUIDE));
 
     await completeInteractiveStep(page, 0);
 
+    await expect(progress).toHaveText(`${expectedPercent}% complete`);
+    await expect(bar).toHaveAttribute('aria-valuenow', String(expectedPercent));
     await expect
-      .poll(() => footerPercentage(page), {
-        message: 'footer percentage after one completed step',
+      .poll(() => storedGuidePercentage(page, contentUrl), {
+        message: 'saved percentage after one completed step',
         timeout: TIMEOUTS.UI_READY,
       })
       .toBe(expectedPercent);
+
+    await page.goto('/a/grafana-pathfinder-app');
+    const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: SECTIONED_GUIDE.title }) });
+    await expect(card.getByText(`${expectedPercent}%`, { exact: true })).toBeVisible({ timeout: TIMEOUTS.UI_READY });
+
+    await launchDoc(page, contentUrl);
+    await expect(progress).toHaveText(`${expectedPercent}% complete`);
+    await markComplete(page);
+    await expect(progress).toHaveText('100% complete');
+    await expect(bar).toHaveAttribute('aria-valuenow', '100');
+    await expect.poll(() => storedGuidePercentage(page, contentUrl)).toBe(100);
   });
 
   /**
@@ -219,7 +232,7 @@ test.describe('completion tracking', () => {
     await expect(page.getByTestId(testIds.learningPaths.tableOfContents)).toBeVisible({ timeout: TIMEOUTS.UI_READY });
     expect(await pathPercentage(page)).toBe(0);
 
-    await page.getByTestId(testIds.docsPanel.nextMilestoneButton).click();
+    await page.getByTestId(testIds.learningPaths.tableOfContentsCta).click();
     await expect(page.getByTestId(testIds.markComplete.footer).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
     await markComplete(page);
     await expect
@@ -236,15 +249,19 @@ test.describe('completion tracking', () => {
     await completionPanel
       .getByRole('button', { name: `Continue to ${PATH_MILESTONES[1]!.title}`, exact: true })
       .click();
+    const partialMilestone = PATH_MILESTONES[1]!;
+    const partialMilestoneUrl = fixtureContentUrl(partialMilestone);
     await expect(page.getByTestId(testIds.markComplete.button).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
-    expect(await footerPercentage(page)).toBe(0);
+    expect(await storedGuidePercentage(page, partialMilestoneUrl)).toBe(0);
     expect(await readQueuedFacts(page)).toHaveLength(1);
 
-    const partialMilestone = PATH_MILESTONES[1]!;
     const partialPercent = expectedPercentAtPosition(partialMilestone, fixtureCompletablePosition(partialMilestone, 1));
     await completeInteractiveStep(page, 0);
     await expect
-      .poll(() => footerPercentage(page), { message: 'partly finished milestone', timeout: TIMEOUTS.UI_READY })
+      .poll(() => storedGuidePercentage(page, partialMilestoneUrl), {
+        message: 'partly finished milestone',
+        timeout: TIMEOUTS.UI_READY,
+      })
       .toBe(partialPercent);
 
     // Back to the cover, one milestone at a time. Milestone 1 is marked, so its
@@ -301,7 +318,7 @@ test.describe('completion tracking', () => {
     test('the same bundled guide launched by package path', async ({ page }) => {
       await primeCompletionSession(page);
       await page.goto('/');
-      await seedRestoredTab(page, {
+      await seedRestoredTabs(page, {
         id: 'restored-bundled-package-path',
         title: BUNDLED_GUIDE_TITLE,
         baseUrl: `bundled:${BUNDLED_GUIDE_ID}/content.json`,
@@ -342,7 +359,7 @@ test.describe('completion tracking', () => {
       await launchDoc(page, fixtureContentUrl(PATH_FIXTURE), { asPath: true });
 
       await expect(page.getByTestId(testIds.learningPaths.tableOfContents)).toBeVisible({ timeout: TIMEOUTS.UI_READY });
-      await page.getByTestId(testIds.docsPanel.nextMilestoneButton).click();
+      await page.getByTestId(testIds.learningPaths.tableOfContentsCta).click();
       await expect(page.getByTestId(testIds.markComplete.footer).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
 
       await markComplete(page);
@@ -384,7 +401,7 @@ test.describe('completion tracking', () => {
       await launchDoc(page, fixtureContentUrl(NO_REPOSITORY_PATH), { asPath: true });
 
       await expect(page.getByTestId(testIds.learningPaths.tableOfContents)).toBeVisible({ timeout: TIMEOUTS.UI_READY });
-      await page.getByTestId(testIds.docsPanel.nextMilestoneButton).click();
+      await page.getByTestId(testIds.learningPaths.tableOfContentsCta).click();
 
       // Each milestone is prose-only and fits on screen, so it completes on
       // arrival, with no click: the end of its content is visible (#2258).
@@ -432,7 +449,7 @@ test.describe('completion tracking', () => {
     const real = fixtureContentUrl(STANDALONE_GUIDE);
     const preview = real + '#pf-pr-e2e2454';
     await launchDoc(page, real);
-    expect(await footerPercentage(page)).toBe(0);
+    expect(await storedGuidePercentage(page, real)).toBe(0);
 
     await launchDoc(page, preview);
     await markComplete(page);
@@ -455,11 +472,13 @@ test.describe('completion tracking', () => {
     const checkpoint = earned[0]!.id;
     await waitForWriteAttemptAfter(recorder, 0);
 
+    await page.getByTestId(testIds.docsPanel.milestoneMoreActionsButton).click();
     await page.getByTestId(testIds.docsPanel.resetGuideButton).click();
-    await expect.poll(() => footerPercentage(page), { timeout: TIMEOUTS.UI_READY }).toBe(0);
+    await expect(page.getByTestId(testIds.markComplete.button)).toBeVisible();
+    await expect.poll(() => storedGuidePercentage(page, guide), { timeout: TIMEOUTS.UI_READY }).toBe(0);
     const attemptsBeforeReopen = recorder.requests.length;
     await launchDoc(page, guide);
-    expect(await footerPercentage(page)).toBe(0);
+    expect(await storedGuidePercentage(page, guide)).toBe(0);
     await waitForWriteAttemptAfter(recorder, attemptsBeforeReopen);
 
     expect((await readQueuedFacts(page)).map((fact) => fact.id)).toEqual([checkpoint]);
@@ -471,9 +490,14 @@ test.describe('completion tracking', () => {
     const guideA = fixtureContentUrl(STANDALONE_GUIDE);
     const second = PATH_MILESTONES[0]!;
     const guideB = fixtureContentUrl(second);
-    await launchDoc(page, guideB);
-    await waitForFooterHydrated(page);
-    await launchDoc(page, guideA);
+    await page.goto('/');
+    await seedRestoredTabs(
+      page,
+      { id: STANDALONE_GUIDE.id, title: STANDALONE_GUIDE.title, baseUrl: guideA, type: 'interactive' },
+      { id: second.id, title: second.title, baseUrl: guideB, type: 'interactive' }
+    );
+    await page.reload();
+    await openDocsPanel(page);
     await expect(page.getByText('Guide step 1', { exact: true })).toBeVisible();
     await completeInteractiveStep(page);
     const earned = expectedPercentAtPosition(STANDALONE_GUIDE, fixtureCompletablePosition(STANDALONE_GUIDE, 1));
@@ -491,7 +515,7 @@ test.describe('completion tracking', () => {
       await page.getByRole('menuitem', { name: `Switch to ${second.title}`, exact: true }).click();
     }
     await expect(page.getByText('Milestone 1 step 1', { exact: true })).toBeVisible();
-    expect(await footerPercentage(page)).toBe(0);
+    expect(await storedGuidePercentage(page, guideB)).toBe(0);
     const stored = (await readStoredProgress(page)).interactiveCompletion;
     expect(stored[guideA]).toBe(earned);
     expect(stored[guideB] ?? 0).toBe(0);
