@@ -7,7 +7,7 @@ description: 'Concern-aware PR review for grafana-pathfinder-app: one reviewer, 
 
 Decide whether the repository is better off with the change merged. One reviewer applies the repository's concern contracts to the change in four stages: prepare, inspect, challenge, report. Render locally. Publishing, commenting, and filing issues need the user's authorization.
 
-The invariants this skill and its helper keep are listed in `references/invariants.md`.
+`references/invariants.md` lists the invariants for this skill and its helper, each marked enforced or planned. Until a planned invariant's test lands, this file and the helper govern.
 
 ## Before you start
 

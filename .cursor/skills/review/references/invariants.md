@@ -1,8 +1,8 @@
 # Review invariants
 
-These are the properties that `/review`, its helper (`scripts/review.mjs`), and its harness must keep. Each one marked **Test** is pinned by a deterministic node test that `npm run test:review` runs. A3 is measured by model runs, not by a test.
+These are the properties that `/review`, its helper (`scripts/review.mjs`), and its harness are meant to keep. Each invariant states its status: **Enforced** names the deterministic node test that `npm run test:review` runs to pin it, and **Planned** means no test enforces it yet. A3 is measured by model runs, not by a test.
 
-Enforcement status: S1 is enforced by `scripts/skill-names.test.mjs`. The other invariants are being added. Until an invariant's test exists, treat it as a requirement, not a guarantee.
+Where a planned invariant and the current skill text or helper differ, the skill text and helper govern until that invariant's test lands.
 
 ## Threat model
 
@@ -11,6 +11,8 @@ The reviewer is an agent with shell access that runs as the same OS user as the 
 ## Owner invariants
 
 ### O1 Convergence
+
+**Status:** Planned.
 
 Round 1 reviews the full change. In round 2 and later, a blocker must be one of the following:
 
@@ -24,6 +26,8 @@ The helper makes sure that the export citation is in the incremental patch, that
 
 ### O2 Strong verdict
 
+**Status:** Planned.
+
 A run has exactly one of three outcomes:
 
 1. `Approve`.
@@ -35,6 +39,8 @@ A run has exactly one of three outcomes:
 **Test:** the post script publishes only APPROVE or REQUEST_CHANGES. It refuses when any harness record is missing or invalid. A harness failure cannot render as `Changes requested`.
 
 ### O3 Round state
+
+**Status:** Planned.
 
 The round comes from GitHub: the number of published reviews that carry the review marker and were written by an account in `internal_handles` (`.github/community-pr-gate.json`), plus one. Count published reviews, not runs. GitHub is authoritative; local `state.json` is a cache. The prior state for `--prior` comes from the newest trusted marker.
 
@@ -50,11 +56,15 @@ The round comes from GitHub: the number of published reviews that carry the revi
 
 ### E1 No self-attested proof
 
+**Status:** Planned.
+
 The reviewer writes no field that the gate trusts as proof of its own work. The helper derives `tests[].read`, `tests[].scope`, `assessment`, and the verdict. If `result.json` contains these fields, `finish` rejects it.
 
 **Test.**
 
 ### E2 Harness records
+
+**Status:** Planned.
 
 `prepare` writes pinned head and base files and a run manifest. The manifest has a run ID, the base and head SHAs, and a hash of each pinned file. A committed PostToolUse hook on the Read tool appends a record for each successful Read of a pinned file: the run ID, the path, the file hash, and the line range that the tool actually returned. A failed or truncated Read records only what it returned. The records go to a harness-owned ledger outside the run directory, and each record is chained to the hash of the previous one. A PreToolUse hook denies Write and Edit on the ledger, on the pinned files, and on `report.md` after `finish`. It also denies Bash commands that name those paths. The helper's stdout `read` command writes no receipts.
 
@@ -62,11 +72,15 @@ The reviewer writes no field that the gate trusts as proof of its own work. The 
 
 ### E3 Citation gate
 
+**Status:** Planned.
+
 Each evidence string in `coverage`, `checks`, `clearances`, and `findings` cites at least one `path:line`. Each cited line is inside a ledger range for that run, or inside a hunk of `changes.patch` for that file.
 
 **Test.**
 
 ### E4 Named assertions
+
+**Status:** Planned.
 
 `tests[].assertions_checked` names test functions. `finish` makes sure that each name exists inside a ledger range of that file.
 
@@ -74,11 +88,15 @@ Each evidence string in `coverage`, `checks`, `clearances`, and `findings` cites
 
 ### E5 False keyword matches only
 
+**Status:** Planned.
+
 `irrelevant` on a generated risk obligation is allowed only as a false keyword match. It carries `matched_line` (a quote of the head line that matched) and a reason. The helper compares the quote with the pinned file. Every other case is `checked` with a verification record.
 
 **Test.**
 
 ### E6 Evidence artifacts
+
+**Status:** Planned.
 
 Each `evidence/` artifact cites at least one line inside a ledger range.
 
@@ -86,17 +104,23 @@ Each `evidence/` artifact cites at least one line inside a ledger range.
 
 ### E7 Delta table
 
+**Status:** Planned.
+
 Every review has one behavior-delta table with six rows: ordering, states, flag parity, defaults, lifecycle, coupling. Each row has a base `path:line` and a head `path:line`, or `not_applicable` with a reason.
 
 **Test.**
 
 ### E8 Downgrade gate
 
+**Status:** Planned.
+
 A `suggestion` that describes a lost capability, a lost fallback, a changed default, a blank or error state, or an error status needs `why_not_blocker`: one of `accepted_scope` (with a link to the decision), `pre_existing` (with a base citation), or `round3_convergence`. Otherwise `finish` rejects it.
 
 **Test:** a replayed dev-fallback downgrade fixture, a suggestion that drops a fallback without `why_not_blocker`, is rejected.
 
 ### E9 Lifecycle obligation
+
+**Status:** Planned.
 
 `prepare` derives a lifecycle obligation from the diff, separately from the reviewer's delta table. It fires on changed code that acquires or releases a lease or lock, replaces a host or owner, registers or removes a listener or controller, unmounts, or handles navigation. The patterns are fixed in the helper and tested. The obligation closes only in one of three ways:
 
@@ -110,11 +134,15 @@ A `not_applicable` lifecycle row in the delta table does not close it.
 
 ### E10 Test-read rule
 
+**Status:** Planned.
+
 The reviewer reads every changed test hunk, plus every test function in changed test files that refers to a changed symbol. The helper computes that list. E4 then applies.
 
 **Test.**
 
 ### E11 Contract anchors
+
+**Status:** Planned.
 
 Anchor drift: if the diff touches a file in an anchor's `code:` list in `docs/design/CONCERN_DETAILS.md` and that doc is unchanged, the helper creates a required doc-drift obligation.
 
@@ -126,11 +154,15 @@ Fix-heavy history: if a selected concern has fix-heavy history, the helper passe
 
 ### A1 Hunters
 
+**Status:** Planned.
+
 Hunters run only when the computed verdict is Approve. Each one is a fresh-context agent with the patch, the pinned files, and its defect class, and with no access to the reviewer's prose. The classes are lifecycle and ownership, changed defaults, ordering, lost capability or fallback, and coupling and docs, plus fix-heavy history when E11 nominates it. Each hunter's reads go to the same ledger under its own hunter ID. Its completion record (class, outcome, counterexample or bounded search, citations) is written by the harness, not by the reviewer. Whether a SubagentStop hook can write that record is unverified and is settled before the Approve path ships. A counterexample that holds up turns the verdict into `Changes requested`. Hunters follow O1.
 
 **Test:** a forged or missing hunter completion record stops publication. A hunter counterexample blocks Approve. A round-2 hunter finding outside scope becomes `separate_work`.
 
 ### A2 Post authority
+
+**Status:** Planned.
 
 Publication happens only through `node scripts/review.mjs post`. The script makes sure that:
 
@@ -146,11 +178,15 @@ The publisher is an adapter, and tests use a fake publisher. A PreToolUse hook d
 
 ### A3 Blocker precision
 
+**Status:** Planned. Measured by model runs.
+
 At least 50% of blockers are supported by the ground truth, with at most one unsupported blocker for each PR. Measured by model runs, not by a test.
 
 ## Skill text and configuration
 
 ### S1 One skill name
+
+**Status:** Enforced by `scripts/skill-names.test.mjs`.
 
 No tracked file names the retired review skill, except `CHANGELOG.md` history. Replayed fixtures use the current paths.
 
@@ -158,11 +194,15 @@ No tracked file names the retired review skill, except `CHANGELOG.md` history. R
 
 ### S2 No discouraging wording
 
+**Status:** Planned.
+
 The skill text uses no wording that presents the skill as provisional, reduced, or experimental; the S2 test holds the banned word list. Lines that discourage work are replaced by limits in both directions.
 
 **Test.**
 
 ### S3 Reviewer agent
+
+**Status:** Planned.
 
 `.claude/agents/review.md` runs the skill with `model: opus`. The `.claude/skills/review/SKILL.md` stub points to it.
 
@@ -170,11 +210,15 @@ The skill text uses no wording that presents the skill as provisional, reduced, 
 
 ### S4 Progress prompts
 
+**Status:** Planned.
+
 The skill tells the agent that a progress prompt is answered with one status line and is not a reason to finish.
 
 **Test.**
 
 ### S5 Contributor gate
+
+**Status:** Planned.
 
 `/community-pr` is unchanged. No contributor code runs before its gate allows it. `review_skill` in `.github/community-pr-gate.json` keeps the path `.cursor/skills/review/SKILL.md`.
 

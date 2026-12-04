@@ -116,7 +116,7 @@ test('records the review orchestration contract under ai-subsystem', () => {
     concern: 'ai-subsystem',
   });
 
-  assert.equal(context.contract_anchor.evidence, '#1711 → #1721');
+  assert.equal(context.contract_anchor.evidence, '#1711 → #1721 → #2646');
   const citedPaths = [...context.contract_anchor.contract.matchAll(/`([^`]*\/[^`]*)`/g)].map((match) => match[1]);
   assert.ok(citedPaths.length > 0);
   for (const citedPath of citedPaths) {
