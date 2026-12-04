@@ -286,7 +286,7 @@ describe('useLinkClickHandler', () => {
         expect(mockModel.openDocsPage).not.toHaveBeenCalled();
       });
 
-      it('loads a relative step in the active journey with its milestone identity', () => {
+      it('loads a relative step in the active journey', () => {
         jest.mocked(isLearnJourneyModeUrl).mockReturnValue(true);
         const tab = mockModel.getActiveTab();
         tab.content.url = 'https://grafana.com/docs/learning-hub/intro-to-data-sources/01-data-source-tour/06-intro/';
@@ -294,7 +294,7 @@ describe('useLinkClickHandler', () => {
           baseUrl: 'https://grafana.com/docs/learning-hub/intro-to-data-sources/',
           currentMilestone: 1,
           totalMilestones: 2,
-          milestones: [{ id: 'prometheus', number: 2, url: learnStep }],
+          milestones: [{ number: 2, url: learnStep }],
         };
         renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, theme: mockTheme, model: mockModel }));
         const link = document.createElement('a');
@@ -304,10 +304,35 @@ describe('useLinkClickHandler', () => {
         fireEvent.click(link);
 
         expect(mockModel.loadTab).toHaveBeenCalledWith('tab1', `${learnStep}?source=guide#details`, {
-          explicitGuideId: 'prometheus',
+          explicitGuideId: undefined,
         });
         expect(mockModel.openLearningJourney).not.toHaveBeenCalled();
         expect(mockModel.openDocsPage).not.toHaveBeenCalled();
+      });
+
+      it('opens a same-journey step absent from the resolved milestones in a new tab', () => {
+        jest.mocked(isLearnJourneyModeUrl).mockReturnValue(true);
+        const tab = mockModel.getActiveTab();
+        tab.content.metadata.learningJourney = {
+          baseUrl: 'https://grafana.com/docs/learning-hub/intro-to-data-sources/',
+          currentMilestone: 1,
+          totalMilestones: 1,
+          milestones: [{ number: 1, url: learnStep }],
+        };
+        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, theme: mockTheme, model: mockModel }));
+        const missingStep =
+          'https://grafana.com/docs/learning-hub/intro-to-data-sources/01-data-source-tour/99-not-in-tree/';
+        const link = document.createElement('a');
+        link.href = missingStep;
+        link.textContent = 'Missing step';
+        contentDiv.appendChild(link);
+
+        fireEvent.click(link);
+
+        expect(mockModel.loadTab).not.toHaveBeenCalled();
+        expect(mockModel.openLearningJourney).toHaveBeenCalledWith(missingStep, 'Missing step', {
+          source: 'content_link',
+        });
       });
 
       it('opens a different Learn journey in a new tab', () => {

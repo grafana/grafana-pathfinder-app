@@ -270,25 +270,23 @@ export function useLinkClickHandler({ contentRef, activeTab, theme, model }: Use
             const isLearningJourney =
               isDocsRootedLegacyJourney(classification) || isLearnJourneyModeUrl(classification);
 
-            // Determine if it's a learning path or regular docs/tutorials
             const journey = activeTab?.content?.metadata?.learningJourney;
             const activeLearn = journey?.baseUrl ? classifyDocsUrl(journey.baseUrl).learn : undefined;
             const targetLearn = classification.learn;
-            if (
-              isLearningJourney &&
-              activeTab &&
+            const milestone =
               targetLearn?.kind === 'step' &&
               targetLearn.journeyBaseUrl &&
               targetLearn.journeyBaseUrl === activeLearn?.journeyBaseUrl
-            ) {
-              const milestone = journey?.milestones?.find((item) => {
-                const location = classifyDocsUrl(item.url).learn;
-                return (
-                  location?.journeyBaseUrl === targetLearn.journeyBaseUrl &&
-                  location?.relativePath === targetLearn.relativePath
-                );
-              });
-              loadJourneyTab(activeTab.id, fullUrl, milestone?.id);
+                ? journey?.milestones?.find((item) => {
+                    const location = classifyDocsUrl(item.url).learn;
+                    return (
+                      location?.journeyBaseUrl === targetLearn.journeyBaseUrl &&
+                      location?.relativePath === targetLearn.relativePath
+                    );
+                  })
+                : undefined;
+            if (isLearningJourney && activeTab && milestone) {
+              loadJourneyTab(activeTab.id, fullUrl, milestone.id);
             } else if (isLearningJourney) {
               model.openLearningJourney(navigationUrl(fullUrl), linkText, CONTENT_LINK_OPTS);
             } else {
