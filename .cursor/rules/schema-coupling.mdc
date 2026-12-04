@@ -30,7 +30,7 @@ If you add, remove, or change a field in `json-guide.types.ts`:
 1. **Update the corresponding Zod schema** in `json-guide.schema.ts`
 2. **Review the linked type and schema manually** - JSON guide schemas are recursive and do not use `satisfies z.ZodType<T>`
 3. **Run `npm run validate`** - verify bundled guides still pass
-4. **Update the `KNOWN_FIELDS` export** if adding new fields (for unknown field detection)
+4. **`KNOWN_FIELDS` derives from the schemas** - no manual edit; typecheck fails if a block interface field has no schema field
 5. **Run `npm run typecheck` and the coupling tests** - these checks catch some, but not all, drift
 
 The file `json-guide.schema.ts` exposes a global schema version. When changing the persisted format, consider whether `CURRENT_SCHEMA_VERSION` and forward/backward compatibility guidance also need updates.
@@ -50,14 +50,7 @@ export const JsonGuideSchemaStrict = z.object({
   newField: z.string().optional(), // NEW - matches type
 });
 
-// 3. Add to KNOWN_FIELDS
-// `KnownFieldsMetaKey` is the union of the non-block registry keys
-// ('_guide' | '_step' | '_choice' | ...), declared just above
-// KNOWN_FIELDS in json-guide.schema.ts.
-export const KNOWN_FIELDS: Record<string, ReadonlySet<string>> = {
-  _guide: new Set(['schemaVersion', 'id', 'title', 'blocks', 'newField']), // ADD HERE
-  // ...
-} satisfies Record<JsonBlock['type'] | KnownFieldsMetaKey, ReadonlySet<string>>;
+// 3. KNOWN_FIELDS picks newField up from the schema shape. Nothing to edit.
 ```
 
 ## When modifying schemas
