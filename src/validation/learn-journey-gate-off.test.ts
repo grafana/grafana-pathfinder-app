@@ -95,6 +95,6 @@ describe.each(LEARN_URLS)('a Learn $name URL with the flag at its default', ({ u
 
     expect(content?.type).toBe('single-doc');
     expect(content?.metadata.learningJourney).toBeUndefined();
-    expect(fetchMock.mock.calls.map(([requested]) => String(requested))).toEqual([url, `${url}unstyled.html`]);
+    expect(fetchMock.mock.calls.map(([requested]) => String(requested))).toEqual([`${url}unstyled.html`]);
   });
 });

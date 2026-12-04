@@ -62,6 +62,7 @@ import {
   isGuideChoiceProgressReady,
 } from './active-guide-index';
 import { getContentKey } from './content-key';
+import { useGuideContentKey } from './guide-content-key-context';
 import { dispatchProgress, type ProgressOrigin, type ProgressReason } from './progress-events';
 
 /** Synthetic section ID for steps that are not inside an `<InteractiveSection>`. */
@@ -634,7 +635,7 @@ export interface UseStepCompletionResult {
 }
 
 export function useStepCompletion(stepId: string, sectionId: string = STANDALONE_SECTION_ID): UseStepCompletionResult {
-  const contentKey = getContentKey();
+  const contentKey = useGuideContentKey();
   ensureHydrated(contentKey, sectionId);
 
   const subscribe = useCallback((listener: () => void) => subscribeToContent(contentKey, listener), [contentKey]);
@@ -703,8 +704,11 @@ export function sectionHasChangeCompletion(contentKey: string, sectionId: string
   return !!steps && !!changed && [...changed].some((stepId) => steps.get(stepId)?.completed);
 }
 
-export function resetStep(stepId: string, sectionId: string | undefined = STANDALONE_SECTION_ID): void {
-  const contentKey = getContentKey();
+export function resetStep(
+  stepId: string,
+  sectionId: string | undefined = STANDALONE_SECTION_ID,
+  contentKey = getContentKey()
+): void {
   const resolvedSection = sectionId ?? STANDALONE_SECTION_ID;
   // Race guard: must run BEFORE the early-return below, because the
   // pending hydration snapshot may still contain this ID even when the
@@ -808,8 +812,12 @@ export function getGuideCompletionSource(contentKey: string): 'manual' | 'skippe
     : 'objectives';
 }
 
-export function getSectionSkippedSteps(sectionId: string, completed: ReadonlySet<string>): ReadonlySet<string> {
-  const bySteps = entries.get(getContentKey())?.get(sectionId);
+export function getSectionSkippedSteps(
+  sectionId: string,
+  completed: ReadonlySet<string>,
+  contentKey = getContentKey()
+): ReadonlySet<string> {
+  const bySteps = entries.get(contentKey)?.get(sectionId);
   return new Set([...completed].filter((stepId) => bySteps?.get(stepId)?.reason === 'skipped'));
 }
 
@@ -829,7 +837,7 @@ export function subscribeProgress(contentKey: string, listener: () => void): () 
  * keeps only its acknowledgement state.
  */
 export function useSectionCompletion(sectionId: string): ReadonlySet<string> {
-  const contentKey = getContentKey();
+  const contentKey = useGuideContentKey();
   ensureHydrated(contentKey, sectionId);
 
   const subscribe = useCallback((listener: () => void) => subscribeToContent(contentKey, listener), [contentKey]);
@@ -886,8 +894,7 @@ function bumpSectionVersion(contentKey: string, sectionId: string): void {
  * reducer's RESET_SECTION path so a single dispatch produces a single
  * notify pass rather than one per step.
  */
-export function resetSection(sectionId: string): void {
-  const contentKey = getContentKey();
+export function resetSection(sectionId: string, contentKey = getContentKey()): void {
   // Note the clear before inspecting the cache — pending hydration's
   // snapshot may still contain IDs even when the in-memory cache is empty.
   noteHydrationClear(contentKey, sectionId, 'all');
@@ -953,8 +960,7 @@ export function resetSection(sectionId: string): void {
  *     handler runs `persistSection` itself when it filters cleared IDs,
  *     and this function's writes are additive merges on the same cache.
  */
-export function reconcileSection(sectionId: string, roster: readonly string[]): void {
-  const contentKey = getContentKey();
+export function reconcileSection(sectionId: string, roster: readonly string[], contentKey = getContentKey()): void {
   // Make sure the section has been hydrated so we have a complete view
   // of what's in storage. Idempotent — short-circuits if already done.
   ensureHydrated(contentKey, sectionId);
@@ -990,8 +996,8 @@ export function reconcileSection(sectionId: string, roster: readonly string[]): 
  * active content key. Cross-tab paths that receive a `storage` event for
  * a non-active content key must call `evictSectionCacheForKey` directly.
  */
-export function evictSectionCache(sectionId: string): void {
-  evictSectionCacheForKey(getContentKey(), sectionId);
+export function evictSectionCache(sectionId: string, contentKey = getContentKey()): void {
+  evictSectionCacheForKey(contentKey, sectionId);
 }
 
 /**
@@ -1087,11 +1093,10 @@ export function evictContentCache(contentKey: string): void {
  * Atomic bulk reset of the tail of a section (used by RESET_STEP — the
  * user redoes step N, which also clears steps N+1..end).
  */
-export function resetSteps(stepIds: readonly string[], sectionId: string): void {
+export function resetSteps(stepIds: readonly string[], sectionId: string, contentKey = getContentKey()): void {
   if (stepIds.length === 0) {
     return;
   }
-  const contentKey = getContentKey();
   // Note the clear before the deletes — even IDs absent from the
   // in-memory cache may still be in the pending storage snapshot.
   noteHydrationClear(contentKey, sectionId, stepIds);
@@ -1136,12 +1141,12 @@ export function markStepsCompleted(
   stepIds: readonly string[],
   sectionId: string,
   reason: ProgressReason = 'manual',
-  origin: ProgressOrigin = 'change'
+  origin: ProgressOrigin = 'change',
+  contentKey = getContentKey()
 ): void {
   if (stepIds.length === 0) {
     return;
   }
-  const contentKey = getContentKey();
   ensureHydrated(contentKey, sectionId);
   const bySteps = stepsFor(contentKey, sectionId);
   let changed = false;

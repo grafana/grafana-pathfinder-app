@@ -1,4 +1,6 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
+import { contentKeyForUrl } from '../../global-state/content-key';
+import { GuideContentKeyContext } from '../../global-state/guide-content-key-context';
 import { useStyles2, useTheme2 } from '@grafana/ui';
 import {
   isJourneyCoverPage,
@@ -35,6 +37,7 @@ interface FloatingPanelContentProps {
   progressKey?: string | null;
   onResetGuide?: (progressKey: string, tab: LearningJourneyTab) => Promise<void> | void;
   surface?: MilestoneToolbarSurface;
+  publishContentKey?: boolean;
   fullPageOverview?: boolean;
   showGeneratedTitle?: boolean;
   showGuideProgress?: boolean;
@@ -69,7 +72,17 @@ interface FloatingPanelContentProps {
   model: DocsPanelModelOperations;
 }
 
-export function FloatingPanelContent({
+export function FloatingPanelContent(props: FloatingPanelContentProps) {
+  const url = props.activeTab?.currentUrl || props.activeTab?.baseUrl || props.content?.url || '';
+  const resolveKey = useCallback(() => contentKeyForUrl(url), [url]);
+  return (
+    <GuideContentKeyContext.Provider value={resolveKey}>
+      <FloatingPanelContentInner {...props} />
+    </GuideContentKeyContext.Provider>
+  );
+}
+
+function FloatingPanelContentInner({
   content,
   onGuideComplete,
   pendingAlignment,
@@ -81,6 +94,7 @@ export function FloatingPanelContent({
   progressKey,
   onResetGuide,
   surface = 'floating',
+  publishContentKey = true,
   fullPageOverview = false,
   showGeneratedTitle,
   showGuideProgress = true,
@@ -134,7 +148,7 @@ export function FloatingPanelContent({
         guideTitle: activeTab?.title,
       }
     : null;
-  usePublishSurfaceContentKey(content ? activeTab?.currentUrl || activeTab?.baseUrl : undefined);
+  usePublishSurfaceContentKey(publishContentKey && content ? activeTab?.currentUrl || activeTab?.baseUrl : undefined);
 
   if (!content || !surfaceCompletionInput) {
     return (

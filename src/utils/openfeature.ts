@@ -48,6 +48,11 @@ type FeatureFlag =
  * Naming convention: prefix with component name (e.g., pathfinder.feature-name)
  */
 const pathfinderFeatureFlags = {
+  'pathfinder.authoring-guide': {
+    valueType: 'boolean',
+    values: [true, false],
+    defaultValue: false,
+  },
   'pathfinder.package-browser': {
     valueType: 'boolean',
     values: [true, false],

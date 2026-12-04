@@ -19,8 +19,8 @@ import (
 
 type testAchievementDefinitions struct{ snapshot *achievements.Snapshot }
 
-func (d testAchievementDefinitions) Snapshot(context.Context) (*achievements.Snapshot, time.Duration) {
-	return d.snapshot, 1500 * time.Millisecond
+func (d testAchievementDefinitions) Snapshot(context.Context) (*achievements.Snapshot, string, time.Duration) {
+	return d.snapshot, "https://interactive-learning.grafana.net/achievements/art/", 1500 * time.Millisecond
 }
 func achievementDefinitionsForTest(t *testing.T) testAchievementDefinitions {
 	t.Helper()

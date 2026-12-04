@@ -63,6 +63,24 @@ The completion observer logs `Cloud token workflow remains unavailable on its ex
 
 The log carries only the fixed `workflow: cloud_access_policy_token` and `reason: form_contract_unavailable` fields. It includes no guide identifiers, URLs, selectors, form content, or credentials. This is a possible contract-drift signal, not proof: leaving the token form closed on the expected page can also trigger it. An absent success marker in a recognized form remains an ordinary incomplete result and does not trigger this warning.
 
+## Authoring lesson engagement
+
+`pathfinder_authoring_guide_opened` reports an accepted launch of the bundled authoring lesson. It uses `reportAppInteraction` and the existing telemetry controls. It does not prove that the lesson finished rendering.
+
+The event has three feature-specific properties:
+
+- `guide_id`: `create-your-first-guide`.
+- `guide_source`: `bundled`.
+- `source`: `empty_editor`, `recommender`, or `direct_link`.
+
+The companion reports once per open session. Repeated launch clicks while it remains open do not add events. URL-driven reader launches report through the shared auto-launch listener or the full-screen URL fallback, not both. Reader restoration, editor Preview, ordinary guides, and a disabled lesson do not add this event. The event does not include URL parameters, titles, guide content, selectors, or recorded values.
+
+Lesson progress and completion use the existing `pathfinder_guide_progress` and `pathfinder_guide_completed` events. Filter those events by the same `guide_source` and `guide_id`. Progress milestones still require `pathfinder.progress-analytics`. The lesson does not enable that flag or add a second completion reporter.
+
+Legacy step-event block metadata still uses the ambient guide index. For companion steps, `block_position` is not reliable and can be absent. Do not use this field to measure lesson progress. Use the guide progress and completion events instead.
+
+Draft saves, publishing, and return authoring usage remain outside this instrumentation.
+
 ## Guide progress events
 
 `pathfinder.progress-analytics` defaults to false, including when MTFF is unreachable.
@@ -453,6 +471,10 @@ The row sent when a reader accepts **Reset and continue** on an assignment is co
 ### Journey navigation percentage
 
 `milestone_arrow_interaction_click` (from `milestone_progress_bar` and `bottom_navigation`) and `close_tab_click` on a learning-journey tab carry `completion_percentage`. Before v2.18.0 it was the navigation ordinal, `round(currentMilestone / totalMilestones * 100)`, which measured where the reader was rather than what they had done. From v2.18.0 (#1866) it is the mean of each unlocked milestone's stored percentage, floored and capped at 99 until every milestone is complete. Split any trend on this field at 2.18.0. Rows from `milestone_progress_bar` split again at v2.20.0 (#2033): from then the toolbar arrows average the sequence the reader is in, which is their active path track when they have one, and the toolbar also appears on guides that belong only to a track. From v2.18.0 through v2.19.x the toolbar arrows averaged the journey's own unlocked milestones. Bottom navigation and tab close still average the journey's own milestones.
+
+### Learn step links
+
+`pathfinder_open_extra_resource` uses `interaction_location=same_journey_step_link` when a Learn step link is routed into the active journey tab. Other content links, including Learn links that open a new journey tab, continue to use `interaction_location=content_link`. The event measures the click and routing decision, not a successful load. Before the release after v3.1.0 (#2517), both routes used `content_link`; split any trend on it there.
 
 ### Cover-page starts
 

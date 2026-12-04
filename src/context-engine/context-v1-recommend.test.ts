@@ -9,6 +9,12 @@ import { ContextService } from './context.service';
 import type { V1RecommenderResponse } from '../types/v1-recommender.types';
 import type { ContextData, Recommendation } from '../types/context.types';
 
+let mockAuthoringGuideEnabled = true;
+jest.mock('../utils/openfeature', () => ({
+  getFeatureFlagValue: (flag: string, fallback: boolean) =>
+    flag === 'pathfinder.authoring-guide' ? mockAuthoringGuideEnabled : fallback,
+}));
+
 jest.mock('../bundled-interactives/index.json', () => ({
   interactives: [
     {
@@ -115,6 +121,59 @@ const PLUGIN_CONFIG = {
   recommenderServiceUrl: 'https://recommender.grafana.com',
   acceptedTermsAndConditions: true,
 };
+
+it.each([
+  ['Editor', false, true],
+  ['Admin', false, true],
+  ['Viewer', true, true],
+  ['Viewer', false, false],
+  ['', false, false],
+])(
+  'recommends the bundled authoring lesson to eligible authors (%s, Grafana admin: %s)',
+  async (role, isGrafanaAdmin, expected) => {
+    const index = jest.requireMock('../bundled-interactives/index.json');
+    const entry = jest
+      .requireActual('../bundled-interactives/index.json')
+      .interactives.find((item: { id: string }) => item.id === 'create-your-first-guide');
+    const user = jest.requireMock('@grafana/runtime').config.bootData.user;
+    const previousRole = user.orgRole;
+    const previousAdmin = user.isGrafanaAdmin;
+    index.interactives.push(entry);
+    user.orgRole = role;
+    user.isGrafanaAdmin = isGrafanaAdmin;
+    try {
+      const recommendations = await (ContextService as any).getBundledInteractiveRecommendations(
+        makeContextData({ currentPath: '/' })
+      );
+      expect(recommendations.some((rec: Recommendation) => rec.url === 'bundled:create-your-first-guide')).toBe(
+        expected
+      );
+    } finally {
+      index.interactives.pop();
+      user.orgRole = previousRole;
+      user.isGrafanaAdmin = previousAdmin;
+    }
+  }
+);
+
+it('hides the disabled authoring recommendation without hiding normal bundled guides', async () => {
+  const index = jest.requireMock('../bundled-interactives/index.json');
+  const entry = jest
+    .requireActual('../bundled-interactives/index.json')
+    .interactives.find((item: { id: string }) => item.id === 'create-your-first-guide');
+  index.interactives.push(entry);
+  mockAuthoringGuideEnabled = false;
+  try {
+    const recommendations = await (ContextService as any).getBundledInteractiveRecommendations(
+      makeContextData({ currentPath: '/' })
+    );
+    expect(recommendations.some((rec: Recommendation) => rec.url === 'bundled:create-your-first-guide')).toBe(false);
+    expect(recommendations.some((rec: Recommendation) => rec.url === 'bundled:welcome-to-grafana')).toBe(true);
+  } finally {
+    index.interactives.pop();
+    mockAuthoringGuideEnabled = true;
+  }
+});
 
 function makeContextData(overrides: Partial<ContextData> = {}): ContextData {
   return {

@@ -26,7 +26,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { sectionCollapseStorage } from '../../../lib/user-storage';
-import { getContentKey } from '../get-content-key';
+import { useGuideContentKeyResolver } from '../../../global-state/guide-content-key-context';
 
 export interface UseSectionAutoCollapseArgs {
   sectionId: string;
@@ -57,6 +57,7 @@ export function useSectionAutoCollapse({
   autoCollapse,
   disableAutoCollapse,
 }: UseSectionAutoCollapseArgs): UseSectionAutoCollapseResult {
+  const getContentKey = useGuideContentKeyResolver();
   const [isCollapsed, setIsCollapsed] = useState(false);
 
   // Track if we've already auto-collapsed to prevent re-collapsing on
@@ -72,7 +73,7 @@ export function useSectionAutoCollapse({
       const contentKey = getContentKey();
       sectionCollapseStorage.set(contentKey, sectionId, newCollapseState);
     }
-  }, [isCollapsed, sectionId, isPreviewMode]);
+  }, [isCollapsed, isPreviewMode, getContentKey, sectionId]);
 
   // Restore collapse state from storage on mount (skip in preview mode).
   useEffect(() => {
@@ -85,7 +86,7 @@ export function useSectionAutoCollapse({
       setIsCollapsed(savedCollapseState);
     };
     restoreCollapseState();
-  }, [sectionId, isPreviewMode]);
+  }, [sectionId, isPreviewMode, getContentKey]);
 
   // Auto-collapse section when it becomes complete (but only once,
   // don't override manual expansion). Precedence: preview mode >
@@ -111,7 +112,7 @@ export function useSectionAutoCollapse({
       // Reset the flag when section becomes incomplete (e.g., after reset).
       hasAutoCollapsedRef.current = false;
     }
-  }, [isCompleted, sectionId, isPreviewMode, autoCollapse, disableAutoCollapse]);
+  }, [isCompleted, sectionId, isPreviewMode, autoCollapse, disableAutoCollapse, getContentKey]);
 
   const resetCollapse = useCallback(() => {
     setIsCollapsed(false);

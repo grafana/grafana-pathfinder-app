@@ -41,6 +41,11 @@ jest.mock('@grafana/ui', () => ({
   }) => <Element data-variant={variant}>{children}</Element>,
 }));
 
+const mockOpenDocsPage = jest.fn();
+const mockOpenLearningJourney = jest.fn();
+jest.mock('../../lib/authoring-guide-analytics', () => ({ reportAuthoringGuideOpened: jest.fn() }));
+jest.mock('../../utils/find-doc-page', () => ({ findDocPage: jest.fn() }));
+
 let mockTab = {
   id: 'tab-1',
   title: 'My guide',
@@ -59,6 +64,8 @@ let mockTab = {
 jest.mock('../docs-panel/docs-panel', () => ({
   CombinedLearningJourneyPanel: class {
     state = { tabs: [mockTab], activeTabId: mockTab.id };
+    openDocsPage = mockOpenDocsPage;
+    openLearningJourney = mockOpenLearningJourney;
     useState() {
       return this.state;
     }
@@ -146,6 +153,30 @@ jest.mock('../guide-language', () => ({
 }));
 
 import { FullScreenPanel } from './FullScreenPanel';
+import { findDocPage } from '../../utils/find-doc-page';
+import { reportAuthoringGuideOpened } from '../../lib/authoring-guide-analytics';
+
+it('reports a full-screen direct lesson launch once even in StrictMode', async () => {
+  jest.clearAllMocks();
+  const previousUrl = window.location.href;
+  const url = 'bundled:create-your-first-guide/content.json';
+  jest.mocked(findDocPage).mockReturnValue({ url, title: 'Lesson', type: 'interactive' });
+  window.history.replaceState(null, '', `/?doc=${encodeURIComponent(url)}`);
+  try {
+    const Renderer = FullScreenPanel.Component as unknown as React.ComponentType<{ model: unknown }>;
+    render(
+      <React.StrictMode>
+        <Renderer model={{}} />
+      </React.StrictMode>
+    );
+    await act(async () => {});
+    expect(mockOpenDocsPage).toHaveBeenCalledTimes(1);
+    expect(reportAuthoringGuideOpened).toHaveBeenCalledTimes(1);
+    expect(reportAuthoringGuideOpened).toHaveBeenCalledWith(url, 'direct_link');
+  } finally {
+    window.history.replaceState(null, '', previousUrl);
+  }
+});
 
 const Renderer = FullScreenPanel.Component as unknown as React.ComponentType<{ model: unknown }>;
 
