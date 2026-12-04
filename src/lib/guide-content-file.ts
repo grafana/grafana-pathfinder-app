@@ -10,7 +10,7 @@
 export const CANONICAL_CONTENT_FILE = 'content.json';
 
 export interface ContentFileRef {
-  /** Everything before `/content[.<locale>].json`; `''` for a bare file name. */
+  /** Everything before `/content[.<locale>].json`; `''` for a bare file name or a root-relative path. */
   readonly base: string;
   /** The canonical BCP 47 tag of a localized file; absent for `content.json`. */
   readonly locale?: string;
