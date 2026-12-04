@@ -1,4 +1,5 @@
 import {
+  __resetStepHeadingFocusForTests,
   cancelStepHeadingFocus,
   cancelStepHeadingFocusExceptForTab,
   focusRequestedStepHeading,
@@ -16,7 +17,7 @@ function stepWithHeading(): HTMLElement {
 }
 
 afterEach(() => {
-  cancelStepHeadingFocus();
+  __resetStepHeadingFocusForTests();
   document.body.innerHTML = '';
   jest.useRealTimers();
 });
@@ -26,7 +27,7 @@ describe('step heading focus', () => {
     const root = stepWithHeading();
 
     requestStepHeadingFocus({ tabId: 'tab', url: STEP });
-    focusRequestedStepHeading({ current: root }, STEP);
+    focusRequestedStepHeading({ current: root }, STEP, 'tab');
 
     expect(document.activeElement).toBe(root.querySelector('h1'));
     expect(root.querySelector('h1')).toHaveAttribute('tabindex', '-1');
@@ -36,7 +37,7 @@ describe('step heading focus', () => {
     const root = stepWithHeading();
 
     requestStepHeadingFocus({ tabId: 'tab', url: STEP });
-    focusRequestedStepHeading({ current: root }, STEP.replace(/\/$/, ''));
+    focusRequestedStepHeading({ current: root }, STEP.replace(/\/$/, ''), 'tab');
 
     expect(document.activeElement).toBe(root.querySelector('h1'));
   });
@@ -45,7 +46,7 @@ describe('step heading focus', () => {
     const root = stepWithHeading();
 
     requestStepHeadingFocus({ tabId: 'tab', url: STEP });
-    focusRequestedStepHeading({ current: root }, `${STEP}unstyled.html`);
+    focusRequestedStepHeading({ current: root }, `${STEP}unstyled.html`, 'tab');
 
     expect(document.activeElement).toBe(root.querySelector('h1'));
   });
@@ -54,7 +55,7 @@ describe('step heading focus', () => {
     const root = stepWithHeading();
 
     requestStepHeadingFocus({ tabId: 'tab', url: STEP });
-    focusRequestedStepHeading({ current: root }, `${STEP}appendix/unstyled.html`);
+    focusRequestedStepHeading({ current: root }, `${STEP}appendix/unstyled.html`, 'tab');
 
     expect(document.activeElement).toBe(document.body);
   });
@@ -62,7 +63,7 @@ describe('step heading focus', () => {
   it('leaves focus alone when nothing asked for it', () => {
     const root = stepWithHeading();
 
-    focusRequestedStepHeading({ current: root }, STEP);
+    focusRequestedStepHeading({ current: root }, STEP, 'tab');
 
     expect(document.activeElement).toBe(document.body);
   });
@@ -72,20 +73,51 @@ describe('step heading focus', () => {
     const step = stepWithHeading();
     requestStepHeadingFocus({ tabId: 'tab', url: STEP });
 
-    focusRequestedStepHeading({ current: unrelated }, 'https://example.com/docs/other-guide/');
+    focusRequestedStepHeading({ current: unrelated }, 'https://example.com/docs/other-guide/', 'tab');
     expect(document.activeElement).toBe(document.body);
 
-    focusRequestedStepHeading({ current: step }, STEP);
+    focusRequestedStepHeading({ current: step }, STEP, 'tab');
     expect(document.activeElement).toBe(step.querySelector('h1'));
+  });
+
+  it('leaves a reader that is not the tab the navigation was made for alone, even on the same step', () => {
+    const otherReader = stepWithHeading();
+    const tabReader = stepWithHeading();
+    requestStepHeadingFocus({ tabId: 'tab', url: STEP });
+
+    focusRequestedStepHeading({ current: otherReader }, STEP, 'another-tab');
+    expect(document.activeElement).toBe(document.body);
+
+    focusRequestedStepHeading({ current: tabReader }, STEP, 'tab');
+    expect(document.activeElement).toBe(tabReader.querySelector('h1'));
+  });
+
+  it('does not let a reader with no identity take the request', () => {
+    const root = stepWithHeading();
+    requestStepHeadingFocus({ tabId: 'tab', url: STEP });
+
+    focusRequestedStepHeading({ current: root }, STEP, undefined);
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('keeps a pending request when a navigation that asked for none is cancelled', () => {
+    const root = stepWithHeading();
+    requestStepHeadingFocus({ tabId: 'tab', url: STEP });
+
+    cancelStepHeadingFocus(undefined);
+    focusRequestedStepHeading({ current: root }, STEP, 'tab');
+
+    expect(document.activeElement).toBe(root.querySelector('h1'));
   });
 
   it('settles after one use, so a later load does not take focus', () => {
     const root = stepWithHeading();
     requestStepHeadingFocus({ tabId: 'tab', url: STEP });
-    focusRequestedStepHeading({ current: root }, STEP);
+    focusRequestedStepHeading({ current: root }, STEP, 'tab');
     (document.activeElement as HTMLElement).blur();
 
-    focusRequestedStepHeading({ current: root }, STEP);
+    focusRequestedStepHeading({ current: root }, STEP, 'tab');
 
     expect(document.activeElement).toBe(document.body);
   });
@@ -95,7 +127,7 @@ describe('step heading focus', () => {
 
     const token = requestStepHeadingFocus({ tabId: 'tab', url: STEP });
     cancelStepHeadingFocus(token);
-    focusRequestedStepHeading({ current: root }, STEP);
+    focusRequestedStepHeading({ current: root }, STEP, 'tab');
 
     expect(document.activeElement).toBe(document.body);
   });
@@ -107,10 +139,10 @@ describe('step heading focus', () => {
     requestStepHeadingFocus({ tabId: 'tab', url: OTHER });
 
     cancelStepHeadingFocus(olderToken);
-    focusRequestedStepHeading({ current: older }, STEP);
+    focusRequestedStepHeading({ current: older }, STEP, 'tab');
     expect(document.activeElement).toBe(document.body);
 
-    focusRequestedStepHeading({ current: newer }, OTHER);
+    focusRequestedStepHeading({ current: newer }, OTHER, 'tab');
     expect(document.activeElement).toBe(newer.querySelector('h1'));
   });
 
@@ -120,7 +152,7 @@ describe('step heading focus', () => {
 
     cancelStepHeadingFocusExceptForTab('tab');
     cancelStepHeadingFocusExceptForTab('another-tab');
-    focusRequestedStepHeading({ current: root }, STEP);
+    focusRequestedStepHeading({ current: root }, STEP, 'tab');
 
     expect(document.activeElement).toBe(document.body);
   });
@@ -130,7 +162,7 @@ describe('step heading focus', () => {
     requestStepHeadingFocus({ tabId: 'tab', url: STEP });
 
     cancelStepHeadingFocusExceptForTab('tab');
-    focusRequestedStepHeading({ current: root }, STEP);
+    focusRequestedStepHeading({ current: root }, STEP, 'tab');
 
     expect(document.activeElement).toBe(root.querySelector('h1'));
   });
@@ -141,7 +173,7 @@ describe('step heading focus', () => {
 
     requestStepHeadingFocus({ tabId: 'tab', url: STEP });
     jest.setSystemTime(Date.now() + 15_001);
-    focusRequestedStepHeading({ current: root }, STEP);
+    focusRequestedStepHeading({ current: root }, STEP, 'tab');
 
     expect(document.activeElement).toBe(document.body);
   });
@@ -151,7 +183,7 @@ describe('step heading focus', () => {
     withH2.innerHTML = '<h2>Only this</h2>';
     document.body.appendChild(withH2);
     requestStepHeadingFocus({ tabId: 'tab', url: STEP });
-    focusRequestedStepHeading({ current: withH2 }, STEP);
+    focusRequestedStepHeading({ current: withH2 }, STEP, 'tab');
     expect(document.activeElement).toBe(withH2.querySelector('h2'));
 
     const bare = document.createElement('div');
@@ -159,8 +191,8 @@ describe('step heading focus', () => {
     document.body.appendChild(bare);
     (document.activeElement as HTMLElement).blur();
     requestStepHeadingFocus({ tabId: 'tab', url: STEP });
-    focusRequestedStepHeading({ current: bare }, STEP);
+    focusRequestedStepHeading({ current: bare }, STEP, 'tab');
     expect(document.activeElement).toBe(document.body);
-    expect(() => focusRequestedStepHeading({ current: null }, STEP)).not.toThrow();
+    expect(() => focusRequestedStepHeading({ current: null }, STEP, 'tab')).not.toThrow();
   });
 });

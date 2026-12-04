@@ -522,6 +522,13 @@ describe('LearningJourneyMilestoneToolbar', () => {
       expect(onResetGuide).toHaveBeenCalledWith('k', expect.objectContaining({ id: 'tab-1' }));
     });
 
+    it('keeps the cover’s reset named "Reset guide", since "Reset step" would name a step the cover is not', () => {
+      renderToolbar({ activeTab: makeLearnTab(0), actionsOnly: true, hasInteractiveProgress: true, progressKey: 'k' });
+
+      expect(screen.queryByLabelText('Reset step')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Reset guide')).toBeInTheDocument();
+    });
+
     it('calls Dock "Continue in sidebar" in full screen, where it leaves for the sidebar', () => {
       const handleTogglePanelMode = jest.fn();
       usePanelModeControlsMock.mockReturnValue({
@@ -638,6 +645,40 @@ describe('LearningJourneyMilestoneToolbar', () => {
         'reset_progress_click',
         expect.objectContaining({ reset_scope: 'path', interaction_location: 'learn_journey_cover' })
       );
+    });
+
+    it('reports the reset only once the restart has cleared the journey', async () => {
+      withProgress([100, 0, 0]);
+      let finish: () => void = () => {};
+      restartLearnJourneyMock.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+      renderToolbar({ activeTab: makeLearnTab(0), actionsOnly: true });
+
+      fireEvent.click(screen.getByTestId(testIds.docsPanel.restartJourneyButton));
+      fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+      await waitFor(() => expect(restartLearnJourneyMock).toHaveBeenCalled());
+      expect(reportAppInteractionMock).not.toHaveBeenCalledWith('reset_progress_click', expect.anything());
+
+      finish();
+
+      await waitFor(() =>
+        expect(reportAppInteractionMock).toHaveBeenCalledWith(
+          'reset_progress_click',
+          expect.objectContaining({ reset_scope: 'path', interaction_location: 'learn_journey_cover' })
+        )
+      );
+    });
+
+    it('reports no reset when the restart fails', async () => {
+      withProgress([100, 0, 0]);
+      restartLearnJourneyMock.mockRejectedValue(new Error('storage down'));
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      renderToolbar({ activeTab: makeLearnTab(0), actionsOnly: true });
+
+      fireEvent.click(screen.getByTestId(testIds.docsPanel.restartJourneyButton));
+      fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+
+      await waitFor(() => expect(publishMock).toHaveBeenCalled());
+      expect(reportAppInteractionMock).not.toHaveBeenCalledWith('reset_progress_click', expect.anything());
     });
 
     it('keeps the progress when the learner cancels', () => {

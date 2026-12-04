@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { ContentRenderer } from './content-renderer';
 import { UNTRACKED_COMPLETION } from '../../test-utils/content-renderer-completion';
-import { cancelStepHeadingFocus, requestStepHeadingFocus } from '../../lib/step-focus';
+import { __resetStepHeadingFocusForTests, requestStepHeadingFocus } from '../../lib/step-focus';
 import type { RawContent } from '../../types/content.types';
 
 function step(heading: string, url = 'backend-guide:step'): RawContent {
@@ -19,11 +19,13 @@ function step(heading: string, url = 'backend-guide:step'): RawContent {
   };
 }
 
-afterEach(() => cancelStepHeadingFocus());
+afterEach(() => __resetStepHeadingFocusForTests());
 
 it('puts keyboard focus on the new step’s heading when a Next or Previous asked for it', async () => {
   requestStepHeadingFocus({ tabId: 'tab', url: 'backend-guide:step' });
-  render(<ContentRenderer completion={UNTRACKED_COMPLETION} content={step('Journey overview')} />);
+  render(
+    <ContentRenderer completion={UNTRACKED_COMPLETION} content={step('Journey overview')} milestoneScrollReader="tab" />
+  );
 
   const heading = await screen.findByRole('heading', { name: 'Journey overview' });
 
@@ -53,4 +55,27 @@ it('leaves an unrelated reader’s content alone while a navigation waits for it
   await new Promise((resolve) => setTimeout(resolve, 0));
 
   expect(heading).not.toHaveFocus();
+});
+
+it('gives the heading focus to the reader the navigation was made for when another reader shows the same step first', async () => {
+  requestStepHeadingFocus({ tabId: 'tab', url: 'backend-guide:step' });
+  render(
+    <>
+      <ContentRenderer
+        completion={UNTRACKED_COMPLETION}
+        content={step('Other reader', 'backend-guide:step')}
+        milestoneScrollReader="another-tab"
+      />
+      <ContentRenderer
+        completion={UNTRACKED_COMPLETION}
+        content={step('Navigated reader', 'backend-guide:step')}
+        milestoneScrollReader="tab"
+      />
+    </>
+  );
+
+  const navigated = await screen.findByRole('heading', { name: 'Navigated reader' });
+
+  await waitFor(() => expect(navigated).toHaveFocus());
+  expect(screen.getByRole('heading', { name: 'Other reader' })).not.toHaveFocus();
 });

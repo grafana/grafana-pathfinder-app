@@ -149,6 +149,11 @@ export function hasEmittedGuideCompletion(guideSource: string, guideId: string):
   return isEmitted('guide', guideSource, guideId);
 }
 
+/** `true` once a journey-kind completion for this identity was durably accepted (and not since restarted). */
+export function hasEmittedJourneyCompletion(guideSource: string, guideId: string): boolean {
+  return isEmitted('journey', guideSource, guideId);
+}
+
 function record(fact: CompletionFact, attemptEligible: boolean): void {
   const owner = currentCompletionQueueOwnerKey();
   withAttemptLock(() => {

@@ -489,7 +489,7 @@ The row sent when a reader accepts **Reset and continue** on an assignment is co
 
 ### Progress resets
 
-`reset_progress_click` means the reader confirmed a reset, not that it succeeded: it fires before storage is cleared, like the per-guide reset. It carries `reset_scope`, so a re-completion can be told apart from a first completion by an earlier reset of matching scope in the reader's stream:
+`reset_progress_click` for a guide means the reader confirmed a reset, not that it succeeded: it fires before storage is cleared. The Learn journey restart reports it only after the restart succeeded. It carries `reset_scope`, so a re-completion can be told apart from a first completion by an earlier reset of matching scope in the reader's stream:
 
 | `reset_scope` | Fires when                                                                                                             | `interaction_location`                 | Extra fields                                                             |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------ |

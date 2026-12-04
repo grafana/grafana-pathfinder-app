@@ -249,7 +249,7 @@ import {
 } from '../../docs-retrieval';
 import { tabStorage } from '../../lib/user-storage';
 import type { PreparedRawContent } from '../../types/content.types';
-import { cancelStepHeadingFocus, focusRequestedStepHeading } from '../../lib/step-focus';
+import { __resetStepHeadingFocusForTests, focusRequestedStepHeading } from '../../lib/step-focus';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -403,7 +403,7 @@ describe.each([false, true])('milestone navigation failure with docs loader %s',
     const fetcher = () => (useDocsLoader ? (loadDocsTabContentResult as jest.Mock) : mockFetchContent);
 
     afterEach(() => {
-      cancelStepHeadingFocus();
+      __resetStepHeadingFocusForTests();
       document.body.innerHTML = '';
     });
 
@@ -413,7 +413,7 @@ describe.each([false, true])('milestone navigation failure with docs loader %s',
 
       await panel.navigateToNextMilestone();
       const root = stepOnScreen();
-      focusRequestedStepHeading({ current: root }, LEARN_NEXT);
+      focusRequestedStepHeading({ current: root }, LEARN_NEXT, 'journey-tab');
 
       expect(document.activeElement).toBe(root.querySelector('h1'));
     });
@@ -424,7 +424,7 @@ describe.each([false, true])('milestone navigation failure with docs loader %s',
 
       await panel.navigateToPreviousMilestone();
       const root = stepOnScreen();
-      focusRequestedStepHeading({ current: root }, LEARN_PREVIOUS);
+      focusRequestedStepHeading({ current: root }, LEARN_PREVIOUS, 'journey-tab');
 
       expect(document.activeElement).toBe(root.querySelector('h1'));
     });
@@ -435,7 +435,7 @@ describe.each([false, true])('milestone navigation failure with docs loader %s',
 
       await panel.navigateToNextMilestone();
       const root = stepOnScreen();
-      focusRequestedStepHeading({ current: root }, 'https://example.com/docs/an-unrelated-guide/');
+      focusRequestedStepHeading({ current: root }, 'https://example.com/docs/an-unrelated-guide/', 'journey-tab');
 
       expect(document.activeElement).toBe(document.body);
     });
@@ -446,7 +446,7 @@ describe.each([false, true])('milestone navigation failure with docs loader %s',
 
       await expect(panel.navigateToNextMilestone({ rejectOnError: true })).rejects.toThrow('Failed to load');
       const root = stepOnScreen();
-      focusRequestedStepHeading({ current: root }, LEARN_NEXT);
+      focusRequestedStepHeading({ current: root }, LEARN_NEXT, 'journey-tab');
 
       expect(document.activeElement).toBe(document.body);
     });
@@ -457,7 +457,7 @@ describe.each([false, true])('milestone navigation failure with docs loader %s',
 
       await panel.navigateToPreviousMilestone();
       const root = stepOnScreen();
-      focusRequestedStepHeading({ current: root }, LEARN_PREVIOUS);
+      focusRequestedStepHeading({ current: root }, LEARN_PREVIOUS, 'journey-tab');
 
       expect(document.activeElement).toBe(document.body);
     });
@@ -468,7 +468,7 @@ describe.each([false, true])('milestone navigation failure with docs loader %s',
 
       await panel.navigateToNextMilestone();
       const root = stepOnScreen();
-      focusRequestedStepHeading({ current: root }, LEARN_NEXT);
+      focusRequestedStepHeading({ current: root }, LEARN_NEXT, 'journey-tab');
 
       expect(document.activeElement).toBe(document.body);
     });
@@ -482,11 +482,11 @@ describe.each([false, true])('milestone navigation failure with docs loader %s',
       await panel.navigateToNextMilestone();
 
       const older = stepOnScreen();
-      focusRequestedStepHeading({ current: older }, LEARN_NEXT);
+      focusRequestedStepHeading({ current: older }, LEARN_NEXT, 'journey-tab');
       expect(document.activeElement).toBe(document.body);
 
       const newer = stepOnScreen();
-      focusRequestedStepHeading({ current: newer }, LEARN_AFTER_NEXT);
+      focusRequestedStepHeading({ current: newer }, LEARN_AFTER_NEXT, 'journey-tab');
       expect(document.activeElement).toBe(newer.querySelector('h1'));
     });
 
@@ -497,7 +497,7 @@ describe.each([false, true])('milestone navigation failure with docs loader %s',
       await panel.navigateToNextMilestone();
       panel.setActiveTab('other-tab');
       const root = stepOnScreen();
-      focusRequestedStepHeading({ current: root }, LEARN_NEXT);
+      focusRequestedStepHeading({ current: root }, LEARN_NEXT, 'journey-tab');
 
       expect(document.activeElement).toBe(document.body);
     });
@@ -508,7 +508,7 @@ describe.each([false, true])('milestone navigation failure with docs loader %s',
 
       await panel.navigateToNextMilestone();
       const root = stepOnScreen();
-      focusRequestedStepHeading({ current: root }, 'bundled:next');
+      focusRequestedStepHeading({ current: root }, 'bundled:next', 'journey-tab');
 
       expect(document.activeElement).toBe(document.body);
     });
@@ -519,7 +519,7 @@ describe.each([false, true])('milestone navigation failure with docs loader %s',
 
       await panel.loadTab('journey-tab', 'bundled:other');
       const root = stepOnScreen();
-      focusRequestedStepHeading({ current: root }, 'bundled:other');
+      focusRequestedStepHeading({ current: root }, 'bundled:other', 'journey-tab');
 
       expect(document.activeElement).toBe(document.body);
     });

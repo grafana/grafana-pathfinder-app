@@ -209,7 +209,13 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
       }),
     [paths, onlinePaths, assignmentByTargetId, catalog.items, catalogProgress, getPathProgressRollup, getPathGuides]
   );
-  const homeCompletedPaths = allHomePathEntries.filter((entry) => entry.percent >= 100).map((entry) => entry.path);
+  const homeCompletedPaths = allHomePathEntries
+    .filter(
+      (entry) =>
+        entry.percent >= 100 &&
+        (!entry.assignment || (entry.assignment.satisfied && isPathCompleted(entry.path.id, entry.path)))
+    )
+    .map((entry) => entry.path);
   const homePathEntries = allHomePathEntries.filter(
     (entry) => entry.percent < 100 || (entry.assignment && !entry.assignment.satisfied)
   );

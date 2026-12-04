@@ -304,11 +304,7 @@ async function loadJourneyTitles(homeUrl: string, context: GuideLoadContext | un
   );
 }
 
-/**
- * A journey's own title, which no step page or section index carries. It comes from the Learn home directory,
- * one request shared by every journey and kept like a resolved journey: ten minutes, or thirty seconds after a
- * failure. `undefined` when the directory is unavailable or does not list the journey.
- */
+/** A journey's own title from the Learn home directory, or `undefined` when it is unavailable or lacks the journey. */
 export async function resolveLearnJourneyTitle(
   journeyBaseUrl: string,
   context?: GuideLoadContext

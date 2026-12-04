@@ -2956,6 +2956,54 @@ describe('finished Grafana Learn journeys', () => {
     expect(calls[calls.length - 1][0].values.pathsCompleted).toBe(listed);
   });
 
+  describe('which assigned paths the Learn home calls finished', () => {
+    const assignedNew = (overrides: Partial<MockAssignment>): MockAssignment => ({
+      targetType: 'path',
+      targetId: 'path-new',
+      title: 'New path',
+      overdue: false,
+      satisfied: false,
+      progress: 100,
+      ...overrides,
+    });
+    const pathsCompleted = () => {
+      const calls = jest.requireMock('@grafana/i18n').Trans.mock.calls;
+      return calls[calls.length - 1][0].values.pathsCompleted;
+    };
+
+    it('does not list or count an assignment that rounds to 100 while it is still unsatisfied', async () => {
+      mockAssignments = [assignedNew({ satisfied: false, progress: 100 })];
+
+      render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+      const completed = await screen.findByTestId(testIds.learningPaths.completedSection);
+      expect(completed).toHaveTextContent('Done path');
+      expect(completed).not.toHaveTextContent('New path');
+      expect(pathsCompleted()).toBe(1);
+    });
+
+    it('does not list or count a satisfied assignment for a track when the full path is not complete', async () => {
+      mockAssignedCompleted = [assignedNew({ satisfied: true, progress: 100, trackId: 'basics' })];
+
+      render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+      const completed = await screen.findByTestId(testIds.learningPaths.completedSection);
+      expect(completed).not.toHaveTextContent('New path');
+      expect(pathsCompleted()).toBe(1);
+    });
+
+    it('lists and counts a satisfied assignment once the full path is complete', async () => {
+      mockAssignedCompleted = [assignedNew({ satisfied: true, progress: 100 })];
+      mockIsPathCompleted.mockImplementation((id: string) => id === 'path-done' || id === 'path-new');
+
+      render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+      const completed = await screen.findByTestId(testIds.learningPaths.completedSection);
+      expect(completed).toHaveTextContent('New path');
+      expect(pathsCompleted()).toBe(2);
+    });
+  });
+
   it('shows no completed list on the Learn home while no Learn journey is finished', async () => {
     mockPaths = [];
     mockCatalogItems = [];

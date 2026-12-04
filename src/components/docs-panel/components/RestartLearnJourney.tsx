@@ -38,14 +38,14 @@ export function RestartLearnJourneyModal({
 }: RestartLearnJourneyModalProps) {
   const handleRestart = async () => {
     onClose();
-    reportAppInteraction(UserInteraction.ResetProgressClick, {
-      content_url: baseUrl,
-      content_type: getContentTypeForAnalytics(baseUrl, tabTypeToContentType(tabType)),
-      interaction_location: 'learn_journey_cover',
-      reset_scope: 'path' satisfies ResetScope,
-    });
     try {
       await restartLearnJourney(baseUrl, stepUrls, { hasUnavailableMilestones });
+      reportAppInteraction(UserInteraction.ResetProgressClick, {
+        content_url: baseUrl,
+        content_type: getContentTypeForAnalytics(baseUrl, tabTypeToContentType(tabType)),
+        interaction_location: 'learn_journey_cover',
+        reset_scope: 'path' satisfies ResetScope,
+      });
     } catch (error) {
       logger.error('[DocsPanel] Failed to restart Learn journey', { error });
       getAppEvents().publish({

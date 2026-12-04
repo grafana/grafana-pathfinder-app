@@ -816,11 +816,7 @@ export const journeyCompletionStorage = createBoundedRecordStorage({
   onQuotaExceeded: warnQuotaExceededOnce,
 });
 
-/**
- * The Grafana Learn journeys whose durable journey record was written, keyed by journey URL. Unlike
- * `journeyCompletionStorage`, which ordinary progress also writes, an entry here exists only because the journey
- * record was written from a complete tree, so My learning can count from it.
- */
+/** Learn journeys whose durable journey record was confirmed, by journey URL; progress writes never touch it. */
 export const learnJourneyRecordStorage = createBoundedRecordStorage({
   storageKey: StorageKeys.LEARN_JOURNEY_RECORDED,
   limit: LIMITS.MAX_JOURNEY_COMPLETIONS,

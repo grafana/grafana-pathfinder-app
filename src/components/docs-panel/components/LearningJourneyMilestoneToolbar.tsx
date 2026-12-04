@@ -195,8 +195,7 @@ export function LearningJourneyMilestoneToolbar({
     milestoneUrl: currentMs?.url,
     trackId: activeTab.activeTrackId,
   });
-  // A Learn journey is read inside the product: it offers no way out to the website, and its steps have no
-  // Show me or Do it for a second window to drive.
+  // A Learn journey is read inside the product, so it has no Open and no second window.
   const isLearnJourney = resolveLearnJourneyCompletionIdentity(activeMilestoneContext.baseUrl) !== undefined;
   const openController = !isLearnJourney && pluginConfig.enableTwoTabController && createControllerUrl;
   const openExternal = !isLearnJourney && externalUrl ? handleOpen : undefined;
@@ -265,7 +264,7 @@ export function LearningJourneyMilestoneToolbar({
                 openController ? () => window.open(openController(), '_blank', 'noopener,noreferrer') : undefined
               }
               onReset={showReset ? handleReset : undefined}
-              resetLabel={isLearnJourney ? t('docsPanel.resetStep', 'Reset step') : undefined}
+              resetLabel={isLearnJourney && isLesson ? t('docsPanel.resetStep', 'Reset step') : undefined}
               onRestart={showRestart ? () => setConfirmingRestart(true) : undefined}
               fullScreenDockLabel={isLearnJourney ? t('docsPanel.continueInSidebar', 'Continue in sidebar') : undefined}
             />

@@ -1,6 +1,4 @@
-// A Next or Previous replaces the step on screen, and the control that was focused goes with it, so keyboard focus
-// would fall to <body>. The navigation asks for the new step's heading to take focus once that step is on screen.
-// A request names the step and the tab it was made for, so no other content that renders first can take it.
+// Next and Previous replace the focused control, so the new step's heading takes focus once it is on screen.
 import { stripContentFile } from './guide-content-file';
 
 const REQUEST_LIFETIME_MS = 15_000;
@@ -34,11 +32,15 @@ export function requestStepHeadingFocus(target: StepFocusTarget): number {
   return lastToken;
 }
 
-/** Drops the request `token` names; with no token, whatever request is pending. A newer request is left alone. */
-export function cancelStepHeadingFocus(token?: number): void {
-  if (token === undefined || pending?.token === token) {
+/** Drops the request `token` names; no token, or a newer request, leaves the pending one alone. */
+export function cancelStepHeadingFocus(token: number | undefined): void {
+  if (token !== undefined && pending?.token === token) {
     pending = null;
   }
+}
+
+export function __resetStepHeadingFocusForTests(): void {
+  pending = null;
 }
 
 /** Drops the request unless it was made for `tabId`, which a switch to another tab leaves unanswered. */
@@ -48,13 +50,14 @@ export function cancelStepHeadingFocusExceptForTab(tabId: string): void {
   }
 }
 
-/**
- * Moves focus to the first heading under `rootRef` when `contentUrl` is the step a navigation asked for, and
- * settles that request. Content at any other URL leaves the request and focus alone.
- */
-export function focusRequestedStepHeading(rootRef: { readonly current: ParentNode | null }, contentUrl: string): void {
+/** Focuses the heading when this reader shows the step a navigation asked for, then settles the request. */
+export function focusRequestedStepHeading(
+  rootRef: { readonly current: ParentNode | null },
+  contentUrl: string,
+  readerId: string | undefined
+): void {
   const request = pending;
-  if (!request || !sameStep(request.url, contentUrl)) {
+  if (!request || request.tabId !== readerId || !sameStep(request.url, contentUrl)) {
     return;
   }
   pending = null;

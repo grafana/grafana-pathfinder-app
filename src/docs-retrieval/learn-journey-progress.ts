@@ -1,5 +1,3 @@
-// Local progress for a Grafana Learn journey: which journeys the learner has finished, and starting one over.
-// Design: docs/design/GRAFANA_LEARN.md, section 7.
 import {
   invalidateEmittedCompletion,
   resolveLearnJourneyCompletionIdentity,
@@ -25,11 +23,7 @@ export interface CompletedLearnJourney {
   url: string;
 }
 
-/**
- * The Learn journeys whose durable journey record was written. The marker is written beside that record, which is
- * never written from a partial tree, so a journey with finished steps and no record is absent. Progress
- * percentages are not read: ordinary progress writes 100 for the same URL without a record behind it.
- */
+/** The Learn journeys whose journey record was confirmed; a progress percentage never counts. */
 export async function listCompletedLearnJourneys(): Promise<CompletedLearnJourney[]> {
   const recorded = await learnJourneyRecordStorage.getAll();
   return Object.entries(recorded).flatMap(([url, percent]) => {
@@ -38,13 +32,7 @@ export async function listCompletedLearnJourneys(): Promise<CompletedLearnJourne
   });
 }
 
-/**
- * Starts a Learn journey over: every step and the journey itself lose their local progress, so the cover shows
- * 0 of N. Durable completion records stay, as history. Lifting the write-side guard for each identity starts a new
- * attempt, so finishing again writes new records instead of deduping against the ones already sent.
- *
- * Refuses, clearing nothing, when {@link learnJourneyRestartBlocker} names a reason.
- */
+/** Clears a journey's local progress and lifts its completion guards; records already sent stay. */
 export async function restartLearnJourney(
   journeyBaseUrl: string,
   stepUrls: readonly string[],

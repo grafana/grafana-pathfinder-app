@@ -10,10 +10,7 @@ export interface CompletedLearnJourneyEntry {
   title: string;
 }
 
-/**
- * The Grafana Learn journeys the learner has finished. A title is the website's own once the Learn directory
- * answers; until then, or when it cannot, the journey slug stands in, so the count never waits on the network.
- */
+/** The finished Learn journeys, titled by the Learn directory once it answers and by slug until then. */
 export function useCompletedLearnJourneys(): CompletedLearnJourneyEntry[] {
   const revision = useSyncExternalStore(
     subscribeGuideProgressRevision,

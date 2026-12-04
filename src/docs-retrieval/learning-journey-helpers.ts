@@ -23,12 +23,13 @@ import {
 } from '../lib/user-storage';
 import { sanitizeContentKey } from '../global-state/content-key';
 import { resolvePathMemberPercentages, type PathMember } from '../global-state/path-member-join';
-import { dispatchProgress } from '../global-state/progress-events';
+import { announceGuideProgressChanged, dispatchProgress } from '../global-state/progress-events';
 import { meanOfMemberPercentages } from '../lib/guide-stats';
 import { awardBadge, markGuideCompleted, findPathByUrl } from '../lib/guide-completion-bridge';
 import {
   recordGuideCompletion,
   recordJourneyCompletion,
+  hasEmittedJourneyCompletion,
   resolveMilestoneCompletionIdentity,
   resolveBundledGuideCompletionIdentity,
   resolveStandaloneGuideCompletionIdentity,
@@ -1143,10 +1144,10 @@ async function completeLearnMilestone(
     source,
     completedAt: new Date().toISOString(),
   });
-  // Written only here, beside the journey record and only for a complete tree, so My learning counts a journey from
-  // this and never from a progress percentage.
-  await learnJourneyRecordStorage.set(journeyBaseUrl.replace(/\/+$/, ''), 100);
-  dispatchProgress({ kind: 'guide', contentKey: journeyBaseUrl, percentage: 100, hasProgress: true });
+  if (hasEmittedJourneyCompletion(journey.guideSource, journey.guideId)) {
+    await learnJourneyRecordStorage.set(journeyBaseUrl.replace(/\/+$/, ''), 100);
+    announceGuideProgressChanged();
+  }
 }
 
 export async function markMilestoneDone(

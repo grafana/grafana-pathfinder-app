@@ -43,9 +43,14 @@ jest.mock('../global-state/completion-store', () => ({
   evictContentCache: jest.fn(),
 }));
 
-import { interactiveCompletionStorage, journeyCompletionStorage, learningProgressStorage } from '../lib/user-storage';
+import {
+  interactiveCompletionStorage,
+  journeyCompletionStorage,
+  learnJourneyRecordStorage,
+  learningProgressStorage,
+} from '../lib/user-storage';
 import { sanitizeContentKey } from '../global-state/content-key';
-import { subscribeGuideProgressRevision } from '../global-state/progress-events';
+import { subscribeGuideProgressRevision, subscribeProgressEvent } from '../global-state/progress-events';
 import {
   journeyMilestonePercentages,
   markMilestoneDone,
@@ -424,6 +429,101 @@ describe('Grafana Learn journey local record and restart', () => {
       await journeyCompletionStorage.clear(CLOUD.baseUrl);
 
       await expect(listCompletedLearnJourneys()).resolves.toEqual([{ id: CLOUD.slug, url: CLOUD.baseUrl }]);
+    });
+  });
+
+  describe('when the journey record is confirmed', () => {
+    it('writes no marker when no listener accepts the journey record', async () => {
+      unsubscribe();
+      unsubscribe = onCompletionRecorded(() => false);
+
+      await completeJourney(CLOUD);
+
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([]);
+    });
+
+    it('writes no marker while the recorder has nobody to hand the record to', async () => {
+      unsubscribe();
+
+      await completeJourney(CLOUD);
+
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([]);
+    });
+
+    it('writes the marker when the journey record was already accepted earlier', async () => {
+      await completeJourney(CLOUD);
+      await learnJourneyRecordStorage.clear(CLOUD.baseUrl);
+
+      await completeStep(CLOUD, 1);
+
+      expect(journeyFacts()).toHaveLength(1);
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([{ id: CLOUD.slug, url: CLOUD.baseUrl }]);
+    });
+  });
+
+  describe('what finishing announces', () => {
+    it('announces no guide progress for the cover URL, which no guide listener may read as the cover guide', async () => {
+      const guideEvents: string[] = [];
+      const stop = subscribeProgressEvent((detail) => {
+        if (detail.kind === 'guide') {
+          guideEvents.push(detail.contentKey);
+        }
+      });
+
+      await completeJourney(CLOUD);
+
+      stop();
+      expect(guideEvents).not.toContain(CLOUD.baseUrl);
+      expect(guideEvents).toEqual(stepUrls(CLOUD).map((url) => sanitizeContentKey(url)));
+    });
+  });
+
+  describe('stepping back from a finished journey', () => {
+    const resetStep = (j: Journey, index: number) => {
+      const url = stepUrl(j.stepPaths[index]!);
+      return resetGuideProgress(sanitizeContentKey(url), {
+        milestoneSlug: j.stepPaths[index]!.split('/').pop(),
+        journeyBaseUrl: j.baseUrl,
+        milestoneUrl: url,
+      });
+    };
+
+    it('stops listing the journey once every step was reset one by one', async () => {
+      await completeJourney(CLOUD);
+      await expect(listCompletedLearnJourneys()).resolves.toHaveLength(1);
+
+      await resetStep(CLOUD, 0);
+      await resetStep(CLOUD, 1);
+
+      expect(percentages(CLOUD)).toEqual([0, 0]);
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([]);
+    });
+
+    it('stops listing the journey as soon as one step is reset', async () => {
+      await completeJourney(CLOUD);
+
+      await resetStep(CLOUD, 1);
+
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([]);
+    });
+
+    it('lists the journey again, with no second journey record, once the reset step is finished again', async () => {
+      await completeJourney(CLOUD);
+      await resetStep(CLOUD, 1);
+
+      await completeStep(CLOUD, 1);
+
+      expect(journeyFacts()).toHaveLength(1);
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([{ id: CLOUD.slug, url: CLOUD.baseUrl }]);
+    });
+
+    it('leaves another journey that is finished listed', async () => {
+      await completeJourney(CLOUD);
+      await completeJourney(ASSISTANT);
+
+      await resetStep(CLOUD, 0);
+
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([{ id: ASSISTANT.slug, url: ASSISTANT.baseUrl }]);
     });
   });
 

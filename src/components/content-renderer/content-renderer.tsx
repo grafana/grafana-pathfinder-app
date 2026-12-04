@@ -654,8 +654,8 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
     }
     setReadyFor({ url: content.url, contentKey: resolveGuideContentKey(content.url) });
     onContentReadyRef.current?.();
-    focusRequestedStepHeading(activeRef, content.url);
-  }, [content.url, resolveGuideContentKey, activeRef]);
+    focusRequestedStepHeading(activeRef, content.url, milestoneScrollReader);
+  }, [content.url, resolveGuideContentKey, activeRef, milestoneScrollReader]);
   const handleEndViewed = useCallback(() => {
     const contentKey = resolveGuideContentKey(content.url);
     if (readyFor?.contentKey !== contentKey || !markGuideEndViewed(contentKey, isJsonGuideContent(content.content))) {
