@@ -221,6 +221,83 @@ API authorizes the record against the authenticated UID. Namespace and UID come
 from signed-in runtime context. Anonymous callers do not read or enroll; failures
 leave the experiment ineligible. This is unrelated to Pathfinder resource CRUD.
 
+## Dev private CDN proxy
+
+The `backend/private-cdn/identity`, `backend/private-cdn/catalogue`, and `backend/private-cdn/sign` routes provide access to private dev guides.
+They do not use the public recommendation cache.
+`PATHFINDER_PRIVATE_CDN_NAMESPACE` enables the routes for one concrete stack namespace.
+The routes reject all other namespaces.
+With no configured namespace, the catalogue route returns HTTP 200 with an empty `entries` array for a verified caller.
+The identity and sign routes return HTTP 503.
+Invalid private CDN configuration leaves the SDK running but returns HTTP 503 from all three private routes, including the catalogue.
+The provider logs only `private-cdn-configuration-invalid`.
+Caller authentication and namespace checks still precede these responses.
+Verify SDK readiness and the existing Pathfinder routes after enablement or disablement.
+
+The routes require an SDK-verified user identity and a signed caller token.
+The identity route returns the caller's subject and namespace for grant configuration.
+It does not return a token or confer a guide grant.
+The catalogue response has an `entries` array.
+The browser shows the private source option only when private entries exist.
+The public and organization catalogues do not wait for the private CDN catalogue.
+The browser presents an empty catalogue for denial or dependency failure.
+Use SDK status codes and a signed asset check to distinguish those conditions.
+The sign route accepts only `builders-observability-foundations` and `content.json` or `manifest.json`.
+
+The catalogue and sign routes use the SDK token-exchange transport with the dedicated `pathfinder-private-cdn-signer` audience.
+Resource clients use separate audiences.
+The transport reads `GF_API_ACCESS_CAP_TOKEN` and `GF_API_ACCESS_TOKEN_EXCHANGE_URL`.
+It also accepts the corresponding names without the `GF_` prefix.
+It rejects shared-bearer credentials.
+
+The destination is the same-cluster `pathfinder-private-cdn-signer` Service in the `grafana-pathfinder-app` namespace.
+Each route has a token bucket per verified namespace and subject, per SDK process.
+The bucket permits a burst of 20 requests and refills at one request per second.
+An exhausted bucket returns 429 and `Retry-After` before the route reads the body or calls an upstream service.
+
+Requests have a 10-second deadline.
+The transport refuses redirects and limits responses to 64 KiB.
+Only the delegated credential reaches the signer.
+The transport does not forward browser cookies or identity headers.
+Errors do not expose upstream bodies.
+The SDK maps signer HTTP 401 and 403 to HTTP 403 without changing its own unauthenticated HTTP 401 response.
+Diagnostics distinguish `exchange-failed`, `signer-refused`, and `signer-unreachable` without tokens, URLs, or raw upstream errors.
+The sign route serializes the validated guide and asset fields instead of forwarding the original request bytes.
+
+All responses use `Cache-Control: no-store`.
+A denial or outage does not select another guide source.
+
+The browser validates the signed URL but does not compare its expiry with the browser clock.
+The CDN edge enforces expiry.
+
+Assistant customization is disabled for private CDN guides.
+The renderer shows the original content without an Assistant component or its persistent storage.
+Private CDN input responses stay in page memory and do not enter localStorage or Grafana user storage.
+The response ID retains the `private-cdn:` prefix to isolate private responses from other guide sources.
+A page reload discards those responses.
+
+Completion and partial-progress writes retain guide identifiers, display titles, path identifiers, progress, and timestamps for stack reports.
+Content-owner approval must cover the title and identifiers as report metadata.
+These records contain no guide body or input answers.
+Stack administrators can view completion metadata for users in their stack without a private-guide grant.
+Access to that metadata does not grant access to the guide body.
+The [service contract](https://github.com/grafana/deployment_tools/blob/master/docs/grafana-pathfinder/private-cdn/production-plan.md#content-and-completion-data) defines this boundary.
+
+Other guide sources retain their response and completion persistence.
+
+For deployment and key rotation, use the [private CDN operations procedure](https://github.com/grafana/deployment_tools/blob/master/docs/grafana-pathfinder/private-cdn/operations.md).
+For grant changes, use the [grant operations procedure](https://github.com/grafana/deployment_tools/blob/master/docs/grafana-pathfinder/private-cdn/grant-operations.md).
+The grant ConfigMap contains reviewed user subjects and stack namespaces.
+Vault contains the CDN signing key, not grant data.
+The ExternalSecret combines that key with the reviewed issuer and caller configuration.
+
+Use the identity route from the selected user's authenticated browser session to obtain the grant subject.
+Obtain approval for that subject through the grant review procedure.
+Do catalogue and signing checks through the same session.
+The signing request body is `{"guide":"builders-observability-foundations","asset":"content.json"}`.
+Do not store the returned URL in application state, logs, or review artifacts.
+The signer verifies user grants independently of the SDK identity checks.
+
 ## Local acceptance
 
 The dedicated instance is http://localhost:3302 (admin/admin). Do not repurpose

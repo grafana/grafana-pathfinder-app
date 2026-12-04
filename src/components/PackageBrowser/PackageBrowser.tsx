@@ -234,6 +234,7 @@ function PackageBrowserContent({
         : { mode, scrollTop: 0 }
     );
   };
+  const hasPrivateCDNGuides = catalog.items.some((item) => item.source === 'private-cdn');
   const publicTopics = useMemo(() => publicCatalogTopics(catalog.items), [catalog.items]);
   const selectTopic = (topic: string, control: 'shortcut' | 'filter') => {
     reportCatalogInteraction({ action: 'topic', topic, control, publicTopics });
@@ -585,6 +586,14 @@ function PackageBrowserContent({
                       { value: 'all', label: t('packageBrowser.allSourcesPill', 'All') },
                       { value: 'grafana', label: t('packageBrowser.official', 'Official') },
                       { value: 'organization', label: t('packageBrowser.organization', 'Your organization') },
+                      ...(hasPrivateCDNGuides
+                        ? [
+                            {
+                              value: 'private-cdn' as const,
+                              label: t('packageBrowser.privateGuides', 'Private guides'),
+                            },
+                          ]
+                        : []),
                     ]}
                     value={view.source}
                     onChange={(option) => {
@@ -605,6 +614,14 @@ function PackageBrowserContent({
                         { value: 'all', label: t('packageBrowser.allSourcesPill', 'All') },
                         { value: 'grafana', label: t('packageBrowser.official', 'Official') },
                         { value: 'organization', label: t('packageBrowser.organization', 'Your organization') },
+                        ...(hasPrivateCDNGuides
+                          ? [
+                              {
+                                value: 'private-cdn' as const,
+                                label: t('packageBrowser.privateGuides', 'Private guides'),
+                              },
+                            ]
+                          : []),
                       ] as const
                     ).map((source) => (
                       <button

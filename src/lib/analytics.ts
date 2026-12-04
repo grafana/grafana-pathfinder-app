@@ -25,6 +25,7 @@ import type { GuideBlockIndex } from './guide-stats/block-index';
 import { getGuideIndex, getHiddenGuideSections } from '../global-state/active-guide-index';
 import { choicePathCompletionKeys } from './guide-stats/choice-progress';
 import { getContentKey } from '../global-state/content-key';
+import { isPrivateCDNTelemetry } from './telemetry/private-source';
 import type { ExperimentConfig, ExperimentAnalyticsEntry } from '../utils/openfeature';
 import type { LearningJourneyTabType } from '../types/content-panel.types';
 
@@ -299,19 +300,32 @@ export function reportAppInteraction(
   try {
     const interactionName = createInteractionName(type);
 
+    const privateCDN = isPrivateCDNTelemetry(...Object.values(properties));
+    const safeProperties = privateCDN
+      ? Object.fromEntries(
+          Object.entries(properties).flatMap(([key, value]) =>
+            ['guide_url', 'content_url', 'source_document'].includes(key) &&
+            typeof value === 'string' &&
+            value.startsWith('private-cdn:')
+              ? [[key, normalizeTelemetryUrl(value)]]
+              : []
+          )
+        )
+      : properties;
+
     if (process.env.NODE_ENV !== 'production') {
-      checkValueCasing(interactionName, properties);
+      checkValueCasing(interactionName, safeProperties);
     }
 
-    // Evaluating experiments while reporting their evaluation would recurse.
+    // Experiment evaluation events must not trigger another evaluation.
     const shouldEnrichWithExperiments = type !== UserInteraction.FeatureFlagEvaluated;
     const activeExperiments = shouldEnrichWithExperiments ? getExperimentsForAnalytics() : null;
     const experiments = activeExperiments && activeExperiments.length > 0 ? activeExperiments : null;
     const variant = experiments ? rollUpVariant(experiments) : null;
 
-    const kioskSessionId = properties.kiosk_session_id ?? window.__pathfinderKioskSessionId;
+    const kioskSessionId = safeProperties.kiosk_session_id ?? window.__pathfinderKioskSessionId;
     const kioskName =
-      parseKioskName(properties.kiosk_name) ??
+      parseKioskName(safeProperties.kiosk_name) ??
       (kioskSessionId === window.__pathfinderKioskSessionId
         ? parseKioskName(window.__pathfinderKioskName)
         : undefined) ??
@@ -319,7 +333,7 @@ export function reportAppInteraction(
 
     const enrichedProperties: Record<string, unknown> = {
       plugin_version: packageJson.version,
-      ...properties,
+      ...safeProperties,
       ...(variant && { variant }),
       ...(experiments && { experiments }),
       ...takePanelSessionProperties(),
@@ -329,7 +343,7 @@ export function reportAppInteraction(
     try {
       reportInteraction(interactionName, enrichedProperties);
     } finally {
-      // Preserve the Faro mirror even when RudderStack reporting throws.
+      // Send the Faro event even if RudderStack throws.
       const faroProperties = { ...enrichedProperties };
       // Faro carries experiments once per session.
       delete faroProperties.experiments;
@@ -363,10 +377,9 @@ export function reportAppInteraction(
           delete faroProperties[key];
         }
       }
-      // Strip URL queries and fragments at the final Faro boundary.
       for (const key of Object.keys(faroProperties)) {
         const value = faroProperties[key];
-        if (typeof value === 'string' && /url$/i.test(key)) {
+        if (!privateCDN && typeof value === 'string' && /url$/i.test(key)) {
           faroProperties[key] = normalizeTelemetryUrl(value);
         }
       }

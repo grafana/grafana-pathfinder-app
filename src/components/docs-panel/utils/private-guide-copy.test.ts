@@ -73,6 +73,21 @@ describe('public guide copy', () => {
     expect(canCopyPublicGuide(tab({ currentUrl: url }), true)).toBe(false);
   });
 
+  it.each(['baseUrl', 'currentUrl', 'content'] as const)(
+    'refuses private CDN copies identified by %s',
+    async (field) => {
+      const source = tab();
+      const url = 'private-cdn:builders-observability-foundations';
+      if (field === 'content') {
+        source.content!.url = url;
+      } else {
+        source[field] = url;
+      }
+      expect(canCopyPublicGuide(source, true)).toBe(false);
+      await expect(preparePrivateGuideCopy(source)).rejects.toThrow();
+    }
+  );
+
   it('creates independent identities without changing the original', async () => {
     const source = tab();
     const original = JSON.stringify(source);

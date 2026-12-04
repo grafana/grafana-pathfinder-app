@@ -29,6 +29,7 @@ import { registerTelemetryBridge } from './bridge';
 import { normalizeTelemetryUrl } from './url';
 import { retryChunkImport } from '../retry-chunk-import';
 import { checkValueCasing } from '../analytics-value-check';
+import { beginPrivateCDNTelemetry, isPrivateCDNTelemetry } from './private-source';
 
 const COLLECTOR_URL = 'https://faro-collector-ops-eu-south-0.grafana-ops.net/collect/d6ec87b657b65de6e363de05623d9c57';
 const APP_NAME = packageJson.name;
@@ -263,6 +264,9 @@ async function stampFaroUser(): Promise<void> {
 
 export function pushFaroError(error: Error, context?: Record<string, string>): void {
   guardTelemetry(() => {
+    if (isPrivateCDNTelemetry()) {
+      return;
+    }
     faroInstance?.api.pushError(error, { context: { ...context, [EXPLICIT_REPORT_MARKER]: 'true' } });
   });
 }
@@ -271,6 +275,9 @@ export type FaroLogLevel = 'info' | 'warn' | 'error';
 
 export function pushFaroLog(level: FaroLogLevel, message: string, context?: Record<string, string>): void {
   guardTelemetry(() => {
+    if (isPrivateCDNTelemetry()) {
+      return;
+    }
     faroInstance?.api.pushLog([`${LOG_PREFIX} ${message}`], { level: level as LogLevel, context });
   });
 }
@@ -316,6 +323,7 @@ let userActionSeq = 0;
 // built-in click instrumentation (UserActionController) does the exact same
 // cast internally, since UserActionsAPI has no top-level `endUserAction()`.
 export function pushFaroUserAction(name: string, attributes?: Record<string, unknown>): void {
+  attributes = isPrivateCDNTelemetry(...Object.values(attributes ?? {})) ? undefined : attributes;
   checkValueCasing(name, attributes);
   guardTelemetry(() => {
     if (!faroInstance) {
@@ -349,11 +357,28 @@ export const USER_ACTION_TIMEOUT_MEDIUM_MS = 60_000;
 type StampableUserAction = UserActionInternalInterface & { attributes?: Record<string, string> };
 
 export interface WithFaroUserActionOptions<T = unknown> {
+  privateSource?: boolean;
   // `@grafana/faro-web-sdk` only re-exports UserActionImportance as a type,
   // not a value, so the literal is passed straight through to startUserAction.
   critical?: boolean;
   // Maps resolved-but-failed work to its real outcome instead of 'ok'.
   outcomeFrom?: (result: T) => UserActionOutcome;
+}
+
+export async function withFaroUserAction<T>(
+  name: string,
+  attributes: Record<string, unknown>,
+  work: () => Promise<T> | T,
+  timeoutMs = USER_ACTION_TIMEOUT_MS,
+  options?: WithFaroUserActionOptions<T>
+): Promise<T> {
+  const privateSource = options?.privateSource || isPrivateCDNTelemetry(...Object.values(attributes));
+  const release = privateSource ? beginPrivateCDNTelemetry() : undefined;
+  try {
+    return await runFaroUserAction(name, privateSource ? {} : attributes, work, timeoutMs, options);
+  } finally {
+    release?.();
+  }
 }
 
 // UserActionInternalInterface.end() declares an attributes parameter, but the
@@ -362,11 +387,11 @@ export interface WithFaroUserActionOptions<T = unknown> {
 // re-entry from the Cancelled state, so calling it again after the safety
 // timeout already ended the action would emit a duplicate faro.user.action
 // event; `settled` is the idempotency guard for both.
-export async function withFaroUserAction<T>(
+async function runFaroUserAction<T>(
   name: string,
   attributes: Record<string, unknown>,
   work: () => Promise<T> | T,
-  timeoutMs = USER_ACTION_TIMEOUT_MS,
+  timeoutMs: number,
   options?: WithFaroUserActionOptions<T>
 ): Promise<T> {
   let action: StampableUserAction | undefined;
@@ -415,6 +440,9 @@ export async function withFaroUserAction<T>(
 }
 
 export function setFaroUserActionAttributes(attributes: Record<string, unknown>): void {
+  if (isPrivateCDNTelemetry(...Object.values(attributes))) {
+    return;
+  }
   guardTelemetry(() => {
     const action = faroInstance?.api.getActiveUserAction() as StampableUserAction | undefined;
     if (action) {

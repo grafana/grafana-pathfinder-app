@@ -220,7 +220,7 @@ export function isPublicGuideSource(guideSource: string, guideId: string): boole
 }
 
 export function guideSourceAnalyticsValue(guideSource: string): string {
-  return PUBLIC_GUIDE_SOURCES.has(guideSource) || guideSource === 'app-platform'
+  return PUBLIC_GUIDE_SOURCES.has(guideSource) || guideSource === 'app-platform' || guideSource === 'private-cdn'
     ? toAnalyticsValue(guideSource)
     : 'other';
 }
@@ -234,6 +234,9 @@ export function guideIdentityAnalyticsProperties({
 }: Pick<CompletionFact, 'kind' | 'guideSource' | 'guideId' | 'sourceConfirmed'> & {
   guideTitle?: string;
 }): Record<string, string> {
+  if (guideSource === 'private-cdn') {
+    return { guide_source: 'private_cdn', guide_visibility: 'private' };
+  }
   const [idProperty, titleProperty] =
     kind === 'journey' ? ['journey_id', 'journey_title'] : ['guide_id', 'guide_title'];
   if (guideSource === 'bundled' && LOCAL_BUNDLED_GUIDE_IDS.has(guideId)) {

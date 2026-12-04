@@ -1944,19 +1944,21 @@ export const learningProgressStorage = {
 // GUIDE RESPONSE STORAGE
 // ============================================================================
 
-/**
- * Storage interface for guide responses from input blocks.
- *
- * Responses are stored per-guide with variable names as keys.
- * Uses the same hybrid storage pattern as learning progress for cross-device sync.
- *
- * Data structure:
- * {
- *   "guide-id-1": { "datasourceName": "prometheus", "policyAccepted": true },
- *   "guide-id-2": { "region": "us-east-1" }
- * }
- */
+// Private CDN responses stay in memory because variable names and option IDs can contain private content.
+let privateGuideResponses: GuideResponses = {};
 let guideResponseWrites: Promise<void> = Promise.resolve();
+
+async function readGuideResponses(guideId: string): Promise<GuideResponses> {
+  return guideId.startsWith('private-cdn:') ? privateGuideResponses : guideResponseStorage.getAll();
+}
+
+async function writeGuideResponses(guideId: string, responses: GuideResponses): Promise<void> {
+  if (guideId.startsWith('private-cdn:')) {
+    privateGuideResponses = responses;
+    return;
+  }
+  await createUserStorage().setItem(StorageKeys.GUIDE_RESPONSES, responses);
+}
 
 function queueGuideResponseWrite(write: () => Promise<void>): Promise<void> {
   const pending = guideResponseWrites.then(write);
@@ -1973,10 +1975,9 @@ export const guideResponseStorage = {
       ) {
         throw new Error('Invalid guide inputs');
       }
-      const storage = createUserStorage();
-      const all = await guideResponseStorage.getAll();
+      const all = await readGuideResponses(guideId);
       const previous = Object.hasOwn(all, guideId) ? all[guideId] : {};
-      await storage.setItem(StorageKeys.GUIDE_RESPONSES, { ...all, [guideId]: { ...previous, ...responses } });
+      await writeGuideResponses(guideId, { ...all, [guideId]: { ...previous, ...responses } });
       window.dispatchEvent(
         new CustomEvent(StorageEvents.GuideResponseChanged, {
           detail: { guideId, variableName: '*', value: undefined },
@@ -2015,7 +2016,7 @@ export const guideResponseStorage = {
    * Gets all responses for a specific guide
    */
   async getForGuide(guideId: string): Promise<Record<string, GuideResponseValue>> {
-    const all = await guideResponseStorage.getAll();
+    const all = await readGuideResponses(guideId);
     if (!Object.hasOwn(all, guideId)) {
       return {};
     }
@@ -2036,14 +2037,11 @@ export const guideResponseStorage = {
   async setResponse(guideId: string, variableName: string, value: GuideResponseValue): Promise<void> {
     return queueGuideResponseWrite(async () => {
       try {
-        const storage = createUserStorage();
-        const all = await guideResponseStorage.getAll();
-
+        const all = await readGuideResponses(guideId);
         const previous = Object.hasOwn(all, guideId) ? (all[guideId] ?? {}) : {};
         const guideRecord = { ...previous, [variableName]: value };
-        await storage.setItem(StorageKeys.GUIDE_RESPONSES, { ...all, [guideId]: guideRecord });
+        await writeGuideResponses(guideId, { ...all, [guideId]: guideRecord });
 
-        // Dispatch event to notify listeners (for requirements re-evaluation)
         window.dispatchEvent(
           new CustomEvent(StorageEvents.GuideResponseChanged, {
             detail: { guideId, variableName, value },
@@ -2061,9 +2059,7 @@ export const guideResponseStorage = {
   async deleteResponse(guideId: string, variableName: string): Promise<void> {
     return queueGuideResponseWrite(async () => {
       try {
-        const storage = createUserStorage();
-        const all = await guideResponseStorage.getAll();
-
+        const all = await readGuideResponses(guideId);
         const previous = Object.hasOwn(all, guideId) ? all[guideId] : undefined;
         if (previous) {
           const guideRecord = { ...previous };
@@ -2072,10 +2068,9 @@ export const guideResponseStorage = {
           if (Object.keys(guideRecord).length === 0) {
             delete next[guideId];
           }
-          await storage.setItem(StorageKeys.GUIDE_RESPONSES, next);
+          await writeGuideResponses(guideId, next);
         }
 
-        // Dispatch event to notify listeners
         window.dispatchEvent(
           new CustomEvent(StorageEvents.GuideResponseChanged, {
             detail: { guideId, variableName, value: undefined },
@@ -2093,14 +2088,11 @@ export const guideResponseStorage = {
   async clearForGuide(guideId: string): Promise<void> {
     return queueGuideResponseWrite(async () => {
       try {
-        const storage = createUserStorage();
-        const all = await guideResponseStorage.getAll();
-
+        const all = await readGuideResponses(guideId);
         const next = { ...all };
         delete next[guideId];
-        await storage.setItem(StorageKeys.GUIDE_RESPONSES, next);
+        await writeGuideResponses(guideId, next);
 
-        // Dispatch event to notify listeners
         window.dispatchEvent(
           new CustomEvent(StorageEvents.GuideResponseChanged, {
             detail: { guideId, variableName: '*', value: undefined },

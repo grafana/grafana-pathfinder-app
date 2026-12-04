@@ -282,7 +282,8 @@ describe('installLiveTabExecutor', () => {
       'pathfinder_remote_step',
       expect.objectContaining({ target_action: 'highlight', ref_target: '#target', phase: 'do' }),
       expect.any(Function),
-      600000
+      600000,
+      { privateSource: true }
     );
     uninstall();
   });

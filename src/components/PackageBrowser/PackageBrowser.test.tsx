@@ -217,6 +217,37 @@ it('renders a bounded batch while search covers the entire catalog', () => {
   expect(screen.getByText('Extra guide 64')).toBeInTheDocument();
 });
 
+it.each([
+  { page: false, granted: false },
+  { page: false, granted: true },
+  { page: true, granted: false },
+  { page: true, granted: true },
+])('shows the private source only with granted entries (page=$page, granted=$granted)', async ({ page, granted }) => {
+  if (granted) {
+    mockItems.push({
+      key: 'private-cdn:builders-observability-foundations',
+      id: 'builders-observability-foundations',
+      title: 'Granted guide',
+      format: 'guide',
+      source: 'private-cdn',
+      url: 'private-cdn:builders-observability-foundations',
+    });
+  }
+  render(<PackageBrowser page={page} onOpenGuide={jest.fn()} />);
+  if (page) {
+    const source = screen.getByRole('combobox', { name: 'Source' });
+    fireEvent.keyDown(source, { key: 'ArrowDown' });
+    await act(async () => {});
+    fireEvent.keyDown(source, { key: 'End' });
+    fireEvent.keyDown(source, { key: 'Enter' });
+    expect(source).toHaveValue(granted ? 'Private guides' : 'Your organization');
+  } else if (granted) {
+    expect(screen.getByRole('button', { name: 'Private guides' })).toBeInTheDocument();
+  } else {
+    expect(screen.queryByRole('button', { name: 'Private guides' })).not.toBeInTheDocument();
+  }
+});
+
 it('searches and filters sparse organization content without readiness badges', async () => {
   render(<PackageBrowser onOpenGuide={jest.fn()} />);
   expect(screen.getByRole('combobox', { name: 'Format' })).toBeInTheDocument();

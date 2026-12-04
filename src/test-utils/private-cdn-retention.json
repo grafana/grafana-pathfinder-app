@@ -1,0 +1,6 @@
+{
+  "content": "synthetic-private-body",
+  "choiceValue": "synthetic-private-choice",
+  "answer": "synthetic-private-answer",
+  "signedUrl": "https://interactive-learning-private.grafana-dev.net/internal/packages/synthetic-private-guide/content.json?e=1900000000&k=key1&sig=synthetic-private-signature"
+}

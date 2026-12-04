@@ -9,6 +9,8 @@ import {
   reportStepSkipped,
 } from './analytics';
 import type { JsonBlock } from '../types/json-guide.types';
+import privateFields from '../test-utils/private-cdn-retention.json';
+import { guideIdentityAnalyticsProperties, guideSourceAnalyticsValue } from '../completion-records/completion-identity';
 import { createChoiceProgressModel } from './guide-stats/choice-progress';
 import { reportInteraction } from '@grafana/runtime';
 import { pushFaroUserAction } from './telemetry/bridge';
@@ -76,6 +78,108 @@ describe('reportAppInteraction panel session', () => {
     expect(faro.pathfinder_session_id).toBe(rudder.pathfinder_session_id);
     expect(faro.session_started_at).toBe(rudder.session_started_at);
     expect(faro).not.toHaveProperty('guide_id');
+  });
+});
+
+describe('private CDN interaction privacy', () => {
+  const reference = 'private-cdn:synthetic-private-guide';
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetContentKeyForTests();
+    reportPathfinderSurface('closed');
+  });
+  afterEach(() => {
+    resetContentKeyForTests();
+    delete window.__DocsPluginActiveTabUrl;
+  });
+
+  it.each(['guide_url', 'content_url', 'source_document', 'repository', 'active-tab'])(
+    'removes authored properties from both destinations with %s context',
+    (context) => {
+      if (context === 'active-tab') {
+        setActiveTabUrl(reference);
+      }
+      const properties = {
+        ...(context === 'active-tab' ? {} : { [context]: context === 'repository' ? 'private-cdn' : reference }),
+        guide_title: 'Synthetic private title',
+        ...privateFields,
+        section_title: 'Synthetic private section',
+        ref_target: '[data-secret="synthetic"]',
+        target_value: 'Synthetic private input',
+        guide_id: 'synthetic-private-guide',
+        unrelated_url: 'https://example.invalid/private-content',
+      };
+      reportAppInteraction(UserInteraction.ShowMeButtonClick, properties);
+
+      for (const destination of [mockReportInteraction, mockPushFaroUserAction]) {
+        expect(destination).toHaveBeenCalledTimes(1);
+        const payload = destination.mock.calls[0][1];
+        const expected: Record<string, string> = { plugin_version: '1.0.0-test' };
+        if (['guide_url', 'content_url', 'source_document'].includes(context)) {
+          expect(payload[context]).toMatch(/^private-guide:[a-f0-9]{32}$/);
+          expected[context] = payload[context];
+        }
+        expect(payload).toEqual(expected);
+      }
+      expect(properties.guide_title).toBe('Synthetic private title');
+    }
+  );
+
+  it('redacts properties from the interactive step builder', () => {
+    window.__DocsPluginActiveTabUrl = reference;
+    reportAppInteraction(
+      UserInteraction.ShowMeButtonClick,
+      buildInteractiveStepProperties(
+        { ref_target: 'Synthetic selector', target_value: 'Synthetic input' },
+        { sectionTitle: 'Synthetic section', stepId: 'synthetic-step', stepIndex: 0, totalSteps: 1 }
+      )
+    );
+    for (const destination of [mockReportInteraction, mockPushFaroUserAction]) {
+      expect(destination.mock.calls[0][1]).toEqual({
+        plugin_version: '1.0.0-test',
+        source_document: expect.stringMatching(/^private-guide:[a-f0-9]{32}$/),
+      });
+    }
+  });
+
+  it('redacts a completion after the private tab closes', () => {
+    const identity = guideIdentityAnalyticsProperties({
+      kind: 'guide',
+      guideSource: 'private-cdn',
+      guideId: 'synthetic-private-guide',
+      guideTitle: 'Synthetic title',
+      sourceConfirmed: true,
+    });
+    expect(identity).toEqual({ guide_source: 'private_cdn', guide_visibility: 'private' });
+    reportAppInteraction(UserInteraction.GuideCompleted, { ...identity, path_id: 'synthetic-private-path' });
+    for (const destination of [mockReportInteraction, mockPushFaroUserAction]) {
+      expect(destination.mock.calls[0][1]).toEqual({ plugin_version: '1.0.0-test' });
+    }
+  });
+
+  it('redacts progress without an active private tab', () => {
+    reportAppInteraction(UserInteraction.GuideProgress, {
+      guide_source: guideSourceAnalyticsValue('private-cdn'),
+      guide_id: 'synthetic-private-guide',
+      path_id: 'synthetic-private-path',
+      percent: 25,
+    });
+    for (const destination of [mockReportInteraction, mockPushFaroUserAction]) {
+      expect(destination.mock.calls[0][1]).toEqual({ plugin_version: '1.0.0-test' });
+    }
+  });
+
+  it('keeps the redacted Faro event when RudderStack fails', () => {
+    mockReportInteraction.mockImplementationOnce(() => {
+      throw new Error('Synthetic analytics failure');
+    });
+    reportAppInteraction(UserInteraction.DocsPanelInteraction, {
+      guide_url: reference,
+      guide_title: 'Synthetic title',
+    });
+    expect(mockPushFaroUserAction.mock.calls[0][1]).toEqual(mockReportInteraction.mock.calls[0][1]);
+    expect(mockPushFaroUserAction.mock.calls[0][1]).not.toHaveProperty('guide_title');
   });
 });
 
