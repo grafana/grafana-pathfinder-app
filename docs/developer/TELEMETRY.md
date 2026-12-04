@@ -489,12 +489,13 @@ The row sent when a reader accepts **Reset and continue** on an assignment is co
 
 ### Progress resets
 
-`reset_progress_click` means the reader confirmed a reset, not that it succeeded: it fires before storage is cleared, like the per-guide reset. It carries `reset_scope`, so a re-completion can be told apart from a first completion by an earlier reset of matching scope in the reader's stream:
+`reset_progress_click` for a guide means the reader confirmed a reset, not that it succeeded: it fires before storage is cleared. The Learn journey restart reports it only after the restart succeeded. It carries `reset_scope`, so a re-completion can be told apart from a first completion by an earlier reset of matching scope in the reader's stream:
 
 | `reset_scope` | Fires when                                                                                                             | `interaction_location`                 | Extra fields                                                             |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------ |
-| `guide`       | A reader chooses **Reset guide** in the guide toolbar menu, in the sidebar, floating panel or full screen              | `docs_content_meta_header`             | `content_url`, `content_type`, step context                              |
+| `guide`       | A reader chooses **Reset guide** (**Reset step** in a Learn journey) in the guide toolbar menu, in any surface         | `docs_content_meta_header`             | `content_url`, `content_type`, step context                              |
 | `path`        | A reader confirms **Restart** on a completed path card                                                                 | `learning_path_card_restart`           | `path_id`, only for a curated path in `paths.json` or `paths-cloud.json` |
+| `path`        | A reader confirms **Restart journey** on a Grafana Learn journey cover                                                 | `learn_journey_cover`                  | `content_url` (the journey URL), `content_type`                          |
 | `assignment`  | A reader accepts **Reset and continue** on an assignment whose locally completed guides the assignment does not credit | `learning_path_assignment_reset_modal` | `guides_cleared`, the number of guides cleared                           |
 | `all`         | A reader confirms **Reset progress** in the My Learning footer                                                         | `my_learning_footer`                   | None                                                                     |
 

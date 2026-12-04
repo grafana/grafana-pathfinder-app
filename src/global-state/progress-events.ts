@@ -107,6 +107,11 @@ export function getGuideProgressRevision(): number {
   return guideProgressRevision;
 }
 
+/** Asks revision readers to read storage again, without claiming any guide's percentage. */
+export function announceGuideProgressChanged(): void {
+  bumpGuideProgressRevision();
+}
+
 function bumpGuideProgressRevision(): void {
   guideProgressRevision += 1;
   revisionListeners.forEach((listener) => listener());

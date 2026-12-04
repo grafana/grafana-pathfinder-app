@@ -35,6 +35,7 @@ import {
   guideCompletionMarkStorage,
   learningProgressStorage,
   milestoneCompletionStorage,
+  learnJourneyRecordStorage,
 } from '../../lib/user-storage';
 import {
   discardQueuedAchievementEvents,
@@ -98,8 +99,12 @@ jest.mock('../../lib/telemetry/bridge', () => ({
 }));
 
 const resolvePackageNavLinksMock = jest.fn();
+const listCompletedLearnJourneysMock = jest.fn();
+const resolveLearnJourneyTitleMock = jest.fn();
 jest.mock('../../docs-retrieval', () => ({
   resolvePackageNavLinks: (...args: unknown[]) => resolvePackageNavLinksMock(...args),
+  listCompletedLearnJourneys: () => listCompletedLearnJourneysMock(),
+  resolveLearnJourneyTitle: (...args: unknown[]) => resolveLearnJourneyTitleMock(...args),
 }));
 
 const publishMock = jest.fn();
@@ -285,6 +290,7 @@ jest.mock('../../lib/analytics', () => ({
 jest.mock('../../lib/user-storage', () => ({
   learningProgressStorage: { clear: jest.fn() },
   journeyCompletionStorage: { getAll: jest.fn(async () => ({})), clear: jest.fn() },
+  learnJourneyRecordStorage: { clearAll: jest.fn() },
   interactiveStepStorage: { clearAll: jest.fn() },
   interactiveCompletionStorage: { clearAll: jest.fn(), peekAll: jest.fn(() => ({})) },
   milestoneCompletionStorage: { clearAll: jest.fn() },
@@ -330,6 +336,8 @@ const okResult: PrepareGuideLaunchResult = {
 beforeEach(() => {
   jest.requireMock('../../utils/openfeature').useBooleanFlag.mockReturnValue(true);
   jest.clearAllMocks();
+  listCompletedLearnJourneysMock.mockResolvedValue([]);
+  resolveLearnJourneyTitleMock.mockResolvedValue(undefined);
   prepareMock.mockImplementation(async (url, context) =>
     okResult.ok
       ? {
@@ -1515,6 +1523,16 @@ describe('MyLearningTab — reset all learning progress', () => {
     fireEvent.click(screen.getByTestId(testIds.learningPaths.resetProgressButton));
 
     await waitFor(() => expect(milestoneCompletionStorage.clearAll).toHaveBeenCalledTimes(1));
+    confirmSpy.mockRestore();
+  });
+
+  it('drops every finished Learn journey, so a reset learner is not listed as having completed one', async () => {
+    const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
+
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
+    fireEvent.click(screen.getByTestId(testIds.learningPaths.resetProgressButton));
+
+    await waitFor(() => expect(learnJourneyRecordStorage.clearAll).toHaveBeenCalledTimes(1));
     confirmSpy.mockRestore();
   });
 
@@ -2862,4 +2880,160 @@ it('does not launch an organization cover returned for a public path', async () 
   fireEvent.click(screen.getByTestId(testIds.learningPaths.continueButton('public-collision')));
   await waitFor(() => expect(resolvePackageNavLinksMock).toHaveBeenCalled());
   expect(prepareMock).not.toHaveBeenCalled();
+});
+
+describe('finished Grafana Learn journeys', () => {
+  const alerting = {
+    id: 'basic-alerting',
+    url: 'https://grafana.com/docs/learning-hub/basic-alerting',
+  };
+
+  it('counts a finished Learn journey as a completed learning path on the Learn home', async () => {
+    mockPaths = [];
+    mockCatalogItems = [];
+    mockCatalogProgress = new Map();
+    listCompletedLearnJourneysMock.mockResolvedValue([alerting]);
+
+    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+    await waitFor(() => {
+      const calls = jest.requireMock('@grafana/i18n').Trans.mock.calls;
+      expect(calls[calls.length - 1][0].values.pathsCompleted).toBe(1);
+    });
+  });
+
+  it('lists a finished Learn journey by its website title with the other completed paths', async () => {
+    listCompletedLearnJourneysMock.mockResolvedValue([alerting]);
+    resolveLearnJourneyTitleMock.mockResolvedValue('Introduction to Grafana Alerting');
+
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
+
+    const completed = screen.getByTestId(testIds.learningPaths.completedSection);
+    await waitFor(() => expect(completed).toHaveTextContent('Introduction to Grafana Alerting'));
+    expect(completed).toHaveTextContent('Done path');
+    expect(resolveLearnJourneyTitleMock).toHaveBeenCalledWith(alerting.url);
+  });
+
+  it('lists a finished Learn journey on the Learn home, where the count is shown', async () => {
+    mockPaths = [];
+    mockCatalogItems = [];
+    mockCatalogProgress = new Map();
+    listCompletedLearnJourneysMock.mockResolvedValue([alerting]);
+    resolveLearnJourneyTitleMock.mockResolvedValue('Introduction to Grafana Alerting');
+
+    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+    const completed = await screen.findByTestId(testIds.learningPaths.completedSection);
+    await waitFor(() => expect(completed).toHaveTextContent('Introduction to Grafana Alerting'));
+    expect(completed).toHaveTextContent('Done');
+  });
+
+  it('lists finished paths with finished Learn journeys on the Learn home, matching the paths-completed count', async () => {
+    mockPaths = [];
+    mockCatalogItems = [
+      {
+        key: 'cdn:path',
+        id: 'finished-path',
+        title: 'Completed path',
+        format: 'path',
+        source: 'grafana',
+        url: 'bundled:finished-path',
+        memberIds: [],
+      },
+    ];
+    mockCatalogProgress = new Map([['cdn:path', { percent: 100 }]]);
+    listCompletedLearnJourneysMock.mockResolvedValue([alerting]);
+    resolveLearnJourneyTitleMock.mockResolvedValue('Introduction to Grafana Alerting');
+
+    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+    const completed = await screen.findByTestId(testIds.learningPaths.completedSection);
+    await waitFor(() => expect(completed).toHaveTextContent('Introduction to Grafana Alerting'));
+    expect(completed).toHaveTextContent('Completed path');
+    const listed = within(completed).getAllByText('Done').length;
+    expect(listed).toBe(2);
+    const calls = jest.requireMock('@grafana/i18n').Trans.mock.calls;
+    expect(calls[calls.length - 1][0].values.pathsCompleted).toBe(listed);
+  });
+
+  describe('which assigned paths the Learn home calls finished', () => {
+    const assignedNew = (overrides: Partial<MockAssignment>): MockAssignment => ({
+      targetType: 'path',
+      targetId: 'path-new',
+      title: 'New path',
+      overdue: false,
+      satisfied: false,
+      progress: 100,
+      ...overrides,
+    });
+    const pathsCompleted = () => {
+      const calls = jest.requireMock('@grafana/i18n').Trans.mock.calls;
+      return calls[calls.length - 1][0].values.pathsCompleted;
+    };
+
+    it('does not list or count an assignment that rounds to 100 while it is still unsatisfied', async () => {
+      mockAssignments = [assignedNew({ satisfied: false, progress: 100 })];
+
+      render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+      const completed = await screen.findByTestId(testIds.learningPaths.completedSection);
+      expect(completed).toHaveTextContent('Done path');
+      expect(completed).not.toHaveTextContent('New path');
+      expect(pathsCompleted()).toBe(1);
+    });
+
+    it('does not list or count a satisfied assignment for a track when the full path is not complete', async () => {
+      mockAssignedCompleted = [assignedNew({ satisfied: true, progress: 100, trackId: 'basics' })];
+
+      render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+      const completed = await screen.findByTestId(testIds.learningPaths.completedSection);
+      expect(completed).not.toHaveTextContent('New path');
+      expect(pathsCompleted()).toBe(1);
+    });
+
+    it('lists and counts a satisfied assignment once the full path is complete', async () => {
+      mockAssignedCompleted = [assignedNew({ satisfied: true, progress: 100 })];
+      mockIsPathCompleted.mockImplementation((id: string) => id === 'path-done' || id === 'path-new');
+
+      render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+      const completed = await screen.findByTestId(testIds.learningPaths.completedSection);
+      expect(completed).toHaveTextContent('New path');
+      expect(pathsCompleted()).toBe(2);
+    });
+  });
+
+  it('shows no completed list on the Learn home while no Learn journey is finished', async () => {
+    mockPaths = [];
+    mockCatalogItems = [];
+    mockCatalogProgress = new Map();
+
+    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+    await waitFor(() => expect(listCompletedLearnJourneysMock).toHaveBeenCalled());
+    expect(screen.queryByTestId(testIds.learningPaths.completedSection)).not.toBeInTheDocument();
+  });
+
+  it('lists the journey by a readable name when the Learn directory has no title for it', async () => {
+    listCompletedLearnJourneysMock.mockResolvedValue([alerting]);
+
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
+
+    await waitFor(() =>
+      expect(screen.getByTestId(testIds.learningPaths.completedSection)).toHaveTextContent('Basic Alerting')
+    );
+  });
+
+  it('counts nothing when no Learn journey has a completion record', async () => {
+    mockPaths = [];
+    mockCatalogItems = [];
+    mockCatalogProgress = new Map();
+
+    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+    await waitFor(() => expect(listCompletedLearnJourneysMock).toHaveBeenCalled());
+    const calls = jest.requireMock('@grafana/i18n').Trans.mock.calls;
+    expect(calls[calls.length - 1][0].values.pathsCompleted).toBe(0);
+  });
 });

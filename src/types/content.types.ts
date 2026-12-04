@@ -144,6 +144,9 @@ export interface LearningJourneyMetadata {
   /** Journey summary from first few paragraphs */
   summary?: string;
 
+  /** Grafana Learn only: the journey's own title, which a step page does not carry. */
+  title?: string;
+
   /** Base URL for the journey (without milestone paths) */
   baseUrl: string;
 

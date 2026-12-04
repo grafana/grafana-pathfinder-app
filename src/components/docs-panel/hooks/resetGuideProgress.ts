@@ -1,6 +1,8 @@
 import {
   invalidateEmittedCompletion,
   normalizeGuideId,
+  resolveLearnJourneyCompletionIdentity,
+  resolveLearnStepCompletionIdentity,
   resolveMilestoneCompletionIdentity,
   resolveBundledGuideCompletionIdentity,
   resolveStandaloneGuideCompletionIdentity,
@@ -13,6 +15,7 @@ import {
   guideCompletionMarkStorage,
   interactiveCompletionStorage,
   interactiveStepStorage,
+  learnJourneyRecordStorage,
   listPrTestContentKeys,
   milestoneCompletionStorage,
 } from '../../../lib/user-storage';
@@ -56,6 +59,16 @@ function fallbackGuideIdFromContentKey(contentKey: string): string {
   return normalizeGuideId(contentKey.replace(/^(bundled|backend-guide):/, ''));
 }
 
+async function clearLearnJourneyRecordOfStep(identity?: ResetGuideProgressIdentity): Promise<void> {
+  if (!identity?.journeyBaseUrl || !identity.milestoneUrl) {
+    return;
+  }
+  const step = resolveLearnStepCompletionIdentity(identity.milestoneUrl);
+  if (step && resolveLearnJourneyCompletionIdentity(identity.journeyBaseUrl)?.guideId === step.pathId) {
+    await learnJourneyRecordStorage.clear(identity.journeyBaseUrl.replace(/\/+$/, ''));
+  }
+}
+
 export async function resetGuideProgress(contentKey: string, identity?: ResetGuideProgressIdentity): Promise<void> {
   await interactiveStepStorage.clearAllForContent(contentKey);
   await interactiveCompletionStorage.clear(contentKey);
@@ -63,6 +76,7 @@ export async function resetGuideProgress(contentKey: string, identity?: ResetGui
   if (!isPrTestUrl(contentKey) && identity?.milestoneSlug && identity.journeyBaseUrl) {
     await milestoneCompletionStorage.removeCompleted(identity.journeyBaseUrl, identity.milestoneSlug, [contentKey]);
   }
+  await clearLearnJourneyRecordOfStep(identity);
   // Storage removal does not invalidate mounted completion-store subscribers.
   evictContentCache(contentKey);
   // A PR-tester guide has no real identity guard to lift.

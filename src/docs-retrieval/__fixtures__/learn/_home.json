@@ -1,0 +1,14 @@
+[
+  {
+    "permalink": "/docs/learning-hub/intro-to-data-sources/",
+    "params": { "title": "Introduction to data sources", "layout": "journey", "weight": 10 }
+  },
+  {
+    "permalink": "/docs/learning-hub/intro-to-grafana-assistant/",
+    "params": { "title": "Introduction to Grafana Assistant", "layout": "journey", "weight": 20 }
+  },
+  {
+    "permalink": "/docs/learning-hub/search/",
+    "params": { "title": "Search", "layout": "search" }
+  }
+]

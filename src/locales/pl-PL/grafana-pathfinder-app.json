@@ -77,6 +77,14 @@
     "resetGuideErrorMessage": "Nie udało się zresetować postępu przewodnika. Spróbuj ponownie lub odśwież stronę.",
     "resetGuideErrorTitle": "Resetowanie nie powiodło się",
     "resetGuideTooltip": "Resetuje wszystkie interaktywne kroki",
+    "resetStep": "",
+    "restartJourney": "",
+    "restartJourneyBody": "",
+    "restartJourneyCancel": "",
+    "restartJourneyConfirm": "",
+    "restartJourneyErrorMessage": "",
+    "restartJourneyErrorTitle": "",
+    "restartJourneyTitle": "",
     "settings": "Ustawienia",
     "showMoreTabs_few": "Pokaż {{count}} więcej kart",
     "showMoreTabs_many": "Pokaż {{count}} więcej kart",
@@ -84,7 +92,8 @@
     "showMoreTabs_other": "Pokaż {{count}} więcej kart",
     "switchToTab": "Przełącz na {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "continueInSidebar": ""
   },
   "feedbackButton": {
     "ariaLabel": "Prześlij opinię o tej wtyczce",
