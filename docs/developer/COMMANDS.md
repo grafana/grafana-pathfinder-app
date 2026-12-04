@@ -24,7 +24,7 @@ npm run server
 # Run all tests, no coverage (CI mode - agents should use this for focused runs)
 npm run test:ci
 
-# Validate the review skill: concern extractor and the helper's prepare, context, read, finish, and sync scan
+# Validate the review skill: concern extractor, helper (prepare, context, read, finish, sync scan), skill text, and retired-name ratchet
 npm run test:review
 
 # Run tests in watch mode (for local development)
