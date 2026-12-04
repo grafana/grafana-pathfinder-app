@@ -1,6 +1,6 @@
 # Telemetry: Faro and RudderStack
 
-How Pathfinder ships frontend telemetry, what instrumentation a new feature gets for free, and when to add custom instrumentation. This doc backs the `/review` telemetry check for `product-runtime` or `mixed` feature behavior and the `analytics-and-telemetry` concern in `docs/design/CONCERNS.md`.
+How Pathfinder ships frontend telemetry, what instrumentation a new feature gets for free, and when to add custom instrumentation. This doc backs the `/review` telemetry check for changed runtime code that emits, or should emit, telemetry, and the `analytics-and-telemetry` concern in `docs/design/CONCERNS.md`.
 
 ## Two pipelines
 

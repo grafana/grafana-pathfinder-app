@@ -69,7 +69,7 @@ Run each pass whose trigger matches. A pass hands you leads; it never decides a 
 
 - Tech debt: only for changed hunks, under the `techdebt` skill's confidence gates.
 - Documentation drift: when changed subsystems, scripts, skills, routes, flags, or architecture can stale agent guidance. Use `prevent-doc-drift` in review mode.
-- Telemetry: for `product-runtime` or `mixed` feature behavior. Check it against `docs/developer/TELEMETRY.md`.
+- Telemetry: for changed runtime code that emits, or should emit, telemetry. Check it against `docs/developer/TELEMETRY.md`.
 - Security: run the `secure` skill when the change touches auth, tokens, secrets, URL or redirect trust boundaries, workflow permissions, publishing, cross-origin transport, or dependency manifests.
 
 ### Sync nominations

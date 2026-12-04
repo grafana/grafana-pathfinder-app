@@ -65,7 +65,10 @@ const supplementalPasses = [
       /`prevent-doc-drift` in review mode/,
     ],
   },
-  { pass: 'Telemetry', expected: [/`product-runtime`/, /`mixed`/, /`docs\/developer\/TELEMETRY\.md`/] },
+  {
+    pass: 'Telemetry',
+    expected: [/changed runtime code that emits, or should emit, telemetry/, /`docs\/developer\/TELEMETRY\.md`/],
+  },
   {
     pass: 'Security',
     expected: [
