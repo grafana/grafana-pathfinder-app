@@ -17,23 +17,31 @@
       "unavailable": ""
     }
   },
+  "appConfig": {
+    "beta": "Beta",
+    "pathfinderEnabled": "Enable interactive learning",
+    "pathfinderEnabledDescription": "Changes apply when users reload Grafana and their settings load successfully. If settings cannot be read, interactive learning stays available.",
+    "pathfinderPreview": "Interactive learning",
+    "pathfinderPreviewDescription": "Interactive learning brings contextual help and interactive guides into Grafana.",
+    "pathfinderRemotelyDisabled": "Interactive learning is disabled remotely",
+    "pathfinderRemotelyDisabledDescription": "The remote switch currently prevents interactive learning from running. Your saved preference will apply when interactive learning is enabled remotely again.",
+    "pathfinderRevertDescription": "Turn this off to use Grafana’s classic Help menu after users reload. Your learning progress is kept."
+  },
+  "common": {
+    "retry": ""
+  },
   "contextPanel": {
     "categoryDocsPage": "Dokumentációs oldal",
     "categoryInteractiveGuide": "Interaktív útmutató",
     "categoryLearningJourney": "Tanulási útvonal",
     "failedToLoad": "Nem sikerült betölteni az ajánlásokat: {{error}}",
-    "giveFeedback": "Visszajelzés küldése",
     "items_one": "{{count}} elem",
     "items_other": "{{count}} elem",
-    "menuAriaLabel": "További lehetőségek",
-    "menuTooltip": "További lehetőségek",
     "milestones": "Mérföldkövek:",
     "noRecommendations": "Nincs elérhető ajánlás a jelenlegi kontextushoz",
     "otherDocumentation": "Egyéb Dokumentáció",
     "percentComplete": "{{percent}}% kész",
-    "recommendedLearning": "Ajánlott Dokumentáció",
     "resume": "Folytatás",
-    "settings": "Beállítások",
     "start": "Indítás",
     "startInteractiveGuide": "Interaktív útmutató indítása",
     "startLearningJourney": "Tanulási Útvonalon Indítása",
@@ -42,20 +50,47 @@
     "view": "Megtekintés",
     "viewDocumentation": "Dokumentáció Megtekintése"
   },
+  "coverPage": {
+    "earnsBadge": "",
+    "estimatedMinutes_one": "",
+    "estimatedMinutes_other": "",
+    "foundationsTab": "",
+    "getStarted": "",
+    "locked": "",
+    "moduleCount_one": "",
+    "moduleCount_other": "",
+    "resume": "",
+    "tableOfContents": "",
+    "totalHours_one": "",
+    "totalHours_other": "",
+    "totalMinutes_one": "",
+    "totalMinutes_other": "",
+    "upNext": ""
+  },
   "docsPanel": {
+    "beta": "Beta",
+    "classicHelpMenuSettings": "Classic Help menu settings",
     "closeSidebar": "Oldalsáv bezárása",
     "closeTab": "{{title}} bezárása",
+    "copyLinkToGuide": "",
+    "dock": "",
     "documentation": "Dokumentáció",
+    "fullScreen": "",
     "giveFeedback": "Visszajelzés küldése",
     "interactiveJourney": "Interaktív útvonalon",
     "learningJourney": "Tanulási Útvonalon",
     "learningPathNavigation": "Navigáció a tanulási útvonalon",
+    "linkCopied": "",
+    "linkCopyFailed": "",
     "loading": "Betöltés...",
     "menuAriaLabel": "További lehetőségek",
     "menuTooltip": "További lehetőségek",
+    "milestoneEstimatedMinutes_one": "",
+    "milestoneEstimatedMinutes_other": "",
     "milestoneProgress": "Mérföldkő {{current}} / {{total}}",
     "milestonesCount_one": "{{count}} mérföldkő",
     "milestonesCount_other": "{{count}} mérföldkő",
+    "moreActions": "",
     "moreTabsMenu": "További fülek",
     "moreTabs_one": "{{count}} további",
     "moreTabs_other": "{{count}} további",
@@ -64,9 +99,11 @@
     "open": "Megnyitás",
     "openControllerInNewTab": "Megnyitás interaktív ablakban",
     "openInNewTab": "Oldal megnyitása új fülben",
+    "popOut": "",
     "previousMilestone": "Előző mérföldkő",
     "previousMilestoneTooltip": "Előző mérföldkő (Alt + ←)",
     "recommendations": "Ajánlások",
+    "refreshGuideErrorTitle": "",
     "resetGuide": "Útmutató visszaállítása",
     "resetGuideErrorMessage": "Az útmutató előrehaladása nem állítható vissza. Próbálja újra, vagy töltse újra az oldalt.",
     "resetGuideErrorTitle": "Visszaállítás sikertelen",
@@ -74,14 +111,25 @@
     "settings": "Beállítások",
     "showMoreTabs_one": "{{count}} további fül megjelenítése",
     "showMoreTabs_other": "{{count}} további fül megjelenítése",
-    "switchToTab": "Váltás a következőre: {{title}}",
-    "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "switchToTab": "Váltás a következőre: {{title}}"
   },
   "feedbackButton": {
     "ariaLabel": "Visszajelzés küldése erről a pluginról",
     "text": "Visszajelzés küldése",
     "title": "Visszajelzés küldése erről a pluginról"
+  },
+  "guideProgress": {
+    "label": "",
+    "percentComplete": ""
+  },
+  "guideVersionNotice": {
+    "body": "",
+    "title": ""
+  },
+  "helpButtonHint": {
+    "dismiss": "Tanulási tipp elvetése",
+    "learn": "Tanulás",
+    "message": "Próbálja ki az interaktív tanulást"
   },
   "helpFooter": {
     "buttons": {
@@ -118,8 +166,71 @@
   "markComplete": {
     "completed": "",
     "guideButton": "",
-    "milestoneButton": "",
-    "percentComplete": ""
+    "milestoneButton": ""
+  },
+  "myLearning": {
+    "assignedBadge": "",
+    "assignedBy": "",
+    "assignedTrack": "",
+    "assignmentResetBody": "",
+    "assignmentResetCancel": "",
+    "assignmentResetConfirm": "",
+    "assignmentResetTitle": "",
+    "assignmentsLoadError": "",
+    "badges": "",
+    "badgesDescription": "",
+    "badgesEarned": "",
+    "collapse": "",
+    "completed": "",
+    "completedDescription": "",
+    "completedDone": "",
+    "completedEmpty": "",
+    "dayStreak": "",
+    "discoverMore": "",
+    "discoverMoreDescription": "",
+    "discoverMoreEmpty": "",
+    "discoverMoreMilestones_one": "",
+    "discoverMoreMilestones_other": "",
+    "discoverMoreOpening": "",
+    "discoverMoreStart": "",
+    "dueDayCount_one": "",
+    "dueDayCount_other": "",
+    "dueDetail": "",
+    "dueLeft": "",
+    "dueOverdue": "",
+    "dueRelativeToday": "",
+    "expand": "",
+    "fundamentals": "",
+    "guidesCompleted": "",
+    "launchErrorMessage": "",
+    "launchErrorTitle": "",
+    "learningAltitude": "",
+    "learningPaths": "",
+    "loadingAssignments": "",
+    "loadingGuides": "",
+    "myCourses": "",
+    "myCoursesDescription": "",
+    "myCoursesEmpty": "",
+    "pathsDescription": "",
+    "privatePaths": "",
+    "privatePathsDescription": "",
+    "resetPathErrorMessage": "",
+    "resetPathErrorTitle": "",
+    "subtitle": "",
+    "summaryBadges": "",
+    "summaryGuides": "",
+    "summaryOneBadge": "",
+    "summaryOneGuide": "",
+    "summaryOnePath": "",
+    "summaryPaths": "",
+    "welcome": "",
+    "welcomeName": "",
+    "yourBadges": ""
+  },
+  "pathfinder": {
+    "disabled": "Interactive learning is disabled",
+    "disabledDescription": "Interactive learning is turned off for this organization.",
+    "openSettings": "Open interactive learning settings"
   },
   "sidebarHub": {
     "actionLabel": "",
@@ -138,27 +249,8 @@
     "showAll": "",
     "start": "",
     "subtitle": "",
+    "track": "",
     "welcomeBack": "",
     "welcomeBackName": ""
-  },
-  "appConfig": {
-    "beta": "Beta",
-    "pathfinderEnabled": "Enable interactive learning",
-    "pathfinderEnabledDescription": "Changes apply when users reload Grafana and their settings load successfully. If settings cannot be read, interactive learning stays available.",
-    "pathfinderPreview": "Interactive learning",
-    "pathfinderPreviewDescription": "Interactive learning brings contextual help and interactive guides into Grafana.",
-    "pathfinderRemotelyDisabled": "Interactive learning is disabled remotely",
-    "pathfinderRemotelyDisabledDescription": "The remote switch currently prevents interactive learning from running. Your saved preference will apply when interactive learning is enabled remotely again.",
-    "pathfinderRevertDescription": "Turn this off to use Grafana’s classic Help menu after users reload. Your learning progress is kept."
-  },
-  "pathfinder": {
-    "disabled": "Interactive learning is disabled",
-    "disabledDescription": "Interactive learning is turned off for this organization.",
-    "openSettings": "Open interactive learning settings"
-  },
-  "helpButtonHint": {
-    "message": "Próbálja ki az interaktív tanulást",
-    "dismiss": "Tanulási tipp elvetése",
-    "learn": "Tanulás"
   }
 }
