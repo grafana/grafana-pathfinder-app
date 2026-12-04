@@ -33,6 +33,11 @@
  */
 
 import React from 'react';
+import privateFields from '../../test-utils/private-cdn-retention.json';
+import { logger } from '../../lib/logging';
+import { pushFaroLog } from '../../lib/telemetry/bridge';
+import { resetContentKeyForTests, setActiveTabUrl } from '../../global-state/content-key';
+import { GuideContentKeyContext } from './guide-content-key-context';
 import { resolveWithRetry } from '../../lib/dom/selector-retry';
 
 const mockMarkSkipped = jest.fn();
@@ -54,6 +59,12 @@ jest.mock('../../constants', () => {
 jest.mock('../../constants/interactive-config', () => {
   return require('../../test-utils/interactive-section-harness').createInteractiveConfigMock();
 });
+jest.mock('../../lib/telemetry/bridge', () => ({
+  ...jest.requireActual('../../lib/telemetry/bridge'),
+  pushFaroLog: jest.fn(),
+  pushFaroError: jest.fn(),
+  pushFaroUserAction: jest.fn(),
+}));
 jest.mock('../../lib/logging', () => ({
   logger: { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn(), exception: jest.fn() },
 }));
@@ -178,6 +189,63 @@ function recordEvents(names: string[]): { events: CapturedEvent[]; unsubscribe: 
 }
 
 describe('handleDoSection — Phase 0 tripwire (Tier C gate)', () => {
+  it.each([false, true])('protects preflight diagnostics after a tab switch, private=%s', async (privateGuide) => {
+    const warnImplementation = warnSpy.getMockImplementation();
+    warnSpy.mockImplementation(() => {});
+    jest.mocked(logger.warn).mockImplementation(jest.requireActual('../../lib/logging').logger.warn);
+    jest.mocked(pushFaroLog).mockClear();
+    const check = jest.requireMock('../../interactive-engine').useInteractiveElements().checkRequirementsFromData;
+    const defaultCheck = check.getMockImplementation();
+    const ownerKey = privateGuide ? 'private-cdn:synthetic-private-guide' : 'bundled:public-guide';
+    setActiveTabUrl(ownerKey);
+    try {
+      render(
+        <GuideContentKeyContext.Provider value={() => ownerKey}>
+          <InteractiveSection id="runner" title="Preflight" requirements="exists-reftarget" autoCollapse={false}>
+            <InteractiveStep stepId="step" targetAction="highlight" refTarget="button">
+              Step
+            </InteractiveStep>
+          </InteractiveSection>
+        </GuideContentKeyContext.Provider>
+      );
+      await waitFor(() => expect(screen.getByTestId(doSectionBtn(SECTION_ID))).toBeEnabled());
+      let rejectCheck!: (error: Error) => void;
+      check.mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectCheck = reject;
+          })
+      );
+      act(() => screen.getByTestId(doSectionBtn(SECTION_ID)).click());
+      await waitFor(() => expect(rejectCheck).toBeDefined());
+      setActiveTabUrl('bundled:another-public-guide');
+      const error = new Error(Object.values(privateFields).join(' '), { cause: new Error(privateFields.answer) });
+      await act(async () => rejectCheck(error));
+      expect(logger.warn).toHaveBeenCalledWith('Section requirements check failed', { error });
+      const serialize = (value: unknown) =>
+        JSON.stringify(value, (_key, item) =>
+          item instanceof Error ? { message: item.message, stack: item.stack, cause: item.cause } : item
+        );
+      for (const capture of [warnSpy.mock.calls, jest.mocked(pushFaroLog).mock.calls]) {
+        for (const marker of Object.values(privateFields)) {
+          if (privateGuide) {
+            expect(serialize(capture)).not.toContain(marker);
+          } else {
+            expect(serialize(capture)).toContain(marker);
+          }
+        }
+      }
+      logger.warn('safe after preflight');
+      expect(pushFaroLog).toHaveBeenLastCalledWith('warn', 'safe after preflight', undefined);
+    } finally {
+      check.mockImplementation(defaultCheck);
+      jest.mocked(logger.warn).mockReset();
+      warnSpy.mockImplementation(warnImplementation!);
+      warnSpy.mockClear();
+      resetContentKeyForTests();
+    }
+  });
+
   it('tracks Assistant-wrapped query completion and reset before the run step', async () => {
     render(
       <InteractiveSection id="runner" title="Query lesson" autoCollapse={false}>

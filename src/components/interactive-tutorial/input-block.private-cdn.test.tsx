@@ -1,4 +1,5 @@
 import React from 'react';
+import privateFields from '../../test-utils/private-cdn-retention.json';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { GuideResponseProvider } from '../../docs-retrieval/GuideResponseContext';
@@ -141,6 +142,8 @@ it('keeps interaction data private through completion queue retry', async () => 
   await waitFor(() => expect(checkbox).toBeEnabled());
   fireEvent.click(checkbox);
   await waitFor(async () => expect(await guideResponseStorage.getResponse(privateId, variable)).toBe(option));
+  await guideResponseStorage.mergeResponses(privateId, privateFields);
+  expect(await guideResponseStorage.getForGuide(privateId)).toMatchObject(privateFields);
   fireEvent.click(screen.getByRole('button', { name: 'Complete' }));
   const queue = createCompletionWriteStorage('user-7:org-3');
   expect(queue.list()).toHaveLength(1);
@@ -157,13 +160,14 @@ it('keeps interaction data private through completion queue retry', async () => 
   expect(queue.list()).toHaveLength(0);
   expect(send.mock.calls[1][0]).toMatchObject({ guideTitle: 'Approved reporting title', guideSource: 'private-cdn' });
   const persisted = JSON.stringify([localStorage, remote.setItem.mock.calls, send.mock.calls]);
-  for (const text of [variable, option, 'Private question', 'Private answer']) {
+  for (const text of [variable, option, 'Private question', 'Private answer', ...Object.values(privateFields)]) {
     expect(persisted).not.toContain(text);
   }
 });
 
 it('does not restore private responses after a module reload', async () => {
   await guideResponseStorage.setResponse(privateId, variable, option);
+  await guideResponseStorage.mergeResponses(privateId, privateFields);
   await guideResponseStorage.setResponse('public-guide', 'region', 'west');
   await jest.isolateModulesAsync(async () => {
     const reloaded = await import('../../lib/user-storage');

@@ -1,4 +1,5 @@
 import type { LearningJourneyTab } from '../../../types/content-panel.types';
+import privateFields from '../../../test-utils/private-cdn-retention.json';
 import {
   closeTabState,
   projectPersistedTabs,
@@ -194,14 +195,25 @@ describe('pruneGatedTabState', () => {
 });
 
 describe('projectPersistedTabs', () => {
-  it('does not persist private CDN tab titles or guide references across sessions', () => {
+  it.each(['baseUrl', 'currentUrl'])('does not persist private tabs identified by %s', (field) => {
     const privateTab = {
       ...tab('private'),
       title: 'Private guide title',
-      baseUrl: 'private-cdn:builders-observability-foundations',
-      currentUrl: 'private-cdn:builders-observability-foundations',
+      [field]: 'private-cdn:builders-observability-foundations',
+      content: {
+        content: JSON.stringify(privateFields),
+        metadata: { title: 'Private guide title' },
+        type: 'learning-journey' as const,
+        url: privateFields.signedUrl,
+        lastFetched: '2026-10-08T10:00:00Z',
+      },
     };
-    expect(projectPersistedTabs([privateTab, tab('public')]).map((item) => item.id)).toEqual(['public']);
+    const persisted = projectPersistedTabs([privateTab, tab('public')]);
+    expect(persisted.map((item) => item.id)).toEqual(['public']);
+    for (const marker of Object.values(privateFields)) {
+      expect(JSON.stringify(privateTab)).toContain(marker);
+      expect(JSON.stringify(persisted)).not.toContain(marker);
+    }
   });
 
   it('projects only persisted fields in input order without mutating runtime state', () => {

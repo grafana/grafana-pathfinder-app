@@ -24,7 +24,7 @@ import { useGuideResponsesOptional } from '../../docs-retrieval';
 import { setGuideSectionVisibility, forgetGuideSectionVisibility } from '../../global-state/active-guide-index';
 import { logger } from '../../lib/logging';
 import { setFaroUserActionAttributes, USER_ACTION_TIMEOUT_LONG_MS, withFaroUserAction } from '../../lib/faro';
-import { isPrivateCDNTelemetry } from '../../lib/telemetry/private-source';
+import { beginPrivateCDNTelemetry, isPrivateCDNTelemetry } from '../../lib/telemetry/private-source';
 import { CompletionWaitingStatus } from './completion-waiting-status';
 import { InteractiveStep, resetStepCounter } from './interactive-step';
 import { InteractiveMultiStep, resetMultiStepCounter } from './interactive-multi-step';
@@ -995,18 +995,20 @@ export function InteractiveSection({
     [executeInteractiveAction, verifyStepResult]
   );
 
-  // Handle sequence execution (do section)
   const handleDoSection = useCallback(async () => {
     if (disabled || isRunning || executionControllerRef.current || stepComponents.length === 0) {
       return;
     }
 
+    const endPrivateTelemetry = isPrivateCDNTelemetry(resolveOwnerContentKey?.())
+      ? beginPrivateCDNTelemetry()
+      : undefined;
     const controller = new AbortController();
     executionControllerRef.current = controller;
     isCancelledRef.current = false;
     try {
       setIsRunning(true);
-      setExecutingStepNumber(0); // Reset step counter
+      setExecutingStepNumber(0);
       // Reset user scroll tracking + set isProgrammaticScroll=true for
       // the entire section run. The hook keeps both flags consistent.
       beginProgrammaticScroll();
@@ -1440,6 +1442,7 @@ export function InteractiveSection({
       if (executionControllerRef.current === controller) {
         executionControllerRef.current = null;
       }
+      endPrivateTelemetry?.();
     }
   }, [
     disabled,

@@ -311,6 +311,12 @@ function performanceNavigationItem(): TransportItem<APIEvent> {
 }
 
 describe('filterPathfinderTelemetry', () => {
+  it('drops private CDN resource timings rather than retaining the signed URL or guide identifier', () => {
+    const { signedUrl } = require('../test-utils/private-cdn-retention.json');
+    expect(filterPathfinderTelemetry(performanceResourceItem(signedUrl))).toBeNull();
+    expect(filterPathfinderTelemetry(performanceResourceItem('https://grafana.com/docs/'))).not.toBeNull();
+  });
+
   it('redacts private package lookup resource timings and URL secrets', () => {
     const item = performanceResourceItem('https://recommender.grafana.com/api/v1/packages/private-name?token=secret');
     const result = filterPathfinderTelemetry(item);
@@ -833,8 +839,11 @@ describe('private diagnostic boundary', () => {
     await faro.withFaroUserAction('private action', {}, async () => {
       setActiveTabUrl('bundled:public-guide');
       await Promise.resolve();
-      faro.pushFaroLog('error', 'synthetic-private-marker', { target: 'synthetic-private-marker' });
-      faro.pushFaroError(new Error('synthetic-private-marker'), { target: 'synthetic-private-marker' });
+      const privateFields = require('../test-utils/private-cdn-retention.json') as Record<string, string>;
+      for (const marker of Object.values(privateFields)) {
+        faro.pushFaroLog('error', marker, privateFields);
+        faro.pushFaroError(new Error(marker, { cause: new Error(marker) }), privateFields);
+      }
     });
     expect(mockPushLog).toHaveBeenCalledTimes(1);
     expect(mockPushError).toHaveBeenCalledTimes(1);
@@ -1047,7 +1056,8 @@ describe('withFaroUserAction', () => {
       await faro.initFaro();
       const { setActiveTabUrl } = require('../global-state/content-key');
       const { reportAppInteraction, UserInteraction } = require('./analytics');
-      const secret = { section_title: 'Confidential section', ref_target: 'Confidential choice' };
+      const privateFields = require('../test-utils/private-cdn-retention.json') as Record<string, string>;
+      const secret = { section_title: 'Confidential section', ref_target: 'Confidential choice', ...privateFields };
       const parent = { name: 'parent', attributes: { public: 'true' } };
       if (nested) {
         mockGetActiveUserAction.mockReturnValueOnce(parent);
@@ -1061,11 +1071,15 @@ describe('withFaroUserAction', () => {
         faro.setFaroUserActionAttributes(secret);
         reportAppInteraction(UserInteraction.DoItButtonClick, secret);
         await faro.withFaroUserAction('pathfinder_step_do', secret, () => 'done');
-        expect(JSON.stringify(active.attributes ?? {})).not.toContain('Confidential');
+        for (const marker of Object.values(secret)) {
+          expect(JSON.stringify(active.attributes ?? {})).not.toContain(marker);
+        }
       });
       expect(mockReportInteraction).toHaveBeenCalled();
       for (const mock of [mockStartUserAction, mockPushEvent, mockReportInteraction]) {
-        expect(JSON.stringify(mock.mock.calls)).not.toContain('Confidential');
+        for (const marker of Object.values(secret)) {
+          expect(JSON.stringify(mock.mock.calls)).not.toContain(marker);
+        }
       }
       await faro.withFaroUserAction('pathfinder_step_do', { ref_target: 'Public target' }, () => 'done');
       expect(mockStartUserAction).toHaveBeenLastCalledWith(

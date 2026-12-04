@@ -1,3 +1,4 @@
+import privateFields from '../test-utils/private-cdn-retention.json';
 import { logger } from './logging';
 import { resetContentKeyForTests, setActiveTabUrl } from '../global-state/content-key';
 import { beginPrivateCDNTelemetry } from './telemetry/private-source';
@@ -39,14 +40,15 @@ describe('logger', () => {
       if (switchTab) {
         setActiveTabUrl('bundled:public-guide');
       }
-      const marker = 'synthetic-private-marker';
-      const error = new Error(marker, { cause: new Error(marker) });
-      for (const level of ['debug', 'info', 'warn', 'error'] as const) {
-        logger[level](marker, { [marker]: marker, error });
+      for (const marker of Object.values(privateFields)) {
+        const error = new Error(marker, { cause: new Error(marker) });
+        for (const level of ['debug', 'info', 'warn', 'error'] as const) {
+          logger[level](marker, { ...privateFields, error });
+        }
+        logger.error(marker, error, privateFields);
+        logger.exception(error, privateFields);
+        logger.exception(marker);
       }
-      logger.error(marker, error, { [marker]: marker });
-      logger.exception(error, { [marker]: marker });
-      logger.exception(marker);
       for (const spy of [debugSpy, infoSpy, warnSpy, errorSpy, mockPushFaroLog, mockPushFaroError]) {
         expect(spy).not.toHaveBeenCalled();
       }

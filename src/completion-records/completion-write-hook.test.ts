@@ -24,6 +24,7 @@ jest.mock('../utils/openfeature', () => ({
   getExperimentsForAnalytics: () => null,
 }));
 
+import privateFields from '../test-utils/private-cdn-retention.json';
 import { logger } from '../lib/logging';
 import { StorageKeys } from '../lib/storage-keys';
 
@@ -220,30 +221,39 @@ describe('arming', () => {
 });
 
 describe('private CDN retention', () => {
-  it('retains completion metadata without guide bodies or answers', async () => {
+  it('retains only reporting metadata through a persisted completion retry', async () => {
+    sendResults = [{ kind: 'transient' }, { kind: 'created' }];
     armCompletionWriteHook(deps());
     const fact = {
       ...guideFact({ guideSource: 'private-cdn', guideTitle: 'Approved reporting title', pathId: 'approved-path' }),
-      content: 'Private guide body',
-      responses: { privateVariable: 'Private answer' },
+      ...privateFields,
+      responses: privateFields,
     };
     recordGuideCompletion(fact);
-    const queued = createCompletionWriteStorage('user-7:org-3').list();
-    expect(queued).toHaveLength(1);
-    expect(JSON.stringify(localStorage)).toContain('Approved reporting title');
-    expect(JSON.stringify(localStorage)).toContain('approved-path');
-    expect(JSON.stringify(localStorage)).not.toContain(fact.content);
-    expect(JSON.stringify(localStorage)).not.toContain('Private answer');
-    await runTimer();
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({
+    const queue = createCompletionWriteStorage('user-7:org-3');
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(queue.list()).toHaveLength(1);
+      const persisted = JSON.stringify(localStorage);
+      expect(persisted).toContain('Approved reporting title');
+      expect(persisted).toContain('approved-path');
+      for (const marker of Object.values(privateFields)) {
+        expect(persisted).not.toContain(marker);
+      }
+      clock = attempt * 60_000;
+      await runTimer();
+    }
+    expect(sent).toHaveLength(2);
+    expect(queue.list()).toHaveLength(0);
+    expect(sent[1]).toEqual(sent[0]);
+    expect(sent[1]).toMatchObject({
       guideSource: 'private-cdn',
       guideId: 'g1',
       guideTitle: 'Approved reporting title',
       pathId: 'approved-path',
     });
-    expect(sent[0]).not.toHaveProperty('content');
-    expect(sent[0]).not.toHaveProperty('responses');
+    for (const marker of Object.values(privateFields)) {
+      expect(JSON.stringify(sent)).not.toContain(marker);
+    }
   });
 
   it('retains reporting metadata in partial attempt writes', async () => {
@@ -256,8 +266,8 @@ describe('private CDN retention', () => {
         guideTitle: 'Approved reporting title',
         guideCategory: 'interactive' as const,
         pathId: 'approved-path',
-        content: 'Private guide body',
-        responses: { privateVariable: 'Private answer' },
+        ...privateFields,
+        responses: privateFields,
       };
       const { attempt } = getOrMintAttempt(identity, () => 'records', { now: () => clock });
       armCompletionWriteHook(deps({ progressRecords: () => 'yes', loadProgressRecords: () => {} }));
@@ -265,8 +275,9 @@ describe('private CDN retention', () => {
       expect(createCompletionWriteStorage('user-7:org-3').list()).toHaveLength(1);
       expect(JSON.stringify(localStorage)).toContain(identity.guideTitle);
       expect(JSON.stringify(localStorage)).toContain(identity.pathId);
-      expect(JSON.stringify(localStorage)).not.toContain(identity.content);
-      expect(JSON.stringify(localStorage)).not.toContain('Private answer');
+      for (const marker of Object.values(privateFields)) {
+        expect(JSON.stringify(localStorage)).not.toContain(marker);
+      }
       clock += 10_000;
       await runTimer();
       expect(sent).toHaveLength(1);
@@ -275,8 +286,9 @@ describe('private CDN retention', () => {
         pathId: identity.pathId,
         completionPercent: 50,
       });
-      expect(sent[0]).not.toHaveProperty('content');
-      expect(sent[0]).not.toHaveProperty('responses');
+      for (const marker of Object.values(privateFields)) {
+        expect(JSON.stringify(sent)).not.toContain(marker);
+      }
     } finally {
       flag.mockImplementation((_name, fallback) => fallback);
     }

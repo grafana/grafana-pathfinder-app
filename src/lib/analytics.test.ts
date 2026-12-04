@@ -9,6 +9,7 @@ import {
   reportStepSkipped,
 } from './analytics';
 import type { JsonBlock } from '../types/json-guide.types';
+import privateFields from '../test-utils/private-cdn-retention.json';
 import { guideIdentityAnalyticsProperties, guideSourceAnalyticsValue } from '../completion-records/completion-identity';
 import { createChoiceProgressModel } from './guide-stats/choice-progress';
 import { reportInteraction } from '@grafana/runtime';
@@ -102,7 +103,7 @@ describe('private CDN interaction privacy', () => {
       const properties = {
         ...(context === 'active-tab' ? {} : { [context]: context === 'repository' ? 'private-cdn' : reference }),
         guide_title: 'Synthetic private title',
-        content: 'Synthetic private body',
+        ...privateFields,
         section_title: 'Synthetic private section',
         ref_target: '[data-secret="synthetic"]',
         target_value: 'Synthetic private input',
