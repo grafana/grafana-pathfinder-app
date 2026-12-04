@@ -229,7 +229,9 @@ They do not use the public recommendation cache.
 The routes reject all other namespaces.
 With no configured namespace, the catalogue route returns HTTP 200 with an empty `entries` array for a verified caller.
 The identity and sign routes return HTTP 503.
-Invalid private CDN credentials prevent SDK app configuration.
+Invalid private CDN configuration leaves the SDK running but returns HTTP 503 from all three private routes, including the catalogue.
+The provider logs only `private-cdn-configuration-invalid`.
+Caller authentication and namespace checks still precede these responses.
 Verify SDK readiness and the existing Pathfinder routes after enablement or disablement.
 
 The routes require an SDK-verified user identity and a signed caller token.
@@ -258,6 +260,9 @@ The transport refuses redirects and limits responses to 64 KiB.
 Only the delegated credential reaches the signer.
 The transport does not forward browser cookies or identity headers.
 Errors do not expose upstream bodies.
+The SDK maps signer HTTP 401 and 403 to HTTP 403 without changing its own unauthenticated HTTP 401 response.
+Diagnostics distinguish `exchange-failed`, `signer-refused`, and `signer-unreachable` without tokens, URLs, or raw upstream errors.
+The sign route serializes the validated guide and asset fields instead of forwarding the original request bytes.
 
 All responses use `Cache-Control: no-store`.
 A denial or outage does not select another guide source.

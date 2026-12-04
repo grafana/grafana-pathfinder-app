@@ -206,7 +206,7 @@ func ratchetApp(t *testing.T, namespace string) (app.App, *atomic.Int32) {
 	client := &privateCDNClient{namespace: namespace, baseURL: signer.URL, httpClient: signer.Client()}
 	for operation, method := range map[string]simple.AppCustomRouteMethod{"identity": simple.AppCustomRouteMethodGet, "catalogue": simple.AppCustomRouteMethodGet, "sign": simple.AppCustomRouteMethodPost} {
 		route := simple.AppVersionRoute{Namespaced: true, Path: "/backend/private-cdn/" + operation, Method: method}
-		config.VersionedCustomRoutes["v1alpha1"][route] = privateCDNHandler(client, operation)
+		config.VersionedCustomRoutes["v1alpha1"][route] = privateCDNHandler(client, operation, nil)
 	}
 	application, err := simple.NewApp(config)
 	if err != nil {

@@ -264,6 +264,9 @@ async function stampFaroUser(): Promise<void> {
 
 export function pushFaroError(error: Error, context?: Record<string, string>): void {
   guardTelemetry(() => {
+    if (isPrivateCDNTelemetry()) {
+      return;
+    }
     faroInstance?.api.pushError(error, { context: { ...context, [EXPLICIT_REPORT_MARKER]: 'true' } });
   });
 }
@@ -272,6 +275,9 @@ export type FaroLogLevel = 'info' | 'warn' | 'error';
 
 export function pushFaroLog(level: FaroLogLevel, message: string, context?: Record<string, string>): void {
   guardTelemetry(() => {
+    if (isPrivateCDNTelemetry()) {
+      return;
+    }
     faroInstance?.api.pushLog([`${LOG_PREFIX} ${message}`], { level: level as LogLevel, context });
   });
 }

@@ -17,6 +17,7 @@ import (
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/k8s"
+	"github.com/grafana/grafana-app-sdk/logging"
 	sdkplugin "github.com/grafana/grafana-app-sdk/plugin"
 	"github.com/grafana/grafana-app-sdk/simple"
 	"github.com/grafana/grafana-pathfinder-app/pkg/services"
@@ -41,6 +42,18 @@ type privateCDNClient struct {
 	httpClient *http.Client
 }
 
+var errPrivateCDNSignerUnreachable = errors.New("private CDN signer unreachable")
+
+type privateCDNSignerTransport struct{ http.RoundTripper }
+
+func (t privateCDNSignerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	response, err := t.RoundTripper.RoundTrip(req)
+	if err != nil {
+		return nil, errPrivateCDNSignerUnreachable
+	}
+	return response, nil
+}
+
 func privateCDNSDKEnv(key string) string {
 	if value := os.Getenv(key); value != "" {
 		return value
@@ -63,6 +76,10 @@ func privateCDNFromEnvironment() (*privateCDNClient, error) {
 	if err != nil {
 		return nil, errors.New("private CDN requires SDK token exchange credentials")
 	}
+	exchange := cfg.WrapTransport
+	cfg.WrapTransport = func(transport http.RoundTripper) http.RoundTripper {
+		return exchange(privateCDNSignerTransport{transport})
+	}
 	transport, err := rest.TransportFor(cfg)
 	if err != nil {
 		return nil, errors.New("cannot configure private CDN transport")
@@ -74,7 +91,7 @@ func privateCDNFromEnvironment() (*privateCDNClient, error) {
 	}}, nil
 }
 
-func privateCDNHandler(client *privateCDNClient, operation string) simple.AppCustomRouteHandler {
+func privateCDNHandler(client *privateCDNClient, operation string, initializationErr error) simple.AppCustomRouteHandler {
 	limiter := services.NewUserRateLimiter(20, 1, time.Now)
 	return func(ctx context.Context, w app.CustomRouteResponseWriter, req *app.CustomRouteRequest) error {
 		w.Header().Set("Content-Type", "application/json")
@@ -92,6 +109,9 @@ func privateCDNHandler(client *privateCDNClient, operation string) simple.AppCus
 		principal, _, typeErr := authlib.ParseTypeID(identity.GetSubject())
 		if err != nil || typeErr != nil || principal != authlib.TypeUser || (identity.GetAccessToken() == "" && identity.GetIDToken() == "") {
 			return fail(http.StatusForbidden, "identity-unavailable")
+		}
+		if initializationErr != nil {
+			return fail(http.StatusServiceUnavailable, "private-cdn-unavailable")
 		}
 		if client == nil {
 			if operation == "catalogue" {
@@ -148,6 +168,10 @@ func privateCDNHandler(client *privateCDNClient, operation string) simple.AppCus
 			if d.Decode(&input) != nil || d.Decode(new(any)) != io.EOF || input.Guide != privateCDNGuide || (input.Asset != "content.json" && input.Asset != "manifest.json") {
 				return fail(http.StatusBadRequest, "invalid-request")
 			}
+			body, err = json.Marshal(input)
+			if err != nil {
+				return fail(http.StatusInternalServerError, "private-cdn-unavailable")
+			}
 		default:
 			return fail(http.StatusNotFound, "not-found")
 		}
@@ -160,29 +184,40 @@ func privateCDNHandler(client *privateCDNClient, operation string) simple.AppCus
 		outbound.Header.Set("Content-Type", "application/json")
 		response, err := client.httpClient.Do(outbound)
 		if err != nil {
+			failureClass := "exchange-failed"
+			if errors.Is(err, errPrivateCDNSignerUnreachable) {
+				failureClass = "signer-unreachable"
+			}
+			logging.FromContext(ctx).Warn("private CDN request failed", "class", failureClass)
 			return fail(http.StatusBadGateway, "private-cdn-unavailable")
 		}
 		defer func() { _ = response.Body.Close() }()
 		switch response.StatusCode {
 		case http.StatusOK:
 		case http.StatusUnauthorized, http.StatusForbidden:
-			return fail(response.StatusCode, "private-cdn-denied")
+			logging.FromContext(ctx).Warn("private CDN request failed", "class", "signer-refused")
+			return fail(http.StatusForbidden, "private-cdn-denied")
 		case http.StatusTooManyRequests:
+			logging.FromContext(ctx).Warn("private CDN request failed", "class", "signer-rate-limited")
 			return fail(http.StatusTooManyRequests, "private-cdn-rate-limited")
 		default:
+			logging.FromContext(ctx).Warn("private CDN request failed", "class", "signer-unavailable")
 			return fail(http.StatusBadGateway, "private-cdn-unavailable")
 		}
 		payload, err := io.ReadAll(io.LimitReader(response.Body, 64*1024+1))
 		if err != nil || len(payload) > 64*1024 || !json.Valid(payload) {
+			logging.FromContext(ctx).Warn("private CDN request failed", "class", "signer-invalid-response")
 			return fail(http.StatusBadGateway, "private-cdn-unavailable")
 		}
 		if operation == "catalogue" {
 			var entries []privateCDNEntry
 			if json.Unmarshal(payload, &entries) != nil || entries == nil {
+				logging.FromContext(ctx).Warn("private CDN request failed", "class", "signer-invalid-response")
 				return fail(http.StatusBadGateway, "private-cdn-unavailable")
 			}
 			for _, entry := range entries {
 				if entry.ID != privateCDNGuide || entry.Source != "private-cdn" {
+					logging.FromContext(ctx).Warn("private CDN request failed", "class", "signer-invalid-response")
 					return fail(http.StatusBadGateway, "private-cdn-unavailable")
 				}
 			}

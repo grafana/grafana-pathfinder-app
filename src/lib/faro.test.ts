@@ -820,6 +820,31 @@ describe('pushFaroLog', () => {
   });
 });
 
+describe('private diagnostic boundary', () => {
+  it('suppresses direct logs and exceptions until private work settles after a tab change', async () => {
+    const faro = freshFaro();
+    await faro.initFaro();
+    const { setActiveTabUrl } = require('../global-state/content-key');
+    faro.pushFaroLog('warn', 'safe control');
+    faro.pushFaroError(new Error('safe control'));
+    expect(mockPushLog).toHaveBeenCalledTimes(1);
+    expect(mockPushError).toHaveBeenCalledTimes(1);
+    setActiveTabUrl('private-cdn:builders-observability-foundations');
+    await faro.withFaroUserAction('private action', {}, async () => {
+      setActiveTabUrl('bundled:public-guide');
+      await Promise.resolve();
+      faro.pushFaroLog('error', 'synthetic-private-marker', { target: 'synthetic-private-marker' });
+      faro.pushFaroError(new Error('synthetic-private-marker'), { target: 'synthetic-private-marker' });
+    });
+    expect(mockPushLog).toHaveBeenCalledTimes(1);
+    expect(mockPushError).toHaveBeenCalledTimes(1);
+    faro.pushFaroLog('info', 'safe after settlement');
+    faro.pushFaroError(new Error('safe after settlement'));
+    expect(mockPushLog).toHaveBeenCalledTimes(2);
+    expect(mockPushError).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('pushFaroEvent', () => {
   it('no-ops before initialization without throwing', () => {
     const faro = freshFaro();

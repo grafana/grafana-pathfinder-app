@@ -1,4 +1,5 @@
 import { sanitizeForLogging } from '../security/log-sanitizer';
+import { isPrivateCDNTelemetry } from './telemetry/private-source';
 
 // Bridge, not the Faro adapter: logging is entry-eager and a direct adapter
 // import would pull the telemetry package into module.js.
@@ -38,16 +39,25 @@ function splitThrowable(
 
 export const logger = {
   debug(message: string, context?: Record<string, unknown>): void {
+    if (isPrivateCDNTelemetry()) {
+      return;
+    }
     console.log(message, context ?? '');
   },
 
   info(message: string, context?: Record<string, unknown>): void {
+    if (isPrivateCDNTelemetry()) {
+      return;
+    }
     const sanitized = sanitizeForLogging(message);
     console.info(sanitized, context ?? '');
     getFaroTelemetry()?.pushFaroLog('info', sanitized, sanitizeContext(context));
   },
 
   warn(message: string, context?: Record<string, unknown>): void {
+    if (isPrivateCDNTelemetry()) {
+      return;
+    }
     const sanitized = sanitizeForLogging(message);
     console.warn(sanitized, context ?? '');
     getFaroTelemetry()?.pushFaroLog('warn', sanitized, sanitizeContext(context));
@@ -56,6 +66,9 @@ export const logger = {
   // A throwable (second arg, or an `error` context key) becomes a Faro
   // *exception* signal — error-level logs never reach Error Tracking.
   error(message: string, errorOrContext?: Error | Record<string, unknown>, context?: Record<string, unknown>): void {
+    if (isPrivateCDNTelemetry()) {
+      return;
+    }
     const sanitized = sanitizeForLogging(message);
     const split = splitThrowable(errorOrContext, context);
     if (split.error) {
@@ -68,6 +81,9 @@ export const logger = {
   },
 
   exception(error: unknown, context?: Record<string, unknown>): void {
+    if (isPrivateCDNTelemetry()) {
+      return;
+    }
     const normalizedError = error instanceof Error ? error : new Error(sanitizeForLogging(error));
     console.error(normalizedError, context ?? '');
     getFaroTelemetry()?.pushFaroError(normalizedError, sanitizeContext(context));

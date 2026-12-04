@@ -1,4 +1,6 @@
 import { logger } from './logging';
+import { resetContentKeyForTests, setActiveTabUrl } from '../global-state/content-key';
+import { beginPrivateCDNTelemetry } from './telemetry/private-source';
 import { pushFaroError, pushFaroLog } from './telemetry/bridge';
 
 jest.mock('./telemetry/bridge', () => ({
@@ -28,6 +30,33 @@ describe('logger', () => {
     infoSpy.mockRestore();
     warnSpy.mockRestore();
     errorSpy.mockRestore();
+  });
+
+  it.each([false, true])('suppresses private messages, exceptions, and context after tab change=%s', (switchTab) => {
+    setActiveTabUrl('private-cdn:builders-observability-foundations');
+    const end = beginPrivateCDNTelemetry();
+    try {
+      if (switchTab) {
+        setActiveTabUrl('bundled:public-guide');
+      }
+      const marker = 'synthetic-private-marker';
+      const error = new Error(marker, { cause: new Error(marker) });
+      for (const level of ['debug', 'info', 'warn', 'error'] as const) {
+        logger[level](marker, { [marker]: marker, error });
+      }
+      logger.error(marker, error, { [marker]: marker });
+      logger.exception(error, { [marker]: marker });
+      logger.exception(marker);
+      for (const spy of [debugSpy, infoSpy, warnSpy, errorSpy, mockPushFaroLog, mockPushFaroError]) {
+        expect(spy).not.toHaveBeenCalled();
+      }
+    } finally {
+      end();
+      resetContentKeyForTests();
+    }
+    logger.info('safe control');
+    expect(infoSpy).toHaveBeenCalledWith('safe control', '');
+    expect(mockPushFaroLog).toHaveBeenCalledWith('info', 'safe control', undefined);
   });
 
   describe('debug', () => {

@@ -41,5 +41,9 @@ export function canCopyPublicGuide(tab: LearningJourneyTab | null | undefined, i
   ) {
     return false;
   }
-  return [tab.baseUrl, tab.currentUrl, tab.content.url].every(isPublicGuideUrl);
+  const urls = [tab.baseUrl, tab.currentUrl, tab.content.url];
+  if (urls.some((url) => url.startsWith('private-cdn:'))) {
+    return false;
+  }
+  return urls.every(isPublicGuideUrl);
 }
