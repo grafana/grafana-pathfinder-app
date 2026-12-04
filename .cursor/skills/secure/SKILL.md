@@ -10,7 +10,7 @@ Skillifies the `/secure` slash-command label in `CLAUDE.md` with a real workflow
 This skill complements:
 
 - **`prevent-doc-drift`** — catches missing docs for new security patterns.
-- **`/review`** — invokes this skill as a security pass when the `security` concern from `docs/design/CONCERNS.md` is activated.
+- **`/review`** — can run this skill as a security pass when it selects the `security` concern from `docs/design/CONCERNS.md`.
 
 ## Hard constraints
 
@@ -235,7 +235,7 @@ This helps the reviewer scan the surface quickly.
 
 ## Integration
 
-- **`/review`** invokes this skill as a security pass when the `security` concern from `docs/design/CONCERNS.md` is activated (per its `trigger_paths` / `trigger_keywords`).
+- **`/review`** can run this skill as a security pass when it selects the `security` concern from `docs/design/CONCERNS.md` (nominated by its `trigger_paths` / `trigger_keywords`).
 - **`/pr-summary`** consults `activated_concerns` from the same routing; if security activates, the Test plan section references this skill's manual checks.
 - **`prevent-doc-drift`** catches new security patterns that need documentation; this skill catches missing checks against the existing rules.
 
@@ -257,7 +257,7 @@ Total context per run: under 30k tokens for a typical PR. Full-tree mode (`--ful
 
 ## Expected invocation patterns
 
-- **From `/review`**: when the security concern routes activate.
+- **From `/review`**: when the reviewer selects the security concern.
 - **Direct, before opening a PR**: author runs `/secure` to catch issues before reviewers do.
 - **Pre-release**: maintainer runs `/secure --full` before `/release-prep` to verify nothing slipped in over the release window.
 - **Post-incident**: after a security incident, run `/secure --full` to confirm the fix landed and nothing similar lingers.
