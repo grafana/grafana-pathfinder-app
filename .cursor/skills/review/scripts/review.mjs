@@ -14,7 +14,7 @@ export const INITIAL_CONTEXT_BUDGET = 12_000;
 const TOOLING_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const ALL_FILES_SENTINEL = 'all changed files';
 const LARGE_FILE_LINES = 400;
-// Between the heaviest in-full test load of the passing lite-v3 runs (882, #1971) and #2018's 1648 across 26 files.
+// Total changed test lines above which full reads give way to changed hunks, so wide test changes stay readable.
 export const TEST_LINE_BUDGET = 1200;
 const GENERATED_PATTERNS = [
   '**/package-lock.json',
