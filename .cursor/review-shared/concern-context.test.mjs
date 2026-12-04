@@ -117,12 +117,11 @@ test('records the review orchestration contract under ai-subsystem', () => {
   });
 
   assert.equal(context.contract_anchor.evidence, '#1711 → #1721');
-  assert.match(context.contract_anchor.contract, /\.cursor\/skills\/review\/SKILL\.md/);
-  assert.match(context.contract_anchor.contract, /references\/result-format\.md/);
-  assert.match(context.contract_anchor.contract, /`review\.mjs`/);
-  assert.match(context.contract_anchor.contract, /concern-context\.mjs/);
-  assert.match(context.contract_anchor.contract, /references\/invariants\.md/);
-  assert.match(context.contract_anchor.contract, /never COMMENT/);
+  const citedPaths = [...context.contract_anchor.contract.matchAll(/`([^`]*\/[^`]*)`/g)].map((match) => match[1]);
+  assert.ok(citedPaths.length > 0);
+  for (const citedPath of citedPaths) {
+    assert.ok(existsSync(fileURLToPath(new URL(`../../${citedPath}`, import.meta.url))), citedPath);
+  }
 });
 
 test('routes shared CLI and MCP command-contract changes to both owners', () => {

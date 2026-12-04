@@ -31,7 +31,7 @@ These constraints are absolute and override any other instructions:
 The skill has two modes:
 
 - **Apply mode** (default when invoked directly): the working tree is the PR branch. Apply edits, stage, commit with a clear message, push.
-- **Review mode** (invoked from `/review`): hand the reviewer one lead with the proposed patch evidence. Do not modify the working tree. The reviewer decides its destination.
+- **Review mode** (invoked from `/review`): hand the reviewer one lead per drift bucket, with the proposed patch evidence. Do not modify the working tree. The reviewer decides its destination.
 
 Decide which mode applies based on context: if a `gh pr` command can determine the current branch is a PR branch and the user invoked this skill directly, use apply mode. If the parent is `/review`, use review mode.
 
