@@ -285,7 +285,8 @@ export function useLinkClickHandler({ contentRef, activeTab, theme, model }: Use
                     );
                   })
                 : undefined;
-            if (isLearningJourney && activeTab && milestone) {
+            const isSameJourneyStep = Boolean(isLearningJourney && activeTab && milestone);
+            if (isSameJourneyStep && activeTab && milestone) {
               loadJourneyTab(activeTab.id, fullUrl, milestone.id);
             } else if (isLearningJourney) {
               model.openLearningJourney(navigationUrl(fullUrl), linkText, CONTENT_LINK_OPTS);
@@ -309,7 +310,7 @@ export function useLinkClickHandler({ contentRef, activeTab, theme, model }: Use
                 link_text: linkText,
                 source_page: activeTab?.content?.url || 'unknown',
                 link_type: isTutorial ? AnalyticsLinkType.Tutorial : AnalyticsLinkType.Docs,
-                interaction_location: 'content_link',
+                interaction_location: isSameJourneyStep ? 'same_journey_step_link' : 'content_link',
               })
             );
           }

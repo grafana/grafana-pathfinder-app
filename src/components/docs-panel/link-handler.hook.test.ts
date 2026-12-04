@@ -1,7 +1,7 @@
 import { config } from '@grafana/runtime';
 import { renderHook, fireEvent, waitFor } from '@testing-library/react';
 import { useLinkClickHandler } from './link-handler.hook';
-import { UserInteraction } from '../../lib/analytics';
+import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
 import { isDevModeEnabledGlobal } from '../../utils/dev-mode';
 import { isLearnJourneyModeUrl } from '../../utils/learn-journey-mode';
 
@@ -308,6 +308,10 @@ describe('useLinkClickHandler', () => {
         });
         expect(mockModel.openLearningJourney).not.toHaveBeenCalled();
         expect(mockModel.openDocsPage).not.toHaveBeenCalled();
+        expect(reportAppInteraction).toHaveBeenCalledWith(
+          UserInteraction.OpenExtraResource,
+          expect.objectContaining({ interaction_location: 'same_journey_step_link' })
+        );
       });
 
       it('opens a same-journey step absent from the resolved milestones in a new tab', () => {
@@ -342,6 +346,14 @@ describe('useLinkClickHandler', () => {
         clickLearnLink();
         expect(mockModel.openLearningJourney).toHaveBeenCalledWith(learnStep, 'Prometheus', { source: 'content_link' });
         expect(mockModel.loadTab).not.toHaveBeenCalled();
+        expect(reportAppInteraction).toHaveBeenCalledWith(
+          UserInteraction.OpenExtraResource,
+          expect.objectContaining({ interaction_location: 'content_link' })
+        );
+        expect(reportAppInteraction).not.toHaveBeenCalledWith(
+          UserInteraction.OpenExtraResource,
+          expect.objectContaining({ interaction_location: 'same_journey_step_link' })
+        );
       });
 
       it('consumes a click on another journey step from an active journey and opens it as a new journey tab', () => {
