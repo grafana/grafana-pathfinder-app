@@ -31,6 +31,7 @@ Load these files **only when working in the relevant domain**.
 - `frontend-security.mdc` — Frontend security (from security team)
 - `react-antipatterns.mdc` — PR reviews (on hit), hooks/effects/state. An index — routes each R-code to a themed file holding the detail
 - `docs/design/PR_REVIEW.md` — PR review standards: pattern catalog (R1-R21, F1-F6, QC1-QC7, G1-G7), reviewer and evolution-packet schemas, comment prefixes, and the final `ReviewReport` schema the renderer consumes
+- `testingStrategy.mdc` — Choosing unit, integration, or browser coverage
 - `E2E_TESTING_CONTRACT.md` — E2E testing, `data-test-*` attributes
 - `E2E_TESTING.md` — E2E guide test runner: CLI reference, package-aware testing (guides, paths/journeys), milestone expansion and dependency planning, report selection metadata, options, troubleshooting, error classification, environment variables
 - `COMPLETION_RECORDS_CLOUD_CHECKLIST.md` — Manual operator checklist for the completion-records cloud round trip: capability preflight, durable record, retry idempotency, whole-path threshold. Deliberately not automated

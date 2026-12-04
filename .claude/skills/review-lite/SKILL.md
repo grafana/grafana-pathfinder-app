@@ -1,6 +1,6 @@
 ---
 name: review-lite
-description: Run the single-reviewer trial only when review-lite is requested.
+description: 'Prototype single-reviewer, concern-aware PR review for explicitly requested trials and evaluations. Use only when the user names review-lite; ordinary PR reviews use /review.'
 ---
 
 Read `.cursor/skills/review-lite/SKILL.md` and follow it exactly.

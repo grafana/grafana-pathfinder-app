@@ -1,6 +1,6 @@
 ---
 name: bugfix
-description: Fix a reported robustness bug using a failing regression test.
+description: Fix a robustness bug from GitHub issues using worktrees, test-first development, and subagents.
 ---
 
 # Bugfix

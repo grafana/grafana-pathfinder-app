@@ -1,0 +1,15 @@
+---
+alwaysApply: false
+description: details on how unit, smoke, integration tests work in this repo and considerations on when/how to write them.
+globs:
+  - "**/*.test.ts"
+  - "**/*.test.tsx"
+  - "**/jest.config*"
+  - "**/jest.setup*"
+---
+
+# Choosing test coverage
+
+Prioritize the observable behavior of core logic, persistence, and shared components. Before a refactor, capture the behavior at the entry point its caller uses so the test survives changes to the implementation. For a regression, exercise the failing input and the nearby behavior that must keep working.
+
+Use a browser test when success depends on Grafana navigation, its rendered DOM, or several components acting together. See `docs/developer/E2E_TESTING.md` for the runner and `docs/developer/E2E_TESTING_CONTRACT.md` for the selector contract.

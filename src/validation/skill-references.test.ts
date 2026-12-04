@@ -147,6 +147,14 @@ function isExtractedPathRefSkippable(ref: string): boolean {
   return ref.includes('*') || ref.includes('<') || ref.endsWith('/');
 }
 
+it('routes a fresh agent from the root guide to the on-demand context index', () => {
+  const index = 'docs/developer/CONTEXT_INDEX.md';
+  const guide = fs.readFileSync(path.join(REPO_ROOT, 'AGENTS.md'), 'utf8');
+  const links = [...stripFencedCodeBlocks(guide).matchAll(/\[[^\]]+\]\(([^)]+)\)/g)].map((match) => match[1]);
+  expect(links).toContain(index);
+  expect(fs.statSync(path.join(REPO_ROOT, index)).isFile()).toBe(true);
+});
+
 describe('Skill/rule reference graph — path refs', () => {
   const files = loadProseFiles();
 
