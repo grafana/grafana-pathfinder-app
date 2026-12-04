@@ -215,7 +215,7 @@ The skill MUST check disqualifiers before emitting a finding. See `SKILL.md` for
 - **High-confidence signature**:
   - Module was introduced, or last had its contract deliberately re-established, within the last 30 days (`git log --follow --oneline -- <file>`).
   - Export count or cross-tier importer count grew across ≥ 2 consecutive semantic PRs.
-  - The contract-evolution gate reports fix-heavy distinct-PR history for the owning concern, or consumers define the module's vocabulary (event names, payload shapes, outcome values) locally rather than importing central types.
+  - Distinct PRs from `git log` over the code paths in the owning concern's contract anchor (`docs/design/CONCERN_DETAILS.md`) are fix-heavy, or consumers define the module's vocabulary (event names, payload shapes, outcome values) locally rather than importing central types.
 - **Suggestive signature**:
   - A second product-domain consumer imports vendor-specific primitives from the module directly.
   - The module's concern has no contract anchor in `docs/design/CONCERN_DETAILS.md` despite ≥ 3 semantic PRs.

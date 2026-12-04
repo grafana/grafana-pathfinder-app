@@ -16,7 +16,7 @@ Classify PRs into one or more of these classes before routing:
 | `docs-only` | Prose-only documentation changes |
 | `mixed` | Touches multiple classes or classifier is uncertain |
 
-Fail open when uncertain: classify as `mixed`. Do not suppress review when the change touches workflows, release, publish, Docker, schemas, storage, telemetry, permissions, tokens, auth, or stateful external effects. `reversibility-and-one-way-door` and the final cross-cutting synthesizer always run.
+Fail open when uncertain: classify as `mixed`. Do not suppress review when the change touches workflows, release, publish, Docker, schemas, storage, telemetry, permissions, tokens, auth, or stateful external effects. `reversibility-and-one-way-door` and `cross-cutting-architecture` always run.
 
 ## Routing defaults
 
@@ -89,7 +89,7 @@ Detailed reviewer guidance and contract history live in `docs/design/CONCERN_DET
 node .cursor/review-shared/concern-context.mjs <concern-id>
 ```
 
-The extractor joins this routing row with the concern purpose, bounded context, review questions, one-way doors, verification, related concerns, contract anchor, named invariants, and any pre-contract candidate. `npm run test:review-contract` validates that the two registries stay aligned.
+The extractor joins this routing row with the concern purpose, bounded context, review questions, one-way doors, verification, related concerns, contract anchor, named invariants, and any pre-contract candidate. `npm run test:review` validates that the two registries stay aligned.
 
 When authoring concerns, prefer editing an existing concern over adding one. Add a concern only after a missed review, recurring bug class, or important architectural blind spot. Tighten keywords or context before widening activation.
 

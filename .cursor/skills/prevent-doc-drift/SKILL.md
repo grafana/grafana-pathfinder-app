@@ -31,7 +31,7 @@ These constraints are absolute and override any other instructions:
 The skill has two modes:
 
 - **Apply mode** (default when invoked directly): the working tree is the PR branch. Apply edits, stage, commit with a clear message, push.
-- **Review mode** (invoked from `/review`): emit one canonical observation with the proposed patch evidence. Do not modify the working tree. The shared review policy decides its disposition.
+- **Review mode** (invoked from `/review`): hand the reviewer one lead per drift bucket, with the proposed patch evidence. Do not modify the working tree. The reviewer decides its destination.
 
 Decide which mode applies based on context: if a `gh pr` command can determine the current branch is a PR branch and the user invoked this skill directly, use apply mode. If the parent is `/review`, use review mode.
 
@@ -149,26 +149,13 @@ If multiple rules target the same file (e.g., several new scripts), batch their 
 
 **Review mode** (invoked from `/review`):
 
-Do not modify the working tree. Emit one observation using `Canonical observation` from `docs/design/PR_REVIEW.md`:
+Do not modify the working tree. Hand the reviewer one lead per drift bucket:
 
-- `finding_id`: a stable `doc-drift-<bucket>` identifier
-- `concern_id`: `documentation-alignment`
-- `kind`: `defect`
-- `severity`: `low`
-- `confidence`: `high` only when the changed contract and stale guidance are both checked
-- `evidence`: changed contract evidence plus one proposed fenced patch per affected file
-- `why_it_matters`: the specific stale instruction a future contributor or agent would follow
-- `suggested_action`: apply the minimal proposed documentation edits
-- `reversibility`: `reversible`
-- `applies_to_files`: affected guidance files
-- `origin`: `regression`
-- `impact`: `none`
-- `timing`: supplied by the parent review
-- `scope_effect`: `widens_changed_surface` unless every affected guidance file is already changed
-- `breaks_shipped_path`: `false`
-- `induced`: whether the drift exists only because optional earlier review advice was implemented
+- the changed contract, cited as `path:line`
+- the stale instruction a future contributor or agent would follow, cited as `path:line`
+- one proposed fenced patch per affected guidance file
 
-Do not supply or imply a disposition. The parent runs the observation through `review-policy.mjs`.
+The reviewer decides the lead's destination (`blocker`, `suggestion`, or `separate_work`) under the selected concern that owns the stale guidance, following `.cursor/skills/review/SKILL.md`, and records it in the result described by `.cursor/skills/review/references/result-format.md`. Do not supply or imply a destination.
 
 ### Phase 5 — Backlog handoff
 
@@ -241,7 +228,7 @@ In each case, report briefly: "No drift detected — exiting cleanly."
 
 ## Integration with `/review`
 
-When `/review` runs, fold this skill into a routed worker or the root and use **review mode**. It emits a canonical no-impact defect and stays silent when no drift exists. `review-policy.mjs` owns disposition and `review-report.mjs` owns publication. The PR author can apply the suggested edits or invoke this skill in apply mode.
+When `/review` runs this skill, because changed subsystems, scripts, skills, routes, flags, or architecture can stale agent guidance, use **review mode**. It hands the reviewer one lead per drift bucket and stays silent when no drift exists. The reviewer owns the destination and the report. The PR author can apply the suggested edits or invoke this skill in apply mode.
 
 ## Examples
 

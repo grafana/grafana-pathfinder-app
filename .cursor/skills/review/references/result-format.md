@@ -1,4 +1,4 @@
-# review-lite result format
+# Review result format
 
 `finish` reads one JSON object. It validates structure and identifiers, derives the author-facing `report.md`, writes `maintainer-queue.md` when separate work exists, and writes `state.json` for a complete assessment. It cannot tell whether evidence is true. Never write a claim you did not check.
 

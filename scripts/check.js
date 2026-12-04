@@ -32,8 +32,7 @@ const STEPS = [
   'lint:go',
   'test:go',
   'test:coverage',
-  'test:review-contract',
-  'test:review-lite',
+  'test:review',
   'test:scripts',
   'test:sync-bundled-tutorials',
 ];

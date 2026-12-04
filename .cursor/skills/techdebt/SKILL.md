@@ -9,7 +9,7 @@ Confidence-tiered audit. Disqualifiers are hard filters, not soft considerations
 
 ## When to Use
 
-Triggered by `/techdebt <subsystem>`, by phrases like "find tech debt in X" / "audit Y for smells", as pre-refactor due diligence, or as a sub-agent from `/review` against a PR's changed files. **Requires a concrete target** — if the user gives none, ask for one; do not audit the whole repo.
+Triggered by `/techdebt <subsystem>`, by phrases like "find tech debt in X" / "audit Y for smells", as pre-refactor due diligence, or as a pass from `/review` against a PR's changed hunks, under the confidence gates below. **Requires a concrete target** — if the user gives none, ask for one; do not audit the whole repo.
 
 ## Invocation
 
@@ -41,7 +41,7 @@ Categories:
 4. **Run each pattern** against the inventory:
    - **Category A**: read each file; scan for the signature.
    - **Category B**: agent is the similarity engine. Normalize bodies (strip imports, JSX scaffolding, comments) before comparing. Emit the explicit similarity claim in `Evidence` so it can be audited.
-   - **Category C**: build a minimal import graph via `grep -rn "from ['\"]" <subsystem>`. Use `git log` for churn (C3). For C5, use distinct PR history from the contract-evolution gate when the target maps to a concern; never substitute directory-level commit counts.
+   - **Category C**: build a minimal import graph via `grep -rn "from ['\"]" <subsystem>`. Use `git log` for churn (C3). For C5, when the target maps to a concern, count distinct PRs from `git log` over the code paths named in that concern's contract anchor in `docs/design/CONCERN_DETAILS.md`; never substitute directory-level commit counts.
    - **Category D**: D1 diffs `CLAUDE.md` / `AGENTS.md` / `.cursor/rules/` docs against current code; D2 reads test files and counts meaningful assertions.
    - **Category E**: targeted grep + read. E1 looks for paired resource APIs (`setInterval`/`addEventListener`/`*Observer`) with cleanup distance; E2 looks for `AbortController` + debounce + retry in the same function; E3 looks for `export const … = new X()` then traces importers; E4 looks for top-level `let` / `new Map()` / `new Set()` outside any function; E5 looks for repeated string literals matching CustomEvent / storage / testid / query-param patterns; E6 inspects the project's designated entry-point file(s).
 5. **Check disqualifiers BEFORE emitting**. For every candidate hit, walk the pattern's disqualifier list. If any matches → drop the candidate. If a disqualifier cannot be verified, demote to **suggestive**. Never emit high-confidence with an unchecked disqualifier. The `Disqualifiers checked` field on each finding is the audit trail.
@@ -56,7 +56,7 @@ Categories:
 
 Group findings by tier (High first, then Suggestive if requested). Within each tier, order by hotspot score descending.
 
-When invoked by `/review`, emit canonical observations from `docs/design/PR_REVIEW.md` instead of the standalone Markdown below. Use the routed owning concern, or `cross-cutting-architecture` when no narrower concern owns the evidence. Emit `kind: suggestion` for structural improvement and `kind: defect` only for a concrete current behavior or contract failure. Preserve checked provenance in `origin`, whether the action grows the PR in `scope_effect`, disqualifier evidence in `evidence`, and the actual runtime impact. Do not supply or imply a disposition. The parent review supplies `timing` and runs every observation through `review-policy.mjs`.
+When invoked by `/review`, hand each finding to the reviewer as a lead instead of the standalone Markdown below: the owning concern (or `cross-cutting-architecture` when no narrower concern owns the evidence), the `path:line` evidence including any disqualifier you checked, whether the hotspot is introduced by the PR or pre-existing at base, and whether acting on it would grow the PR. Do not supply or imply a destination. The reviewer decides it under `.cursor/skills/review/SKILL.md`.
 
 ### Per finding
 
