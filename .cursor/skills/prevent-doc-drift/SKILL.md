@@ -228,7 +228,7 @@ In each case, report briefly: "No drift detected — exiting cleanly."
 
 ## Integration with `/review`
 
-When `/review` runs, use **review mode**. It hands the reviewer one lead per drift bucket and stays silent when no drift exists. The reviewer owns the destination and the report. The PR author can apply the suggested edits or invoke this skill in apply mode.
+When `/review` runs this skill, because changed subsystems, scripts, skills, routes, flags, or architecture can stale agent guidance, use **review mode**. It hands the reviewer one lead per drift bucket and stays silent when no drift exists. The reviewer owns the destination and the report. The PR author can apply the suggested edits or invoke this skill in apply mode.
 
 ## Examples
 

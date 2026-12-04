@@ -55,6 +55,46 @@ test('the skill loads each PR_REVIEW.md catalog section that matches the changed
   }
 });
 
+const supplementalPasses = [
+  { pass: 'Tech debt', expected: [/\bchanged hunks\b/, /`techdebt`/, /confidence gates/] },
+  {
+    pass: 'Documentation drift',
+    expected: [
+      /subsystems, scripts, skills, routes, flags, or architecture/,
+      /stale agent guidance/,
+      /`prevent-doc-drift` in review mode/,
+    ],
+  },
+  { pass: 'Telemetry', expected: [/`product-runtime`/, /`mixed`/, /`docs\/developer\/TELEMETRY\.md`/] },
+  {
+    pass: 'Security',
+    expected: [
+      /`secure`/,
+      /\bauth\b/,
+      /\btokens\b/,
+      /\bsecrets\b/,
+      /URL or redirect trust boundaries/,
+      /workflow permissions/,
+      /\bpublishing\b/,
+      /cross-origin transport/,
+      /dependency manifests/,
+    ],
+  },
+];
+
+test('the skill runs each supplemental pass on its trigger and keeps destinations with the reviewer', () => {
+  const block = sectionBody(sectionBody(skill, '## 2. Inspect'), '### Supplemental checks');
+  assert.match(block, /never decides a destination/, 'Supplemental passes must hand leads, not destinations');
+  const bullets = block.split('\n').filter((line) => line.startsWith('- '));
+  for (const { pass, expected } of supplementalPasses) {
+    const bullet = bullets.find((line) => line.startsWith(`- ${pass}:`));
+    assert.ok(bullet, `SKILL.md Supplemental checks must direct the ${pass} pass`);
+    for (const pattern of expected) {
+      assert.match(bullet, pattern, `The ${pass} pass must keep its trigger or tool: ${pattern}`);
+    }
+  }
+});
+
 test("the skill requires the user's authorization before publication", () => {
   const opening = skill.slice(skill.indexOf('# PR review'), skill.indexOf('\n## '));
   const rule = opening.split(/(?<=\.)\s+/).find((sentence) => /^Publishing\b/.test(sentence));

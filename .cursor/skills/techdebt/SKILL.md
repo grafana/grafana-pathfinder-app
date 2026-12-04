@@ -9,7 +9,7 @@ Confidence-tiered audit. Disqualifiers are hard filters, not soft considerations
 
 ## When to Use
 
-Triggered by `/techdebt <subsystem>`, by phrases like "find tech debt in X" / "audit Y for smells", as pre-refactor due diligence, or as a sub-agent from `/review` against a PR's changed files. **Requires a concrete target** — if the user gives none, ask for one; do not audit the whole repo.
+Triggered by `/techdebt <subsystem>`, by phrases like "find tech debt in X" / "audit Y for smells", as pre-refactor due diligence, or as a pass from `/review` against a PR's changed hunks, under the confidence gates below. **Requires a concrete target** — if the user gives none, ask for one; do not audit the whole repo.
 
 ## Invocation
 
