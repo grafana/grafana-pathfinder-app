@@ -49,6 +49,7 @@
     "giveFeedback": "Feedback geben",
     "interactiveJourney": "Interaktive Anleitung",
     "learningJourney": "Lernpfad",
+    "learningPathNavigation": "Lernpfadnavigation",
     "loading": "Wird geladen …",
     "menuAriaLabel": "Weitere Optionen",
     "menuTooltip": "Weitere Optionen",
@@ -110,6 +111,7 @@
     "title": ""
   },
   "learnJourney": {
+    "diagramSource": "",
     "sectionFallbackTitle": "",
     "stepFallbackTitle": ""
   },

@@ -20,6 +20,7 @@ it('opens the tile overview, keeps radial progress, and has no competing start a
         { id: 'two', title: 'Second', completed: false, isCurrent: true },
       ]}
       progress={50}
+      completion={{ completed: 1, total: 2 }}
       isCompleted={false}
       onContinue={launch}
       onViewPath={view}
@@ -27,13 +28,39 @@ it('opens the tile overview, keeps radial progress, and has no competing start a
   );
   expect(screen.queryByText('In progress')).not.toBeInTheDocument();
   expect(screen.getByText('50%')).toBeInTheDocument();
-  expect(screen.getByText(/1\/2 guides/)).toBeInTheDocument();
+  expect(screen.getByText('1 of 2 completed')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Start|Continue|View path/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByText('A path description'));
   expect(view).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button', { name: 'Test path' }));
   expect(view).toHaveBeenCalledTimes(2);
   expect(launch).not.toHaveBeenCalled();
+});
+
+it('keeps saved progress without inventing a completed count while URL-based lessons are loading', () => {
+  render(
+    <LearningPathCard
+      tile
+      path={{
+        id: 'catalog-path',
+        title: 'Catalog path',
+        description: '',
+        url: 'https://grafana.com/docs/learning-paths/catalog-path/',
+        guides: [],
+        badgeId: '',
+        manifest: {
+          type: 'path',
+          tracks: [{ trackId: 'builder', label: 'Builder', guides: ['one', 'two'] }],
+        },
+      }}
+      guides={[]}
+      progress={50}
+      isCompleted={false}
+      onContinue={jest.fn()}
+    />
+  );
+  expect(screen.getByText('50%')).toBeInTheDocument();
+  expect(screen.queryByText(/of \d+ completed/)).not.toBeInTheDocument();
 });
 
 it('opens the course from its inset preview with a duration badge and category eyebrow', () => {
@@ -84,6 +111,7 @@ it('features the next guide without repeating the full outline and resumes throu
         },
       ]}
       progress={50}
+      completion={{ completed: 1, total: 2 }}
       isCompleted={false}
       onContinue={jest.fn()}
       onViewPath={view}
@@ -93,7 +121,7 @@ it('features the next guide without repeating the full outline and resumes throu
   expect(screen.queryByText('A course')).not.toBeInTheDocument();
   expect(screen.getByText('Learn what to do in the next lesson.')).toBeInTheDocument();
   expect(screen.queryByText('Completed lesson')).not.toBeInTheDocument();
-  expect(screen.getByText('2 guides')).toBeInTheDocument();
+  expect(screen.getByText('1 of 2 completed')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Resume' }).closest('[data-learning-card-footer]')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
   expect(view).toHaveBeenCalledTimes(1);

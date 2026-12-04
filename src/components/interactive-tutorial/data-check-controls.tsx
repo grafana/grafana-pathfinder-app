@@ -15,6 +15,7 @@ export interface DataCheckControlsProps {
   isUnsupportedType: boolean;
   disabled?: boolean;
   onRun: () => void;
+  runButtonSize?: React.ComponentProps<typeof Button>['size'];
   runTestId: string;
   failureTestId: string;
   children?: React.ReactNode;
@@ -57,6 +58,7 @@ export function DataCheckControls({
   isUnsupportedType,
   disabled = false,
   onRun,
+  runButtonSize = 'sm',
   runTestId,
   failureTestId,
   children,
@@ -98,7 +100,7 @@ export function DataCheckControls({
       <div className={styles.actions}>
         {!isUnsupportedType && (
           <Button
-            size="sm"
+            size={runButtonSize}
             variant="primary"
             icon="search"
             onClick={onRun}

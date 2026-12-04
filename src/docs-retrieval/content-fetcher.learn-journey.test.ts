@@ -177,11 +177,11 @@ describe('fetchContent with Learn journey mode off', () => {
     expect(requested().some((requestedUrl) => requestedUrl.endsWith('content.json'))).toBe(false);
   });
 
-  it('fetches the same pages in the same order as before the flag existed', async () => {
+  it('fetches the unstyled page directly with journey mode off', async () => {
     installFetch({ pages: () => '<html><head><title>Flat</title></head><body>x</body></html>' });
 
     await fetchContent(`${STEP}/`);
 
-    expect(requested()).toEqual([`${STEP}/`, `${STEP}/unstyled.html`]);
+    expect(requested()).toEqual([`${STEP}/unstyled.html`]);
   });
 });

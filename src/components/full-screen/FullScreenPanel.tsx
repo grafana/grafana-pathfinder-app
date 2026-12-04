@@ -1,6 +1,14 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { SceneObjectBase, type SceneComponentProps, type SceneObjectState } from '@grafana/scenes';
+import {
+  SceneAppPage,
+  sceneGraph,
+  SceneObjectBase,
+  type SceneComponentProps,
+  type SceneObjectState,
+} from '@grafana/scenes';
 import { getAppEvents, locationService } from '@grafana/runtime';
+import { useStyles2 } from '@grafana/ui';
+import { t } from '@grafana/i18n';
 
 import { CombinedLearningJourneyPanel } from '../docs-panel/docs-panel';
 import { useContentReset, useAutoOpenListener, useAssistantPathfinderListener } from '../docs-panel/hooks';
@@ -9,9 +17,12 @@ import { consumePendingGuideOnMount, initializePanelTabsOnMount } from '../docs-
 import { LearningJourneyMilestoneToolbar } from '../docs-panel/components';
 import { getGuideStripTabs, isNonContentTab } from '../docs-panel/utils';
 import { FloatingPanelContent } from '../floating-panel/FloatingPanelContent';
+import { GuideProgressBar } from '../guide-progress';
+import { LessonReaderHeader } from '../LearningPaths/PathLessonHeader';
+import { getMilestoneStyles } from '../../styles/docs-panel.styles';
 import { enrollInteractiveLearningBannerExperiment } from '../../utils/experiments/interactive-learning-banner';
 import { SkeletonLoader } from '../SkeletonLoader';
-import { useGuideProgressState, useAutoLaunchTutorial, useStepProgressFromEvents } from '../../hooks';
+import { useGuideProgressState, useAutoLaunchTutorial } from '../../hooks';
 import { panelModeManager } from '../../global-state/panel-mode';
 import { sidebarState } from '../../global-state/sidebar';
 import { getConfigWithDefaults, PLUGIN_BASE_URL, ROUTES } from '../../constants';
@@ -19,13 +30,33 @@ import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
 import { reportAuthoringGuideOpened } from '../../lib/authoring-guide-analytics';
 import { reportPathfinderSurface } from '../../lib/telemetry/surface';
 import { REQUEST_FULLSCREEN_GUIDE_EVENT, REQUEST_SIDEBAR_HANDOFF_EVENT } from '../../lib/event-names';
+import { logger } from '../../lib/logging';
+import type { ReaderPosition } from '../../types/cross-tab.types';
 import { findDocPage } from '../../utils/find-doc-page';
-import { parsePathfinderDeepLink, shouldOpenAsLearningJourney } from '../../utils/pathfinder-search-params';
+import {
+  buildFullScreenRouteUrl,
+  parsePathfinderDeepLink,
+  shouldOpenAsLearningJourney,
+} from '../../utils/pathfinder-search-params';
 import pluginJson from '../../plugin.json';
 import { isExtensionSidebarOwnedByOther } from '../../lib/storage/extension-sidebar';
+import { getCourseTitle } from '../../integrations/assistant-integration/course-context';
 import { FullScreenLayout } from './FullScreenLayout';
+import { ReaderAssistant } from '../reader-assistant/ReaderAssistant';
+import { isJourneyCoverPage, resolveActiveMilestoneToolbarContext } from '../../docs-retrieval';
+import {
+  getCourseLessonPosition,
+  getCourseOverviewUrl,
+  listenForCourseOverviewNavigation,
+  navigateToCourseOverview,
+  syncFullScreenCourseLocation,
+} from './full-screen-course-navigation';
 import { dockOnLeavingFullScreen, type HistoryAction, type FullScreenExitReason } from './full-screen-autodock';
-import { resolveSafeTargetPath, extractTargetPathFromEventDetail } from './resolve-safe-target-path';
+import {
+  resolveSafeTargetPath,
+  resolveCourseReturnPath,
+  extractTargetPathFromEventDetail,
+} from './resolve-safe-target-path';
 
 // Lazy-loaded so the editor only ships when the user actually opens it full screen.
 const BlockEditor = lazy(() =>
@@ -44,8 +75,8 @@ interface FullScreenPanelState extends SceneObjectState {}
  * Sibling of the sidebar and floating panel: it owns its own
  * CombinedLearningJourneyPanel instance, restores tabs from storage on mount,
  * and consumes any handoff `pendingGuide` set by the surface that navigated
- * here. Sidebar is closed on mount so the two model instances cannot collide
- * on the __DocsPluginActiveTabId window global or on tab storage writes.
+ * here. Closing the docked Pathfinder sidebar prevents both models from
+ * writing to the same tab storage and active-tab global.
  */
 export class FullScreenPanel extends SceneObjectBase<FullScreenPanelState> {
   public static Component = FullScreenPanelRenderer;
@@ -58,10 +89,8 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
     return new CombinedLearningJourneyPanel(config);
   }, []);
 
-  // Mode + sidebar coordination: ensure mode reflects the current page and
-  // the extension sidebar is closed. Idempotent — safe on refresh of
-  // /fullscreen where mode may already be 'fullscreen' but a stale Grafana
-  // dock could otherwise re-mount the sidebar in parallel.
+  // Sync the mode to the page and close any docked Pathfinder sidebar.
+  // A refresh can leave a Pathfinder dock even when the mode is already fullscreen.
   //
   // Transient, not plain setMode: this effect only fires when the route and
   // the mode disagree, i.e. a cold load / reload of a /fullscreen URL after
@@ -73,7 +102,7 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
     reportPathfinderSurface('fullscreen');
     if (panelModeManager.getMode() !== 'fullscreen') {
       panelModeManager.setModeTransient('fullscreen');
-    } else {
+    } else if (!isExtensionSidebarOwnedByOther(pluginJson.id)) {
       getAppEvents().publish({ type: 'close-extension-sidebar', payload: {} });
     }
   }, []);
@@ -124,6 +153,37 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
   // persists that one tab over everything else the user had open.
   const { tabs, activeTabId } = panel.useState();
   const [restorationDone, setRestorationDone] = useState(false);
+  const restoringLessonRef = useRef<ReaderPosition | undefined>(undefined);
+
+  const restoreLesson = useCallback(
+    (position: ReaderPosition, title?: string) => {
+      const startingLocation = locationService.getLocation();
+      const startingLink = parsePathfinderDeepLink(startingLocation.search);
+      const isCurrent = () => {
+        const location = locationService.getLocation();
+        const link = parsePathfinderDeepLink(location.search);
+        return (
+          location.pathname === startingLocation.pathname &&
+          link.doc === startingLink.doc &&
+          link.readerLesson === startingLink.readerLesson &&
+          link.readerTrack === startingLink.readerTrack
+        );
+      };
+      restoringLessonRef.current = position;
+      void panel
+        .restoreReaderPosition(position, { title, isCurrent })
+        .catch((error) => logger.error('Failed to restore the course lesson', { error }))
+        .finally(() => {
+          if (restoringLessonRef.current === position) {
+            restoringLessonRef.current = undefined;
+            if (isCurrent()) {
+              syncFullScreenCourseLocation(panel.getActiveTab());
+            }
+          }
+        });
+    },
+    [panel]
+  );
 
   useEffect(() => {
     initializationRef.current ??= initializePanelTabsOnMount(panel, 'fullscreen_handoff', () => {
@@ -145,7 +205,12 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
     if (!restorationDone || guideOpenInFlightRef.current) {
       return;
     }
-    const { doc: docParam, type: typeParam } = parsePathfinderDeepLink(window.location.search);
+    const {
+      doc: docParam,
+      type: typeParam,
+      readerLesson,
+      readerTrack,
+    } = parsePathfinderDeepLink(window.location.search);
     if (!docParam) {
       return;
     }
@@ -157,13 +222,15 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
     // URL classification (which can mis-tag package URLs as 'interactive').
     const isJourney = shouldOpenAsLearningJourney(typeParam, undefined) || docsPage.type === 'learning-journey';
     guideOpenInFlightRef.current = true;
-    if (isJourney) {
+    if (isJourney && readerLesson) {
+      restoreLesson({ doc: docsPage.url, milestoneUrl: readerLesson, trackId: readerTrack }, docsPage.title);
+    } else if (isJourney) {
       panel.openLearningJourney(docsPage.url, docsPage.title, { source: 'url_param' });
     } else {
       panel.openDocsPage(docsPage.url, docsPage.title, { source: 'url_param' });
     }
     reportAuthoringGuideOpened(docsPage.url, 'direct_link');
-  }, [restorationDone, panel]);
+  }, [restorationDone, panel, restoreLesson]);
 
   // Flip the in-flight flag synchronously so the empty-state fallback doesn't
   // fire on top of an incoming guide.
@@ -190,6 +257,7 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const isEditorTab = activeTab?.type === 'editor';
   const content = activeTab?.content ?? null;
+  const isCoverPage = content ? isJourneyCoverPage(content) : false;
   const title = isEditorTab ? EDITOR_FULL_SCREEN_TITLE : activeTab?.title || 'Interactive learning';
   const hasActiveGuide = activeTab != null && !isNonContentTab(activeTab);
   // Prefer `currentUrl` (the milestone the user is reading) so when the user
@@ -225,13 +293,19 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
         title: latestTitle,
         action,
       });
+      if (location.pathname !== fullScreenPathname) {
+        panelModeManager.consumePriorPath();
+      }
     });
     return unlisten;
   }, []);
 
-  // Step progress for the header counter. Shared subscription with the
-  // floating panel — see `useStepProgressFromEvents` for the rationale.
-  const stepProgress = useStepProgressFromEvents(hasActiveGuide);
+  const hasPathToolbar =
+    !isCoverPage &&
+    activeTab?.type === 'learning-journey' &&
+    !!content &&
+    !!resolveActiveMilestoneToolbarContext(content, activeTab.activeTrackId, activeTab.activeTrackMilestones);
+  const toolbarStyles = useStyles2(getMilestoneStyles, 'fullscreen');
 
   const { hasInteractiveProgress, progressKey } = useGuideProgressState(activeTab);
 
@@ -356,11 +430,91 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
     locationService.push(PLUGIN_BASE_URL);
   }, [isEditorTab, guideUrl, title, activeTab?.id, activeTab?.type, activeTab?.packageInfo, panel]);
 
-  // FullScreenLayout's back-arrow calls onExit with no arguments (its own
-  // onClick handler would otherwise forward the click event as `reason`).
   const handleManualExit = useCallback(() => {
     void handleExitToSidebar('manual_exit');
   }, [handleExitToSidebar]);
+
+  const courseOverviewUrl = getCourseOverviewUrl(activeTab);
+  const activeCourseUrl = isCoverPage ? content?.metadata.learningJourney?.baseUrl : courseOverviewUrl;
+  const lessonPosition = useMemo(
+    () => (activeTab && courseOverviewUrl ? getCourseLessonPosition(activeTab, courseOverviewUrl) : undefined),
+    [activeTab, courseOverviewUrl]
+  );
+
+  useEffect(() => {
+    if (restorationDone && !restoringLessonRef.current && activeTab && panel.getActiveTab() === activeTab) {
+      syncFullScreenCourseLocation(activeTab);
+    }
+  }, [restorationDone, activeTab, panel]);
+
+  const isCourseModule =
+    !isCoverPage &&
+    Boolean(
+      content?.metadata.learningJourney || content?.metadata.journeyManifest || content?.metadata.trackMemberBaseUrl
+    );
+  const returnsToLearning = isCoverPage || isCourseModule;
+  const backLabel = courseOverviewUrl
+    ? t('fullScreen.backToCourse', 'Back to course')
+    : returnsToLearning
+      ? t('fullScreen.backToLearning', 'Back to learning')
+      : t('fullScreen.backToSidebar', 'Back to sidebar');
+  const handleBack = useCallback(() => {
+    if (returnsToLearning && activeTab) {
+      void navigateToCourseOverview(panel, activeTab.id, courseOverviewUrl);
+    } else {
+      handleManualExit();
+    }
+  }, [courseOverviewUrl, activeTab, returnsToLearning, panel, handleManualExit]);
+
+  const courseReturnPath = resolveCourseReturnPath(panelModeManager.getPriorPath());
+  const tabBaseUrl = activeTab?.baseUrl;
+  useEffect(() => {
+    const page = sceneGraph.getAncestor(_props.model, SceneAppPage);
+    const learnPage = new SceneAppPage({
+      title: t('fullScreen.learn', 'Learn'),
+      url: PLUGIN_BASE_URL,
+      routePath: '/',
+      preserveUrlKeys: [],
+    });
+    const catalogPage = new URL(courseReturnPath, window.location.origin).pathname
+      .replace(/\/+$/, '')
+      .endsWith('/browse')
+      ? new SceneAppPage({
+          title: t('fullScreen.exploreLearning', 'Explore learning'),
+          url: courseReturnPath,
+          routePath: 'browse',
+          preserveUrlKeys: [],
+          getParentPage: () => learnPage,
+        })
+      : learnPage;
+    const coursePage =
+      content && courseOverviewUrl
+        ? new SceneAppPage({
+            title: getCourseTitle(content, { title, baseUrl: tabBaseUrl }),
+            url: buildFullScreenRouteUrl({
+              pluginBaseUrl: PLUGIN_BASE_URL,
+              fullScreenRoute: ROUTES.FullScreen,
+              doc: courseOverviewUrl,
+              guideType: 'learning-journey',
+            }),
+            routePath: ROUTES.FullScreen,
+            preserveUrlKeys: [],
+            getParentPage: () => catalogPage,
+          })
+        : catalogPage;
+    page.setState({
+      title: isEditorTab ? title : content?.metadata.title || title,
+      hideFromBreadcrumbs: false,
+      getParentPage: () => coursePage,
+    });
+  }, [_props.model, courseReturnPath, courseOverviewUrl, content, title, tabBaseUrl, isEditorTab]);
+
+  useEffect(() => {
+    if (!activeCourseUrl || !activeTab) {
+      return;
+    }
+    return listenForCourseOverviewNavigation(panel, activeTab, activeCourseUrl, lessonPosition, restoreLesson);
+  }, [activeCourseUrl, activeTab, lessonPosition, panel, restoreLesson]);
 
   // Stable ref to the latest exit-to-sidebar callback. `handleExitToSidebar`
   // only depends on `panel` (a stable useMemo'd reference) so its identity
@@ -460,20 +614,29 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
     };
   }, [panel]);
 
-  // Learning-journey milestone toolbar — shared with the sidebar via the
-  // `LearningJourneyMilestoneToolbar` component. Renders as a sub-header
-  // beneath the layout's main header. Returns null for non-journey tabs
-  // (editor and bundled docs render without it, mirroring sidebar behavior).
-  const journeyToolbar = activeTab ? (
-    <LearningJourneyMilestoneToolbar
-      panel={panel}
-      activeTab={activeTab}
-      surface="fullscreen"
-      hasInteractiveProgress={hasInteractiveProgress}
-      progressKey={progressKey}
-      onResetGuide={handleResetGuide}
-    />
-  ) : null;
+  const journeyToolbar =
+    activeTab && hasPathToolbar ? (
+      <LearningJourneyMilestoneToolbar
+        panel={panel}
+        activeTab={activeTab}
+        surface="fullscreen"
+        hasInteractiveProgress={hasInteractiveProgress}
+        progressKey={progressKey}
+        onResetGuide={handleResetGuide}
+      />
+    ) : null;
+
+  const guideToolbar =
+    content && hasActiveGuide && !isCoverPage && !hasPathToolbar ? (
+      <LessonReaderHeader
+        className={toolbarStyles.milestoneProgress}
+        title={content.metadata.title || title}
+        titleElement={content.metadata.hasHtmlHeading ? 'p' : 'h1'}
+      >
+        <GuideProgressBar contentUrl={content.url} inToolbar />
+      </LessonReaderHeader>
+    ) : null;
+  const readerToolbar = journeyToolbar ?? guideToolbar;
 
   const guideType: 'learning-journey' | 'docs' | undefined = hasActiveGuide
     ? activeTab?.type === 'learning-journey'
@@ -484,17 +647,23 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
   return (
     <FullScreenLayout
       title={title}
-      stepProgress={stepProgress}
+      showTitle={!isCoverPage && !readerToolbar}
+      isCourseOverview={isCoverPage}
       guideUrl={guideUrl}
+      lessonPosition={lessonPosition}
       guideType={guideType}
       hasActiveGuide={hasActiveGuide}
-      onExit={handleManualExit}
+      onExit={handleBack}
+      backLabel={backLabel}
       // Show the pop-out button for both guides AND the editor — the editor
       // is poppable to floating via the same event/handler, and hiding the
       // button would create an inconsistency with the BlockEditor toolbar's
       // own "Pop out" button which dispatches the equivalent event.
       onGoFloating={hasActiveGuide || isEditorTab ? handleSwitchToFloating : undefined}
-      subHeader={journeyToolbar}
+      subHeader={readerToolbar}
+      assistant={
+        content && hasActiveGuide ? <ReaderAssistant content={content} activeTab={activeTab ?? null} /> : undefined
+      }
     >
       {isEditorTab ? (
         <Suspense fallback={<SkeletonLoader type="documentation" />}>
@@ -502,6 +671,9 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
         </Suspense>
       ) : (
         <FloatingPanelContent
+          fullPageOverview
+          showGeneratedTitle={!readerToolbar}
+          showGuideProgress={!readerToolbar}
           content={content}
           pendingAlignment={activeTab?.pendingAlignment}
           onAlignmentConfirm={activeTab ? () => void panel.confirmAlignment(activeTab.id) : undefined}

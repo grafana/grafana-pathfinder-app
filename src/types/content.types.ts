@@ -79,6 +79,9 @@ export interface ContentMetadata {
   /** Extracted title from the content */
   title: string;
 
+  /** The rendered HTML already supplies a level-one heading. */
+  hasHtmlHeading?: boolean;
+
   /** Learning journey specific metadata (only present for learning journeys) */
   learningJourney?: LearningJourneyMetadata;
 

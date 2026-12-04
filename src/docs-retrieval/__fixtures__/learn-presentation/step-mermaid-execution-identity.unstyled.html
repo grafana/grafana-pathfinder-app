@@ -1,0 +1,10 @@
+<!doctype html><head><meta property="og:site_name" content="Grafana Labs"><meta property="og:type" content="website"><title>Understand whose permissions a run uses | Grafana Labs
+</title><meta name=twitter:title content="Understand whose permissions a run uses | Grafana Labs"><meta property="og:title" content="Understand whose permissions a run uses | Grafana Labs"><meta name=twitter:description content="Explain why the creator should test an automation that runs as a user."><meta name=og:description content="Explain why the creator should test an automation that runs as a user."><meta name=description content="Explain why the creator should test an automation that runs as a user."></head><article><h1 id=a-test-should-represent-the-scheduled-run>A test should represent the scheduled run</h1><p>The checkout summary can only use resources available to the identity executing it. For an automation configured to run as <strong>User</strong>, the trigger determines whose access and usage apply:</p><pre class=language-mermaid>flowchart LR
+    accTitle: Execution identity for automations configured to run as User
+    accDescr: A manual run uses the permissions and Assistant usage of the person who starts it. A scheduled run uses the automation creator&#39;s permissions and Assistant usage.
+    subgraph U[&#34;Run as: User&#34;]
+        M[&#34;Manual run&#34;] --&gt; I[&#34;Person who starts it&#34;]
+        I --&gt; MP[&#34;Their permissions&lt;br/&gt;and Assistant usage&#34;]
+        S[&#34;Scheduled run&#34;] --&gt; C[&#34;Automation creator&#34;]
+        C --&gt; CP[&#34;Creator&#39;s permissions&lt;br/&gt;and Assistant usage&#34;]
+    end</pre><h2 id=why-the-creators-test-matters>Why the creator&rsquo;s test matters</h2><p>A teammate&rsquo;s successful manual run doesn&rsquo;t prove that the creator&rsquo;s scheduled run can access the same data. When the creator tests the prompt, both triggers use the same identity.</p><p>Access can change after testing. A summary that previously worked can fail if its creator loses access to a required data source.</p></article>

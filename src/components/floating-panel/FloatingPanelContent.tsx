@@ -2,14 +2,21 @@ import React, { useCallback, useMemo, useRef } from 'react';
 import { contentKeyForUrl } from '../../global-state/content-key';
 import { GuideContentKeyContext } from '../../global-state/guide-content-key-context';
 import { useStyles2, useTheme2 } from '@grafana/ui';
-import { isJourneyCoverPage, resolveActiveMilestoneSequence } from '../../docs-retrieval';
+import {
+  isJourneyCoverPage,
+  resolveActiveMilestoneSequence,
+  resolveActiveMilestoneToolbarContext,
+} from '../../docs-retrieval';
 import { ContentRenderer } from '../content-renderer/content-renderer';
 import { GuideProgressBar } from '../guide-progress';
+import { GuideReaderToolbar } from '../docs-panel/components/GuideReaderToolbar';
+import { ReturnToMyLearning } from '../docs-panel/components/ReturnToMyLearning';
 import { GuideLanguageSlot, TranslationNoticeSlot } from '../guide-language';
 import { usePublishSurfaceContentKey } from '../../hooks';
 import { InteractiveLearningBanner } from '../InteractiveLearningBanner';
 import { journeyContentHtml, docsContentHtml } from '../../styles/content-html.styles';
 import { getInteractiveStyles } from '../../styles/interactive.styles';
+import { getContentStyles } from '../../styles/docs-panel.styles';
 import { getPrismStyles } from '../../styles/prism.styles';
 import type { RawContent } from '../../types/content.types';
 import type { LearningJourneyTab, PendingAlignment } from '../../types/content-panel.types';
@@ -30,6 +37,10 @@ interface FloatingPanelContentProps {
   onResetGuide?: (progressKey: string, tab: LearningJourneyTab) => Promise<void> | void;
   surface?: MilestoneToolbarSurface;
   publishContentKey?: boolean;
+  fullPageOverview?: boolean;
+  showGeneratedTitle?: boolean;
+  showGuideProgress?: boolean;
+  onReturnToMyLearning?: () => void;
   /** The guide content to render */
   content: RawContent | null;
   /** Called when a guide completes all interactive sections */
@@ -83,6 +94,10 @@ function FloatingPanelContentInner({
   onResetGuide,
   surface = 'floating',
   publishContentKey = true,
+  fullPageOverview = false,
+  showGeneratedTitle,
+  showGuideProgress = true,
+  onReturnToMyLearning,
 }: FloatingPanelContentProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   const journeyStyles = useStyles2(journeyContentHtml);
@@ -90,6 +105,7 @@ function FloatingPanelContentInner({
   const interactiveStyles = useStyles2(getInteractiveStyles);
   const prismStyles = useStyles2(getPrismStyles);
   const floatingStyles = useStyles2(getFloatingPanelStyles);
+  const readerStyles = useStyles2(getContentStyles);
   const theme = useTheme2();
 
   useLinkClickHandler({
@@ -139,7 +155,17 @@ function FloatingPanelContentInner({
     );
   }
 
-  const contentClassName = `${content.type === 'learning-journey' ? journeyStyles : docsStyles} ${interactiveStyles} ${prismStyles}`;
+  const isCoverPage = isJourneyCoverPage(content);
+  const hasCourseOverview = isCoverPage && Boolean(content.metadata.learningJourney?.milestones.length);
+  const showCourseOverview = !fullPageOverview && surface === 'floating' && hasCourseOverview;
+  const proseStyles = showCourseOverview
+    ? readerStyles.panelCourseOverview
+    : fullPageOverview && hasCourseOverview
+      ? ''
+      : content.type === 'learning-journey'
+        ? journeyStyles
+        : docsStyles;
+  const contentClassName = `${proseStyles} ${interactiveStyles} ${prismStyles}`;
 
   // The active track restore's identity — see LearningJourneyTab.activeTrackPathId's
   // doc comment for why this is the manifest id, not a resolved URL.
@@ -147,52 +173,83 @@ function FloatingPanelContentInner({
   const coverPathId = typeof contentPathId === 'string' ? contentPathId : undefined;
 
   const showEmbeddedToolbar = onResetGuide !== undefined && progressKey !== undefined && activeTab !== null;
+  const pathContext =
+    showEmbeddedToolbar && activeTab.type === 'learning-journey'
+      ? resolveActiveMilestoneToolbarContext(content, activeTab.activeTrackId, activeTab.activeTrackMilestones)
+      : null;
+  const showStandaloneHeader =
+    showEmbeddedToolbar && surface === 'floating' && showGuideProgress && !pathContext && !isCoverPage;
+  const showStandaloneProgress = showGuideProgress && !showCourseOverview && !pathContext && !showStandaloneHeader;
+  const journeyToolbar = showEmbeddedToolbar && (
+    <LearningJourneyMilestoneToolbar
+      panel={model}
+      activeTab={activeTab}
+      surface={surface}
+      actionsOnly={showCourseOverview}
+      hasInteractiveProgress={!!hasInteractiveProgress}
+      progressKey={progressKey ?? null}
+      onResetGuide={onResetGuide}
+    />
+  );
 
   return (
     <AlignmentPendingContext.Provider value={alignmentPendingValue}>
-      <div ref={contentRef}>
-        {showEmbeddedToolbar && activeTab ? (
-          <div className={floatingStyles.stickyToolbar}>
-            <LearningJourneyMilestoneToolbar
-              panel={model}
-              activeTab={activeTab}
-              surface={surface}
-              hasInteractiveProgress={!!hasInteractiveProgress}
-              progressKey={progressKey ?? null}
-              onResetGuide={onResetGuide!}
-              compact
-            />
-            <GuideProgressBar contentUrl={content.url} isCoverPage={isJourneyCoverPage(content)} />
-          </div>
-        ) : (
-          <div className={floatingStyles.stickyProgressBar}>
-            <GuideProgressBar contentUrl={content.url} isCoverPage={isJourneyCoverPage(content)} />
-          </div>
-        )}
-        <GuideVersionNotice
-          manifests={[activeTab?.packageInfo?.packageManifest, content?.metadata.packageManifest]}
-          guideUrl={activeTab?.baseUrl || activeTab?.currentUrl}
-          guideTitle={activeTab?.title}
-        />
-        <GuideLanguageSlot guideUrl={activeTab?.baseUrl || activeTab?.currentUrl} guideTitle={activeTab?.title} />
-        <TranslationNoticeSlot guideUrl={activeTab?.baseUrl || activeTab?.currentUrl} guideTitle={activeTab?.title} />
-        {pendingAlignment && onAlignmentConfirm && onAlignmentCancel && (
-          <div style={{ padding: 16 }}>
-            <AlignmentPrompt
-              startingLocation={pendingAlignment.startingLocation}
-              onConfirm={onAlignmentConfirm}
-              onCancel={onAlignmentCancel}
-            />
-          </div>
-        )}
-        {/* Treatment arm of the interactive-learning banner experiment; renders null
+      <div ref={contentRef} data-panel-course-overview={showCourseOverview || undefined}>
+        {!showCourseOverview &&
+          (showEmbeddedToolbar && activeTab ? (
+            <div className={floatingStyles.stickyToolbar}>
+              {showStandaloneHeader ? (
+                <GuideReaderToolbar
+                  activeTab={activeTab}
+                  content={content}
+                  surface="floating"
+                  hasInteractiveProgress={hasInteractiveProgress}
+                  progressKey={progressKey}
+                  onResetGuide={onResetGuide}
+                />
+              ) : (
+                journeyToolbar
+              )}
+              {showStandaloneProgress && <GuideProgressBar contentUrl={content.url} isCoverPage={isCoverPage} />}
+            </div>
+          ) : (
+            showStandaloneProgress && (
+              <div className={floatingStyles.stickyProgressBar}>
+                <GuideProgressBar contentUrl={content.url} isCoverPage={isCoverPage} />
+              </div>
+            )
+          ))}
+        <div className={showCourseOverview ? readerStyles.guideNotices : undefined}>
+          <GuideVersionNotice
+            manifests={[activeTab?.packageInfo?.packageManifest, content?.metadata.packageManifest]}
+            guideUrl={activeTab?.baseUrl || activeTab?.currentUrl}
+            guideTitle={activeTab?.title}
+          />
+          <GuideLanguageSlot guideUrl={activeTab?.baseUrl || activeTab?.currentUrl} guideTitle={activeTab?.title} />
+          <TranslationNoticeSlot guideUrl={activeTab?.baseUrl || activeTab?.currentUrl} guideTitle={activeTab?.title} />
+          {pendingAlignment && onAlignmentConfirm && onAlignmentCancel && (
+            <div style={showCourseOverview ? undefined : { padding: 16 }}>
+              <AlignmentPrompt
+                bottomSpacing={showCourseOverview ? 0 : undefined}
+                startingLocation={pendingAlignment.startingLocation}
+                onConfirm={onAlignmentConfirm}
+                onCancel={onAlignmentCancel}
+              />
+            </div>
+          )}
+          {/* Treatment arm of the interactive-learning banner experiment; renders null
             otherwise. Covers floating and full-screen, neither of which has a
             context page to carry it. */}
-        <InteractiveLearningBanner placement="guide" />
+          <InteractiveLearningBanner placement="guide" />
+        </div>
 
         <ContentRenderer
           key={content.url}
           content={content}
+          milestoneScrollReader={activeTab?.id}
+          fullPageOverview={fullPageOverview || showCourseOverview}
+          panelOverviewActions={showCourseOverview ? journeyToolbar || null : undefined}
+          showGeneratedTitle={showStandaloneHeader || pathContext?.currentMilestone ? false : showGeneratedTitle}
           containerRef={contentRef}
           className={contentClassName}
           completion={{ kind: 'tracked', input: surfaceCompletionInput, onComplete: onGuideComplete }}
@@ -208,6 +265,9 @@ function FloatingPanelContentInner({
           }
           initialActiveTrackId={activeTab?.activeTrackPathId === coverPathId ? activeTab?.activeTrackId : undefined}
         />
+        {showCourseOverview && onReturnToMyLearning && (
+          <ReturnToMyLearning courseOverview onReturn={onReturnToMyLearning} />
+        )}
       </div>
     </AlignmentPendingContext.Provider>
   );

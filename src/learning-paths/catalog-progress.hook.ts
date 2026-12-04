@@ -1,16 +1,16 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { CatalogPackage } from '../types/package-catalog.types';
+import type { PathCompletionCounts } from '../types/learning-paths.types';
 import { getManifestMemberIds, type RepositoryJson } from '../types/package.types';
 import { resolvePathMemberPercentages } from '../global-state/path-member-join';
 import { getMilestoneSlug } from '../lib/learning-journey-url';
-import { pathSequences } from './path-sequences';
+import { pathSequences, rollupPathSequence } from './path-sequences';
 import {
   interactiveCompletionStorage,
   journeyCompletionStorage,
   learningProgressStorage,
   milestoneCompletionStorage,
 } from '../lib/user-storage';
-import { meanOfMemberPercentages } from '../lib/guide-stats/rollup';
 import { sanitizeContentKey } from '../global-state/content-key';
 import { getGuideProgressRevision, subscribeGuideProgressRevision } from '../global-state/progress-events';
 import bundledRepository from '../bundled-interactives/repository.json';
@@ -18,6 +18,7 @@ import bundledRepository from '../bundled-interactives/repository.json';
 export interface CatalogProgress {
   percent: number;
   nextId?: string;
+  completion?: PathCompletionCounts;
 }
 
 function readGuidePercent(id: string, url: string, record: Record<string, number>): number {
@@ -83,9 +84,16 @@ function readPathProgress(
   });
   return sequences.reduce<CatalogProgress>(
     (best, ids) => {
-      const rollup = meanOfMemberPercentages(ids.flatMap((id) => percentages.get(id) ?? []));
+      const rollup = rollupPathSequence(
+        ids.flatMap((id) => percentages.get(id) ?? []),
+        ids.length
+      );
       return rollup.percent >= best.percent
-        ? { percent: rollup.percent, nextId: ids.find((id) => (percentages.get(id) ?? 0) < 100) }
+        ? {
+            percent: rollup.percent,
+            nextId: ids.find((id) => (percentages.get(id) ?? 0) < 100),
+            completion: ids.every((id) => guides.has(id)) ? rollup.completion : undefined,
+          }
         : best;
     },
     { percent: 0 }
@@ -119,9 +127,10 @@ export function useCatalogProgress(items: CatalogPackage[], scope: string): Map<
             const percentages = item.curatedPath.guides.map((id) =>
               progress.completedGuides.includes(id) ? 100 : readGuidePercent(id, `bundled:${id}`, guides)
             );
-            const rollup = meanOfMemberPercentages(percentages);
+            const rollup = rollupPathSequence(percentages, item.curatedPath.guides.length);
             values.set(item.key, {
               percent: rollup.percent,
+              completion: rollup.completion,
               nextId:
                 item.curatedPath.guides[percentages.findIndex((value) => value < 100)] ?? item.curatedPath.guides[0],
             });

@@ -78,18 +78,18 @@ it.each([false, true])(
     expect(getContentKey()).toBe(B);
     const answer = async (view: ReturnType<typeof render>) => {
       const ui = within(view.container);
-      fireEvent.click(await ui.findByRole('button', { name: 'Correct choice' }));
+      fireEvent.click(await ui.findByRole('radio', { name: 'Correct choice' }));
       const check = ui.getByRole('button', { name: /Check Answer/i });
       await waitFor(() => expect(check).toBeEnabled());
       fireEvent.click(check);
-      await ui.findByText(/Correct! Well done/);
+      await ui.findByText(/^Correct$/);
     };
     await answer(ordinary);
     await waitFor(async () =>
       expect(await interactiveStepStorage.getCompleted(A, STANDALONE_SECTION_ID)).toContain(STEP)
     );
     expect(await interactiveStepStorage.getCompleted(B, STANDALONE_SECTION_ID)).not.toContain(STEP);
-    expect(within(companion.container).queryByText(/Correct! Well done/)).not.toBeInTheDocument();
+    expect(within(companion.container).queryByText(/^Correct$/)).not.toBeInTheDocument();
     await answer(companion);
     await waitFor(async () =>
       expect(await interactiveStepStorage.getCompleted(B, STANDALONE_SECTION_ID)).toContain(STEP)
@@ -98,7 +98,7 @@ it.each([false, true])(
     companion.unmount();
     act(() => evictAllContentCaches());
     const restored = render(<Reader url={A} />);
-    await waitFor(() => expect(within(restored.container).getByText(/Correct! Well done/)).toBeInTheDocument());
+    await waitFor(() => expect(within(restored.container).getByText(/^Correct$/)).toBeInTheDocument());
     expect(await interactiveStepStorage.getCompleted(B, STANDALONE_SECTION_ID)).toContain(STEP);
   }
 );

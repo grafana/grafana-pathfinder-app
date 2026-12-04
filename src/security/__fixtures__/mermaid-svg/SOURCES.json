@@ -1,0 +1,12 @@
+{
+  "generator": "mermaid@12.3.0 render() in headless Chromium, with mermaidConfig() from src/docs-retrieval/components/docs/mermaid-render.ts",
+  "retrieved": "2026-12-01",
+  "note": "Each SVG is the unsanitized string Mermaid returned. Regenerate them whenever the Mermaid version or mermaidConfig() changes.",
+  "fixtures": {
+    "execution-identity.default.svg": "The diagram in learn-presentation/step-mermaid-execution-identity.unstyled.html, light theme",
+    "execution-identity.dark.svg": "The same diagram, dark theme",
+    "click-javascript.svg": "flowchart with `click A \"javascript:alert(1)\"` and `click B href \"https://evil.example/\" _blank`",
+    "directive-override.svg": "flowchart whose %%{init}%% directive tries to set securityLevel loose, htmlLabels, theme and an external themeCSS url, with img onerror and javascript: link labels",
+    "frontmatter-override.svg": "flowchart whose front matter tries to set securityLevel loose and htmlLabels, with bold and script labels"
+  }
+}

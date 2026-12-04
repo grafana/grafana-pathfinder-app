@@ -13,6 +13,7 @@
     "step-bold-lead-in-tip.unstyled.html": "https://grafana.com/docs/learning-hub/intro-to-data-sources/01-data-source-tour/12-mysql/unstyled.html",
     "step-bold-lead-in-cost-tip.unstyled.html": "https://grafana.com/docs/learning-hub/intro-to-data-sources/01-data-source-tour/11-cloudwatch/unstyled.html",
     "step-bold-only-no-body.unstyled.html": "https://grafana.com/docs/learning-hub/intro-to-fleet-management/02-remote-configuration/23-safe-experimentation/unstyled.html",
-    "step-bold-lead-in-note.unstyled.html": "https://grafana.com/docs/learning-hub/which-grafana/02-understand-your-options/03-grafana-oss/unstyled.html"
+    "step-bold-lead-in-note.unstyled.html": "https://grafana.com/docs/learning-hub/which-grafana/02-understand-your-options/03-grafana-oss/unstyled.html",
+    "step-mermaid-execution-identity.unstyled.html": "https://grafana.com/docs/learning-hub/intro-to-assistant-automations/03-plan-execution/08-understand-execution-identity/unstyled.html"
   }
 }

@@ -6,6 +6,8 @@
  */
 
 import type { ContentJson, ManifestJson } from '../../../types/package.types';
+import type { StoredKeptHint } from './kept-hints';
+import type { GuideKind } from './quality-hints';
 
 export interface SessionArtifact {
   content: ContentJson;
@@ -16,6 +18,10 @@ export interface LoadedSession {
   artifact: SessionArtifact;
   /** Monotonic generation for optimistic concurrency. */
   generation: number;
+  /** Declared once at creation; kept beside the artifact so it never reaches the published guide. */
+  kind?: GuideKind;
+  /** Hints the author deliberately kept at finalize; stored beside the artifact and across later saves. Each carries a hash of the content it judged, so a later edit voids it. */
+  keptHints?: StoredKeptHint[];
 }
 
 export interface SaveResult {
@@ -57,8 +63,14 @@ export interface SessionStore {
   /** Current artifact + generation, or `null` if absent. Never throws for the absent case. */
   load(token: string): Promise<LoadedSession | null>;
 
-  /** Write the artifact; throws `SessionPreconditionFailedError` if the current generation ≠ `ifGenerationMatch` (`0` = create-only). */
-  save(token: string, artifact: SessionArtifact, ifGenerationMatch: number): Promise<SaveResult>;
+  /**
+   * Write the artifact; throws `SessionPreconditionFailedError` if the current generation ≠ `ifGenerationMatch` (`0` = create-only).
+   * `kind` is stored only on create; later saves keep the stored value whatever they pass.
+   */
+  save(token: string, artifact: SessionArtifact, ifGenerationMatch: number, kind?: GuideKind): Promise<SaveResult>;
+
+  /** Replace the session's kept-hint decisions; no-op for an absent session, no generation bump. */
+  recordKeptHints(token: string, kept: StoredKeptHint[]): Promise<void>;
 
   /** Remove the session; idempotent. `ifGenerationMatch` is reserved for a future precondition-gated backend (in-memory ignores it). */
   delete(token: string, ifGenerationMatch?: number): Promise<void>;
@@ -147,10 +159,20 @@ export class InMemorySessionStore implements SessionStore, SessionPinStore {
       return null;
     }
     entry.expiresAt = this.now() + this.ttlMs;
-    return { artifact: entry.artifact, generation: entry.generation };
+    return {
+      artifact: entry.artifact,
+      generation: entry.generation,
+      kind: entry.kind,
+      keptHints: entry.keptHints,
+    };
   }
 
-  async save(token: string, artifact: SessionArtifact, ifGenerationMatch: number): Promise<SaveResult> {
+  async save(
+    token: string,
+    artifact: SessionArtifact,
+    ifGenerationMatch: number,
+    kind?: GuideKind
+  ): Promise<SaveResult> {
     this.sweepExpired();
     const current = this.liveEntry(token);
     const actual = current ? current.generation : SESSION_GENERATION_ABSENT;
@@ -158,8 +180,21 @@ export class InMemorySessionStore implements SessionStore, SessionPinStore {
       throw new SessionPreconditionFailedError(ifGenerationMatch, actual);
     }
     const nextGeneration = actual + 1;
-    this.entries.set(token, { artifact, generation: nextGeneration, expiresAt: this.now() + this.ttlMs });
+    this.entries.set(token, {
+      artifact,
+      generation: nextGeneration,
+      kind: current ? current.kind : kind,
+      keptHints: current?.keptHints,
+      expiresAt: this.now() + this.ttlMs,
+    });
     return { generation: nextGeneration };
+  }
+
+  async recordKeptHints(token: string, kept: StoredKeptHint[]): Promise<void> {
+    const entry = this.liveEntry(token);
+    if (entry) {
+      entry.keptHints = kept;
+    }
   }
 
   async delete(token: string, _ifGenerationMatch?: number): Promise<void> {

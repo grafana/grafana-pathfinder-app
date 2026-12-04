@@ -44,6 +44,17 @@ export interface LearningPath {
   manifest?: Record<string, unknown>;
 }
 
+export type PathCompletionCounts = {
+  completed: number;
+  total: number;
+};
+
+export interface PathProgressRollup {
+  percent: number;
+  complete: boolean;
+  completion?: PathCompletionCounts;
+}
+
 /**
  * Guide metadata for display within a learning path
  */
@@ -209,6 +220,7 @@ export interface LearningPathCardProps {
   guides: PathGuide[];
   /** Completion percentage (0-100) */
   progress: number;
+  completion?: PathCompletionCounts;
   /** Whether this path is fully completed */
   isCompleted: boolean;
   /** Callback when user clicks to continue/start the path */
@@ -287,6 +299,8 @@ export interface UseLearningPathsReturn {
   getPathGuides: (pathId: string, selectedPath?: LearningPath) => PathGuide[];
   /** Get completion percentage for a path */
   getPathProgress: (pathId: string, selectedPath?: LearningPath) => number;
+  /** Progress and completion counts for the same path sequence */
+  getPathProgressRollup: (pathId: string, selectedPath?: LearningPath) => PathProgressRollup;
   /** Check if a path is completed */
   isPathCompleted: (pathId: string, selectedPath?: LearningPath) => boolean;
   /**

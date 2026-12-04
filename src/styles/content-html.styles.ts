@@ -1,14 +1,52 @@
 import { css } from '@emotion/css';
+import type { CSSObject } from '@emotion/css/create-instance';
 import { GrafanaTheme2 } from '@grafana/data';
+import { getTypographyVariant } from './typography-compat';
+
+export const getGuideContentPadding = (theme: GrafanaTheme2) => theme.spacing(3);
+
+const guideHeading = ':is(h1, h2, h3, h4, h5, h6)';
+const guideMarkupBlock = ':is(.markdown-block, .html-block)';
+const guideBodyBlock = `:not(${guideHeading}, ${guideMarkupBlock}, .orange-outline-list, hr)`;
+const guideComponent = `:is(
+  .callout, [data-guide-admonition], .code-block, .guide-table-scroll, .journey-quiz, .journey-collapse,
+  .interactive-section, .interactive-step, [data-test-step-kind], [data-guide-component],
+  .journey-video-wrapper, .video-container, blockquote, details, figure, iframe, img, pre, table, video
+)`;
+const followedByComponent = `:has(+ ${guideComponent}, + ${guideMarkupBlock} > ${guideComponent}:first-child)`;
+const followedByReveal = `:has(+ .journey-collapse, + ${guideMarkupBlock} > .journey-collapse:first-child)`;
+const followedByParagraph = `:has(+ p, + ${guideMarkupBlock} > p:first-child)`;
+const followedByList = `:has(+ :is(ul, ol), + ${guideMarkupBlock} > :is(ul, ol):first-child)`;
+const followedByDivider = `:has(+ hr, + ${guideMarkupBlock} > hr:first-child)`;
+const dividerLeadIn = ':is(p, ul, ol)';
+const headingWithParagraph = `${guideHeading}:where(${followedByParagraph}, ${guideMarkupBlock}${followedByParagraph} > :last-child)`;
+const nextGuideHeading = `& + ${guideHeading},
+  & + ${guideMarkupBlock} > ${guideHeading}:first-child,
+  & + .orange-outline-list > .icon-heading:first-child h2`;
+
+export const guideArticleHeadings = `:scope > ${guideHeading},
+  :scope > ${guideMarkupBlock} > ${guideHeading},
+  :scope > .orange-outline-list > .icon-heading:first-child h2`;
+
+const getGuideAdmonitionColors = (theme: GrafanaTheme2, tone: 'info' | 'warning' | 'success') => {
+  const color = theme.colors[tone];
+  const refresh = theme.flags.visualDesignRefresh;
+  return {
+    '--guide-admonition-background': refresh ? color.subtleBackground : color.transparent,
+    '--guide-admonition-border': refresh ? color.subtleBorder : color.borderTransparent,
+    '--guide-admonition-icon': color.text,
+    '--guide-admonition-text': refresh ? color.textEmphasis : theme.colors.text.primary,
+  };
+};
 
 // Base shared styles for both journey and docs content
-const getBaseContentStyles = (theme: GrafanaTheme2) => ({
+const getBaseContentStyles = (theme: GrafanaTheme2): CSSObject => ({
   // Base container and layout
-  padding: theme.spacing(3),
+  padding: getGuideContentPadding(theme),
   overflow: 'auto',
   flex: 1,
   lineHeight: 1.6,
-  fontSize: theme.typography.body.fontSize,
+  fontSize: getTypographyVariant(theme, 'base').fontSize,
 
   // Ensure container can handle wide content
   minWidth: 0,
@@ -25,10 +63,8 @@ const getBaseContentStyles = (theme: GrafanaTheme2) => ({
   // Basic HTML elements styling
   '& h1, & h2, & h3, & h4, & h5, & h6': {
     color: theme.colors.text.primary,
-    fontWeight: theme.typography.fontWeightMedium,
     marginBottom: theme.spacing(2),
     marginTop: theme.spacing(3),
-    lineHeight: 1.3,
 
     '&:first-child': {
       marginTop: 0,
@@ -36,30 +72,30 @@ const getBaseContentStyles = (theme: GrafanaTheme2) => ({
   },
 
   '& h1': {
-    fontSize: theme.typography.h2.fontSize,
-    borderBottom: `2px solid ${theme.colors.border.medium}`,
-    paddingBottom: theme.spacing(1),
+    ...getTypographyVariant(theme, 'xl'),
     marginBottom: theme.spacing(3),
   },
 
   '& h2': {
-    fontSize: theme.typography.h3.fontSize,
+    ...getTypographyVariant(theme, 'lg'),
     marginTop: theme.spacing(4),
   },
 
   '& h3': {
-    fontSize: theme.typography.h4.fontSize,
+    ...getTypographyVariant(theme, 'md'),
     marginTop: theme.spacing(3),
   },
 
   '& h4': {
-    fontSize: theme.typography.h5.fontSize,
+    ...getTypographyVariant(theme, 'base'),
     marginTop: theme.spacing(2),
   },
 
+  '& h5, & h6': { ...getTypographyVariant(theme, 'sm') },
+
   '& p': {
     marginBottom: theme.spacing(2),
-    lineHeight: 1.7,
+    lineHeight: getTypographyVariant(theme, 'base').lineHeight,
     color: theme.colors.text.primary,
     wordWrap: 'break-word',
     overflowWrap: 'break-word',
@@ -538,28 +574,77 @@ const getBaseContentStyles = (theme: GrafanaTheme2) => ({
     },
   },
 
-  // Callout blocks (JSON-guide `callout` blocks, rendered by CalloutBlock).
-  // Distinct from the `.admonition-*` classes above, which style
-  // externally-sourced docs HTML from a different content pipeline. The
-  // label is author-authored free text, so it's bold but not uppercased —
-  // uppercase reads fine on a short system word, not on a sentence.
-  '& .callout': {
-    margin: `${theme.spacing(2)} 0`,
-    padding: theme.spacing(2),
-    borderRadius: theme.shape.radius.default,
-    borderLeft: `4px solid ${theme.colors.warning.main}`,
-    backgroundColor: theme.colors.warning.transparent,
+  '& .guide-admonition-icon': { display: 'none' },
 
-    '& .callout-label': {
-      fontSize: theme.typography.body.fontSize,
-      fontWeight: theme.typography.fontWeightBold,
-      color: theme.colors.warning.text,
-      marginBottom: theme.spacing(1),
+  '&[data-guide-admonitions] [data-guide-admonition], & .callout[data-guide-admonition="neutral"]': {
+    display: 'grid',
+    gridTemplateColumns: 'auto minmax(0, 1fr)',
+    columnGap: theme.spacing(1.5),
+    alignItems: 'center',
+    margin: theme.spacing(2, 0),
+    padding: `${theme.spacing(2)} calc(${theme.spacing(2)} - 1px)`,
+    border: '1px solid var(--guide-admonition-border)',
+    borderRadius: theme.shape.radius.lg,
+    color: 'var(--guide-admonition-text)',
+    backgroundColor: theme.flags.visualDesignRefresh
+      ? 'var(--guide-admonition-background)'
+      : theme.colors.background.primary,
+    backgroundImage: theme.flags.visualDesignRefresh
+      ? undefined
+      : 'linear-gradient(var(--guide-admonition-background), var(--guide-admonition-background))',
+
+    '&[data-guide-admonition="info"]': getGuideAdmonitionColors(theme, 'info'),
+    '&[data-guide-admonition="warning"]': getGuideAdmonitionColors(theme, 'warning'),
+    '&[data-guide-admonition="success"]': getGuideAdmonitionColors(theme, 'success'),
+    '&[data-guide-admonition="neutral"]': {
+      '--guide-admonition-border': theme.colors.border.weak,
+      '--guide-admonition-text': theme.colors.text.secondary,
+      backgroundColor: theme.colors.background.secondary,
+      backgroundImage: 'none',
+      display: 'block',
+      padding: theme.spacing(2),
+
+      '& > .callout-content > .callout-label': { color: theme.colors.text.primary },
     },
 
-    '& p:last-child': {
-      marginBottom: 0,
+    '& > .guide-admonition-icon': {
+      display: 'inline-flex',
+      alignSelf: 'start',
+      alignItems: 'center',
+      justifyContent: 'center',
+      width: theme.spacing(4.5),
+      height: theme.spacing(4.5),
+      borderRadius: theme.shape.radius.default,
+      color: 'var(--guide-admonition-icon)',
+      backgroundColor: theme.flags.visualDesignRefresh
+        ? 'color-mix(in srgb, var(--guide-admonition-background) 94%, var(--guide-admonition-icon) 6%)'
+        : undefined,
     },
+
+    '& > :not(.guide-admonition-icon)': { gridColumn: 2 },
+    '& > :is(blockquote, .callout-content)': {
+      font: 'inherit',
+      color: 'inherit',
+      margin: 0,
+      padding: 0,
+      border: 0,
+      background: 'transparent',
+
+      '& > :is(.title, .admonition-title, .callout-label)': {
+        font: 'inherit',
+        fontWeight: theme.typography.fontWeightMedium,
+        color: 'inherit',
+        textTransform: 'none',
+        letterSpacing: 'inherit',
+        margin: theme.spacing(0, 0, 0.5),
+        '&::before': { content: 'none' },
+      },
+
+      '& p': { font: 'inherit', color: 'inherit' },
+      '& > :first-child, & > :is(.title, .admonition-title, .callout-label) + *': { marginTop: 0 },
+      '& > :last-child': { marginBottom: 0 },
+    },
+    [`& > .callout-content > ${guideMarkupBlock}:last-child > :last-child`]: { marginBottom: 0 },
   },
 
   // Grafana Learn journey cover: the published `dl` of duration and level, as one compact row of label/value pairs.
@@ -584,6 +669,26 @@ const getBaseContentStyles = (theme: GrafanaTheme2) => ({
       display: 'inline',
       margin: `0 0 0 ${theme.spacing(0.5)}`,
       color: theme.colors.text.primary,
+    },
+  },
+
+  // Grafana Learn Mermaid diagram: the sanitized SVG sits in a shadow root, with its source collapsed below it.
+  '& figure.mermaid-diagram': {
+    margin: `${theme.spacing(2)} 0`,
+
+    '& .mermaid-diagram-canvas': {
+      overflowX: 'auto',
+      padding: theme.spacing(1),
+      border: `1px solid ${theme.colors.border.weak}`,
+      borderRadius: theme.shape.radius.default,
+      backgroundColor: theme.colors.background.primary,
+    },
+
+    '& .mermaid-diagram-source > summary': {
+      cursor: 'pointer',
+      marginTop: theme.spacing(1),
+      fontSize: theme.typography.size.sm,
+      color: theme.colors.text.secondary,
     },
   },
 
@@ -614,59 +719,37 @@ const getBaseContentStyles = (theme: GrafanaTheme2) => ({
     },
   },
 
-  // Tables
-  '& table': {
-    width: '100%',
-    borderCollapse: 'collapse',
-    fontSize: theme.typography.body.fontSize,
-    lineHeight: 1.5,
-    margin: `${theme.spacing(2)} 0`,
+  '& .guide-table-scroll': {
+    margin: theme.spacing(2, 0),
+    maxWidth: '100%',
+    overflowX: 'auto',
     border: `1px solid ${theme.colors.border.weak}`,
     borderRadius: theme.shape.radius.default,
-    overflow: 'hidden',
 
-    '& thead': {
-      backgroundColor: theme.colors.background.canvas,
-      borderBottom: `2px solid ${theme.colors.border.medium}`,
+    '& > table': {
+      width: '100%',
+      borderCollapse: 'collapse',
+      ...getTypographyVariant(theme, 'base'),
+      color: theme.colors.text.primary,
+      backgroundColor: theme.colors.background.primary,
 
-      '& th': {
-        padding: theme.spacing(1.5),
-        textAlign: 'left',
-        fontWeight: theme.typography.fontWeightBold,
-        color: theme.colors.text.primary,
-        fontSize: theme.typography.body.fontSize,
-        borderRight: `1px solid ${theme.colors.border.weak}`,
-
-        '&:last-child': {
-          borderRight: 'none',
-        },
-      },
-    },
-
-    '& tbody': {
-      '& tr': {
-        borderBottom: `1px solid ${theme.colors.border.weak}`,
-        transition: 'background-color 0.2s ease',
-
-        '&:hover': {
-          backgroundColor: theme.colors.action.hover,
-        },
-
-        '&:last-child': {
-          borderBottom: 'none',
-        },
-      },
-
-      '& td': {
-        padding: theme.spacing(1.5),
+      '& th, & td': {
+        minWidth: theme.spacing(10),
+        padding: theme.spacing(1, 2),
         verticalAlign: 'top',
-        borderRight: `1px solid ${theme.colors.border.weak}`,
-        color: theme.colors.text.primary,
-
-        '&:last-child': {
-          borderRight: 'none',
-        },
+        overflowWrap: 'anywhere',
       },
+
+      '& thead': {
+        backgroundColor: theme.colors.background.secondary,
+        borderBottom: `1px solid ${theme.colors.border.weak}`,
+
+        '& th': { fontWeight: theme.typography.fontWeightMedium },
+        '& th:not([align])': { textAlign: 'start' },
+      },
+
+      '& tbody tr:not(:last-child)': { borderBottom: `1px solid ${theme.colors.border.weak}` },
+      '& tbody tr:hover': { backgroundColor: theme.colors.action.hover },
     },
   },
 
@@ -674,14 +757,14 @@ const getBaseContentStyles = (theme: GrafanaTheme2) => ({
   '& .journey-collapse': {
     margin: `${theme.spacing(2)} 0`,
     border: `1px solid ${theme.colors.border.weak}`,
-    borderRadius: theme.shape.radius.default,
+    borderRadius: theme.shape.radius.lg,
     overflow: 'hidden',
   },
 
   '& .journey-collapse-trigger': {
     width: '100%',
-    padding: theme.spacing(1.5),
-    backgroundColor: theme.colors.background.canvas,
+    padding: theme.spacing(1.5, 2),
+    backgroundColor: theme.colors.background.primary,
     border: 'none',
     cursor: 'pointer',
     display: 'flex',
@@ -698,19 +781,20 @@ const getBaseContentStyles = (theme: GrafanaTheme2) => ({
   },
 
   '& .journey-collapse-icon': {
-    transition: 'transform 0.2s ease',
     color: theme.colors.text.secondary,
-    fontSize: '12px',
-
-    '&.collapsed': {
-      transform: 'rotate(-90deg)',
-    },
+    flexShrink: 0,
   },
 
   '& .journey-collapse-content': {
     padding: theme.spacing(2),
-    backgroundColor: theme.colors.background.primary,
     borderTop: `1px solid ${theme.colors.border.weak}`,
+
+    '& > :first-child, & > :is(.markdown-block, .html-block):first-child > :first-child': {
+      marginTop: 0,
+    },
+    '& > :last-child, & > :is(.markdown-block, .html-block):last-child > :last-child': {
+      marginBottom: 0,
+    },
   },
 
   '& .expandable-table': {
@@ -817,7 +901,7 @@ const getBaseContentStyles = (theme: GrafanaTheme2) => ({
 });
 
 // Journey-specific styles and overrides
-const getJourneySpecificStyles = (theme: GrafanaTheme2) => ({
+const getJourneySpecificStyles = (theme: GrafanaTheme2): CSSObject => ({
   // Journey-specific image handling with content-image class
   '& img.content-image': {
     maxWidth: '100%',
@@ -827,12 +911,10 @@ const getJourneySpecificStyles = (theme: GrafanaTheme2) => ({
     margin: `${theme.spacing(2)} auto`,
     display: 'block',
     boxShadow: theme.shadows.z1,
-    transition: 'all 0.2s ease',
+    transition: 'border-color 0.2s ease',
     cursor: 'zoom-in',
 
     '&:hover': {
-      boxShadow: theme.shadows.z2,
-      transform: 'scale(1.02)',
       borderColor: theme.colors.primary.main,
     },
 
@@ -852,7 +934,6 @@ const getJourneySpecificStyles = (theme: GrafanaTheme2) => ({
     '&.journey-conclusion-header': {
       cursor: 'default',
       '&:hover': {
-        transform: 'none',
         borderColor: theme.colors.border.weak,
       },
     },
@@ -1094,8 +1175,8 @@ const getJourneySpecificStyles = (theme: GrafanaTheme2) => ({
     fontSize: theme.typography.body.fontSize,
   },
 
-  // Orange outline list styling (from learning journeys)
-  '& .orange-outline-list': {
+  // The full-page cover can apply these styles inside a Details article.
+  '&:where([data-journey-cover-page], [data-journey-cover-page] *) .orange-outline-list': {
     borderRadius: '12px',
     border: '2px solid #ff671d',
     padding: theme.spacing(1.5),
@@ -1279,7 +1360,7 @@ const getJourneySpecificStyles = (theme: GrafanaTheme2) => ({
 });
 
 // Docs-specific styles and overrides
-const getDocsSpecificStyles = (theme: GrafanaTheme2) => ({
+const getDocsSpecificStyles = (theme: GrafanaTheme2): CSSObject => ({
   // Docs uses generic img selector instead of img.content-image
   '& img': {
     maxWidth: '100%',
@@ -1287,8 +1368,6 @@ const getDocsSpecificStyles = (theme: GrafanaTheme2) => ({
     display: 'block',
 
     '&:hover': {
-      boxShadow: theme.shadows.z2,
-      transform: 'scale(1.02)',
       borderColor: theme.colors.primary.main,
     },
 
@@ -1361,7 +1440,7 @@ const getDocsSpecificStyles = (theme: GrafanaTheme2) => ({
 });
 
 // Shared utility/promotional styles (used by both)
-const getSharedUtilityStyles = (theme: GrafanaTheme2) => ({
+const getSharedUtilityStyles = (theme: GrafanaTheme2): CSSObject => ({
   // Card-based content grids
   '& .card-content-grid': {
     display: 'grid',
@@ -1570,15 +1649,84 @@ const getSharedUtilityStyles = (theme: GrafanaTheme2) => ({
   },
 });
 
-// Main export functions that combine base + specific styles
-export const journeyContentHtml = (theme: GrafanaTheme2) => css`
-  ${css(getBaseContentStyles(theme) as any)}
-  ${css(getJourneySpecificStyles(theme) as any)}
-  ${css(getSharedUtilityStyles(theme) as any)}
-`;
+const getLessonContentStyles = (theme: GrafanaTheme2) => ({
+  '&[data-guide-content-root]:where(:not([data-journey-cover-page])) [data-guide-article]': {
+    '& h1': { ...getTypographyVariant(theme, 'xxl') },
+    '& h2': { ...getTypographyVariant(theme, 'xl') },
+    '& h3': { ...getTypographyVariant(theme, 'lg') },
+    [`& ${guideHeading}`]: {
+      marginBottom: theme.spacing(1.5),
+    },
+    [`& ${headingWithParagraph},
+      & > .orange-outline-list:where(${followedByParagraph}) .icon-heading h2`]: {
+      marginBottom: theme.spacing(1),
+    },
+    '& .journey-quiz': {
+      margin: `${theme.spacing(2)} 0`,
+    },
+    [`& > ${guideBodyBlock}, & > :where(${guideMarkupBlock}) > ${guideBodyBlock}`]: {
+      marginTop: 0,
+      marginBottom: theme.spacing(2),
+    },
+    [`& > ${guideComponent}:where(${followedByComponent}),
+      & > :where(${guideMarkupBlock}) > ${guideComponent}:where(${followedByComponent}),
+      & > :where(${guideMarkupBlock}${followedByComponent}) > ${guideComponent}:where(:last-child)`]: {
+      marginBottom: theme.spacing(3),
+    },
+    [`& > :is(iframe, video), & > ${guideMarkupBlock} > :is(iframe, video)`]: { display: 'block' },
+    [`& p${followedByList}, & ${guideMarkupBlock}${followedByList} > p:last-child`]: {
+      marginBottom: theme.spacing(1),
+    },
+    [`& .journey-quiz:where(${followedByReveal}, ${guideMarkupBlock}${followedByReveal} > :last-child)`]: {
+      marginBottom: theme.spacing(1.5),
+    },
+    '& .journey-quiz + .journey-collapse': { marginTop: theme.spacing(1.5) },
+    '& .journey-quiz + .journey-collapse + .journey-quiz': { marginTop: theme.spacing(4) },
+    [`& > *, & > ${guideMarkupBlock} > *`]: {
+      [nextGuideHeading]: {
+        marginTop: theme.spacing(7),
+        '&[data-guide-subheading]': { marginTop: theme.spacing(5) },
+      },
+    },
+    [`& :is(${guideHeading}, .orange-outline-list:has(> .icon-heading:only-child h2),
+      ${guideMarkupBlock}:has(> ${guideHeading}:last-child))`]: {
+      [nextGuideHeading]: {
+        marginTop: theme.spacing(3),
+      },
+    },
+    [`& > hr, & > ${guideMarkupBlock} > hr`]: {
+      margin: theme.spacing(3, 0),
+    },
+    [`& > hr, & > ${guideMarkupBlock} > hr, & > ${guideMarkupBlock}:has(> hr:last-child)`]: {
+      [nextGuideHeading]: {
+        marginTop: 0,
+        '&[data-guide-subheading]': { marginTop: 0 },
+      },
+    },
+    [`& > ${dividerLeadIn}${followedByDivider},
+      & > ${guideMarkupBlock} > ${dividerLeadIn}${followedByDivider},
+      & > ${guideMarkupBlock}${followedByDivider} > ${dividerLeadIn}:last-child`]: {
+      marginBottom: 0,
+      '&:is(ul, ol) > li:last-child': { marginBottom: 0 },
+    },
+    '& :is(ul, ol):not(.interactive-section-content) > li:not(:last-child)': {
+      marginBottom: theme.spacing(0.5),
+    },
+    '& :is(ul, ol) > li > p:last-child': {
+      marginBottom: 0,
+    },
+  },
+});
 
-export const docsContentHtml = (theme: GrafanaTheme2) => css`
-  ${css(getBaseContentStyles(theme) as any)}
-  ${css(getDocsSpecificStyles(theme) as any)}
-  ${css(getSharedUtilityStyles(theme) as any)}
-`;
+export const getContentHtmlClass = (theme: GrafanaTheme2, kind: 'journey' | 'docs') =>
+  css(
+    getBaseContentStyles(theme),
+    kind === 'journey' ? getJourneySpecificStyles(theme) : getDocsSpecificStyles(theme),
+    getSharedUtilityStyles(theme)
+  );
+
+export const journeyContentHtml = (theme: GrafanaTheme2) =>
+  `${getContentHtmlClass(theme, 'journey')} ${css(getLessonContentStyles(theme))}`;
+
+export const docsContentHtml = (theme: GrafanaTheme2) =>
+  `${getContentHtmlClass(theme, 'docs')} ${css(getLessonContentStyles(theme))}`;

@@ -49,6 +49,7 @@
     "giveFeedback": "フィードバックを送信",
     "interactiveJourney": "インタラクティブジャーニー",
     "learningJourney": "学習ジャーニー",
+    "learningPathNavigation": "学習パスのナビゲーション",
     "loading": "読み込み中...",
     "menuAriaLabel": "その他のオプション",
     "menuTooltip": "その他のオプション",
@@ -110,6 +111,7 @@
     "title": ""
   },
   "learnJourney": {
+    "diagramSource": "",
     "sectionFallbackTitle": "",
     "stepFallbackTitle": ""
   },
