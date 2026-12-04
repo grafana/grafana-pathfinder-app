@@ -23,7 +23,6 @@ const UNDESCRIBED_ESLINT_DISABLE_BASELINE = new Set([
   'src/components/docs-panel/hooks/useTabRestoration.ts::react-hooks/exhaustive-deps#1',
   'src/components/docs-panel/hooks/useSessionJoinUrlCheck.ts::react-hooks/exhaustive-deps#1',
   'src/components/content-renderer/content-renderer.tsx::react-hooks/exhaustive-deps#1',
-  'src/components/content-renderer/content-renderer.tsx::react-hooks/exhaustive-deps#2',
   'src/package-engine/recommender-resolver.test.ts::@typescript-eslint/no-namespace#1',
   'src/components/interactive-tutorial/interactive-step.tsx::react-hooks/exhaustive-deps#1',
   'src/components/interactive-tutorial/interactive-step.tsx::react-hooks/exhaustive-deps#2',

@@ -10,6 +10,10 @@ const fallbackVariants = {
   sm: 'bodySmall',
 } as const;
 
+export function getTypographyVariantName<Size extends keyof typeof fallbackVariants>(theme: GrafanaTheme2, size: Size) {
+  return theme.typography[size] ? size : fallbackVariants[size];
+}
+
 export function getTypographyVariant(theme: GrafanaTheme2, size: keyof typeof fallbackVariants) {
-  return theme.typography[size] ?? theme.typography[fallbackVariants[size]];
+  return theme.typography[getTypographyVariantName(theme, size)];
 }

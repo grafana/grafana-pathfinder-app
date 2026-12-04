@@ -269,7 +269,7 @@ The course/learning-path cover page exposes stable testids for its hero and tabl
 
 - **`learning-paths-cover-hero`** (`testIds.learningPaths.coverHero`): the cover page's hero section boundary (title, description, module count, duration, badge preview).
 - **`learning-paths-toc`** (`testIds.learningPaths.tableOfContents`): the table of contents boundary, and the element that carries the path progress attribute below.
-- **`learning-paths-toc-cta`** (`testIds.learningPaths.tableOfContentsCta`): the table of contents' get-started/resume action.
+- **`learning-paths-toc-cta`** (`testIds.learningPaths.tableOfContentsCta`): the **Get started** or **Resume** action. Use it to enter the path from the cover.
 
 A cover-page layout or selector refactor must preserve these values or update the E2E selectors and this document in the same change.
 
@@ -285,9 +285,14 @@ The attribute exists because the progress ring beside it is hidden at 0%, and 0%
 
 It used to be absent until the cover page's own `progressLoaded` state — tracking an async read of stored milestone progress — resolved. That async read is gone: `journeyProgressFromMilestones` and `journeyMilestonePercentages` now read the consolidated store synchronously, so the rendered value is correct at first paint and the attribute is emitted unconditionally. A test still waits for the table-of-contents root to attach before reading the attribute; there is no separate "not loaded yet" window to wait out.
 
-The guide-level percentage is exposed by the sticky progress bar:
+The guide progress bar displays progress in the active reader:
 
-- **`guide-progress-percentage`** (`testIds.guideProgress.percentage`): the guide's integer percentage, including a stored completion mark. It appears after the bar resolves the current content key following layout effects and a guide index is available. Journey cover pages and content without a guide index have no bar. Wait for this locator to be visible before reading it; the footer's readiness does not control the bar.
+- **`guide-progress-bar`** (`testIds.guideProgress.bar`) exposes guide completion on a 0–100 scale once the guide index has completable blocks.
+- **`guide-progress-percentage`** (`testIds.guideProgress.percentage`) displays the same guide-completion percentage as the bar. This is the percentage supplied by the completion store to My learning.
+
+Use `storedGuidePercentage` from `tests/helpers/completion.helpers.ts` to assert the saved completion percentage for a specific guide or milestone. The path reader shows path progress in the lesson toolbar, and the cover exposes the path's rolled-up percentage separately.
+
+The block editor preview keeps completion in memory. A preview without runnable steps may have no progress bar. The choice-driven preview test reads guide percentages from the preview's `pathfinder:progress` events.
 
 The Mark complete footer has a separate interaction-readiness gate:
 
@@ -304,9 +309,11 @@ Milestone navigation is addressed by testid rather than by the buttons' translat
 - **`docs-panel-next-milestone-button`** (`testIds.docsPanel.nextMilestoneButton`): advance to the next milestone.
 - **`docs-panel-previous-milestone-button`** (`testIds.docsPanel.previousMilestoneButton`): return to the previous milestone, and from milestone 1 to the cover page.
 
-Both are disabled at the ends of the path, which is how a test knows it has walked the whole of it. The loading-state toolbar renders the same two controls without testids: they are permanently disabled placeholders, so a test never has a reason to address them.
+Next is disabled on the last lesson. Previous on the first lesson returns to the cover. A lesson loading state may show disabled placeholders without test IDs.
 
 The source-level tripwire for the two testids lives in `src/components/docs-panel/docs-panel.contract.test.tsx`.
+
+To reset a standalone guide with progress, open **More actions** (`testIds.docsPanel.milestoneMoreActionsButton`), then select **Reset guide** (`testIds.docsPanel.resetGuideButton`).
 
 ---
 

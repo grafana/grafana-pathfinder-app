@@ -19,13 +19,25 @@ import {
   type LearningJourneyMilestoneToolbarProps,
 } from './LearningJourneyMilestoneToolbar';
 import { testIds } from '../../../constants/testIds';
+import type { Milestone } from '../../../types/content.types';
 import type { LearningJourneyTab } from '../../../types/content-panel.types';
 import type { DocsPanelModelOperations } from '../types';
 
 jest.mock('@grafana/runtime', () => ({ config: { appSubUrl: '' } }));
 
+jest.mock('@grafana/i18n', () => {
+  const actual = jest.requireActual('@grafana/i18n');
+  const french = jest.requireActual('../../../locales/fr-FR/grafana-pathfinder-app.json');
+  return {
+    ...actual,
+    t: (key: string, ...args: unknown[]) =>
+      key === 'docsPanel.learningPathNavigation' ? french.docsPanel.learningPathNavigation : actual.t(key, ...args),
+  };
+});
+
+let mockEnableTwoTabController = true;
 jest.mock('../../../hooks', () => ({
-  usePathfinderPluginConfig: () => ({ config: { enableTwoTabController: true } }),
+  usePathfinderPluginConfig: () => ({ config: { enableTwoTabController: mockEnableTwoTabController } }),
 }));
 
 const reportAppInteractionMock = jest.fn();
@@ -90,29 +102,30 @@ jest.mock('@grafana/ui', () => {
       const ariaLabel = rest['aria-label'] || tooltip;
       return Real.createElement(
         'button',
-        { onClick, disabled, 'aria-label': ariaLabel, className: rest.className, name },
+        {
+          onClick,
+          disabled,
+          'aria-label': ariaLabel,
+          'aria-disabled': rest['aria-disabled'],
+          'data-testid': rest['data-testid'],
+          name,
+        },
         name
       );
     },
-    Button: ({ children, icon, tooltip, onClick, disabled, ...rest }: any) => {
-      const ariaLabel = rest['aria-label'] || tooltip;
-      return Real.createElement(
-        'button',
-        { onClick, disabled, 'aria-label': ariaLabel, 'data-testid': rest['data-testid'] },
-        children ?? icon
-      );
-    },
+    Tooltip: ({ children }: React.PropsWithChildren) => children,
     // Renders the overlay inline alongside the trigger — these tests assert
     // menu contents/behavior directly, not open/close interaction mechanics.
     Dropdown: ({ children, overlay }: any) => Real.createElement(Real.Fragment, null, children, overlay),
     Menu,
+    Text: ({ children, element = 'span', variant }: any) =>
+      Real.createElement(element, { 'data-variant': variant }, children),
+    useTheme2: () => ({ typography: { base: {}, sm: {}, body: {}, bodySmall: {} } }),
     useStyles2: () => ({
       milestoneProgress: 'milestoneProgress',
       progressInfo: 'progressInfo',
       progressHeader: 'progressHeader',
       titleBlock: 'titleBlock',
-      milestoneTitle: 'milestoneTitle',
-      milestoneSubtitle: 'milestoneSubtitle',
       progressSegments: 'progressSegments',
       progressSegment: 'progressSegment',
     }),
@@ -181,7 +194,10 @@ function renderToolbar(props: Partial<LearningJourneyMilestoneToolbarProps> = {}
 
 beforeEach(() => {
   jest.clearAllMocks();
-  journeyMilestonePercentagesMock.mockReturnValue([]);
+  mockEnableTwoTabController = true;
+  journeyMilestonePercentagesMock.mockImplementation((_: string, milestones: Milestone[]) =>
+    milestones.filter(({ isLocked }) => !isLocked).map((milestone) => ({ milestone, percent: 0 }))
+  );
   usePanelModeControlsMock.mockReturnValue({
     panelMode: 'sidebar',
     handleTogglePanelMode: jest.fn(),
@@ -214,17 +230,56 @@ describe('LearningJourneyMilestoneToolbar', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('renders the title and the milestone label with current/total counts', () => {
+  it('uses the translated accessible label for lesson navigation', () => {
     renderToolbar();
-    expect(screen.getByTitle('My journey')).toBeInTheDocument();
-    expect(screen.getByText('Milestone 1 of 3')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Navigation du parcours d’apprentissage' })).toBeInTheDocument();
   });
 
-  it('renders the introduction label when currentMilestone === 0', () => {
+  it('renders the current lesson title and completed count', () => {
+    renderToolbar();
+    expect(screen.getByText('m1')).toHaveAttribute('data-variant', 'base');
+    expect(screen.getByText('0 of 3 completed')).toHaveAttribute('data-variant', 'sm');
+    expect(screen.getByRole('progressbar', { name: 'Learning path' })).toHaveAttribute(
+      'aria-valuetext',
+      '0 of 3 completed'
+    );
+  });
+
+  it('uses the toolbar title as the page heading for native JSON lessons', () => {
+    const tab = makeJourneyTab();
+    renderToolbar({ activeTab: { ...tab, content: { ...tab.content!, isNativeJson: true } } });
+    expect(screen.getByRole('heading', { level: 1, name: 'm1' })).toBeInTheDocument();
+  });
+
+  it.each(['fullscreen', 'sidebar', 'floating'] as const)(
+    'places the completion count after the bar in %s',
+    (surface) => {
+      renderToolbar({ surface });
+      const progressBar = screen.getByRole('progressbar', { name: 'Learning path' });
+      expect(progressBar.nextElementSibling).toHaveTextContent('0 of 3 completed');
+    }
+  );
+
+  it('shows the path completion count on the introduction and leaves the bar to the outline', () => {
     const tab = makeJourneyTab();
     (tab.content as any).metadata.learningJourney.currentMilestone = 0;
     renderToolbar({ activeTab: tab });
-    expect(screen.getByText('Introduction (3 milestones)')).toBeInTheDocument();
+    expect(screen.getByText('0 of 3 completed')).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Previous milestone')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Next milestone')).not.toBeInTheDocument();
+  });
+
+  it('keeps the sidebar menu when the overview owns the course title and progress', () => {
+    const tab = makeJourneyTab();
+    tab.content!.metadata.learningJourney!.currentMilestone = 0;
+    renderToolbar({ actionsOnly: true, activeTab: tab });
+
+    expect(screen.queryByLabelText('Previous milestone')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Next milestone')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('More actions')).toBeInTheDocument();
+    expect(screen.queryByText(tab.title)).not.toBeInTheDocument();
+    expect(screen.queryByText('0 of 3 completed')).not.toBeInTheDocument();
   });
 
   it('fires panel.navigateToPreviousMilestone on the back arrow', () => {
@@ -239,11 +294,18 @@ describe('LearningJourneyMilestoneToolbar', () => {
     expect((panel as any).navigateToNextMilestone).toHaveBeenCalledTimes(1);
   });
 
-  it('disables the back arrow when canNavigatePrevious returns false', () => {
+  it.each(['Previous', 'Next'] as const)('keeps the unavailable %s arrow focusable without navigating', (direction) => {
     const panel = makePanel();
-    (panel as any).canNavigatePrevious = jest.fn(() => false);
+    panel[`canNavigate${direction}`].mockReturnValue(false);
     renderToolbar({ panel });
-    expect(screen.getByLabelText('Previous milestone')).toBeDisabled();
+
+    const arrow = screen.getByRole('button', { name: `${direction} milestone` });
+    expect(arrow).toHaveAttribute('aria-disabled', 'true');
+    arrow.focus();
+    expect(arrow).toHaveFocus();
+    fireEvent.click(arrow);
+    expect(panel[`navigateTo${direction}Milestone`]).not.toHaveBeenCalled();
+    expect(reportAppInteractionMock).not.toHaveBeenCalled();
   });
 
   // Decision 6 (docs/design/COMPLETION-MODEL.md): navigation earns no
@@ -264,10 +326,35 @@ describe('LearningJourneyMilestoneToolbar', () => {
   });
 
   describe('kebab menu', () => {
-    it('hides the whole kebab in compact mode', () => {
-      renderToolbar({ compact: true, hasInteractiveProgress: true });
+    it('keeps the original learning-path controls in the popout', () => {
+      renderToolbar({ surface: 'floating', hasInteractiveProgress: true });
+      expect(screen.getByLabelText('Previous milestone')).toBeInTheDocument();
+      expect(screen.getByLabelText('Next milestone')).toBeInTheDocument();
       expect(screen.queryByLabelText('More actions')).not.toBeInTheDocument();
-      expect(screen.queryByLabelText('Reset guide')).not.toBeInTheDocument();
+    });
+
+    it('keeps course actions in the popout overview menu and leaves panel controls to the header', () => {
+      usePanelModeControlsMock.mockReturnValue({ panelMode: 'floating' });
+      const tab = makeJourneyTab();
+      tab.content!.metadata.learningJourney!.currentMilestone = 0;
+      renderToolbar({ activeTab: tab, surface: 'floating', actionsOnly: true, hasInteractiveProgress: true });
+
+      expect(screen.getByLabelText('More actions')).toBeInTheDocument();
+      expect(screen.getByLabelText('Open')).toBeInTheDocument();
+      expect(screen.getByLabelText('Open in interactive window')).toBeInTheDocument();
+      expect(screen.getByLabelText('Reset guide')).toBeInTheDocument();
+      expect(screen.queryByTestId(testIds.docsPanel.popOutButton)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(testIds.docsPanel.fullScreenButton)).not.toBeInTheDocument();
+    });
+
+    it('hides the popout overview menu when there are no course actions', () => {
+      mockEnableTwoTabController = false;
+      const tab = makeJourneyTab();
+      tab.content!.metadata.learningJourney!.currentMilestone = 0;
+      tab.content!.metadata.repository = 'app-platform';
+      renderToolbar({ activeTab: tab, surface: 'floating', actionsOnly: true });
+
+      expect(screen.queryByLabelText('More actions')).not.toBeInTheDocument();
     });
 
     it('renders Open when an external URL is resolvable', () => {
@@ -383,6 +470,7 @@ describe('LearningJourneyMilestoneToolbar', () => {
 
       // Milestone 1 was paged past with nothing completed, so it stays unfilled.
       expect(segmentStates(container)).toEqual(['upcoming', 'current', 'upcoming']);
+      expect(screen.getByText('0 of 3 completed')).toBeInTheDocument();
     });
 
     it('fills every completed milestone, wherever the reader currently is', () => {
@@ -393,6 +481,18 @@ describe('LearningJourneyMilestoneToolbar', () => {
       const { container } = renderToolbar({ activeTab: tab });
 
       expect(segmentStates(container)).toEqual(['done', 'current', 'done']);
+      expect(screen.getByText('2 of 3 completed')).toBeInTheDocument();
+    });
+
+    it('counts only published lessons, even when their positions have gaps', () => {
+      const tab = makeJourneyTab();
+      (tab.content as any).metadata.learningJourney.milestones[1].isLocked = true;
+      (tab.content as any).metadata.learningJourney.currentMilestone = 3;
+
+      const { container } = renderToolbar({ activeTab: tab });
+
+      expect(segmentStates(container)).toEqual(['upcoming', 'current']);
+      expect(screen.getByText('0 of 2 completed')).toBeInTheDocument();
     });
 
     it('leaves a partially progressed milestone unfilled', () => {
@@ -451,7 +551,8 @@ describe('LearningJourneyMilestoneToolbar', () => {
 
     it('renders the toolbar for a track-only guide, scoped to the track sequence', () => {
       renderToolbar({ activeTab: makeTrackOnlyTab() });
-      expect(screen.getByText('Milestone 1 of 2')).toBeInTheDocument();
+      expect(screen.getByText('t1')).toBeInTheDocument();
+      expect(screen.getByText('0 of 2 completed')).toBeInTheDocument();
     });
 
     it('keys the progress calculation off trackMemberBaseUrl for a track-only guide', () => {
@@ -488,7 +589,8 @@ describe('LearningJourneyMilestoneToolbar', () => {
       // The base learningJourney fixture (makeJourneyTab) says this guide is
       // milestone 1 of 3 in Foundations — the track view must win instead.
       renderToolbar({ activeTab: tab });
-      expect(screen.getByText('Milestone 2 of 2')).toBeInTheDocument();
+      expect(screen.getByText('b2')).toBeInTheDocument();
+      expect(screen.getByText('0 of 2 completed')).toBeInTheDocument();
     });
 
     it('fires the real analytics payload (not just the label) when Next is clicked on a track-only guide', () => {
@@ -533,9 +635,7 @@ describe('LearningJourneyMilestoneToolbar', () => {
   //
   // The arrow-click events log the milestone the user is heading TO, not the
   // one they clicked from. For a 6-milestone journey, a forward click from M5
-  // logs `current_milestone: 6` — so the analytics agrees with the toolbar's
-  // "Milestone 6 of 6" on the end milestone (the previous origin semantic
-  // topped out at `N - 1` and never surfaced the end-milestone landing).
+  // logs `current_milestone: 6`, capturing arrivals at the end milestone.
   describe('milestone arrow click analytics', () => {
     it('forward click logs the destination milestone (current + 1), not the origin', () => {
       // currentMilestone = 1, totalMilestones = 3 → forward click should log 2.

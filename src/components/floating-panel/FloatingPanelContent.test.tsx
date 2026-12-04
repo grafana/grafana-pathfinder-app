@@ -23,6 +23,8 @@ import { FloatingPanelContent } from './FloatingPanelContent';
 jest.mock('../../docs-retrieval', () => ({
   resolveActiveMilestoneSequence: jest.requireActual('../../docs-retrieval/active-milestone-sequence')
     .resolveActiveMilestoneSequence,
+  resolveActiveMilestoneToolbarContext: jest.requireActual('../../docs-retrieval/active-milestone-sequence')
+    .resolveActiveMilestoneToolbarContext,
   isJourneyCoverPage: (content: RawContent) =>
     content.type === 'learning-journey' && content.metadata.learningJourney?.currentMilestone === 0,
 }));
@@ -66,6 +68,8 @@ jest.mock('../content-renderer/content-renderer', () => ({
 
 jest.mock('../../hooks', () => ({
   usePublishSurfaceContentKey: jest.fn(),
+  useDocumentStepProgressFromEvents: () => undefined,
+  usePathfinderPluginConfig: () => ({ config: {} }),
 }));
 
 jest.mock('../docs-panel/link-handler.hook', () => ({
@@ -496,7 +500,11 @@ describe('FloatingPanelContent progress bar visibility (cold open)', () => {
     expect(screen.queryByTestId('guide-progress-bar')).not.toBeInTheDocument();
 
     // Simulate ContentRenderer publishing the index in its passive effect
-    mockGuideIndex = { contentKey: 'guide-key', index: {}, denominatorSource: 'live-pre-inlining' };
+    mockGuideIndex = {
+      contentKey: 'guide-key',
+      index: { completableBlockCount: 1 },
+      denominatorSource: 'live-pre-inlining',
+    };
 
     // Notify publication subscribers (triggers re-render)
     act(() => {

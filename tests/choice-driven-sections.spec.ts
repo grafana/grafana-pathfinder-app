@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { test, expect } from './fixtures';
 import { openBlockEditor, clearBlockEditorState } from './helpers/block-editor.helpers';
 import { testIds } from '../src/constants/testIds';
+import { PROGRESS_EVENT, type ProgressEventDetail } from '../src/global-state/progress-events';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -70,6 +71,19 @@ test('shows all eight selection combinations and preserves section completion wh
     .getByTestId(testIds.blockEditor.viewModeToggle)
     .getByRole('radio', { name: 'Preview', exact: true })
     .check();
+  let previewPercentage = 0;
+  await page.exposeFunction('recordPreviewPercentage', (percentage: number) => {
+    previewPercentage = percentage;
+  });
+  await page.evaluate((eventName) => {
+    const previewWindow = window as Window & { recordPreviewPercentage: (percentage: number) => Promise<void> };
+    previewWindow.addEventListener(eventName, (event) => {
+      const detail = (event as CustomEvent<ProgressEventDetail>).detail;
+      if (detail.kind === 'guide' && detail.contentKey === 'block-editor://preview/choice-driven-signals') {
+        void previewWindow.recordPreviewPercentage(detail.percentage);
+      }
+    });
+  }, PROGRESS_EVENT);
   const group = page.getByRole('group', { name: 'Which signals do you want to configure?' });
   const names = ['Metrics', 'Logs', 'Traces'];
   for (let mask = 0; mask < 8; mask++) {
@@ -97,10 +111,18 @@ test('shows all eight selection combinations and preserves section completion wh
     .getByTestId(testIds.interactive.section('section-logs'))
     .getByRole('button', { name: 'Mark section as complete', exact: true })
     .click();
-  await expect(page.getByTestId(testIds.guideProgress.percentage)).toContainText('100%');
+  await expect.poll(() => previewPercentage).toBe(100);
   await group.getByText('Traces', { exact: true }).click();
-  await expect(page.getByTestId(testIds.guideProgress.percentage)).not.toContainText('100%');
+  await expect.poll(() => previewPercentage).toBeLessThan(100);
   await group.getByText('Logs', { exact: true }).click();
   await group.getByText('Logs', { exact: true }).click();
-  await expect(page.getByTestId(testIds.interactive.section('section-logs'))).toHaveClass(/completed/);
+  const logsSection = page.getByTestId(testIds.interactive.section('section-logs'));
+  await expect(logsSection).toHaveClass(/completed/);
+
+  const logsHeader = logsSection.getByRole('button', { name: 'Configure logs', exact: true });
+  await expect(logsHeader).toHaveAttribute('aria-expanded', 'true');
+  await logsHeader.press('Space');
+  await expect(logsHeader).toHaveAttribute('aria-expanded', 'false');
+  await logsHeader.press('Enter');
+  await expect(logsHeader).toHaveAttribute('aria-expanded', 'true');
 });

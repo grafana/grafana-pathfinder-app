@@ -395,15 +395,10 @@ export async function pathPercentage(page: Page): Promise<number> {
   return Number(raw);
 }
 
-/** Retains the footer readiness gate for callers that interact with Mark complete next. */
-export async function footerPercentage(page: Page): Promise<number> {
+/** Read saved guide completion once the reader has hydrated its stored progress. */
+export async function storedGuidePercentage(page: Page, contentUrl: string): Promise<number> {
   await waitForFooterHydrated(page);
-  const text = await page.getByTestId(testIds.guideProgress.percentage).first().innerText();
-  const match = /(\d+)%/.exec(text);
-  if (!match) {
-    throw new Error(`Guide progress bar reported no percentage: ${JSON.stringify(text)}`);
-  }
-  return Number(match[1]);
+  return (await readStoredProgress(page)).interactiveCompletion[contentUrl] ?? 0;
 }
 
 /** Wait until Mark complete can act on the stored mark. */

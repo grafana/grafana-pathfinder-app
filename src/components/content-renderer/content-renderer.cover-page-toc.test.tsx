@@ -8,6 +8,7 @@ import { testIds } from '../../constants/testIds';
 import { StorageEvents } from '../../lib/event-names';
 import { learningProgressStorage } from '../../lib/user-storage';
 import { ContentRenderer } from './content-renderer';
+import { docsContentHtml, journeyContentHtml } from '../../styles/content-html.styles';
 import { UNTRACKED_COMPLETION } from '../../test-utils/content-renderer-completion';
 
 jest.mock('@grafana/i18n', () => ({
@@ -51,6 +52,333 @@ function makeContent(overrides: Partial<RawContent> = {}): RawContent {
 }
 
 describe('ContentRenderer cover-page table of contents', () => {
+  it('applies the heading scale and reading gaps inside a lesson article', () => {
+    const cover = makeContent();
+    const theme = createTheme();
+    const content = makeContent({
+      content: `
+        <div class="orange-outline-list"><div class="icon-heading"><h2>Objective</h2></div></div>
+        <p>First paragraph</p>
+        <p>Second paragraph</p>
+        <div class="markdown-block"><p>Third paragraph</p></div>
+        <p>Fourth paragraph</p>
+        <div class="orange-outline-list"><div class="icon-heading"><h2>Introduction</h2></div></div>
+        <p>List lead-in</p>
+        <ul><li>First bullet</li><li>Second bullet</li></ul>
+        <ol><li>First numbered item</li><li>Second numbered item</li></ol>
+        <h2>More detail</h2>
+        <h3>Example</h3>
+        <p>First subsection body</p>
+        <h3>Second example</h3>
+        <p>Second subsection body</p>
+        <div class="markdown-block"><h3>Wrapped example</h3><p>Wrapped subsection body</p></div>
+        <div class="html-block"><h2>HTML section</h2><p>HTML section body</p></div>
+        <h2>Markdown group</h2>
+        <div class="markdown-block"><h3>First in Markdown group</h3><p>Subsection body</p></div>
+        <div class="markdown-block"><p>Previous section body</p><h2>HTML group</h2></div>
+        <div class="html-block"><h3>First in HTML group</h3><p>Subsection body</p></div>
+        <h1>Summary</h1>
+        <h2>Key takeaways</h2><p>Start with a signal you can observe.</p>
+        <h4>Learn more</h4>
+        <h4>Further reading</h4>
+      `,
+      metadata: {
+        ...cover.metadata,
+        learningJourney: { ...cover.metadata.learningJourney!, currentMilestone: 1 },
+      },
+    });
+
+    render(
+      <ContentRenderer className={journeyContentHtml(theme)} completion={UNTRACKED_COMPLETION} content={content} />
+    );
+
+    const objective = screen.getByRole('heading', { name: 'Objective' });
+    const introduction = screen.getByRole('heading', { name: 'Introduction' });
+    const moreDetail = screen.getByRole('heading', { name: 'More detail', level: 2 });
+    const summary = screen.getByRole('heading', { name: 'Summary', level: 1 });
+    const example = screen.getByRole('heading', { name: 'Example', level: 3 });
+    const secondExample = screen.getByRole('heading', { name: 'Second example', level: 3 });
+    const wrappedExample = screen.getByRole('heading', { name: 'Wrapped example', level: 3 });
+    const takeaways = screen.getByRole('heading', { name: 'Key takeaways' });
+    expect(getComputedStyle(summary).fontSize).toBe(theme.typography.xxl.fontSize);
+    expect(getComputedStyle(summary).marginTop).toBe(theme.spacing(7));
+    expect(getComputedStyle(takeaways).marginTop).toBe(theme.spacing(3));
+    expect(getComputedStyle(takeaways).marginBottom).toBe(theme.spacing(1));
+    expect(getComputedStyle(screen.getByRole('heading', { name: 'Learn more' })).marginTop).toBe(theme.spacing(5));
+    expect(getComputedStyle(screen.getByRole('heading', { name: 'Further reading' })).marginTop).toBe(theme.spacing(3));
+    expect(getComputedStyle(objective).fontSize).toBe(theme.typography.xl.fontSize);
+    expect(getComputedStyle(example).fontSize).toBe(theme.typography.lg.fontSize);
+    expect(getComputedStyle(example).marginTop).toBe(theme.spacing(3));
+    expect(getComputedStyle(secondExample).marginTop).toBe(theme.spacing(7));
+    expect(getComputedStyle(secondExample).marginBottom).toBe(theme.spacing(1));
+    expect(getComputedStyle(wrappedExample).marginTop).toBe(theme.spacing(7));
+    expect(getComputedStyle(screen.getByRole('heading', { name: 'HTML section' })).marginTop).toBe(theme.spacing(7));
+    expect(getComputedStyle(screen.getByRole('heading', { name: 'First in Markdown group' })).marginTop).toBe(
+      theme.spacing(3)
+    );
+    expect(getComputedStyle(screen.getByRole('heading', { name: 'First in HTML group' })).marginTop).toBe(
+      theme.spacing(3)
+    );
+    expect(getComputedStyle(objective).marginBottom).toBe(theme.spacing(1));
+    expect(getComputedStyle(screen.getByText('First paragraph')).marginBottom).toBe(theme.spacing(2));
+    expect(getComputedStyle(screen.getByText('Second paragraph')).marginBottom).toBe(theme.spacing(2));
+    expect(getComputedStyle(screen.getByText('Third paragraph')).marginBottom).toBe(theme.spacing(2));
+    expect(getComputedStyle(screen.getByText('List lead-in')).marginBottom).toBe(theme.spacing(1));
+    expect(getComputedStyle(introduction).marginTop).toBe(theme.spacing(7));
+    expect(getComputedStyle(moreDetail).marginTop).toBe(theme.spacing(7));
+    expect(getComputedStyle(screen.getByText('First bullet')).marginBottom).toBe(theme.spacing(0.5));
+    expect(getComputedStyle(screen.getByText('First numbered item')).marginBottom).toBe(theme.spacing(0.5));
+  });
+
+  it('tightens the section gap when moving into a subheading after text, lists, or components', () => {
+    const cover = makeContent();
+    const theme = createTheme();
+    const content = makeContent({
+      content: `
+        <h1>First heading</h1><p>First paragraph</p>
+        <h1>Level one</h1><p>Section body</p>
+        <h2>Level two</h2><p>Section body</p>
+        <div class="markdown-block"><h3>Level three</h3><p>Section body</p></div>
+        <div class="html-block"><p>Previous section body</p><h4>Level four</h4></div><p>Section body</p>
+        <ul><li>Previous list item</li></ul>
+        <h5>Level five</h5><div class="markdown-block"><p>Section body</p><p>Another paragraph</p></div>
+        <div class="journey-quiz"><h6>Knowledge check</h6></div>
+        <div class="html-block"><h6>Level six</h6><p>Section body</p></div>
+        <div class="callout">Remember how these signals fit together.</div>
+        <h4>Heading without a paragraph</h4>
+        <ul><li>Section list item</li></ul>
+      `,
+      metadata: {
+        ...cover.metadata,
+        learningJourney: { ...cover.metadata.learningJourney!, currentMilestone: 1 },
+      },
+    });
+
+    render(
+      <ContentRenderer className={journeyContentHtml(theme)} completion={UNTRACKED_COMPLETION} content={content} />
+    );
+
+    const sameLevel = screen.getByRole('heading', { name: 'Level one' });
+    expect(getComputedStyle(sameLevel).marginTop).toBe(theme.spacing(7));
+    for (const heading of screen.getAllByRole('heading', { name: /^Level (two|three|four|five|six)$/ })) {
+      expect(getComputedStyle(heading).marginTop).toBe(theme.spacing(5));
+      expect(getComputedStyle(heading).marginBottom).toBe(theme.spacing(1));
+    }
+    expect(getComputedStyle(screen.getByRole('heading', { name: 'First heading' })).marginTop).toBe('0px');
+    const headingBeforeList = screen.getByRole('heading', { name: 'Heading without a paragraph' });
+    expect(getComputedStyle(headingBeforeList).marginTop).toBe(theme.spacing(7));
+    expect(getComputedStyle(headingBeforeList).marginBottom).toBe(theme.spacing(1.5));
+  });
+
+  it('uses the same divider spacing between direct and wrapped lesson content', () => {
+    const cover = makeContent();
+    const theme = createTheme();
+    const content = makeContent({
+      content: `
+        <h2>Lesson intro</h2><p>Before the divider</p>
+        <hr class="guide-divider">
+        <div class="markdown-block"><h3>More to explore</h3><p>Related reading</p></div>
+        <ul><li>Final list item</li></ul>
+        <div class="markdown-block"><hr><h3>After the list</h3><p>Summary paragraph</p><hr></div>
+        <div class="html-block"><h3>After a wrapped divider</h3><p>Another paragraph</p></div>
+      `,
+      metadata: {
+        ...cover.metadata,
+        learningJourney: { ...cover.metadata.learningJourney!, currentMilestone: 1 },
+      },
+    });
+
+    render(
+      <ContentRenderer className={journeyContentHtml(theme)} completion={UNTRACKED_COMPLETION} content={content} />
+    );
+
+    const dividers = screen.getAllByRole('separator');
+    expect(dividers).toHaveLength(3);
+    for (const divider of dividers) {
+      expect(getComputedStyle(divider).marginTop).toBe(theme.spacing(3));
+      expect(getComputedStyle(divider).marginBottom).toBe(theme.spacing(3));
+    }
+    for (const heading of screen.getAllByRole('heading', { level: 3 })) {
+      expect(getComputedStyle(heading).marginTop).toBe('0px');
+    }
+    expect(getComputedStyle(screen.getByText('Before the divider')).marginBottom).toBe('0px');
+    expect(getComputedStyle(screen.getByRole('list')).marginBottom).toBe('0px');
+    expect(getComputedStyle(screen.getByText('Final list item')).marginBottom).toBe('0px');
+    expect(getComputedStyle(screen.getByText('Summary paragraph')).marginBottom).toBe('0px');
+  });
+
+  it('uses shared spacing for lesson blocks and keeps quiz and reveal pairs close', () => {
+    const cover = makeContent();
+    const theme = createTheme();
+    const content = makeContent({
+      content: `
+        <p>Before the exercise</p>
+        <hr class="guide-divider">
+        <div class="html-block">
+          <div class="callout">A useful tip</div>
+          <pre><code>example()</code></pre>
+        </div>
+        <div class="journey-quiz">First quiz</div>
+        <div class="journey-collapse">Show answer</div>
+        <div class="journey-quiz">Second quiz</div>
+        <div class="html-block">
+          <div class="journey-collapse">Show the second answer</div>
+          <p>After the exercise</p>
+        </div>
+        <div class="html-block">
+          <p>Before the last quiz</p>
+          <div class="journey-quiz">Third quiz</div>
+        </div>
+        <div class="journey-collapse">Show the third answer</div>
+        <div class="interactive-step">Run the example</div>
+        <div class="html-block">
+          <div class="callout">A follow-up tip</div>
+          <p>Continue reading</p>
+          <table>
+            <thead><tr><th>Signal</th><th>During the spike</th></tr></thead>
+            <tbody><tr><td><a href="https://grafana.com/docs/">Latency</a></td><td>600 ms</td></tr></tbody>
+          </table>
+        </div>
+        <div class="callout">After the table</div>
+      `,
+      metadata: {
+        ...cover.metadata,
+        learningJourney: { ...cover.metadata.learningJourney!, currentMilestone: 1 },
+      },
+    });
+
+    render(
+      <ContentRenderer className={journeyContentHtml(theme)} completion={UNTRACKED_COMPLETION} content={content} />
+    );
+
+    for (const block of [screen.getByText('After the exercise'), screen.getByText('A follow-up tip')]) {
+      expect(getComputedStyle(block).marginTop).toBe('0px');
+      expect(getComputedStyle(block).marginBottom).toBe(theme.spacing(2));
+    }
+    for (const component of [
+      screen.getByText('A useful tip'),
+      screen.getByText('example()').closest('.code-block')!,
+      screen.getByText('Show the third answer'),
+      screen.getByText('Run the example'),
+    ]) {
+      expect(getComputedStyle(component).marginBottom).toBe(theme.spacing(3));
+    }
+    for (const quiz of ['First quiz', 'Second quiz', 'Third quiz']) {
+      expect(getComputedStyle(screen.getByText(quiz)).marginBottom).toBe(theme.spacing(1.5));
+    }
+    expect(getComputedStyle(screen.getByText('First quiz')).marginTop).toBe('0px');
+    expect(getComputedStyle(screen.getByText('Show answer')).marginTop).toBe(theme.spacing(1.5));
+    expect(getComputedStyle(screen.getByText('Second quiz')).marginTop).toBe(theme.spacing(4));
+    expect(getComputedStyle(screen.getByText('Show the second answer')).marginTop).toBe('0px');
+    expect(getComputedStyle(screen.getByText('Show the third answer')).marginTop).toBe('0px');
+
+    const tableRegion = screen.getByRole('region', { name: 'Scrollable table' });
+    const table = within(tableRegion).getByRole('table');
+    expect(tableRegion).toHaveAttribute('tabindex', '0');
+    expect(getComputedStyle(tableRegion).overflowX).toBe('auto');
+    expect(getComputedStyle(tableRegion).marginBottom).toBe(theme.spacing(3));
+    expect(getComputedStyle(screen.getByText('Continue reading')).marginBottom).toBe(theme.spacing(2));
+    expect(within(table).getByRole('columnheader', { name: 'Signal' })).toBeInTheDocument();
+    expect(within(table).getByRole('link', { name: 'Latency' })).toBeInTheDocument();
+  });
+
+  it('renders a JSON callout as a neutral banner with its authored title and body', () => {
+    const cover = makeContent();
+    const theme = createTheme();
+    const content = makeContent({
+      content: JSON.stringify({
+        id: 'callout-demo',
+        title: 'Callout demo',
+        blocks: [
+          {
+            type: 'callout',
+            id: 'keep-time-range',
+            title: 'Keep the time range fixed',
+            content: 'Use the **shared time picker** before comparing values.',
+          },
+        ],
+      }),
+      metadata: {
+        ...cover.metadata,
+        learningJourney: { ...cover.metadata.learningJourney!, currentMilestone: 1 },
+      },
+    });
+
+    render(
+      <ContentRenderer className={journeyContentHtml(theme)} completion={UNTRACKED_COMPLETION} content={content} />
+    );
+
+    const callout = screen.getByTestId('callout-block');
+    expect(callout).toHaveAttribute('id', 'keep-time-range');
+    expect(callout).toHaveAttribute('data-guide-admonition', 'neutral');
+    expect(callout.querySelector('.guide-admonition-icon')).toBeNull();
+    expect(within(callout).getByText('Keep the time range fixed')).toBeInTheDocument();
+    expect(within(callout).getByText('shared time picker', { selector: 'strong' })).toBeInTheDocument();
+    expect(getComputedStyle(callout).display).toBe('block');
+    expect(getComputedStyle(callout).padding).toBe(theme.spacing(2));
+  });
+
+  it.each([
+    ['tip', 'success'],
+    ['note', 'info'],
+    ['warning', 'warning'],
+    ['caution', 'warning'],
+  ])('renders a %s admonition with an icon and preserves its content', (kind, tone) => {
+    const cover = makeContent();
+    const content = makeContent({
+      content: `
+        <div class="admonition admonition-${kind}" id="lesson-summary">
+          <blockquote><div class="admonition-title">Lesson summary</div><p>Read the <strong>summary</strong>.</p></blockquote>
+        </div>
+        <blockquote><p>Regular quotation</p></blockquote>
+      `,
+      metadata: {
+        ...cover.metadata,
+        learningJourney: { ...cover.metadata.learningJourney!, currentMilestone: 1 },
+      },
+    });
+
+    render(<ContentRenderer completion={UNTRACKED_COMPLETION} content={content} />);
+
+    const admonition = screen.getByText('Lesson summary').closest('.admonition');
+    expect(admonition).toHaveAttribute('id', 'lesson-summary');
+    expect(admonition).toHaveAttribute('data-guide-admonition', tone);
+    expect(admonition?.querySelector('.guide-admonition-icon')).toHaveAttribute('aria-hidden', 'true');
+    expect(admonition).toContainElement(screen.getByText('summary', { selector: 'strong' }));
+    expect(screen.getByText('Regular quotation').closest('[data-guide-admonition]')).toBeNull();
+  });
+
+  it.each([
+    { surface: 'compact cover', currentMilestone: 0, fullPageOverview: false, border: 'solid' },
+    { surface: 'full-page cover', currentMilestone: 0, fullPageOverview: true, border: 'solid' },
+    { surface: 'lesson', currentMilestone: 1, fullPageOverview: false, border: '' },
+  ])('scopes the orange heading border to the cover ($surface)', ({ currentMilestone, fullPageOverview, border }) => {
+    const cover = makeContent();
+    const content = makeContent({
+      content: '<div class="orange-outline-list"><div class="icon-heading"><h2>Objective</h2></div></div>',
+      metadata: {
+        ...cover.metadata,
+        learningJourney: { ...cover.metadata.learningJourney!, currentMilestone },
+      },
+    });
+
+    render(
+      <ContentRenderer
+        className={fullPageOverview ? undefined : journeyContentHtml(createTheme())}
+        fullPageOverview={fullPageOverview}
+        completion={UNTRACKED_COMPLETION}
+        content={content}
+      />
+    );
+
+    if (fullPageOverview) {
+      fireEvent.click(screen.getByRole('tab', { name: 'Details' }));
+    }
+
+    const heading = screen.getByRole('heading', { name: 'Objective', level: fullPageOverview ? 3 : 2 });
+    expect(getComputedStyle(heading.closest('.orange-outline-list')!).borderTopStyle).toBe(border);
+  });
+
   it('renders on a learning journey cover with milestones', () => {
     render(<ContentRenderer completion={UNTRACKED_COMPLETION} content={makeContent()} />);
 
@@ -76,6 +404,23 @@ describe('ContentRenderer cover-page table of contents', () => {
     expect(screen.getByRole('heading', { level: 4, name: 'More detail' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Outline' }));
     expect(toc).toBeVisible();
+  });
+
+  it('includes panel actions in the course header and omits the preview image', () => {
+    render(
+      <ContentRenderer
+        fullPageOverview
+        panelOverviewActions={<button>Course actions</button>}
+        completion={UNTRACKED_COMPLETION}
+        content={makeContent()}
+      />
+    );
+
+    const hero = screen.getByTestId(testIds.learningPaths.coverHero);
+    expect(within(hero).getByRole('heading', { name: 'Demo', level: 1 })).toBeVisible();
+    expect(within(hero).getByRole('button', { name: 'Course actions' })).toBeVisible();
+    expect(hero.querySelector('[data-learning-card-preview]')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Outline' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it.each([false, true])('preserves course typography with newer theme tokens: %s', async (hasNewTokens) => {
@@ -114,7 +459,8 @@ describe('ContentRenderer cover-page table of contents', () => {
 
     expect(getComputedStyle(screen.getByRole('heading', { name: 'Demo' })).fontSize).toBe(expectedSize(32, 28));
     expect(getComputedStyle(screen.getByText('Set up')).fontSize).toBe(expectedSize(16, 14));
-    expect(getComputedStyle(screen.getByText('Dashboards')).fontSize).toBe(expectedSize(14, 12));
+    const topic = screen.getByRole('link', { name: 'Dashboards' });
+    expect(getComputedStyle(topic.parentElement!).fontSize).toBe(expectedSize(14, 12));
     fireEvent.click(screen.getByRole('tab', { name: 'Details' }));
     for (const [name, newSize, fallbackSize] of [
       ['About this path', 26, 24],
@@ -579,15 +925,17 @@ describe('ContentRenderer cover-page table of contents', () => {
     expect(screen.queryByTestId(testIds.learningPaths.tableOfContents)).not.toBeInTheDocument();
   });
 
-  it('still shows the standalone title on non-cover content', () => {
+  it('uses a 12 px gap below the generated title on non-cover content', () => {
     render(
       <ContentRenderer
+        className={docsContentHtml(createTheme())}
         completion={UNTRACKED_COMPLETION}
         content={makeContent({ isNativeJson: true, type: 'single-doc' })}
       />
     );
 
-    expect(screen.getAllByRole('heading', { level: 1, name: 'Demo' })).toHaveLength(1);
+    const title = screen.getByRole('heading', { level: 1, name: 'Demo' });
+    expect(getComputedStyle(title).marginBottom).toBe('12px');
     expect(screen.queryByTestId(testIds.learningPaths.coverHero)).not.toBeInTheDocument();
   });
 });
