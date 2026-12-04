@@ -98,7 +98,11 @@ function pageUrl(raw: string): string | undefined {
   return parsed ? `${parsed.origin}${stripContentFile(parsed.pathname).replace(/\/unstyled\.html$/, '')}` : undefined;
 }
 
-async function fetchIndex(baseUrl: string, context: GuideLoadContext | undefined): Promise<unknown[] | null> {
+async function fetchIndex(
+  baseUrl: string,
+  context: GuideLoadContext | undefined,
+  timeoutMs = DEFAULT_CONTENT_FETCH_TIMEOUT
+): Promise<unknown[] | null> {
   const indexUrl = `${withoutTrailingSlash(baseUrl)}/index.json`;
   if (!isTrustedFinalUrl(indexUrl) || !enforceHttps(indexUrl)) {
     return null;
@@ -109,7 +113,7 @@ async function fetchIndex(baseUrl: string, context: GuideLoadContext | undefined
       {
         method: 'GET',
         headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(DEFAULT_CONTENT_FETCH_TIMEOUT),
+        signal: AbortSignal.timeout(timeoutMs),
       },
       context,
       'index'
@@ -282,13 +286,16 @@ export function resolveLearnJourney(baseUrl: string, context?: GuideLoadContext)
   return entry.promise;
 }
 
+// The title only names the journey in the breadcrumb, so a stalled directory must not hold the step load.
+const JOURNEY_TITLE_FETCH_TIMEOUT = 3000;
+
 /** The Learn home sits one level above its journeys and lists each journey's own title. */
 function learnHomeUrl(journeyBaseUrl: string): string {
   return withoutTrailingSlash(journeyBaseUrl).replace(/\/[^/]+$/, '');
 }
 
 async function loadJourneyTitles(homeUrl: string, context: GuideLoadContext | undefined) {
-  const index = await fetchIndex(homeUrl, context);
+  const index = await fetchIndex(homeUrl, context, JOURNEY_TITLE_FETCH_TIMEOUT);
   if (!index) {
     return null;
   }

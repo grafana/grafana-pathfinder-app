@@ -1144,6 +1144,7 @@ async function completeLearnMilestone(
   });
   // The local twin of the journey record, so My learning can count and list the journey.
   await journeyCompletionStorage.set(journeyBaseUrl, 100);
+  dispatchProgress({ kind: 'guide', contentKey: journeyBaseUrl, percentage: 100, hasProgress: true });
 }
 
 export async function markMilestoneDone(

@@ -45,6 +45,7 @@ jest.mock('../global-state/completion-store', () => ({
 
 import { interactiveCompletionStorage, learningProgressStorage } from '../lib/user-storage';
 import { sanitizeContentKey } from '../global-state/content-key';
+import { subscribeGuideProgressRevision } from '../global-state/progress-events';
 import {
   journeyMilestonePercentages,
   markMilestoneDone,
@@ -385,6 +386,18 @@ describe('Grafana Learn journey local record and restart', () => {
     await completeJourney(CLOUD);
 
     expect(journeyFacts()).toHaveLength(1);
+  });
+
+  it('announces the journey record so a My learning view reading on each change lists it', async () => {
+    await completeStep(CLOUD, 0);
+    const reads: Array<ReturnType<typeof listCompletedLearnJourneys>> = [];
+    const stop = subscribeGuideProgressRevision(() => reads.push(listCompletedLearnJourneys()));
+
+    await completeStep(CLOUD, 1);
+
+    stop();
+    expect(reads.length).toBeGreaterThan(0);
+    await expect(reads[reads.length - 1]).resolves.toEqual([{ id: CLOUD.slug, url: CLOUD.baseUrl }]);
   });
 
   it('announces the clear so open readers repaint', async () => {
