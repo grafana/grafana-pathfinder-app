@@ -7,6 +7,7 @@ import (
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/resource"
+	"github.com/grafana/grafana-pathfinder-app/pkg/achievements"
 	"github.com/grafana/grafana-pathfinder-app/pkg/services"
 	"net/http"
 	"net/http/httptest"
@@ -54,5 +55,29 @@ func TestUncountedSourceEventSkipsStorage(t *testing.T) {
 	var resp services.AchievementEventsResponse
 	if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil || rr.Code != 200 || resp.EventID != "echo-f" || resp.Retry || resp.Decisions == nil || len(resp.Decisions) != 0 {
 		t.Fatalf("event: %d %s (%v)", rr.Code, rr.Body, err)
+	}
+}
+
+type artBaseDefinitions struct {
+	testAchievementDefinitions
+	artBase string
+}
+
+func (d artBaseDefinitions) Snapshot(ctx context.Context) (*achievements.Snapshot, string, time.Duration) {
+	snap, _, retry := d.testAchievementDefinitions.Snapshot(ctx)
+	return snap, d.artBase, retry
+}
+
+func TestAchievementDefinitions_ReturnsTheArtBaseOfTheCatalogItServed(t *testing.T) {
+	const dev = "https://interactive-learning.grafana-dev.net/achievements/art/"
+	defs := artBaseDefinitions{testAchievementDefinitions{loadAchievementsTestBundle(t, achievementsTestBundleWithSkipJSON)}, dev}
+	ctx := authlib.WithAuthInfo(context.Background(), writerIdentity{completionIdentity{testIdentity: testIdentity{namespace: "default"}, subject: "user:1"}})
+	rr := httptest.NewRecorder()
+	if err := achievementHandler(nil, defs, "definitions")(ctx, rr, &app.CustomRouteRequest{Method: http.MethodGet, ResourceIdentifier: resource.FullIdentifier{Namespace: "default"}}); err != nil {
+		t.Fatal(err)
+	}
+	var resp achievementDefinitionsResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil || rr.Code != 200 || resp.ArtBase != dev {
+		t.Fatalf("definitions: %d art %q (%v)", rr.Code, resp.ArtBase, err)
 	}
 }

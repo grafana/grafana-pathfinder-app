@@ -5,6 +5,7 @@ import { test, expect } from './fixtures';
 import { E2E_ENV, isEnvFlagEnabled } from '../../src/cli/e2e/e2e-runner-contract';
 import type { TestResultsData } from '../../src/cli/e2e/e2e-reporter';
 import { installScopedBearerTokenRoute } from './auth/scoped-bearer-token';
+import { installDiagnosticSdkReadShim } from './auth/sdk-read-shim';
 import { GUIDE_INITIAL_TIMEOUT_MS } from './utils/guide-runner';
 import { parsePageGuide, runGuideOnPage } from './utils/guide-runner/run-guide';
 import { createRunnerSessionValidator, runRunnerPreflight } from './utils/runner-preflight';
@@ -46,6 +47,7 @@ test.describe('Guide runner', () => {
     if (bearerToken) {
       await installScopedBearerTokenRoute(page, targetUrl, bearerToken);
     }
+    await installDiagnosticSdkReadShim(page, targetUrl, bearerToken);
     await runRunnerPreflight(page, targetUrl, bearerToken, verbose);
 
     const guide = parsePageGuide(guidePath, readFileSync(guidePath, 'utf-8'));

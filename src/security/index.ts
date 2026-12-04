@@ -27,6 +27,7 @@ export {
 
 // HTML sanitization
 export { sanitizeDocumentationHTML, sanitizeTextForDisplay, escapeHtml, sanitizeHtmlUrl } from './html-sanitizer';
+export { sanitizeDiagramSvg } from './svg-sanitizer';
 
 // Log sanitization
 export { sanitizeForLogging } from './log-sanitizer';

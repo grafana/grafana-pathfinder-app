@@ -243,6 +243,8 @@ The SDK also serves `backend/api/v1/achievements/events` (POST),
 `backend/api/v1/achievements/my` (GET), and
 `backend/api/v1/achievements/definitions` (GET). The SDK owns these routes and their persistence; the legacy adapter is removed.
 
+`definitions` reads the catalogue and badge art from the dev CDN (`https://interactive-learning.grafana-dev.net/`) when the app URL of the last v2 plugin call has a `*.grafana-dev.net` hostname, and from the prod CDN (`https://interactive-learning.grafana.net/`) otherwise, including before any v2 call has recorded a host. The art base in the response comes from the same CDN as the catalogue (`pkg/publiccontent/instance_host.go`, `achievements_definitions.go`).
+
 Only authenticated user principals can submit or read achievements. SDK writes
 stamp the caller and namespace from verified authentication and use delegated
 clients. Award names remain deterministic and awards are create-only. An award

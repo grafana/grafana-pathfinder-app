@@ -63,6 +63,7 @@
     "fullScreen": "Full screen",
     "giveFeedback": "Give feedback",
     "interactiveJourney": "Interactive journey",
+    "learningPathNavigation": "Learning path navigation",
     "linkCopied": "Link copied to clipboard",
     "linkCopyFailed": "Could not copy the link",
     "learningJourney": "Learning path",
@@ -112,6 +113,7 @@
     "title": "Learn by doing"
   },
   "learnJourney": {
+    "diagramSource": "Diagram source",
     "sectionFallbackTitle": "Section {{number}}",
     "stepFallbackTitle": "Step {{number}}"
   },

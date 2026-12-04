@@ -20,7 +20,7 @@ The plugin uses the [OpenFeature](https://openfeature.dev/) standard with the OF
 
 **Default**: `true`
 
-Controls the sidebar Browse entry, Browse all links, and the content of the full-page `/browse` route. Set it to `false` to hide browsing during rollout; the route shows an unavailable message. Sidebar Browse offers starter content, topic shortcuts, and the full catalog. The `/browse` route renders Explore learning as a full page, with search and filters, and opens selected content in the side panel. Both views use existing package metadata and perform no prerequisite assessment.
+Controls the sidebar Browse entry, Browse all links, and the content of the full-page `/browse` route. Set it to `false` to hide browsing and show an unavailable message on the route. Sidebar Browse offers starter content, topic shortcuts, and the full catalog. The `/browse` route renders Explore learning as a full page with search and filters. Reading-only content opens full screen. Content that needs the live Grafana UI opens beside Grafana in the sidebar or popout. Both views use existing package metadata and perform no prerequisite assessment.
 
 **Tracking key**: `package_browser`
 

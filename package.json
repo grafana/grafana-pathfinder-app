@@ -161,6 +161,7 @@
     "idb": "^8.0.3",
     "js-yaml": "^5.4.2",
     "jsonc-parser": "^3.3.1",
+    "mermaid": "12.3.0",
     "minisearch": "^7.2.0",
     "peerjs": "^1.5.5",
     "prismjs": "^1.30.0",
@@ -172,6 +173,7 @@
     "zod": "^4.6.5"
   },
   "overrides": {
+    "d3-color": "3.1.0",
     "dompurify": "^3.4.16",
     "js-cookie": "3.0.8",
     "@opentelemetry/core": "^2.11.0",

@@ -278,26 +278,34 @@ describe('useLearningPaths — best-of-sequence path rollup for Path Tracks (dec
           description: '',
           guides: allGuides,
           badgeId: '',
-          manifest: { id: 'tracks-demo', type: manifestType, milestones: FOUNDATIONS, tracks },
+          manifest: { id: 'tracks-demo', type: manifestType, milestones: [...FOUNDATIONS, 'draft'], tracks },
         },
       ],
       guideMetadata: Object.fromEntries(allGuides.map((id) => [id, { title: id, estimatedMinutes: 5 }])),
     };
   }
 
-  it('shows the best sequence percent, not a blended average across Foundations and every track', async () => {
+  it('shares the best sequence percent and counts from one progress snapshot', async () => {
     useTracksPath([{ trackId: 'builder', label: 'Builder', guides: BUILDER_GUIDES }]);
-    // Foundations: 2 of 5 complete (40%). Builder: 9 of 10 complete (90%).
-    // A flat blend over the union of 15 would read 73%.
     mockProgressGet.mockResolvedValue({
       ...EMPTY_PROGRESS,
       completedGuides: ['found-1', 'found-2', ...BUILDER_GUIDES.slice(0, 9)],
     });
+    mockPeekAll.mockReturnValue({ 'bundled:builder-10': 50 });
 
     const { result } = renderHook(() => useLearningPaths());
+    await waitFor(() => expect(result.current.progress.completedGuides).toHaveLength(11));
+    const reads = mockPeekAll.mock.calls.length;
 
-    await waitFor(() => expect(result.current.getPathProgress('tracks-demo')).toBe(90));
+    expect(result.current.getPathProgressRollup('tracks-demo')).toEqual({
+      percent: 95,
+      complete: false,
+      completion: { completed: 9, total: 10 },
+    });
+    expect(result.current.getPathProgress('tracks-demo')).toBe(95);
     expect(result.current.isPathCompleted('tracks-demo')).toBe(false);
+    expect(reads).toBeGreaterThan(0);
+    expect(mockPeekAll).toHaveBeenCalledTimes(reads);
   });
 
   it('marks the path complete once any one track hits 100%, even though Foundations is not done', async () => {

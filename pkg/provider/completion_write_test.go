@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/grafana/authlib/authn"
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/resource"
@@ -359,5 +360,66 @@ func TestSDKAttemptReplaceDistinguishesDeletionFromMissingRoute(t *testing.T) {
 				t.Fatalf("response=%d replaces=%d", response.Code, store.replaces)
 			}
 		})
+	}
+}
+
+func TestCompletionWriteStampsActorEmailHash(t *testing.T) {
+	const namespace = "stacks-123"
+	const email = "Learner+Demo@example.org"
+	const want = "471d5c0a09c60c0ab21b064dc61b86d078cacd1d9819838196285524a6e026b5"
+	store := newFakeAttemptStore()
+	handler := completionWriteHandler(store, func(context.Context, string, services.CompletionRecord) {})
+	write := func(email string, percent int, attempt bool, kind authlib.IdentityType, ns string) map[string]any {
+		t.Helper()
+		subject := string(kind) + ":42"
+		actor := &authn.ActorClaims{Subject: subject, IDTokenClaims: authn.IDTokenClaims{Type: kind, Email: email}}
+		proxy := &authn.ActorClaims{
+			Subject:       "service-account:proxy",
+			IDTokenClaims: authn.IDTokenClaims{Email: "proxy@example.org"},
+			Actor:         actor,
+		}
+		identity := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
+			Rest: authn.AccessTokenClaims{Namespace: ns, Actor: proxy},
+		})
+		body := sdkAttemptBody(percent)
+		body["userEmailHash"] = strings.Repeat("a", 64)
+		body["email"] = "client@example.org"
+		body["idempotencyKey"] = "event-" + ns
+		if !attempt {
+			delete(body, "attemptId")
+		}
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		ctx := authlib.WithAuthInfo(context.Background(), identity)
+		err = handler(ctx, w, &app.CustomRouteRequest{Method: http.MethodPost, Body: io.NopCloser(bytes.NewReader(raw)), ResourceIdentifier: resource.FullIdentifier{Namespace: ns}})
+		if err != nil || w.Code < 200 || w.Code >= 300 {
+			t.Fatalf("write failed: %v %d %s", err, w.Code, w.Body.String())
+		}
+		var response struct{ Name string }
+		if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		return store.spec(t, response.Name)
+	}
+	if got := write(email, 100, false, authlib.TypeUser, namespace)["userEmailHash"]; got != want {
+		t.Fatalf("one-shot hash = %v", got)
+	}
+	if _, ok := write("", 10, true, authlib.TypeUser, namespace)["userEmailHash"]; ok {
+		t.Fatal("missing actor email should omit hash")
+	}
+	if got := write(email, 50, true, authlib.TypeUser, namespace)["userEmailHash"]; got != want {
+		t.Fatalf("progress hash = %v", got)
+	}
+	if got := write("", 100, true, authlib.TypeUser, namespace)["userEmailHash"]; got != want {
+		t.Fatalf("completion lost stored hash: %v", got)
+	}
+	if _, ok := write(email, 100, false, authlib.TypeServiceAccount, namespace)["userEmailHash"]; ok {
+		t.Fatal("service account should omit hash")
+	}
+	if _, ok := write(email, 100, false, authlib.TypeUser, "default")["userEmailHash"]; ok {
+		t.Fatal("OSS should omit hash")
 	}
 }

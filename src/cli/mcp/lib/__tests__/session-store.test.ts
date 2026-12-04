@@ -47,6 +47,36 @@ describe('InMemorySessionStore', () => {
       expect(loaded?.artifact.content.title).toBe('first');
     });
 
+    it('round-trips the kind declared at creation and keeps it across later saves', async () => {
+      const store = new InMemorySessionStore();
+      await store.save(TOKEN_A, makeArtifact('first'), SESSION_GENERATION_ABSENT, 'teach');
+      expect((await store.load(TOKEN_A))?.kind).toBe('teach');
+      await store.save(TOKEN_A, makeArtifact('second'), 1, 'reference');
+      expect((await store.load(TOKEN_A))?.kind).toBe('teach');
+      await store.save(TOKEN_A, makeArtifact('third'), 2);
+      expect((await store.load(TOKEN_A))?.kind).toBe('teach');
+    });
+
+    it('round-trips kept hints, replaced by each record, without bumping the generation and keeps them across a save', async () => {
+      const store = new InMemorySessionStore();
+      await store.save(TOKEN_A, makeArtifact('first'), SESSION_GENERATION_ABSENT);
+      await store.recordKeptHints(TOKEN_A, [{ code: 'NOOP_STEP', blockId: 'm', reason: 'first', fingerprint: 'f1' }]);
+      await store.recordKeptHints(TOKEN_A, [{ code: 'NOOP_STEP', blockId: 'm', reason: 'second', fingerprint: 'f2' }]);
+      const reviewed = await store.load(TOKEN_A);
+      expect(reviewed?.keptHints).toEqual([{ code: 'NOOP_STEP', blockId: 'm', reason: 'second', fingerprint: 'f2' }]);
+      expect(reviewed?.generation).toBe(1);
+      await store.save(TOKEN_A, makeArtifact('second'), 1);
+      expect((await store.load(TOKEN_A))?.keptHints).toEqual([
+        { code: 'NOOP_STEP', blockId: 'm', reason: 'second', fingerprint: 'f2' },
+      ]);
+    });
+
+    it('loads no kind when none was declared', async () => {
+      const store = new InMemorySessionStore();
+      await store.save(TOKEN_A, makeArtifact('first'), SESSION_GENERATION_ABSENT);
+      expect((await store.load(TOKEN_A))?.kind).toBeUndefined();
+    });
+
     it('rejects a create when a session already exists', async () => {
       const store = new InMemorySessionStore();
       await store.save(TOKEN_A, makeArtifact('first'), SESSION_GENERATION_ABSENT);

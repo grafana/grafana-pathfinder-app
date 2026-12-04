@@ -34,7 +34,10 @@ jest.mock('@grafana/scenes', () => ({
 }));
 
 jest.mock('@grafana/runtime', () => ({
-  locationService: { push: jest.fn() },
+  locationService: {
+    push: jest.fn(),
+    getLocation: () => ({ pathname: '/a/grafana-pathfinder-app', search: '', hash: '' }),
+  },
   config: { bootData: { user: { orgRole: 'Viewer' } } },
 }));
 

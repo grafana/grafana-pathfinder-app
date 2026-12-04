@@ -13,11 +13,13 @@ import { logger } from '../lib/logging';
 import { suggestionState, SUGGESTIONS_UPDATED_EVENT } from '../global-state/suggestion';
 import { subscribeToAutoOpenGuideEnrollment } from '../utils/experiments/auto-open-guide/state';
 import { recommendationsInputKey } from './recommendation-inputs';
+import { isPlayPublicCatalogHost } from '../lib/play-public-catalog';
 
 export function useContextPanel(options: UseContextPanelOptions = {}): UseContextPanelReturn {
   const { onOpenLearningJourney, onOpenDocsPage } = options;
 
-  const { config: pluginConfig } = usePathfinderPluginConfig();
+  const { config: pluginConfig, isResolved } = usePathfinderPluginConfig();
+  const waitingForPlaySettings = isPlayPublicCatalogHost() && !isResolved;
 
   // State
   const [contextData, setContextData] = useState<ContextData>({
@@ -109,7 +111,7 @@ export function useContextPanel(options: UseContextPanelOptions = {}): UseContex
 
   const fetchRecommendations = useCallback(
     async (contextData: ContextData) => {
-      if (!contextData.currentPath || contextData.isLoading) {
+      if (waitingForPlaySettings || !contextData.currentPath || contextData.isLoading) {
         return;
       }
 
@@ -167,7 +169,7 @@ export function useContextPanel(options: UseContextPanelOptions = {}): UseContex
         }
       }
     },
-    [pluginConfig]
+    [pluginConfig, waitingForPlaySettings]
   );
 
   const forcedRefresh = useCallback(() => {
@@ -297,7 +299,7 @@ export function useContextPanel(options: UseContextPanelOptions = {}): UseContex
 
   // Fetch recommendations when context data changes (but not when loading)
   useEffect(() => {
-    if (contextData.isLoading || !contextData.currentPath) {
+    if (waitingForPlaySettings || contextData.isLoading || !contextData.currentPath) {
       return;
     }
     const key = recommendationsInputKey(contextData);
@@ -309,7 +311,7 @@ export function useContextPanel(options: UseContextPanelOptions = {}): UseContex
     lastRecommendationsInputRef.current = { key, pluginConfig };
     fetchRecommendations(contextData);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- contextVersion marks each landed context; depending on contextData would refetch on every list update
-  }, [contextVersion, contextData.isLoading, fetchRecommendations]);
+  }, [contextVersion, contextData.isLoading, fetchRecommendations, waitingForPlaySettings]);
 
   // Actions
   const refreshContext = useCallback(() => {

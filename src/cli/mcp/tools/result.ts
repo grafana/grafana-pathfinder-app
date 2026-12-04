@@ -25,6 +25,8 @@ import type { TreeNode } from '../../utils/package-io';
 import { ARTIFACT_ETAG_FIELD, computeArtifactEtag } from '../../utils/etag';
 import { type CommandOutcome, renderMachineJson } from '../../utils/output';
 import { spellOutcome } from '../../utils/param-spelling';
+import type { LocatedWarning } from '../lib/warning-tracking';
+import type { QualityHints } from '../lib/quality-hints';
 import { type ConcurrentModificationResult, type SessionTooLargeResult } from './state-bridge';
 
 export type ToolResult = { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
@@ -91,9 +93,15 @@ function errorResult(
 export function outcomeResult(
   outcome: CommandOutcome,
   artifact?: { content: unknown; manifest?: unknown },
-  summary?: TreeNode[]
+  summary?: TreeNode[],
+  qualityHints?: QualityHints,
+  extra?: Record<string, unknown>
 ): ToolResult {
-  const payload: Record<string, unknown> = { ...sanitizeOutcomeForMcp(outcome) };
+  const payload: Record<string, unknown> = {
+    ...sanitizeOutcomeForMcp(outcome),
+    ...extra,
+    ...(qualityHints ? { qualityHints } : {}),
+  };
   if (artifact) {
     payload.artifact = {
       ...artifact,
@@ -101,28 +109,42 @@ export function outcomeResult(
     };
   }
   if (summary) {
+    delete payload.summary;
     payload.summary = summary;
   }
   return textResult(renderMachineJson(payload), outcome.status === 'error');
 }
 
-/**
- * Session-mode mutation ack. The full artifact stays in the session store;
- * the agent receives only the outcome, sessionToken, generation, and a compact
- * navigation summary. Agents that need the full artifact call
- * `pathfinder_inspect({ sessionToken })`.
- */
-export function sessionOutcomeResult(
-  sessionToken: string,
+/** Agents truncate long results, so `warnings` and `qualityHints` follow `status` and the tree `summary` trails. A session ack never carries the artifact body. */
+export function mutationAckResult(
   outcome: CommandOutcome,
-  generation: number | undefined,
-  summary: TreeNode[]
-): ToolResult {
-  const payload: Record<string, unknown> = { ...sanitizeOutcomeForMcp(outcome), sessionToken, summary };
-  if (generation !== undefined) {
-    payload.generation = generation;
+  qualityHints: QualityHints | undefined,
+  tail: {
+    sessionToken?: string;
+    generation?: number;
+    artifact?: { content: unknown; manifest?: unknown };
+    summary: TreeNode[];
   }
-  return textResult(renderMachineJson(payload), outcome.status === 'error');
+): ToolResult {
+  const { sessionToken, generation, artifact, summary } = tail;
+  const {
+    status,
+    warnings,
+    summary: _outcomeSummary,
+    ...rest
+  } = sanitizeOutcomeForMcp(outcome) as CommandOutcome & { warnings?: LocatedWarning[]; summary?: unknown };
+  const ok = status === 'ok';
+  const payload: Record<string, unknown> = {
+    status,
+    ...(ok && warnings?.length ? { warnings } : {}),
+    ...(ok && qualityHints ? { qualityHints } : {}),
+    ...rest,
+    ...(sessionToken !== undefined ? { sessionToken } : {}),
+    ...(generation !== undefined ? { generation } : {}),
+    ...(artifact ? { artifact: { ...artifact, [ARTIFACT_ETAG_FIELD]: computeArtifactEtag(artifact) } } : {}),
+    summary,
+  };
+  return textResult(renderMachineJson(payload), !ok);
 }
 
 // ── Error wire shapes ────────────────────────────────────────────────────

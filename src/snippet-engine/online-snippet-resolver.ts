@@ -10,6 +10,7 @@
 import { DEFAULT_CONTENT_FETCH_TIMEOUT } from '../constants';
 import { logger } from '../lib/logging';
 import { fetchOnlinePackageRecommendations } from '../lib/package-recommendations-client';
+import { isPlayPublicCatalogHost } from '../lib/play-public-catalog';
 import { JsonSnippetSchema, SnippetCatalogSchema } from '../types/json-snippet.schema';
 import type { JsonSnippet, SnippetCatalog } from '../types/json-snippet.types';
 import { formatPath } from '../validation/errors';
@@ -105,6 +106,9 @@ export class OnlineCdnSnippetResolver implements SnippetResolver, SnippetCatalog
   }
 
   private async getBaseUrl(): Promise<string> {
+    if (isPlayPublicCatalogHost()) {
+      return 'https://interactive-learning.grafana.net/guides/shared/snippets';
+    }
     const { baseUrl } = await fetchOnlinePackageRecommendations();
     return deriveSnippetsBaseUrl(baseUrl);
   }

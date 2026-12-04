@@ -7,6 +7,12 @@ jest.mock('../lib/package-recommendations-client', () => ({
 
 import { fetchOnlinePackageRecommendations } from '../lib/package-recommendations-client';
 
+let mockPublicDemo = false;
+jest.mock('../lib/play-public-catalog', () => ({ isPlayPublicCatalogHost: () => mockPublicDemo }));
+afterEach(() => {
+  mockPublicDemo = false;
+});
+
 const mockRecommendations = fetchOnlinePackageRecommendations as jest.MockedFunction<
   typeof fetchOnlinePackageRecommendations
 >;
@@ -24,6 +30,23 @@ const validSnippet = {
 function mockFetchResolved(value: { ok: boolean; status?: number; json?: () => Promise<unknown> }) {
   global.fetch = jest.fn().mockResolvedValue(value) as unknown as typeof fetch;
 }
+
+it('loads Play snippets and their catalog without waiting for the SDK package index', async () => {
+  mockPublicDemo = true;
+  mockRecommendations.mockClear().mockImplementation(() => new Promise(() => {}));
+  mockFetchResolved({ ok: true, json: async () => validSnippet });
+  const resolver = createOnlineSnippetResolver();
+  expect(await resolver.resolve('datasource-picker')).toMatchObject({ ok: true, snippet: validSnippet });
+  expect(global.fetch).toHaveBeenCalledWith(`${SNIPPETS_BASE}/datasource-picker.json`, expect.anything());
+
+  const catalog = {
+    'datasource-picker': { id: 'datasource-picker', title: 'Datasource picker', description: 'Select the datasource.' },
+  };
+  mockFetchResolved({ ok: true, json: async () => catalog });
+  expect(await resolver.list()).toEqual(catalog);
+  expect(global.fetch).toHaveBeenCalledWith(`${SNIPPETS_BASE}/index.json`, expect.anything());
+  expect(mockRecommendations).not.toHaveBeenCalled();
+});
 
 describe('deriveSnippetsBaseUrl', () => {
   it('swaps a trailing /packages segment for /guides/shared/snippets', () => {

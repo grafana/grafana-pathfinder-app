@@ -49,6 +49,7 @@
     "giveFeedback": "Visszajelzés küldése",
     "interactiveJourney": "Interaktív útvonalon",
     "learningJourney": "Tanulási Útvonalon",
+    "learningPathNavigation": "Navigáció a tanulási útvonalon",
     "loading": "Betöltés...",
     "menuAriaLabel": "További lehetőségek",
     "menuTooltip": "További lehetőségek",
@@ -110,6 +111,7 @@
     "title": ""
   },
   "learnJourney": {
+    "diagramSource": "",
     "sectionFallbackTitle": "",
     "stepFallbackTitle": ""
   },

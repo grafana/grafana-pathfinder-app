@@ -20,8 +20,9 @@ import (
 
 // The CDN holds one definitions file per format version; a build reads only its own.
 const (
-	achievementsCDNBase = "https://interactive-learning.grafana.net/"
-	achievementsArtBase = achievementsCDNBase + "achievements/art/"
+	achievementsCDNBase    = "https://interactive-learning.grafana.net/"
+	achievementsDevCDNBase = "https://interactive-learning.grafana-dev.net/"
+	achievementsArtPath    = "achievements/art/"
 
 	definitionsFetchTimeout    = 5 * time.Second
 	definitionsRevalidateAfter = 10 * time.Minute
@@ -34,7 +35,7 @@ const (
 
 // definitionsProvider returns nil and a retry delay when no definitions are loaded.
 type definitionsProvider interface {
-	Snapshot(ctx context.Context) (*achievements.Snapshot, time.Duration)
+	Snapshot(ctx context.Context) (*achievements.Snapshot, string, time.Duration)
 }
 
 // definitionsSource never replaces its last good copy with a failed or
@@ -44,6 +45,7 @@ type definitionsProvider interface {
 // definition. An entry the bundle leaves out is a deliberate removal and swaps in.
 type definitionsSource struct {
 	url           string
+	artBase       string
 	client        *http.Client
 	now           func() time.Time
 	coldStartWait time.Duration
@@ -60,15 +62,49 @@ type definitionsSource struct {
 }
 
 // Process-wide is safe here: definitions are public and the same for every caller.
-var processDefinitions = sync.OnceValues(func() (*definitionsSource, error) {
-	return newDefinitionsSource(achievementsCDNBase, achievements.DefinitionsPath, allowedPackageRepositoryHosts, &http.Client{})
+var processDefinitions = sync.OnceValues(func() (*cdnDefinitions, error) {
+	return newCDNDefinitions(achievementsCDNBase, achievementsDevCDNBase, &processInstanceHost, allowedPackageRepositoryHosts, &http.Client{})
 })
+
+// cdnDefinitions serves the dev CDN only to a recorded grafana-dev.net host; any other or unknown host gets prod.
+type cdnDefinitions struct {
+	prod, dev *definitionsSource
+	host      *instanceHost
+}
+
+func newCDNDefinitions(prodBase, devBase string, host *instanceHost, allowedHosts map[string]struct{}, client *http.Client) (*cdnDefinitions, error) {
+	prod, err := newDefinitionsSource(prodBase, achievements.DefinitionsPath, allowedHosts, client)
+	if err != nil {
+		return nil, err
+	}
+	dev, err := newDefinitionsSource(devBase, achievements.DefinitionsPath, allowedHosts, client)
+	if err != nil {
+		return nil, err
+	}
+	return &cdnDefinitions{prod: prod, dev: dev, host: host}, nil
+}
+
+func (c *cdnDefinitions) source() *definitionsSource {
+	if isDevInstanceHost(c.host.Load()) {
+		return c.dev
+	}
+	return c.prod
+}
+
+// Snapshot returns the art base of the same source as the snapshot, so one
+// response never mixes catalog and art hosts.
+func (c *cdnDefinitions) Snapshot(ctx context.Context) (*achievements.Snapshot, string, time.Duration) {
+	source := c.source()
+	snap, retry := source.Snapshot(ctx)
+	return snap, source.artBase, retry
+}
 
 func newDefinitionsSource(base, path string, allowedHosts map[string]struct{}, client *http.Client) (*definitionsSource, error) {
 	u, err := url.Parse(base)
 	if err != nil {
 		return nil, fmt.Errorf("definitions base: %w", err)
 	}
+	artBase := u.JoinPath(achievementsArtPath).String()
 	u = u.JoinPath(path)
 	if u.Scheme != "https" || u.User != nil {
 		return nil, fmt.Errorf("definitions URL %q must be plain https", u.Redacted())
@@ -79,7 +115,7 @@ func newDefinitionsSource(base, path string, allowedHosts map[string]struct{}, c
 	c := *client
 	c.Timeout = definitionsFetchTimeout
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &definitionsSource{url: u.String(), client: &c, now: time.Now, coldStartWait: definitionsColdStartWait, logger: log.DefaultLogger}, nil
+	return &definitionsSource{url: u.String(), artBase: artBase, client: &c, now: time.Now, coldStartWait: definitionsColdStartWait, logger: log.DefaultLogger}, nil
 }
 
 func (s *definitionsSource) Snapshot(ctx context.Context) (*achievements.Snapshot, time.Duration) {
@@ -294,9 +330,9 @@ func definitionsBackoff(failures int) time.Duration {
 }
 
 func AchievementDefinitions() definitionsProvider {
-	source, err := processDefinitions()
+	definitions, err := processDefinitions()
 	if err != nil {
 		return nil
 	}
-	return source
+	return definitions
 }
