@@ -17,7 +17,11 @@ import {
   __resetRecorderForTests,
 } from './completion-recorder';
 import { PARTIAL_DEBOUNCE_MS, attemptWriteId, createWriteQueue, type WriteQueueDeps } from './completion-write-queue';
-import type { CompletionWriteStorage, QueuedWrite } from './completion-write-storage';
+import {
+  createCompletionWriteStorage,
+  type CompletionWriteStorage,
+  type QueuedWrite,
+} from './completion-write-storage';
 import { reportCompletionWriteDegradation } from './completion-write-telemetry';
 import { closeAttempt, getOrMintAttempt, readAttempt } from './guide-attempts';
 import type { ProgressRecordsCapability } from './progress-records-capability';
@@ -49,6 +53,9 @@ function makeStorage() {
       items.set(item.id, { ...item });
       return true;
     },
+    isDurable: (id) => items.has(id),
+    generation: () => undefined,
+    isWithdrawn: () => false,
     remove: (id) => {
       items.delete(id);
     },
@@ -339,4 +346,67 @@ it('leaves bodies without an attempt exactly as before', async () => {
   await t.queue.processDue();
   expect(t.sent[0]!.body).toEqual(legacy);
   expect(t.sent[0]!.body).not.toHaveProperty('attemptId');
+});
+
+describe('a duplicate of a replacement held only in memory', () => {
+  const halfId = attemptWriteId(ATTEMPT, 50);
+  const fullId = attemptWriteId(ATTEMPT, 100);
+
+  function memoryOnlyReplacement() {
+    const storage = createCompletionWriteStorage('user-7:org-3', 'before-reload');
+    let finish!: (outcome: WriteOutcome) => void;
+    const send = jest.fn(
+      () =>
+        new Promise<WriteOutcome>((resolve) => {
+          finish = resolve;
+        })
+    );
+    const queue = createWriteQueue({ now: () => 0, storage, send, maxRetentionMs: Number.MAX_SAFE_INTEGER });
+    expect(queue.enqueue(body(50), { id: halfId })).toBe(true);
+
+    const setItem = Storage.prototype.setItem;
+    const rejectFull = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+      this: Storage,
+      key,
+      value
+    ) {
+      if (key.endsWith(fullId)) {
+        throw new Error('storage write failed');
+      }
+      return setItem.call(this, key, value);
+    });
+    expect(queue.enqueue(body(100), { id: fullId })).toBe(false);
+    const pass = queue.processDue();
+    expect(send).toHaveBeenCalledWith(body(100), fullId);
+
+    const reloadedIds = () =>
+      createCompletionWriteStorage('user-7:org-3', 'after-reload')
+        .list()
+        .map((item) => item.id);
+    const settle = async () => {
+      finish({ kind: 'created' });
+      await pass;
+    };
+    return { queue, rejectFull, reloadedIds, settle };
+  }
+
+  it('rejects the duplicate while storage still fails', async () => {
+    const { queue, rejectFull, reloadedIds, settle } = memoryOnlyReplacement();
+    try {
+      expect(queue.enqueue(body(100), { id: fullId })).toBe(false);
+      expect(reloadedIds()).toEqual([halfId]);
+    } finally {
+      rejectFull.mockRestore();
+    }
+    await settle();
+  });
+
+  it('accepts the duplicate once storage saves it, and drops the saved predecessor', async () => {
+    const { queue, rejectFull, reloadedIds, settle } = memoryOnlyReplacement();
+    rejectFull.mockRestore();
+
+    expect(queue.enqueue(body(100), { id: fullId })).toBe(true);
+    expect(reloadedIds()).toEqual([fullId]);
+    await settle();
+  });
 });

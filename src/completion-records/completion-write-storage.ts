@@ -13,6 +13,8 @@ export interface QueuedItem<Body> {
   attempts: number;
   createdAt: number;
   nextAttemptAt: number;
+  /** The owner's reset token when the item was enqueued; absent before the first reset. */
+  gen?: string;
 }
 
 export type QueuedWrite = QueuedItem<CompletionWriteBody>;
@@ -23,11 +25,19 @@ export interface LeaseResult {
 }
 
 export interface QueueStorage<Body> {
-  list(): Array<QueuedItem<Body>>;
+  /** `onUnstamped` sees each persisted row with no token that `list()` withdraws after a reset. */
+  list(onUnstamped?: (item: QueuedItem<Body>) => void): Array<QueuedItem<Body>>;
   /** `true` when the item reached localStorage, `false` on the volatile fallback that a reload loses. */
   put(item: QueuedItem<Body>): boolean;
+  /** `true` when localStorage holds this id. `list()` cannot answer this: it includes volatile items. */
+  isDurable(id: string): boolean;
   remove(id: string): void;
+  /** Sweep the owner's keys. With withdraw-on-reset, then write a fresh reset token. */
   clear(): void;
+  /** The reset token to stamp on a new item; `undefined` without withdraw-on-reset. */
+  generation(): string | undefined;
+  /** `true` when a reset in any tab has withdrawn this item since it was enqueued. */
+  isWithdrawn(item: QueuedItem<Body>): boolean;
   acquireLease(now: number): LeaseResult;
   renewLease(now: number): boolean;
   releaseLease(): void;
@@ -41,26 +51,67 @@ interface StoredLease {
   expiresAt: number;
 }
 
-export function createCompletionWriteStorage(ownerKey: string, tabId = randomId()): CompletionWriteStorage {
-  return createQueueStorage<CompletionWriteBody>(StorageKeys.COMPLETION_WRITE_QUEUE_PREFIX, ownerKey, tabId);
+export interface QueueStorageOptions {
+  /**
+   * A reset in one tab withdraws the items every other tab still holds, so no
+   * tab re-persists or sends them. Off by default: the achievement queue keeps
+   * resending an in-flight event across a peer's discard.
+   */
+  withdrawOnReset?: boolean;
 }
 
-export function createQueueStorage<Body>(keyPrefix: string, ownerKey: string, tabId = randomId()): QueueStorage<Body> {
+export function createCompletionWriteStorage(ownerKey: string, tabId = randomId()): CompletionWriteStorage {
+  return createQueueStorage<CompletionWriteBody>(StorageKeys.COMPLETION_WRITE_QUEUE_PREFIX, ownerKey, tabId, {
+    withdrawOnReset: true,
+  });
+}
+
+export function createQueueStorage<Body>(
+  keyPrefix: string,
+  ownerKey: string,
+  tabId = randomId(),
+  { withdrawOnReset = false }: QueueStorageOptions = {}
+): QueueStorage<Body> {
   const ownerPrefix = `${keyPrefix}${ownerKey}:`;
   const itemPrefix = `${ownerPrefix}item:`;
   const leaseKey = `${ownerPrefix}lease`;
+  const resetKey = `${ownerPrefix}reset`;
   const volatileItems = new Map<string, QueuedItem<Body>>();
   // True only while this tab has a lease it actually persisted, so renewLease
   // can tell a vanished lease from one that was never written.
   let leasePersisted = false;
 
-  function list(): Array<QueuedItem<Body>> {
+  function generation(): string | undefined {
+    if (!withdrawOnReset) {
+      return undefined;
+    }
+    try {
+      return localStorage.getItem(resetKey) ?? undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  // A failed token write leaves no token, so an item stamped by an earlier reset still reads as withdrawn.
+  // Accepted limit: once any reset has written a token, an unstamped row from a tab still on the previous
+  // build reads as withdrawn, so that completion may need redoing; `list()` reports only those rows so the
+  // guide stays recordable. Treating unstamped rows as live would let a full-storage peer resurrect withdrawn rows.
+  function isWithdrawnUnder(item: QueuedItem<Body>, token: string | undefined): boolean {
+    return withdrawOnReset && item.gen !== token;
+  }
+
+  function isWithdrawn(item: QueuedItem<Body>): boolean {
+    return isWithdrawnUnder(item, generation());
+  }
+
+  function list(onUnstamped?: (item: QueuedItem<Body>) => void): Array<QueuedItem<Body>> {
     // Load the persisted copies first, then overlay volatile entries so a newer
     // in-memory item (e.g. one whose backoff `put` failed and fell back to
     // volatile) wins over its stale persisted twin — never the reverse. Seeding
     // from volatile and letting localStorage overwrite would revert a fresher
     // retry state (attempts/nextAttemptAt) to the old persisted one.
     const result = new Map<string, QueuedItem<Body>>();
+    const token = generation();
     try {
       for (const key of collectKeysByPrefix(localStorage, itemPrefix)) {
         const item = parseQueuedItem<Body>(localStorage.getItem(key));
@@ -80,24 +131,49 @@ export function createQueueStorage<Body>(keyPrefix: string, ownerKey: string, ta
           }
           continue;
         }
+        if (isWithdrawnUnder(item, token)) {
+          try {
+            localStorage.removeItem(key);
+          } catch {}
+          if (item.gen === undefined) {
+            onUnstamped?.(item);
+          }
+          continue;
+        }
         result.set(item.id, item);
       }
     } catch {
       // Fall through — the volatile overlay below is still applied.
     }
     for (const [id, item] of volatileItems) {
+      // Drop only this tab's withdrawn copy: a peer may have saved a fresh item under the same id.
+      if (isWithdrawnUnder(item, token)) {
+        volatileItems.delete(id);
+        continue;
+      }
       result.set(id, item);
     }
     return Array.from(result.values());
   }
 
   function put(item: QueuedItem<Body>): boolean {
+    if (isWithdrawn(item)) {
+      return false;
+    }
     try {
       localStorage.setItem(`${itemPrefix}${item.id}`, JSON.stringify(item));
       volatileItems.delete(item.id);
       return true;
     } catch {
       volatileItems.set(item.id, { ...item });
+      return false;
+    }
+  }
+
+  function isDurable(id: string): boolean {
+    try {
+      return parseQueuedItem<Body>(localStorage.getItem(`${itemPrefix}${id}`))?.id === id;
+    } catch {
       return false;
     }
   }
@@ -114,6 +190,11 @@ export function createQueueStorage<Body>(keyPrefix: string, ownerKey: string, ta
     try {
       clearKeysByPrefix(localStorage, ownerPrefix);
     } catch {}
+    if (withdrawOnReset) {
+      try {
+        localStorage.setItem(resetKey, randomId());
+      } catch {}
+    }
   }
 
   function acquireLease(now: number): LeaseResult {
@@ -178,7 +259,19 @@ export function createQueueStorage<Body>(keyPrefix: string, ownerKey: string, ta
     return () => window.removeEventListener('storage', onStorage);
   }
 
-  return { list, put, remove, clear, acquireLease, renewLease, releaseLease, subscribe };
+  return {
+    list,
+    put,
+    isDurable,
+    remove,
+    clear,
+    generation,
+    isWithdrawn,
+    acquireLease,
+    renewLease,
+    releaseLease,
+    subscribe,
+  };
 }
 
 export function createCompletionEventId(): string {
