@@ -1,7 +1,9 @@
 import { isGrafanaDocsUrl } from '../security';
 import { logger } from '../lib/logging';
 import { formatSlug, getInteractiveLearningUrlTitle, getLearnUrlPlaceholderTitle } from './doc-page-title';
-import { canonicalContentFileUrl } from '../lib/guide-content-file';
+import { canonicalContentFileUrl, CANONICAL_CONTENT_FILE } from '../lib/guide-content-file';
+import { loadBundledContent } from '../lib/bundled-package-files';
+import { isAuthoringGuideAvailable } from './authoring-guide-enablement';
 import { classifyDocsUrl } from '../lib/docs-url-family';
 
 export interface DocPage {
@@ -25,6 +27,9 @@ export function findDocPage(rawParam: string): DocPage | null {
     return null;
   }
   const { url: param, locale } = canonicalContentFileUrl(rawParam);
+  if (!isAuthoringGuideAvailable(param)) {
+    return null;
+  }
   const page = findCanonicalDocPage(param);
   return page && locale ? { ...page, locale } : page;
 }
@@ -53,6 +58,10 @@ function findCanonicalDocPage(param: string): DocPage | null {
 
   // Case 1: Bundled interactive
   if (param.startsWith('bundled:')) {
+    if (param === `bundled:create-your-first-guide/${CANONICAL_CONTENT_FILE}`) {
+      const content = loadBundledContent('create-your-first-guide');
+      return content.ok ? { type: 'docs-page', url: param, title: content.data.title } : null;
+    }
     try {
       const indexData = require('../bundled-interactives/index.json');
       const interactiveId = param.replace('bundled:', '');

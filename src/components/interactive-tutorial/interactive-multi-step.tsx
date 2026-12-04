@@ -26,7 +26,8 @@ import { useAiFixEnabled } from '../../integrations/assistant-integration/use-ai
 import { STEP_STATES, type StepStateValue } from './step-states';
 import { AiFixButton } from './ai-fix-button';
 import { CompletionWaitingStatus } from './completion-waiting-status';
-import { resetStep, useStepCompletion } from '../../global-state/completion-store';
+import { useStepCompletion } from '../../global-state/completion-store';
+import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import { useInteractiveMode } from '../../global-state/interactive-mode-context';
 import { useControllerChannel } from '../../global-state/controller-channel';
 import { toCrossTabInternalAction } from '../../types/cross-tab.types';
@@ -224,6 +225,7 @@ export const InteractiveMultiStep = forwardRef<
     useReportExecuting(isExecuting || isCurrentlyExecuting, onExecutingChange);
 
     // Completion lives in the store.
+    const { resetStep } = useScopedCompletionStore();
     const { completed: storedCompleted, reason: storedReason } = useStepCompletion(renderedStepId, sectionId);
     const isStandalone = !notifyStepComplete;
     // `reason` flows into the unified `pathfinder:progress` event so
@@ -254,7 +256,7 @@ export const InteractiveMultiStep = forwardRef<
       if (isStandalone) {
         resetStep(renderedStepId, sectionId);
       }
-    }, [isStandalone, renderedStepId, sectionId]);
+    }, [isStandalone, renderedStepId, resetStep, sectionId]);
     const [currentActionIndex, setCurrentActionIndex] = useState(-1);
     const [failedStepIndex, setFailedStepIndex] = useState(-1); // Track which step failed for error display
     const [executionError, setExecutionError] = useState<string | null>(null);

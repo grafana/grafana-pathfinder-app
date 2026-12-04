@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'reac
 import { useCompletionCoordinator } from './context';
 import type { ObservationReason, ObservedAction, ObservationStep } from './coordinator';
 import { markStepCompleted, useStepCompletion, readStepCompletion } from '../completion-store';
-import { getContentKey } from '../content-key';
+import { useGuideContentKey } from '../guide-content-key-context';
 import type { ProgressOrigin } from '../progress-events';
 import type { ConditionInput } from '../../types/requirements.types';
 import {
@@ -33,7 +33,7 @@ const zero = () => 0;
 export function useObservedCompletion(options: Options) {
   const coordinator = useCompletionCoordinator();
   const { stepId, sectionId, resetTrigger } = options;
-  const contentKey = getContentKey();
+  const contentKey = useGuideContentKey();
   const id = JSON.stringify([contentKey, sectionId, stepId]);
   const completion = useStepCompletion(stepId, sectionId);
   const { completed } = completion;

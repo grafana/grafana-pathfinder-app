@@ -108,7 +108,7 @@ import type { InteractiveSectionProps, RecoveryHint, StepInfo } from '../../type
 import type { InteractiveElementData } from '../../types/interactive.types';
 import { isInteractiveActionType } from '../../lib/interactive-action';
 import { testIds } from '../../constants/testIds';
-import { getContentKey } from './get-content-key';
+import { useGuideContentKeyResolver } from '../../global-state/guide-content-key-context';
 import { GuideContentKeyContext } from './guide-content-key-context';
 import { GuideAnalyticsIdentityContext } from './guide-analytics-identity-context';
 import { reportSectionRecoveryEvent } from './hooks/section-recovery-analytics';
@@ -128,17 +128,11 @@ import { useSectionRecovery, type SectionRecoveryEvent } from './hooks/use-secti
 import { deriveSectionRecoveryPlan, type SectionRecoveryPlan } from '../../recovery/section-recovery-plan';
 import { isSectionRecoveryEnabled } from '../../utils/section-recovery-enablement';
 import { useSectionScroll } from './hooks/use-section-scroll';
+import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import {
-  evictSectionCache,
-  markStepCompleted,
-  markStepsCompleted,
-  reconcileSection,
   refreshAndNotifyGuideProgress,
   refreshGuidePercentageOnLoad,
   sectionHasChangeCompletion,
-  resetSection as resetSectionStore,
-  getSectionSkippedSteps,
-  resetSteps,
   useSectionCompletion,
 } from '../../global-state/completion-store';
 import { dispatchProgress, type ProgressOrigin } from '../../global-state/progress-events';
@@ -259,13 +253,14 @@ export function InteractiveSection({
   // Content key resolved via shared utility to ensure persist/restore consistency
 
   const resolveOwnerContentKey = useContext(GuideContentKeyContext);
+  const getContentKey = useGuideContentKeyResolver();
 
   // Detect if we're in preview mode (block editor preview)
   // Preview mode uses a special URL pattern: block-editor://preview/{guide-id}
   const isPreviewMode = useMemo(() => {
     const contentKey = resolveOwnerContentKey?.() ?? getContentKey();
     return contentKey.indexOf('devtools') > -1 || contentKey.startsWith('block-editor://preview/');
-  }, [resolveOwnerContentKey]);
+  }, [getContentKey, resolveOwnerContentKey]);
 
   // Use ref for cancellation to avoid closure issues
   const isCancelledRef = useRef(false);
@@ -316,11 +311,11 @@ export function InteractiveSection({
     if (setGuideSectionVisibility(contentKey, sectionId, progressVisibility)) {
       refreshAndNotifyGuideProgress(contentKey);
     }
-  }, [resolveOwnerContentKey, sectionId, whenRequirementsUnmet, progressVisibility]);
+  }, [resolveOwnerContentKey, sectionId, whenRequirementsUnmet, progressVisibility, getContentKey]);
   useEffect(() => {
     const contentKey = resolveOwnerContentKey?.() ?? getContentKey();
     return () => forgetGuideSectionVisibility(contentKey, sectionId);
-  }, [resolveOwnerContentKey, sectionId]);
+  }, [getContentKey, resolveOwnerContentKey, sectionId]);
 
   // Create cancellation handler
   const handleSectionCancel = useCallback(() => {
@@ -467,6 +462,15 @@ export function InteractiveSection({
   // Authoritative completion set for this section — live snapshot from
   // the canonical store. `currentStepIndex` is the cursor derivation
   // (first non-completed step in `stepComponents` order).
+  const {
+    evictSectionCache,
+    markStepCompleted,
+    markStepsCompleted,
+    reconcileSection,
+    resetSection: resetSectionStore,
+    getSectionSkippedSteps,
+    resetSteps,
+  } = useScopedCompletionStore();
   const completedSteps = useSectionCompletion(sectionId);
 
   // Roster reconciliation (MF-2): drop any stored step IDs that no
@@ -484,7 +488,7 @@ export function InteractiveSection({
       return;
     }
     reconcileSection(sectionId, roster);
-  }, [isPreviewMode, sectionId, stepComponents, activeChildren.conditional]);
+  }, [isPreviewMode, sectionId, stepComponents, activeChildren.conditional, reconcileSection]);
 
   // Preview-mode sandbox (#842 Bug 3): the store's in-memory cache is
   // module-scope and would otherwise survive an unmount/remount cycle
@@ -499,7 +503,7 @@ export function InteractiveSection({
     return () => {
       evictSectionCache(sectionId);
     };
-  }, [isPreviewMode, sectionId]);
+  }, [evictSectionCache, isPreviewMode, sectionId]);
   const currentStepIndex = useMemo(
     () =>
       computeCursor(
@@ -548,7 +552,7 @@ export function InteractiveSection({
     return () => {
       active = false;
     };
-  }, [sectionId, hasSectionObjectives, isPreviewMode, resetTrigger]);
+  }, [sectionId, hasSectionObjectives, isPreviewMode, resetTrigger, getContentKey]);
   useEffect(() => {
     const handleCleared = (event: Event) => {
       const { contentKey, sectionId: clearedSection } =
@@ -564,7 +568,7 @@ export function InteractiveSection({
     };
     window.addEventListener(StorageEvents.InteractiveProgressCleared, handleCleared);
     return () => window.removeEventListener(StorageEvents.InteractiveProgressCleared, handleCleared);
-  }, [resolveOwnerContentKey]);
+  }, [getContentKey, resolveOwnerContentKey]);
   const objectiveId = JSON.stringify([getContentKey(), sectionId, 'section-objectives']);
   const objectiveRegistration = {
     id: objectiveId,
@@ -681,7 +685,10 @@ export function InteractiveSection({
   // understands why steps appear inactive — useful when they've scrolled past
   // the top alignment banner.
   const isAlignmentPaused = useIsAlignmentPaused();
-  const skippedSteps = useMemo(() => getSectionSkippedSteps(sectionId, completedSteps), [sectionId, completedSteps]);
+  const skippedSteps = useMemo(
+    () => getSectionSkippedSteps(sectionId, completedSteps),
+    [getSectionSkippedSteps, sectionId, completedSteps]
+  );
   const reached = previousSectionsDone || isRunning || [...completedSteps].some((stepId) => !skippedSteps.has(stepId));
   const recoveryPlan = useMemo(
     () =>
@@ -738,7 +745,7 @@ export function InteractiveSection({
         markStepsCompleted(allStepIds, sectionId, 'objectives', objectivesOrigin);
       }
     }
-  }, [isCompletedByObjectives, stepComponents, sectionId, completedSteps, objectivesOrigin]);
+  }, [isCompletedByObjectives, stepComponents, sectionId, completedSteps, objectivesOrigin, markStepsCompleted]);
 
   const { config: pluginConfig } = usePathfinderPluginConfig();
 
@@ -772,7 +779,7 @@ export function InteractiveSection({
         sectionDoneStorage.clear(getContentKey(), sectionId);
       }
     }
-  }, [isCompleted, isPreviewMode, sectionId, restoredObjectives]);
+  }, [isCompleted, isPreviewMode, sectionId, restoredObjectives, getContentKey]);
 
   // Trigger reactive checks when section completion status changes.
   // The `gateAnalysis.isAllPassive` branch lets sections with zero
@@ -837,6 +844,7 @@ export function InteractiveSection({
     gateAnalysis.isAllPassive,
     resolveOwnerContentKey,
     hasSectionObjectives,
+    getContentKey,
   ]);
 
   // PRE-COMPUTE eligibility for ALL steps once (React best practice)
@@ -892,7 +900,7 @@ export function InteractiveSection({
         setCurrentlyExecutingStep(null);
       }
     },
-    [completedSteps, onComplete, sectionId, stepComponents]
+    [completedSteps, markStepCompleted, onComplete, sectionId, stepComponents]
   );
 
   /**
@@ -930,7 +938,7 @@ export function InteractiveSection({
       setRestoredObjectives(false);
       setResetTrigger((prev) => prev + 1);
     },
-    [clearStepAcknowledgement, currentlyExecutingStep, sectionId, stepComponents]
+    [clearStepAcknowledgement, currentlyExecutingStep, resetSteps, sectionId, stepComponents]
   );
 
   // Execute a single step (shared between individual and sequence execution)
@@ -1447,22 +1455,25 @@ export function InteractiveSection({
     disabled,
     isRunning,
     stepComponents,
-    sectionId,
-    executeStep,
-    executeInteractiveAction,
-    handleStepComplete,
-    completionCoordinator,
-    startSectionBlocking,
-    stopSectionBlocking,
-    title,
-    handleSectionCancel,
+    beginProgrammaticScroll,
     currentStepIndex,
     controllerRequirements,
     hasRecoveryPlan,
     checkRecovery,
+    sectionId,
+    title,
+    startSectionBlocking,
+    handleSectionCancel,
+    resetSectionStore,
     checkRequirementsFromData,
+    handleStepComplete,
+    stopSectionBlocking,
+    completionCoordinator,
     scrollToStep,
-    beginProgrammaticScroll,
+    getContentKey,
+    executeStep,
+    executeInteractiveAction,
+    markStepCompleted,
     endProgrammaticScroll,
   ]);
 
@@ -1545,7 +1556,16 @@ export function InteractiveSection({
         }, 100);
       }, 200);
     });
-  }, [resetDisabled, stepComponents, resetCollapse, clearAckAndCollapseStorage, sectionId, isPreviewMode]);
+  }, [
+    resetDisabled,
+    stepComponents,
+    resetCollapse,
+    clearAckAndCollapseStorage,
+    sectionId,
+    isPreviewMode,
+    resetSectionStore,
+    getContentKey,
+  ]);
 
   /**
    * Mark the section as acknowledged (issue #842).

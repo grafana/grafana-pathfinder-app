@@ -12,6 +12,8 @@
  * the renderer that hosts it must agree on the key: they react to the same
  * reset signal, and a disagreement would re-arm one without the other.
  */
+import { useCallback, useContext } from 'react';
+import { GuideContentKeyContext } from './guide-content-key-context';
 import { getContentKey, sanitizeContentKey } from './content-key';
 import { isBlockEditorPreviewUrl } from './completion-store';
 
@@ -20,4 +22,9 @@ export function resolveGuideContentKey(contentUrl: string | undefined): string {
     return sanitizeContentKey(contentUrl);
   }
   return getContentKey();
+}
+
+export function useResolvedGuideContentKey(): (contentUrl: string | undefined) => string {
+  const resolveOwnerKey = useContext(GuideContentKeyContext);
+  return useCallback((contentUrl) => resolveOwnerKey?.() ?? resolveGuideContentKey(contentUrl), [resolveOwnerKey]);
 }

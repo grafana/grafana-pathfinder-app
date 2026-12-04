@@ -54,6 +54,7 @@ export enum UserInteraction {
   OnboardingExploringEligible = 'onboarding_exploring_auto_open_eligible',
   PanelScroll = 'panel_scroll',
   CatalogInteraction = 'catalog_interaction',
+  AuthoringGuideOpened = 'authoring_guide_opened',
 
   // Navigation & Tab Management
   CloseTabClick = 'close_tab_click',
