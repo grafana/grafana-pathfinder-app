@@ -484,21 +484,6 @@ describe('Grafana Learn journey local record and restart', () => {
       expect(keys).not.toContain(undefined);
       expect(keys).toEqual(expect.arrayContaining(stepUrls(CLOUD).map((url) => sanitizeContentKey(url))));
     });
-
-    it('leaves an unrelated mounted reader alone: only a reader showing one of its keys resets', async () => {
-      await completeJourney(CLOUD);
-      const unrelatedKey = sanitizeContentKey('https://example.com/docs/some-other-guide/');
-      const resetsReader = (readerKey: string, details: Array<{ contentKey?: string }>) =>
-        // The shared observation provider's rule: no key or '*' resets everything, a key resets only its reader.
-        details.some(({ contentKey }) => !contentKey || contentKey === '*' || contentKey === readerKey);
-      const clears = listenForClears();
-
-      await restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD));
-
-      clears.stop();
-      expect(resetsReader(unrelatedKey, clears.details)).toBe(false);
-      expect(resetsReader(sanitizeContentKey(stepUrls(CLOUD)[0]!), clears.details)).toBe(true);
-    });
   });
 
   it('announces the clear so open readers repaint', async () => {

@@ -209,6 +209,7 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
       }),
     [paths, onlinePaths, assignmentByTargetId, catalog.items, catalogProgress, getPathProgressRollup, getPathGuides]
   );
+  const homeCompletedPaths = allHomePathEntries.filter((entry) => entry.percent >= 100).map((entry) => entry.path);
   const homePathEntries = allHomePathEntries.filter(
     (entry) => entry.percent < 100 || (entry.assignment && !entry.assignment.satisfied)
   );
@@ -581,8 +582,7 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
     }
     return completed.size;
   }, [homepage, progress.completedGuides, catalog.items, catalogProgress]);
-  const totalPathsCompleted =
-    allHomePathEntries.filter((entry) => entry.percent >= 100).length + completedLearnJourneys.length;
+  const totalPathsCompleted = homeCompletedPaths.length + completedLearnJourneys.length;
   const totalBadgesEarned = progress.earnedBadges.length;
   const legacyBadgesHidden = useLegacyBadgesHidden();
 
@@ -889,8 +889,8 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
       {!homepage && (
         <CompletedSection completed={completedPaths} learnJourneys={completedLearnJourneys} styles={styles} />
       )}
-      {homepage && completedLearnJourneys.length > 0 && (
-        <CompletedSection completed={[]} learnJourneys={completedLearnJourneys} styles={styles} />
+      {homepage && totalPathsCompleted > 0 && (
+        <CompletedSection completed={homeCompletedPaths} learnJourneys={completedLearnJourneys} styles={styles} />
       )}
 
       {/* Preview Notice - at bottom to not distract from main content */}

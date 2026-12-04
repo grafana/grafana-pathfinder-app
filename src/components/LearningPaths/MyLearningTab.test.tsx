@@ -2928,6 +2928,34 @@ describe('finished Grafana Learn journeys', () => {
     expect(completed).toHaveTextContent('Done');
   });
 
+  it('lists finished paths with finished Learn journeys on the Learn home, matching the paths-completed count', async () => {
+    mockPaths = [];
+    mockCatalogItems = [
+      {
+        key: 'cdn:path',
+        id: 'finished-path',
+        title: 'Completed path',
+        format: 'path',
+        source: 'grafana',
+        url: 'bundled:finished-path',
+        memberIds: [],
+      },
+    ];
+    mockCatalogProgress = new Map([['cdn:path', { percent: 100 }]]);
+    listCompletedLearnJourneysMock.mockResolvedValue([alerting]);
+    resolveLearnJourneyTitleMock.mockResolvedValue('Introduction to Grafana Alerting');
+
+    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+    const completed = await screen.findByTestId(testIds.learningPaths.completedSection);
+    await waitFor(() => expect(completed).toHaveTextContent('Introduction to Grafana Alerting'));
+    expect(completed).toHaveTextContent('Completed path');
+    const listed = within(completed).getAllByText('Done').length;
+    expect(listed).toBe(2);
+    const calls = jest.requireMock('@grafana/i18n').Trans.mock.calls;
+    expect(calls[calls.length - 1][0].values.pathsCompleted).toBe(listed);
+  });
+
   it('shows no completed list on the Learn home while no Learn journey is finished', async () => {
     mockPaths = [];
     mockCatalogItems = [];
