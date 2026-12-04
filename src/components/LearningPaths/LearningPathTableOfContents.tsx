@@ -1,6 +1,15 @@
-import { milestoneCountText } from '../LearningContentCard/learning-effort';
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { useStyles2, Icon, TabsBar, Tab } from '@grafana/ui';
+import { moduleCountText } from '../LearningContentCard/learning-effort';
+import { getLearningTopicMetadata } from '../LearningContentCard/learning-topic-visual';
+import { LearningCardPreview } from '../LearningContentCard/LearningCardPreview';
+import { getLearningPreview } from '../LearningContentCard/learning-previews';
+import { catalogTopic } from '../../lib/catalog-discovery';
+import { prefixRoute } from '../../utils/utils.routing';
+import { ROUTES } from '../../constants';
+import React, { useEffect, useId, useState, useSyncExternalStore } from 'react';
+import { useStyles2, Icon, TabsBar, Tab, Button, Badge, Combobox, InlineLabel } from '@grafana/ui';
+import { css, cx } from '@emotion/css';
+import { locationUtil, type GrafanaTheme2 } from '@grafana/data';
+import { locationService } from '@grafana/runtime';
 import { t } from '@grafana/i18n';
 
 import type { CoverPageTrack, Milestone } from '../../types/content.types';
@@ -9,9 +18,11 @@ import { FOUNDATIONS_TRACK_ID } from '../../types/package.types';
 import { journeyMilestonePercentages, percentagesToProgress } from '../../docs-retrieval';
 import { getGuideProgressRevision, subscribeGuideProgressRevision } from '../../global-state/progress-events';
 import { testIds } from '../../constants/testIds';
-import { getBadgeForPath } from '../../learning-paths';
+import { findPathByUrl, getBadgeForPath } from '../../learning-paths';
+import { getTypographyVariant } from '../../styles/typography-compat';
 import { GuideList } from './GuideList';
 import { ProgressRing } from './ProgressRing';
+import { SegmentedProgressBar } from './SegmentedProgressBar';
 import { BadgeIcon } from './BadgeIcon';
 import { getTableOfContentsStyles } from './learning-paths.styles';
 
@@ -25,6 +36,11 @@ import { getTableOfContentsStyles } from './learning-paths.styles';
 const FOUNDATIONS_TAB_ID = FOUNDATIONS_TRACK_ID;
 
 export interface LearningPathTableOfContentsProps {
+  fullPage?: boolean;
+  panelActions?: React.ReactNode;
+  category?: string;
+  organization?: boolean;
+  estimatedMinutes?: number;
   milestones: Milestone[];
   baseUrl: string;
   /** Package manifest ID, when known — used to look up a completion badge to preview. */
@@ -36,14 +52,12 @@ export interface LearningPathTableOfContentsProps {
   /**
    * Named, independently-ordered guide sequences from the manifest's `tracks`
    * field (Path Tracks RFC), each already resolved to Milestone rows the same
-   * way `milestones` is. When present and non-empty, each track gets its own
-   * tab alongside the default Foundations sequence (`milestones`); when
-   * absent or empty, rendering is unchanged from before tracks existed —
-   * a single flat list, no tabs.
+   * way `milestones` is. The full-page dropdown and compact tabs include each
+   * track alongside the default sequence (`milestones`).
    */
   tracks?: CoverPageTrack[];
   /**
-   * Notified whenever the selected track tab changes, including once on
+   * Notified whenever the selected track changes, including once on
    * mount — `null`/`null` for the default Foundations sequence, a track's
    * own `trackId` plus its resolved guides otherwise. Lets Next/Previous
    * resolve within the selected track past the cover page too (see
@@ -61,9 +75,15 @@ export interface LearningPathTableOfContentsProps {
    * track in `tracks` (a different path's leftover selection).
    */
   initialActiveTrackId?: string | null;
+  renderSections?: (header: React.ReactNode, modules: React.ReactNode) => React.ReactNode;
 }
 
 export function LearningPathTableOfContents({
+  fullPage = false,
+  panelActions,
+  category,
+  organization = false,
+  estimatedMinutes,
   milestones,
   baseUrl,
   pathId,
@@ -72,9 +92,19 @@ export function LearningPathTableOfContents({
   tracks,
   onActiveTrackChange,
   initialActiveTrackId,
+  renderSections,
 }: LearningPathTableOfContentsProps) {
-  const styles = useStyles2(getTableOfContentsStyles);
-  const badge = pathId ? getBadgeForPath(pathId) : undefined;
+  const compactStyles = useStyles2(getTableOfContentsStyles);
+  const fullPageStyles = useStyles2(getFullPageStyles);
+  const trackControlId = useId();
+  const styles = fullPage ? { ...compactStyles, ...fullPageStyles } : compactStyles;
+  const isPanelOverview = panelActions !== undefined;
+  const badge = !fullPage && pathId ? getBadgeForPath(pathId) : undefined;
+  const topicId = catalogTopic({ id: pathId ?? '', title: title ?? '', category });
+  const topic = getLearningTopicMetadata(topicId, 'path');
+  const showTopic = fullPage && topicId !== 'uncategorized' && topicId !== 'other' && topic.label;
+  const curatedPath = fullPage && !organization ? findPathByUrl(baseUrl) : undefined;
+  const previewId = fullPage && !isPanelOverview && !organization ? (pathId ?? curatedPath?.id) : undefined;
 
   const hasTracks = tracks !== undefined && tracks.length > 0;
   const [activeTabId, setActiveTabId] = useState<string>(() =>
@@ -111,6 +141,7 @@ export function LearningPathTableOfContents({
   // ordering only (COMPLETION-MODEL.md), so its ring must read as "progress
   // through this track," never as path-wide completion.
   const activeSequenceLabel = activeTrack?.label ?? t('coverPage.foundationsTab', 'Fundamentals');
+  const altitudeLabel = t('coverPage.altitudeLabel', 'Altitude');
 
   // The segments below read each milestone's percentage out of storage, so the
   // store's announcement is what keeps them from painting a stale fill —
@@ -164,6 +195,10 @@ export function LearningPathTableOfContents({
       isCurrent: cursor >= 0 && index === cursor,
       locked: milestone.isLocked,
       url: milestone.url,
+      ...(milestone.section &&
+        milestone.section.url !== activeMilestones[index - 1]?.section?.url && {
+          sectionHeading: milestone.section.title,
+        }),
     };
   });
 
@@ -178,52 +213,190 @@ export function LearningPathTableOfContents({
   const ctaTarget = cursor >= 0 ? activeMilestones[cursor] : undefined;
   const ctaLabel = progress === 0 ? t('coverPage.getStarted', 'Get started') : t('coverPage.resume', 'Resume');
 
-  // Sum of authored per-milestone estimates — only when every milestone has
-  // one, matching estimatedMinutes' own "never a guessed default" contract.
-  // A partial sum across e.g. 3 of 10 authored milestones would understate
-  // the real total rather than approximate it.
-  const totalEstimatedMinutes =
-    activeMilestones.length > 0 && activeMilestones.every((m) => typeof m.estimatedMinutes === 'number')
-      ? activeMilestones.reduce((sum, m) => sum + m.estimatedMinutes!, 0)
+  const courseEstimate = curatedPath?.estimatedMinutes ?? estimatedMinutes;
+  const showCourseEstimate =
+    fullPage &&
+    !activeTrack &&
+    typeof courseEstimate === 'number' &&
+    Number.isFinite(courseEstimate) &&
+    courseEstimate > 0;
+  const allModulesHaveEstimates =
+    activeMilestones.length > 0 &&
+    activeMilestones.every(
+      ({ estimatedMinutes: minutes }) => typeof minutes === 'number' && Number.isFinite(minutes) && minutes > 0
+    );
+  const totalEstimatedMinutes = showCourseEstimate
+    ? courseEstimate
+    : allModulesHaveEstimates
+      ? activeMilestones.reduce((sum, milestone) => sum + milestone.estimatedMinutes!, 0)
       : undefined;
+  const durationLabel =
+    totalEstimatedMinutes == null
+      ? null
+      : totalEstimatedMinutes < 60
+        ? t('coverPage.totalMinutes', '{{count}} min', { count: totalEstimatedMinutes })
+        : t('coverPage.totalHours', '~{{count}} hr', { count: Math.round(totalEstimatedMinutes / 60) });
 
-  return (
+  const ctaProps = {
+    'data-journey-start': 'true',
+    'data-milestone-url': ctaTarget?.url,
+    ...(ctaTarget?.id != null && { 'data-milestone-id': ctaTarget.id }),
+    'data-interaction-location': progress === 0 ? 'get_started_cta' : 'resume_cta',
+    'data-testid': testIds.learningPaths.tableOfContentsCta,
+  };
+
+  const topicRoute = `${prefixRoute(ROUTES.Browse)}?${new URLSearchParams({ topic: topicId })}`;
+
+  const heroContent = (
     <>
-      {(title || description || badge) && (
-        <div className={styles.hero} data-testid={testIds.learningPaths.coverHero}>
-          {title && <h1 className={styles.heroTitle}>{title}</h1>}
-          {description && <p className={styles.heroDescription}>{description}</p>}
-          <div className={styles.heroMeta}>
-            <span className={styles.heroMetaItem}>
-              <Icon name="list-ul" size="sm" />
-              {milestoneCountText(activeMilestones.length)}
-            </span>
-            {totalEstimatedMinutes != null && (
-              <span className={styles.heroMetaItem}>
-                <Icon name="clock-nine" size="sm" />
-                {totalEstimatedMinutes < 60
-                  ? t('coverPage.totalMinutes', '{{count}} min', { count: totalEstimatedMinutes })
-                  : t('coverPage.totalHours', '~{{count}} hr', { count: Math.round(totalEstimatedMinutes / 60) })}
-              </span>
-            )}
-            {badge && (
-              <span className={styles.heroMetaItem}>
-                <BadgeIcon emoji={badge.emoji} icon={badge.icon} size="sm" />
-                {t('coverPage.earnsBadge', 'Earns {{badge}} badge', { badge: badge.title })}
-              </span>
-            )}
+      {fullPage ? (
+        <div className={fullPageStyles.heroHeading}>
+          {(showTopic || durationLabel) && (
+            <div className={fullPageStyles.eyebrow}>
+              {showTopic && (
+                <a
+                  href={locationUtil.assureBaseUrl(topicRoute)}
+                  className={fullPageStyles.topicLink}
+                  onClick={(event) => {
+                    if (
+                      event.defaultPrevented ||
+                      event.button !== 0 ||
+                      event.altKey ||
+                      event.ctrlKey ||
+                      event.metaKey ||
+                      event.shiftKey
+                    ) {
+                      return;
+                    }
+                    event.preventDefault();
+                    locationService.push(topicRoute);
+                  }}
+                >
+                  <Icon name={topic.icon} size="sm" />
+                  {topic.label}
+                </a>
+              )}
+              {durationLabel && (
+                <span className={fullPageStyles.eyebrowDuration}>
+                  {showTopic && <span aria-hidden="true">·</span>}
+                  {durationLabel}
+                </span>
+              )}
+            </div>
+          )}
+          <div className={isPanelOverview ? fullPageStyles.panelTitleActions : undefined}>
+            <div className={fullPageStyles.titleRow}>
+              {title && <h1 className={cx(styles.heroTitle, isPanelOverview && fullPageStyles.panelTitle)}>{title}</h1>}
+              {organization && <Badge color="darkgrey" text={t('learningCard.organization', 'Your organization')} />}
+            </div>
+            {panelActions}
           </div>
         </div>
+      ) : (
+        title && <h1 className={styles.heroTitle}>{title}</h1>
       )}
-      {hasTracks && (
-        <TabsBar className={styles.tracksTabs} data-testid={testIds.learningPaths.tracksTabs}>
+      {description && (
+        <p
+          className={cx(
+            styles.heroDescription,
+            isPanelOverview && fullPageStyles.panelDescription,
+            isPanelOverview && hasTracks && fullPageStyles.panelDescriptionWithTracks
+          )}
+        >
+          {description}
+        </p>
+      )}
+      {!fullPage && (
+        <div className={styles.heroMeta}>
+          <span className={styles.heroMetaItem}>
+            <Icon name="list-ul" size="sm" />
+            {moduleCountText(activeMilestones.length)}
+          </span>
+          {durationLabel && (
+            <span className={styles.heroMetaItem}>
+              <Icon name="clock-nine" size="sm" />
+              {durationLabel}
+            </span>
+          )}
+          {badge && (
+            <span className={styles.heroMetaItem}>
+              <BadgeIcon emoji={badge.emoji} icon={badge.icon} size="sm" />
+              {t('coverPage.earnsBadge', 'Earns {{badge}} badge', { badge: badge.title })}
+            </span>
+          )}
+        </div>
+      )}
+    </>
+  );
+
+  const showHeroContent = Boolean(title || description || badge);
+
+  const header = (
+    <>
+      {(showHeroContent || (fullPage && hasTracks)) && (
+        <div
+          className={cx(
+            styles.hero,
+            renderSections && fullPageStyles.heroWithTabs,
+            isPanelOverview && fullPageStyles.panelHero
+          )}
+          data-testid={testIds.learningPaths.coverHero}
+        >
+          {fullPage ? (
+            <>
+              {showHeroContent && (
+                <>
+                  {!isPanelOverview && (
+                    <LearningCardPreview
+                      kind="path"
+                      topic={topicId}
+                      preview={previewId ? getLearningPreview(previewId) : undefined}
+                      className={fullPageStyles.heroPreview}
+                    />
+                  )}
+                  <div className={cx(fullPageStyles.heroMain, isPanelOverview && fullPageStyles.panelHeroMain)}>
+                    {heroContent}
+                  </div>
+                </>
+              )}
+              {hasTracks && (
+                <div className={cx(fullPageStyles.trackFilter, isPanelOverview && fullPageStyles.panelTrackFilter)}>
+                  <InlineLabel width="auto" htmlFor={trackControlId} className={fullPageStyles.trackFilterLabel}>
+                    {altitudeLabel}
+                  </InlineLabel>
+                  <Combobox
+                    id={trackControlId}
+                    aria-label={altitudeLabel}
+                    width="auto"
+                    minWidth={12}
+                    maxWidth={24}
+                    value={activeTrack?.trackId ?? FOUNDATIONS_TAB_ID}
+                    options={[
+                      {
+                        value: FOUNDATIONS_TAB_ID,
+                        label: t('coverPage.defaultTrack', 'Fundamentals (default)'),
+                      },
+                      ...tracks.map((track) => ({ value: track.trackId, label: track.label })),
+                    ]}
+                    onChange={(option) => setActiveTabId(option.value)}
+                  />
+                </div>
+              )}
+            </>
+          ) : (
+            heroContent
+          )}
+        </div>
+      )}
+      {hasTracks && !fullPage && (
+        <TabsBar className={compactStyles.tracksTabs} data-testid={testIds.learningPaths.tracksTabs}>
           <Tab
             label={t('coverPage.foundationsTab', 'Fundamentals')}
             active={activeTabId === FOUNDATIONS_TAB_ID}
             onChangeTab={() => setActiveTabId(FOUNDATIONS_TAB_ID)}
             data-testid={testIds.learningPaths.tracksTab(FOUNDATIONS_TAB_ID)}
           />
-          {tracks!.map((track) => (
+          {tracks.map((track) => (
             <Tab
               key={track.trackId}
               label={track.label}
@@ -234,51 +407,243 @@ export function LearningPathTableOfContents({
           ))}
         </TabsBar>
       )}
-      <div
-        className={styles.container}
-        data-testid={testIds.learningPaths.tableOfContents}
-        // Testing contract: readable at 0%, where the ring below is hidden.
-        // Unconditional — progress is synchronous (see the comment above), so
-        // there is no "not loaded yet" window to gate on. See
-        // E2E_TESTING_CONTRACT.md.
-        data-test-path-percent={progress}
-      >
-        <div className={styles.header}>
+    </>
+  );
+
+  const modules = (
+    <div
+      className={cx(styles.container, isPanelOverview && fullPageStyles.panelContainer)}
+      data-testid={testIds.learningPaths.tableOfContents}
+      // Testing contract: readable at 0%, where the ring below is hidden.
+      // Unconditional — progress is synchronous (see the comment above), so
+      // there is no "not loaded yet" window to gate on. See
+      // E2E_TESTING_CONTRACT.md.
+      data-test-path-percent={progress}
+    >
+      <div className={styles.header}>
+        {fullPage ? (
+          <div className={cx(fullPageStyles.progressRow, isPanelOverview && fullPageStyles.panelProgressRow)}>
+            <div className={fullPageStyles.progressSummary}>
+              <span className={fullPageStyles.progressCount}>
+                {t('coverPage.completedOfTotal', '{{completed}} of {{total}} completed', {
+                  completed: guides.filter((guide) => guide.completed).length,
+                  total: milestonePercentages.length,
+                })}
+              </span>
+              <span className={fullPageStyles.progressLabel}>({Math.round(progress)}%)</span>
+            </div>
+            <div
+              className={cx(fullPageStyles.progressBar, isPanelOverview && fullPageStyles.panelProgressBar)}
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(progress)}
+              aria-label={t('coverPage.progressAriaLabel', '{{percent}}% through {{sequence}}', {
+                percent: Math.round(progress),
+                sequence: activeSequenceLabel,
+              })}
+            >
+              <SegmentedProgressBar
+                highContrast
+                currentColor="primary"
+                segments={milestonePercentages.map(({ percent, milestone }) =>
+                  percent === 100 ? 'done' : milestone.url === ctaTarget?.url ? 'current' : 'upcoming'
+                )}
+              />
+            </div>
+          </div>
+        ) : (
           <h2 className={styles.heading}>
             <Icon name="list-ul" size="md" className={styles.headingIcon} />
             {t('coverPage.tableOfContents', 'In this path')}
           </h2>
-          <div className={styles.headerActions}>
-            {progress > 0 && (
-              <ProgressRing
-                progress={progress}
-                size={40}
-                strokeWidth={3}
-                isCompleted={progress >= 100}
-                ariaLabel={t('coverPage.progressAriaLabel', '{{percent}}% through {{sequence}}', {
-                  percent: Math.round(progress),
-                  sequence: activeSequenceLabel,
-                })}
-              />
-            )}
-            {ctaTarget && (
-              <button
-                type="button"
-                className={styles.ctaButton}
-                data-journey-start="true"
-                data-milestone-url={ctaTarget.url}
-                {...(ctaTarget.id != null && { 'data-milestone-id': ctaTarget.id })}
-                data-interaction-location={progress === 0 ? 'get_started_cta' : 'resume_cta'}
-                data-testid={testIds.learningPaths.tableOfContentsCta}
-              >
+        )}
+        <div className={styles.headerActions}>
+          {!fullPage && progress > 0 && (
+            <ProgressRing
+              progress={progress}
+              size={40}
+              strokeWidth={3}
+              isCompleted={progress >= 100}
+              ariaLabel={t('coverPage.progressAriaLabel', '{{percent}}% through {{sequence}}', {
+                percent: Math.round(progress),
+                sequence: activeSequenceLabel,
+              })}
+            />
+          )}
+
+          {ctaTarget &&
+            (fullPage ? (
+              <Button icon="play" {...ctaProps}>
+                {ctaLabel}
+              </Button>
+            ) : (
+              <button type="button" className={styles.ctaButton} {...ctaProps}>
                 <Icon name="play" size="sm" />
                 {ctaLabel}
               </button>
-            )}
-          </div>
+            ))}
         </div>
-        <GuideList guides={guides} enableRowLinks />
       </div>
+      <GuideList guides={guides} enableRowLinks fullPage={fullPage} />
+    </div>
+  );
+
+  return renderSections ? (
+    renderSections(header, modules)
+  ) : (
+    <>
+      {header}
+      {modules}
     </>
   );
 }
+
+const getFullPageStyles = (theme: GrafanaTheme2) => ({
+  hero: css({
+    display: 'flex',
+    alignItems: 'flex-start',
+    flexWrap: 'wrap',
+    gap: theme.spacing(2, 3),
+    padding: theme.spacing(3, 0, 0),
+    margin: theme.spacing(0, 0, 5),
+  }),
+  heroWithTabs: css({
+    marginBottom: theme.spacing(3),
+  }),
+  panelHero: css({ gap: theme.spacing(2), marginBottom: theme.spacing(2) }),
+  heroMain: css({
+    display: 'flex',
+    flexDirection: 'column',
+    flex: '1 1 280px',
+    gap: theme.spacing(1),
+    minWidth: 0,
+    paddingTop: theme.spacing(1),
+  }),
+  panelHeroMain: css({ flexBasis: '100%', paddingTop: 0 }),
+  heroPreview: css({
+    width: theme.spacing(27),
+    maxWidth: '100%',
+    margin: 0,
+  }),
+  heroHeading: css({ display: 'flex', flexDirection: 'column', gap: theme.spacing(0.5) }),
+  titleRow: css({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: theme.spacing(1.5) }),
+  panelTitleActions: css({
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) auto',
+    alignItems: 'start',
+    gap: theme.spacing(1),
+  }),
+  panelTitle: css({
+    ...getTypographyVariant(theme, 'lg'),
+    fontSize: 18,
+    fontWeight: theme.typography.fontWeightMedium,
+  }),
+  panelDescription: css({ ...getTypographyVariant(theme, 'base') }),
+  panelDescriptionWithTracks: css({ marginBlockEnd: theme.spacing(0.5) }),
+  eyebrow: css({
+    ...getTypographyVariant(theme, 'sm'),
+    color: theme.colors.text.secondary,
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: theme.spacing(0.5),
+  }),
+  topicLink: css({
+    color: 'inherit',
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: theme.spacing(0.5),
+    textDecoration: 'none',
+    '&:hover': { color: 'inherit', textDecoration: 'underline' },
+  }),
+  eyebrowDuration: css({
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: theme.spacing(0.5),
+    whiteSpace: 'nowrap',
+  }),
+  heroTitle: css({
+    ...getTypographyVariant(theme, 'xxl'),
+    color: theme.colors.text.primary,
+    margin: 0,
+    border: 0,
+    padding: 0,
+  }),
+  heroDescription: css({
+    ...getTypographyVariant(theme, 'md'),
+    fontWeight: theme.typography.fontWeightRegular,
+    color: theme.colors.text.secondary,
+    maxWidth: '75ch',
+    margin: 0,
+  }),
+  headerActions: css({ display: 'flex', alignItems: 'center', gap: theme.spacing(2), flexWrap: 'wrap' }),
+  progressRow: css({
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: theme.spacing(1),
+    width: theme.spacing(32),
+    maxWidth: '100%',
+  }),
+  progressBar: css({
+    width: theme.spacing(32),
+    maxWidth: '100%',
+  }),
+  panelProgressRow: css({
+    flex: `1 1 ${theme.spacing(16)}`,
+    minWidth: 0,
+    maxWidth: `min(100%, ${theme.spacing(32)})`,
+  }),
+  panelProgressBar: css({ width: '100%' }),
+  progressSummary: css({ display: 'flex', alignItems: 'baseline', gap: theme.spacing(0.5), flexWrap: 'wrap' }),
+  progressCount: css({
+    ...getTypographyVariant(theme, 'sm'),
+    color: theme.colors.text.primary,
+    whiteSpace: 'nowrap',
+  }),
+  progressLabel: css({
+    ...getTypographyVariant(theme, 'sm'),
+    color: theme.colors.text.secondary,
+    whiteSpace: 'nowrap',
+  }),
+  trackFilter: css({
+    display: 'flex',
+    marginInlineStart: 'auto',
+    minWidth: 0,
+    maxWidth: '100%',
+    '& input': { borderTopLeftRadius: 0, borderBottomLeftRadius: 0 },
+  }),
+  panelTrackFilter: css({ marginInlineStart: 0 }),
+  trackFilterLabel: css({
+    marginRight: 0,
+    border: `1px solid ${theme.components.input.borderColor}`,
+    borderRadius: `${theme.shape.radius.default} 0 0 ${theme.shape.radius.default}`,
+    position: 'relative',
+    right: -1,
+  }),
+  container: css({
+    margin: theme.spacing(0, 0, 3),
+    borderRadius: theme.shape.radius.lg,
+    background: theme.colors.background.primary,
+    boxShadow: theme.shadows.z1,
+  }),
+  panelContainer: css({ marginBottom: 0 }),
+  header: css({
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: theme.spacing(2),
+    padding: theme.spacing(2),
+    marginBottom: 0,
+  }),
+  heading: css({
+    ...getTypographyVariant(theme, 'md'),
+    display: 'flex',
+    alignItems: 'center',
+    gap: theme.spacing(1),
+    margin: 0,
+    color: theme.colors.text.primary,
+  }),
+});

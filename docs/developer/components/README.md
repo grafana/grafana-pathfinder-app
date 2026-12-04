@@ -61,7 +61,7 @@ file: `src/lib/user-storage.ts`. See it directly rather than a copy here.
 ### Tier map
 
 For where a given module is allowed to import from/into, see the tier
-model's canonical source, `TIER_MAP` in `src/validation/import-graph.ts`,
+model's canonical source, `src/validation/frontend-tiers.json`,
 and the annotated per-subsystem reference in `.cursor/rules/systemPatterns.mdc`.
 
 ---

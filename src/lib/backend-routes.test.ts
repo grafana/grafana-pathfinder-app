@@ -95,3 +95,14 @@ it.each([
   expect(usesSdkBackend()).toBe(false);
   expect(expectsSdkBackend()).toBe(true);
 });
+
+it('treats Grafana 13.3 without app platform registration as having no SDK backend', async () => {
+  config.namespace = 'org-48';
+  Object.assign(config, { buildInfo: { version: '13.3.0' } });
+  const fetch = jest.fn().mockReturnValue(of({ data: { status: 'ok' } }));
+  jest.mocked(getBackendSrv).mockReturnValue({ fetch } as unknown as ReturnType<typeof getBackendSrv>);
+  await discoverSdkBackend();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(usesSdkBackend()).toBe(false);
+  expect(expectsSdkBackend()).toBe(false);
+});

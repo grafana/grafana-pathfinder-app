@@ -11,6 +11,9 @@ export * from './learning-journey-helpers';
 // HTML parser for React component conversion
 export * from './html-parser';
 
+// Learn presentation helpers used by the renderer's cover handling.
+export { omitLearnCoverTitle } from './learn-presentation';
+
 // JSON guide parser (re-exported for tests + adjacent modules that import via
 // the barrel; the runtime entry remains in `./json-parser`).
 export { parseJsonGuide, isJsonGuideContent } from './json-parser';
@@ -65,6 +68,7 @@ export {
   VideoRenderer,
   YouTubeVideoRenderer,
   VimeoVideoRenderer,
+  MermaidDiagram,
 } from './components/docs';
 export type { CodeBlockProps } from './components/docs';
 
@@ -89,4 +93,4 @@ registerLearningJourneyContentBridge({
 export { resolveAssetUrl } from './components/docs/resolve-asset-url';
 export { validateKioskDestination } from './kiosk-inputs';
 
-export { resolveActiveMilestoneSequence } from './active-milestone-sequence';
+export { resolveActiveMilestoneSequence, type ActiveMilestoneToolbarContext } from './active-milestone-sequence';

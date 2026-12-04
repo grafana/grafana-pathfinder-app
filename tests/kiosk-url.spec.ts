@@ -246,8 +246,7 @@ for (const offline of [false, true]) {
     await expect(page.getByTestId(testIds.docsPanel.container)).toBeVisible();
     expect(new URL(page.url()).pathname).toBe('/a/grafana-pathfinder-app');
     await expect(page.getByTestId(testIds.docsPanel.container)).toContainText('Core Grafana concepts');
-    await expect(page.getByRole('button', { name: 'Next milestone', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: /^Data sources, up next/ }).click();
+    await page.getByTestId(testIds.learningPaths.tableOfContentsCta).click();
     await expect(page.getByTestId(testIds.docsPanel.container)).toContainText('Data source milestone loaded.');
     expect(new URL(page.url()).searchParams.has('pathfinderKiosk')).toBe(false);
     expect(page.context().pages()).toHaveLength(pagesBefore);

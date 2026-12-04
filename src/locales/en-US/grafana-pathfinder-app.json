@@ -63,6 +63,7 @@
     "fullScreen": "Full screen",
     "giveFeedback": "Give feedback",
     "interactiveJourney": "Interactive journey",
+    "learningPathNavigation": "Learning path navigation",
     "linkCopied": "Link copied to clipboard",
     "linkCopyFailed": "Could not copy the link",
     "learningJourney": "Learning path",
@@ -110,6 +111,11 @@
   "interactiveLearningBanner": {
     "body": "Interactive guides walk you through Grafana one step at a time. \"Show me\" highlights the control to use, and \"Do it\" performs the step for you.",
     "title": "Learn by doing"
+  },
+  "learnJourney": {
+    "diagramSource": "Diagram source",
+    "sectionFallbackTitle": "Section {{number}}",
+    "stepFallbackTitle": "Step {{number}}"
   },
   "markComplete": {
     "completed": "Completed",

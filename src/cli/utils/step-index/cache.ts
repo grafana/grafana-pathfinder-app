@@ -22,6 +22,7 @@ import {
   type RepositoryPackage,
 } from '../repository-client';
 import { buildStepIndex, type StepSearchIndex } from './index';
+import { normalizeSelector } from './normalize-selector';
 import { segmentGuide } from './segment';
 
 const RECHECK_INTERVAL_MS = 10 * 60_000;
@@ -91,6 +92,31 @@ export function getStepIndex(): Promise<StepIndexResult> {
     inFlight = undefined;
   });
   return inFlight;
+}
+
+const selectorSets = new WeakMap<StepIndexSnapshot, ReadonlySet<string>>();
+
+/**
+ * Every selector a verified step targets in the held index, normalised; `undefined` until one is held.
+ * Hints that read the set only advise, so authoring must never wait on a build: with nothing held this starts
+ * one in the background (joining any in flight) and answers `undefined`.
+ */
+export function getVerifiedSelectors(): ReadonlySet<string> | undefined {
+  if (!held) {
+    void getStepIndex().catch(() => undefined);
+    return undefined;
+  }
+  const { snapshot } = held;
+  let selectors = selectorSets.get(snapshot);
+  if (!selectors) {
+    selectors = new Set(
+      [...snapshot.procedures.values()].flatMap((procedure) =>
+        procedure.steps.flatMap((step) => (step.selector ? [step.selector, normalizeSelector(step.selector)] : []))
+      )
+    );
+    selectorSets.set(snapshot, selectors);
+  }
+  return selectors;
 }
 
 export function __resetStepIndexForTests(): void {

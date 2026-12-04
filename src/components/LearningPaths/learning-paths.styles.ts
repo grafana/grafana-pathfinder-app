@@ -244,7 +244,6 @@ export const getLearningPathCardStyles = (theme: GrafanaTheme2) => {
       marginBottom: theme.spacing(0.5),
     }),
     tileEyebrowMetricIcon: css({ boxSizing: 'border-box', padding: theme.spacing(0.125) }),
-    completedLabel: css({ color: theme.colors.success.text }),
     tileFooter: css({
       display: 'flex',
       flexWrap: 'wrap',
@@ -267,7 +266,6 @@ export const getLearningPathCardStyles = (theme: GrafanaTheme2) => {
       flexWrap: 'wrap',
       columnGap: theme.spacing(1.5),
       rowGap: theme.spacing(0.5),
-      '& > span': { display: 'inline-flex', alignItems: 'center', gap: theme.spacing(0.5) },
     }),
     launchError: css({ ...theme.typography.sm, color: theme.colors.error.text, margin: 0 }),
     titleButton: css({
@@ -556,6 +554,13 @@ export const getGuideListStyles = (theme: GrafanaTheme2) => {
       display: 'flex',
       flexDirection: 'column',
       gap: theme.spacing(1.5),
+    }),
+    sectionHeading: css({
+      margin: `${theme.spacing(1)} 0 0`,
+      fontSize: theme.typography.h5.fontSize,
+      fontWeight: theme.typography.fontWeightMedium,
+      color: theme.colors.text.primary,
+      '&:first-child': { marginTop: 0 },
     }),
     guideItem: css({
       display: 'flex',

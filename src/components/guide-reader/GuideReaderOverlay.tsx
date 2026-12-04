@@ -3,14 +3,17 @@ import { createPortal } from 'react-dom';
 import { cx } from '@emotion/css';
 import { ThemeContext } from '@grafana/data';
 import { config } from '@grafana/runtime';
-import { Button, Icon, useStyles2 } from '@grafana/ui';
+import { Button, Icon, IconButton, useStyles2 } from '@grafana/ui';
 
 import { ContentRenderer } from '../content-renderer/content-renderer';
 import { GuideProgressBar } from '../guide-progress';
+import { PathLessonHeader } from '../LearningPaths/PathLessonHeader';
+import { usePathLessonProgress } from '../LearningPaths/PathLessonProgressBar';
 import {
   fetchUnifiedContent,
   isJourneyCoverPage,
   resolveActiveMilestoneSequence,
+  resolveActiveMilestoneToolbarContext,
   fetchPackageContent,
   getNextMilestoneUrlFromContent,
   getPreviousMilestoneUrlFromContent,
@@ -181,7 +184,6 @@ function GuideReaderInner({
     setContent(null);
     setError(null);
     setContentReady(false);
-    backdropRef.current?.scrollTo?.(0, 0);
   };
   const nextUrl = content ? getNextMilestoneUrlFromContent(content, track.id, track.milestones) : null;
   const previousUrl = content ? getPreviousMilestoneUrlFromContent(content, track.id, track.milestones) : null;
@@ -327,6 +329,11 @@ function GuideReaderInner({
   const contentClassName = content
     ? `${content.type === 'learning-journey' ? journeyStyles : docsStyles} ${interactiveStyles} ${prismStyles}`
     : '';
+  const isCoverPage = content ? isJourneyCoverPage(content) : false;
+  const showCourseOverview = isCoverPage && Boolean(content?.metadata.learningJourney?.milestones.length);
+  const pathContext =
+    content && !isCoverPage ? resolveActiveMilestoneToolbarContext(content, track.id, track.milestones) : null;
+  const pathProgress = usePathLessonProgress(pathContext);
 
   const body =
     surfaceCompletionInput && content ? (
@@ -347,19 +354,41 @@ function GuideReaderInner({
           }
         }}
       >
-        {(nextUrl || previousUrl) && (
-          <nav className={styles.milestoneNavigation} aria-label="Learning path navigation">
-            <Button icon="arrow-left" variant="secondary" disabled={!previousUrl} onClick={navigatePrevious}>
-              Previous
-            </Button>
-            <Button icon="arrow-right" variant="secondary" disabled={!nextUrl} onClick={navigateNext}>
-              Next
-            </Button>
-          </nav>
+        {pathContext ? (
+          <PathLessonHeader
+            className={styles.lessonHeader}
+            title={
+              pathContext.milestones.find(({ number }) => number === pathContext.currentMilestone)?.title ||
+              content.metadata.title
+            }
+            progress={pathProgress}
+            actions={
+              (nextUrl || previousUrl) && (
+                <>
+                  <IconButton name="angle-left" tooltip="Previous" disabled={!previousUrl} onClick={navigatePrevious} />
+                  <IconButton name="angle-right" tooltip="Next" disabled={!nextUrl} onClick={navigateNext} />
+                </>
+              )
+            }
+          />
+        ) : (
+          <>
+            {!showCourseOverview && (nextUrl || previousUrl) && (
+              <nav className={styles.milestoneNavigation} aria-label="Learning path navigation">
+                <Button icon="arrow-left" variant="secondary" disabled={!previousUrl} onClick={navigatePrevious}>
+                  Previous
+                </Button>
+                <Button icon="arrow-right" variant="secondary" disabled={!nextUrl} onClick={navigateNext}>
+                  Next
+                </Button>
+              </nav>
+            )}
+            <GuideProgressBar contentUrl={content.url} isCoverPage={isCoverPage} />
+          </>
         )}
-        <GuideProgressBar contentUrl={content.url} isCoverPage={isJourneyCoverPage(content)} />
         <ContentRenderer
           content={content}
+          milestoneScrollReader={doc}
           containerRef={contentRef}
           className={contentClassName}
           onContentReady={handleContentReady}
@@ -376,6 +405,7 @@ function GuideReaderInner({
     <div
       ref={backdropRef}
       className={styles.backdrop}
+      data-milestone-scroll-container
       role="dialog"
       aria-modal="true"
       aria-label="Guide reader"

@@ -15,7 +15,6 @@ type CatalogInteractionLocation =
 
 interface CatalogLaunchOptions {
   launchLock?: RefObject<boolean>;
-  loadInSidebar?: boolean;
   onOpenGuide?: (launch: PreparedGuideLaunch) => void;
   onAcceptedLaunch?: (item: CatalogPackage) => void;
   interactionLocation?: CatalogInteractionLocation;
@@ -112,10 +111,6 @@ export function useCatalogLaunch(
         throw new Error('unavailable');
       }
       if (!stillCurrent()) {
-        return;
-      }
-      if (options.loadInSidebar) {
-        openGuideInSidebar({ url, title, source: 'package_browser', packageInfo });
         return;
       }
       const loadContext = beginGuideLoad(url);

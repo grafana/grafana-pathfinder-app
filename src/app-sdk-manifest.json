@@ -1423,6 +1423,11 @@
                                         "description": "userDisplayName is the denormalized display name, snapshotted at write time\nso dashboards remain readable years later even after the user is renamed or\ndeleted (RFC §6.10).",
                                         "type": "string"
                                     },
+                                    "userEmailHash": {
+                                        "description": "Lowercase hex SHA-256 of the email from the authenticated Cloud user, when available.",
+                                        "pattern": "^[0-9a-f]{64}$",
+                                        "type": "string"
+                                    },
                                     "userId": {
                                         "description": "userId is the stable, rename-safe user identifier the trusted writer derives\nfrom the Grafana ID token. Logins are mutable, so this is the durable join\nkey for \"everything this user did\" (RFC §7.1).",
                                         "type": "string"

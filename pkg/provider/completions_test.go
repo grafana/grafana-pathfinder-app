@@ -24,7 +24,9 @@ type completionIdentity struct {
 	subject string
 }
 
-func (i completionIdentity) GetSubject() string { return i.subject }
+func (completionIdentity) GetIdentityType() authlib.IdentityType { return authlib.TypeUser }
+func (completionIdentity) GetEmail() string                      { return "" }
+func (i completionIdentity) GetSubject() string                  { return i.subject }
 
 func TestCompletionSDKCacheFiltersUsersAndInvalidates(t *testing.T) {
 	services.ResetCompletionCache()
