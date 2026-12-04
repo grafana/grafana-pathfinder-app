@@ -34,6 +34,8 @@ export interface GuideLanguage {
   preferred: GuideLanguagePreference;
   effective: string;
   override: string | null;
+  /** The override came from a `?guideLang=` link hint, so the picker should show itself. */
+  overrideFromLink: boolean;
   setPreferred: (value: string) => Promise<void>;
   applyOneShotOverride: (language: string, guideKey?: string) => void;
   clearOverride: () => void;
@@ -104,6 +106,7 @@ export function useGuideLanguage({
   );
 
   const override = enabled && state.override?.guideKey === (guideKey ?? null) ? state.override.language : null;
+  const overrideFromLink = override !== null && state.override?.fromLink === true;
   const effective = enabled
     ? resolveEffectiveGuideLanguage({
         override,
@@ -118,6 +121,7 @@ export function useGuideLanguage({
     preferred: state.preferred,
     effective,
     override,
+    overrideFromLink,
     setPreferred,
     applyOneShotOverride,
     clearOverride: clearGuideLanguageOverride,
