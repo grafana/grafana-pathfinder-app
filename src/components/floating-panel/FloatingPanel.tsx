@@ -6,6 +6,7 @@ import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { buildPathfinderShareUrl } from '../../utils/pathfinder-search-params';
 import { startModalWatch, stopModalWatch } from '../../interactive-engine';
+import { LayoutButton, PanelsTopLeftIcon } from '../layout-button';
 import { getFloatingPanelStyles } from './floating-panel.styles';
 import { useDragResize } from './useDragResize';
 import { useDodgeSession } from './useDodgeSession';
@@ -167,12 +168,9 @@ export function FloatingPanel({
                 aria-label="Copy workshop link"
               />
             )}
-            <IconButton
-              name="columns"
-              tooltip="Dock to sidebar"
-              onClick={handleSwitchToSidebar}
-              aria-label="Dock to sidebar"
-            />
+            {/* As in the floating Assistant, the window's own controls follow a divider after the guide's actions. */}
+            {guideUrl && <div className={styles.separator} />}
+            <LayoutButton label="Dock to sidebar" icon={PanelsTopLeftIcon} onClick={handleSwitchToSidebar} />
             {onSwitchToFullScreen && (
               <IconButton
                 name="expand-arrows"
@@ -181,7 +179,13 @@ export function FloatingPanel({
                 aria-label="Open in full screen"
               />
             )}
-            <IconButton name="minus" tooltip="Minimize" onClick={minimize} aria-label="Minimize panel" />
+            <IconButton
+              name="minus"
+              className={styles.minimizeIcon}
+              tooltip="Minimize"
+              onClick={minimize}
+              aria-label="Minimize panel"
+            />
             <IconButton name="times" tooltip="Close" onClick={onClose} aria-label="Close panel" />
           </div>
         </div>

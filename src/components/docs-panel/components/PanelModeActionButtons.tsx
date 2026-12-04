@@ -16,6 +16,7 @@ import React from 'react';
 import { Icon } from '@grafana/ui';
 
 import { testIds } from '../../../constants/testIds';
+import { PanelFloatingIcon } from '../../layout-button';
 
 export interface PanelModeActionButtonsProps {
   /** className applied to both buttons (typically the header's `secondaryActionButton`). */
@@ -34,7 +35,8 @@ export function PanelModeActionButtons({ className }: PanelModeActionButtonsProp
           document.dispatchEvent(new CustomEvent('pathfinder-request-pop-out'));
         }}
       >
-        <Icon name="corner-up-right" size="sm" />
+        {/* The Grafana Assistant's "Floating" glyph, as on the panel's other pop out controls. */}
+        <PanelFloatingIcon size={14} />
         <span>Pop out</span>
       </button>
       <button

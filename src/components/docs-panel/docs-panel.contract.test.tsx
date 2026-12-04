@@ -104,6 +104,11 @@ describe('E2E Contract: Docs panel test IDs', () => {
       expect(testIds.docsPanel.myLearningTab).toBe('docs-panel-tab-my-learning');
     });
 
+    it('headerPopOutButton, headerFullScreenButton', () => {
+      expect(testIds.docsPanel.headerPopOutButton).toBe('docs-panel-header-pop-out-button');
+      expect(testIds.docsPanel.headerFullScreenButton).toBe('docs-panel-header-full-screen-button');
+    });
+
     it('resetGuideButton', () => {
       expect(testIds.docsPanel.resetGuideButton).toBe('docs-panel-reset-guide-button');
     });
@@ -169,7 +174,12 @@ const SOURCE_CONTRACT: Array<{ file: string; references: string[] }> = [
   },
   {
     file: 'components/TabBarActions.tsx',
-    references: ['testIds.docsPanel.closeButton', 'testIds.docsPanel.myLearningTab'],
+    references: [
+      'testIds.docsPanel.closeButton',
+      'testIds.docsPanel.myLearningTab',
+      'testIds.docsPanel.headerPopOutButton',
+      'testIds.docsPanel.headerFullScreenButton',
+    ],
   },
   { file: 'components/LoadingIndicator.tsx', references: ['testIds.docsPanel.loadingState'] },
   {

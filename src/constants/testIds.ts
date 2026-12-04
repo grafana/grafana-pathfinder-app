@@ -20,6 +20,8 @@ export const testIds = {
     retryButton: 'docs-panel-retry-button',
     popOutButton: 'docs-panel-pop-out-button',
     fullScreenButton: 'docs-panel-full-screen-button',
+    headerPopOutButton: 'docs-panel-header-pop-out-button',
+    headerFullScreenButton: 'docs-panel-header-full-screen-button',
     openControllerTabButton: 'docs-panel-open-controller-tab-button',
     milestoneMoreActionsButton: 'docs-panel-milestone-more-actions-button',
     nextMilestoneButton: 'docs-panel-next-milestone-button',

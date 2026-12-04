@@ -162,6 +162,57 @@ describe('TabBarActions', () => {
     });
   });
 
+  describe('layout controls', () => {
+    const captureRequests = () => {
+      const requests: string[] = [];
+      const record = (event: Event) => requests.push(event.type);
+      document.addEventListener('pathfinder-request-pop-out', record);
+      document.addEventListener('pathfinder-request-full-screen', record);
+      return {
+        requests,
+        stop: () => {
+          document.removeEventListener('pathfinder-request-pop-out', record);
+          document.removeEventListener('pathfinder-request-full-screen', record);
+        },
+      };
+    };
+
+    it('pops a guide out and opens it in full screen from after the divider', () => {
+      const capture = captureRequests();
+      render(<TabBarActions activeTab={makeTab()} />);
+
+      const buttons = screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'));
+      expect(buttons).toEqual([
+        'My learning',
+        'More options',
+        'Pop out to floating panel',
+        'Open in full screen',
+        'Close sidebar',
+      ]);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Pop out to floating panel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Open in full screen' }));
+      capture.stop();
+
+      expect(capture.requests).toEqual(['pathfinder-request-pop-out', 'pathfinder-request-full-screen']);
+    });
+
+    it('pops the editor out, which has no full screen view', () => {
+      render(<TabBarActions activeTab={makeTab({ id: 'editor', type: 'editor' })} />);
+
+      expect(screen.getByRole('button', { name: 'Pop out to floating panel' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Open in full screen' })).not.toBeInTheDocument();
+    });
+
+    it('offers neither on the Recommendations tab, which has no guide to move', () => {
+      render(<TabBarActions activeTab={makeTab({ id: 'recommendations', type: 'recommendations' })} />);
+
+      expect(screen.queryByRole('button', { name: 'Pop out to floating panel' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Open in full screen' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Close sidebar' })).toBeInTheDocument();
+    });
+  });
+
   describe('Copy link to guide', () => {
     const writeText = jest.fn();
     const openMenu = () => fireEvent.click(screen.getByRole('button', { name: 'More options' }));

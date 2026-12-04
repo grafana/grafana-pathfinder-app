@@ -216,6 +216,8 @@ export const getTabStyles = (theme: GrafanaTheme2) => ({
     flexDirection: 'row',
     alignItems: 'center',
     padding: theme.spacing(0.25, 0.5), // Reduced padding for tighter header
+    // The docked Assistant's header height, so the two sidebars' controls and hairlines line up.
+    minHeight: theme.spacing(5),
     borderBottom: `1px solid ${theme.colors.border.weak}`,
     overflow: 'visible', // Allow dropdown to extend below tab bar
     position: 'relative', // Positioning context for absolute dropdown
@@ -300,16 +302,26 @@ export const getTabStyles = (theme: GrafanaTheme2) => ({
     label: 'combined-journey-tab-bar-actions',
     display: 'flex',
     alignItems: 'center',
-    gap: theme.spacing(0.25),
+    // The docked Assistant's spacing; the gap replaces IconButton's trailing margin so the gaps stay even.
+    gap: theme.spacing(1.25),
     flexShrink: 0,
     marginLeft: 'auto',
     paddingLeft: theme.spacing(0.5),
+    // With the bar's own padding, the close button sits as far from the edge as the docked Assistant's.
+    paddingRight: theme.spacing(0.25),
+    '& > button': {
+      margin: 0,
+    },
   }),
   tab: css({
     label: 'combined-journey-tab',
     display: 'flex',
     alignItems: 'center',
     padding: theme.spacing(0.75, 1.25),
+    // The docked Assistant's conversation name: small text at medium weight.
+    fontSize: theme.typography.sm.fontSize,
+    lineHeight: theme.typography.sm.lineHeight,
+    fontWeight: theme.typography.fontWeightMedium,
     cursor: 'pointer',
     backgroundColor: 'transparent',
     border: 'none',
