@@ -101,7 +101,7 @@ The numbered rules below are implemented behind the flag by [#2512](https://gith
 2. Order follows the website's own navigation: stable-sort children by numeric `params.weight` ascending, with a missing weight last and array order kept for ties. The array order in `index.json` is not the journey order: in ten of the twenty-four journeys the weight-0 introduction section is listed last. Sort at both levels.
 3. The cover is the journey URL and has position 0. A step URL has its milestone number. A section or module URL opens the journey at the section's first step, matching the website. A URL missing from the tree renders as a single document with no toolbar and logs a diagnostic. The tab's current URL is the milestone's own permalink, so a section opened at its first step and a step typed without the trailing slash both agree with the toolbar.
 4. The tab title comes from `params.title` (then `params.menutitle`, then `Step N`) for a step, and from the page title without its ` | Grafana Labs` suffix for the cover. The slug-based placeholder a deep link opens with is replaced once the content loads; a title the reader already saw, such as link text, is kept.
-5. Learn links keep today's behavior and open a new tab, which becomes a journey tab once Learn is classified. Navigating inside the active tab for same-journey links is a later add-on.
+5. A link to a step of the journey open in the active tab loads that step in the active tab, matched by the journey base URL both sides classify to. Any other Learn link opens a new tab, which becomes a journey tab once Learn is classified.
 
 ## 6. Cache and partial failure
 
@@ -182,6 +182,6 @@ The issues, in order:
 2. [#2512](https://github.com/grafana/grafana-pathfinder-app/issues/2512): journey resolution behind `pathfinder.learn-journey-mode`, which defaults to off, per `docs/developer/FEATURE_FLAGS.md`. Merged with the flag off.
 3. [#2513](https://github.com/grafana/grafana-pathfinder-app/issues/2513): completion identity (done).
 4. [#2514](https://github.com/grafana/grafana-pathfinder-app/issues/2514) and [#2515](https://github.com/grafana/grafana-pathfinder-app/issues/2515): presentation and Mermaid (done). Neither gates journey correctness. Mermaid must merge, after its security review, before the manual launch pass.
-5. After the main line, [#2516](https://github.com/grafana/grafana-pathfinder-app/issues/2516) fetches Learn's `unstyled.html` directly, skipping the canonical page download (about 136 KB per step), with a fallback to the canonical-first path on a 404 or a browser network error (done). [#2517](https://github.com/grafana/grafana-pathfinder-app/issues/2517) adds same-journey navigation in the active tab.
+5. After the main line, [#2516](https://github.com/grafana/grafana-pathfinder-app/issues/2516) fetches Learn's `unstyled.html` directly, skipping the canonical page download (about 136 KB per step), with a fallback to the canonical-first path on a 404 or a browser network error (done). [#2517](https://github.com/grafana/grafana-pathfinder-app/issues/2517) adds same-journey navigation in the active tab (done).
 
 Turning the flag on is the launch. The flag stays off until the manual launch pass over every journey, [#2598](https://github.com/grafana/grafana-pathfinder-app/issues/2598), is done, as `docs/developer/FEATURE_FLAGS.md` says.
