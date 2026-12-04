@@ -60,6 +60,7 @@ import {
 } from './learning-journey-helpers';
 import { resetGuideProgress } from '../components/docs-panel/hooks/resetGuideProgress';
 import { listCompletedLearnJourneys, restartLearnJourney } from './learn-journey-progress';
+import { config } from '@grafana/runtime';
 import { onCompletionRecorded, __resetRecorderForTests, type CompletionFact } from '../completion-records';
 import type { ContentMetadata, Milestone } from '../types/content.types';
 
@@ -448,6 +449,51 @@ describe('Grafana Learn journey local record and restart', () => {
       await completeJourney(CLOUD);
 
       await expect(listCompletedLearnJourneys()).resolves.toEqual([]);
+    });
+
+    it('writes the marker once a buffered journey record is accepted on replay', async () => {
+      const runtimeConfig = config as { bootData?: unknown };
+      runtimeConfig.bootData = { user: { id: 7, orgId: 1 } };
+      try {
+        unsubscribe();
+        await completeJourney(CLOUD);
+        await expect(listCompletedLearnJourneys()).resolves.toEqual([]);
+
+        unsubscribe = onCompletionRecorded((fact) => {
+          emitted.push(fact);
+          return true;
+        });
+        await flush();
+
+        expect(journeyFacts()).toHaveLength(1);
+        await expect(listCompletedLearnJourneys()).resolves.toEqual([{ id: CLOUD.slug, url: CLOUD.baseUrl }]);
+      } finally {
+        delete runtimeConfig.bootData;
+      }
+    });
+
+    describe('when the browser serializes records behind an asynchronous Web Lock', () => {
+      beforeEach(() => {
+        Object.defineProperty(navigator, 'locks', {
+          configurable: true,
+          value: {
+            request: (_name: string, work: () => void) =>
+              new Promise<void>((resolve) => setTimeout(() => resolve(work()), 0)),
+          },
+        });
+      });
+
+      afterEach(() => {
+        delete (navigator as { locks?: unknown }).locks;
+      });
+
+      it('writes the marker after the locked write accepts the first journey record', async () => {
+        await completeJourney(CLOUD);
+        await flush();
+
+        expect(journeyFacts()).toHaveLength(1);
+        await expect(listCompletedLearnJourneys()).resolves.toEqual([{ id: CLOUD.slug, url: CLOUD.baseUrl }]);
+      });
     });
 
     it('writes the marker when the journey record was already accepted earlier', async () => {

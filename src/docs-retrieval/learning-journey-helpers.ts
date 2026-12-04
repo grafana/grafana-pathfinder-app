@@ -29,7 +29,6 @@ import { awardBadge, markGuideCompleted, findPathByUrl } from '../lib/guide-comp
 import {
   recordGuideCompletion,
   recordJourneyCompletion,
-  hasEmittedJourneyCompletion,
   resolveMilestoneCompletionIdentity,
   resolveBundledGuideCompletionIdentity,
   resolveStandaloneGuideCompletionIdentity,
@@ -1133,21 +1132,22 @@ async function completeLearnMilestone(
   if (!allStepsDone) {
     return;
   }
-  recordJourneyCompletion({
-    kind: 'journey',
-    ...journey,
-    sourceConfirmed: true,
-    guideTitle: journey.guideId,
-    guideCategory: 'learning-journey',
-    pathId: journey.guideId,
-    completionPercent: 100,
-    source,
-    completedAt: new Date().toISOString(),
-  });
-  if (hasEmittedJourneyCompletion(journey.guideSource, journey.guideId)) {
-    await learnJourneyRecordStorage.set(journeyBaseUrl.replace(/\/+$/, ''), 100);
-    announceGuideProgressChanged();
-  }
+  recordJourneyCompletion(
+    {
+      kind: 'journey',
+      ...journey,
+      sourceConfirmed: true,
+      guideTitle: journey.guideId,
+      guideCategory: 'learning-journey',
+      pathId: journey.guideId,
+      completionPercent: 100,
+      source,
+      completedAt: new Date().toISOString(),
+    },
+    () => {
+      void learnJourneyRecordStorage.set(journeyBaseUrl.replace(/\/+$/, ''), 100).then(announceGuideProgressChanged);
+    }
+  );
 }
 
 export async function markMilestoneDone(

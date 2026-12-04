@@ -10,7 +10,6 @@ export {
   invalidateEmittedCompletion,
   invalidateAllEmittedCompletions,
   hasEmittedGuideCompletion,
-  hasEmittedJourneyCompletion,
   __resetRecorderForTests,
 } from './completion-recorder';
 export type { RecordGuideCompletionOptions } from './completion-recorder';
