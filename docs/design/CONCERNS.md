@@ -16,7 +16,7 @@ Classify PRs into one or more of these classes before routing:
 | `docs-only` | Prose-only documentation changes |
 | `mixed` | Touches multiple classes or classifier is uncertain |
 
-Fail open when uncertain: classify as `mixed`. Do not suppress review when the change touches workflows, release, publish, Docker, schemas, storage, telemetry, permissions, tokens, auth, or stateful external effects. `reversibility-and-one-way-door` and the final cross-cutting synthesizer always run.
+Fail open when uncertain: classify as `mixed`. Do not suppress review when the change touches workflows, release, publish, Docker, schemas, storage, telemetry, permissions, tokens, auth, or stateful external effects. `reversibility-and-one-way-door` and `cross-cutting-architecture` always run.
 
 ## Routing defaults
 
