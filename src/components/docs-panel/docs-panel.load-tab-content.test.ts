@@ -369,6 +369,11 @@ describe.each([false, true])('milestone navigation failure with docs loader %s',
   );
 
   describe('keyboard focus after Next and Previous', () => {
+    const LEARN_JOURNEY = 'https://grafana.com/docs/learning-hub/basic-alerting/';
+    const LEARN_NEXT = `${LEARN_JOURNEY}01-intro/02-how-alerting-works/`;
+    const LEARN_AFTER_NEXT = `${LEARN_JOURNEY}01-intro/03-prerequisites/`;
+    const LEARN_PREVIOUS = `${LEARN_JOURNEY}01-intro/01-journey-overview/`;
+
     const stepOnScreen = () => {
       const root = document.createElement('div');
       root.innerHTML = '<h1>Next step</h1>';
@@ -376,56 +381,145 @@ describe.each([false, true])('milestone navigation failure with docs loader %s',
       return root;
     };
 
+    const makeLearnPanel = () => {
+      const panel = new CombinedLearningJourneyPanel();
+      panel.setState({
+        tabs: [
+          {
+            ...makeTab('journey-tab'),
+            baseUrl: LEARN_JOURNEY,
+            currentUrl: LEARN_JOURNEY,
+            content: { ...preparedContent, url: LEARN_JOURNEY },
+          },
+          makeTab('other-tab'),
+        ],
+        activeTabId: 'journey-tab',
+      });
+      (getNextMilestoneUrlFromContent as jest.Mock).mockReturnValue(LEARN_NEXT);
+      (getPreviousMilestoneUrlFromContent as jest.Mock).mockReturnValue(LEARN_PREVIOUS);
+      return panel;
+    };
+
+    const fetcher = () => (useDocsLoader ? (loadDocsTabContentResult as jest.Mock) : mockFetchContent);
+
     afterEach(() => {
       cancelStepHeadingFocus();
       document.body.innerHTML = '';
     });
 
-    it('asks for the new step’s heading to take focus once Next has loaded it', async () => {
-      const panel = makePanel();
-      const fetch = useDocsLoader ? (loadDocsTabContentResult as jest.Mock) : mockFetchContent;
-      fetch.mockResolvedValueOnce({ content: { ...preparedContent, url: 'bundled:next' } });
+    it('asks for the new step’s heading to take focus once a Learn Next has loaded it', async () => {
+      const panel = makeLearnPanel();
+      fetcher().mockResolvedValueOnce({ content: { ...preparedContent, url: LEARN_NEXT } });
 
       await panel.navigateToNextMilestone();
       const root = stepOnScreen();
-      focusRequestedStepHeading({ current: root });
+      focusRequestedStepHeading({ current: root }, LEARN_NEXT);
 
       expect(document.activeElement).toBe(root.querySelector('h1'));
     });
 
-    it('asks the same for Previous', async () => {
-      (getPreviousMilestoneUrlFromContent as jest.Mock).mockReturnValue('bundled:previous');
-      const panel = makePanel();
-      const fetch = useDocsLoader ? (loadDocsTabContentResult as jest.Mock) : mockFetchContent;
-      fetch.mockResolvedValueOnce({ content: { ...preparedContent, url: 'bundled:previous' } });
+    it('asks the same for a Learn Previous', async () => {
+      const panel = makeLearnPanel();
+      fetcher().mockResolvedValueOnce({ content: { ...preparedContent, url: LEARN_PREVIOUS } });
 
       await panel.navigateToPreviousMilestone();
       const root = stepOnScreen();
-      focusRequestedStepHeading({ current: root });
+      focusRequestedStepHeading({ current: root }, LEARN_PREVIOUS);
 
       expect(document.activeElement).toBe(root.querySelector('h1'));
     });
 
+    it('leaves another reader’s content alone while the navigation waits for its own step', async () => {
+      const panel = makeLearnPanel();
+      fetcher().mockResolvedValueOnce({ content: { ...preparedContent, url: LEARN_NEXT } });
+
+      await panel.navigateToNextMilestone();
+      const root = stepOnScreen();
+      focusRequestedStepHeading({ current: root }, 'https://example.com/docs/an-unrelated-guide/');
+
+      expect(document.activeElement).toBe(document.body);
+    });
+
     it('does not move focus when the next step failed to load', async () => {
-      const panel = makePanel();
-      const fetch = useDocsLoader ? (loadDocsTabContentResult as jest.Mock) : mockFetchContent;
-      fetch.mockRejectedValueOnce(new Error('Offline'));
+      const panel = makeLearnPanel();
+      fetcher().mockRejectedValueOnce(new Error('Offline'));
 
       await expect(panel.navigateToNextMilestone({ rejectOnError: true })).rejects.toThrow('Failed to load');
       const root = stepOnScreen();
-      focusRequestedStepHeading({ current: root });
+      focusRequestedStepHeading({ current: root }, LEARN_NEXT);
+
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('does not move focus when Previous failed to load and the panel absorbed the error', async () => {
+      const panel = makeLearnPanel();
+      fetcher().mockResolvedValue({ content: null, error: 'Network unavailable', errorType: 'other' });
+
+      await panel.navigateToPreviousMilestone();
+      const root = stepOnScreen();
+      focusRequestedStepHeading({ current: root }, LEARN_PREVIOUS);
+
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('does not move focus when Next failed to load and the panel absorbed the error', async () => {
+      const panel = makeLearnPanel();
+      fetcher().mockResolvedValue({ content: null, error: 'Network unavailable', errorType: 'other' });
+
+      await panel.navigateToNextMilestone();
+      const root = stepOnScreen();
+      focusRequestedStepHeading({ current: root }, LEARN_NEXT);
+
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('lets a newer navigation take over from an older one', async () => {
+      const panel = makeLearnPanel();
+      fetcher().mockResolvedValueOnce({ content: { ...preparedContent, url: LEARN_NEXT } });
+      await panel.navigateToNextMilestone();
+      (getNextMilestoneUrlFromContent as jest.Mock).mockReturnValue(LEARN_AFTER_NEXT);
+      fetcher().mockResolvedValueOnce({ content: { ...preparedContent, url: LEARN_AFTER_NEXT } });
+      await panel.navigateToNextMilestone();
+
+      const older = stepOnScreen();
+      focusRequestedStepHeading({ current: older }, LEARN_NEXT);
+      expect(document.activeElement).toBe(document.body);
+
+      const newer = stepOnScreen();
+      focusRequestedStepHeading({ current: newer }, LEARN_AFTER_NEXT);
+      expect(document.activeElement).toBe(newer.querySelector('h1'));
+    });
+
+    it('drops the request when the reader switches to another tab', async () => {
+      const panel = makeLearnPanel();
+      fetcher().mockResolvedValueOnce({ content: { ...preparedContent, url: LEARN_NEXT } });
+
+      await panel.navigateToNextMilestone();
+      panel.setActiveTab('other-tab');
+      const root = stepOnScreen();
+      focusRequestedStepHeading({ current: root }, LEARN_NEXT);
+
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('keeps the focus behavior of every other reader as it was: no request for a journey that is not a Learn journey', async () => {
+      const panel = makePanel();
+      fetcher().mockResolvedValueOnce({ content: { ...preparedContent, url: 'bundled:next' } });
+
+      await panel.navigateToNextMilestone();
+      const root = stepOnScreen();
+      focusRequestedStepHeading({ current: root }, 'bundled:next');
 
       expect(document.activeElement).toBe(document.body);
     });
 
     it('does not move focus for a load nobody asked for', async () => {
-      const panel = makePanel();
-      const fetch = useDocsLoader ? (loadDocsTabContentResult as jest.Mock) : mockFetchContent;
-      fetch.mockResolvedValueOnce({ content: { ...preparedContent, url: 'bundled:other' } });
+      const panel = makeLearnPanel();
+      fetcher().mockResolvedValueOnce({ content: { ...preparedContent, url: 'bundled:other' } });
 
       await panel.loadTab('journey-tab', 'bundled:other');
       const root = stepOnScreen();
-      focusRequestedStepHeading({ current: root });
+      focusRequestedStepHeading({ current: root }, 'bundled:other');
 
       expect(document.activeElement).toBe(document.body);
     });

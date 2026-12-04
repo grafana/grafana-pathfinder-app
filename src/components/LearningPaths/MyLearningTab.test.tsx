@@ -35,6 +35,7 @@ import {
   guideCompletionMarkStorage,
   learningProgressStorage,
   milestoneCompletionStorage,
+  learnJourneyRecordStorage,
 } from '../../lib/user-storage';
 import {
   discardQueuedAchievementEvents,
@@ -289,6 +290,7 @@ jest.mock('../../lib/analytics', () => ({
 jest.mock('../../lib/user-storage', () => ({
   learningProgressStorage: { clear: jest.fn() },
   journeyCompletionStorage: { getAll: jest.fn(async () => ({})), clear: jest.fn() },
+  learnJourneyRecordStorage: { clearAll: jest.fn() },
   interactiveStepStorage: { clearAll: jest.fn() },
   interactiveCompletionStorage: { clearAll: jest.fn(), peekAll: jest.fn(() => ({})) },
   milestoneCompletionStorage: { clearAll: jest.fn() },
@@ -1521,6 +1523,16 @@ describe('MyLearningTab — reset all learning progress', () => {
     fireEvent.click(screen.getByTestId(testIds.learningPaths.resetProgressButton));
 
     await waitFor(() => expect(milestoneCompletionStorage.clearAll).toHaveBeenCalledTimes(1));
+    confirmSpy.mockRestore();
+  });
+
+  it('drops every finished Learn journey, so a reset learner is not listed as having completed one', async () => {
+    const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
+
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
+    fireEvent.click(screen.getByTestId(testIds.learningPaths.resetProgressButton));
+
+    await waitFor(() => expect(learnJourneyRecordStorage.clearAll).toHaveBeenCalledTimes(1));
     confirmSpy.mockRestore();
   });
 
@@ -2900,6 +2912,31 @@ describe('finished Grafana Learn journeys', () => {
     await waitFor(() => expect(completed).toHaveTextContent('Introduction to Grafana Alerting'));
     expect(completed).toHaveTextContent('Done path');
     expect(resolveLearnJourneyTitleMock).toHaveBeenCalledWith(alerting.url);
+  });
+
+  it('lists a finished Learn journey on the Learn home, where the count is shown', async () => {
+    mockPaths = [];
+    mockCatalogItems = [];
+    mockCatalogProgress = new Map();
+    listCompletedLearnJourneysMock.mockResolvedValue([alerting]);
+    resolveLearnJourneyTitleMock.mockResolvedValue('Introduction to Grafana Alerting');
+
+    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+    const completed = await screen.findByTestId(testIds.learningPaths.completedSection);
+    await waitFor(() => expect(completed).toHaveTextContent('Introduction to Grafana Alerting'));
+    expect(completed).toHaveTextContent('Done');
+  });
+
+  it('shows no completed list on the Learn home while no Learn journey is finished', async () => {
+    mockPaths = [];
+    mockCatalogItems = [];
+    mockCatalogProgress = new Map();
+
+    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+    await waitFor(() => expect(listCompletedLearnJourneysMock).toHaveBeenCalled());
+    expect(screen.queryByTestId(testIds.learningPaths.completedSection)).not.toBeInTheDocument();
   });
 
   it('lists the journey by a readable name when the Learn directory has no title for it', async () => {

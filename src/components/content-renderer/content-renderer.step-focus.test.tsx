@@ -5,7 +5,7 @@ import { UNTRACKED_COMPLETION } from '../../test-utils/content-renderer-completi
 import { cancelStepHeadingFocus, requestStepHeadingFocus } from '../../lib/step-focus';
 import type { RawContent } from '../../types/content.types';
 
-function step(heading: string): RawContent {
+function step(heading: string, url = 'backend-guide:step'): RawContent {
   return {
     content: JSON.stringify({
       id: 'step',
@@ -13,7 +13,7 @@ function step(heading: string): RawContent {
       blocks: [{ type: 'markdown', content: `# ${heading}\n\nBody` }],
     }),
     type: 'interactive',
-    url: 'backend-guide:step',
+    url,
     lastFetched: '',
     metadata: { title: 'Step' },
   };
@@ -22,7 +22,7 @@ function step(heading: string): RawContent {
 afterEach(() => cancelStepHeadingFocus());
 
 it('puts keyboard focus on the new step’s heading when a Next or Previous asked for it', async () => {
-  requestStepHeadingFocus();
+  requestStepHeadingFocus({ tabId: 'tab', url: 'backend-guide:step' });
   render(<ContentRenderer completion={UNTRACKED_COMPLETION} content={step('Journey overview')} />);
 
   const heading = await screen.findByRole('heading', { name: 'Journey overview' });
@@ -38,4 +38,19 @@ it('leaves focus where it was for a load that no navigation asked for', async ()
 
   expect(heading).not.toHaveFocus();
   expect(document.body).toHaveFocus();
+});
+
+it('leaves an unrelated reader’s content alone while a navigation waits for its own step', async () => {
+  requestStepHeadingFocus({
+    tabId: 'tab',
+    url: 'https://grafana.com/docs/learning-hub/basic-alerting/01-intro/02-step/',
+  });
+  render(
+    <ContentRenderer completion={UNTRACKED_COMPLETION} content={step('Some other guide', 'backend-guide:other')} />
+  );
+
+  const heading = await screen.findByRole('heading', { name: 'Some other guide' });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(heading).not.toHaveFocus();
 });

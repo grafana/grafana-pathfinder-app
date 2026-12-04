@@ -83,6 +83,8 @@ jest.mock('../../../docs-retrieval', () => ({
   getMilestoneSlug: jest.requireActual('../../../lib/learning-journey-url').getMilestoneSlug,
   markMilestoneDone: (...args: unknown[]) => markMilestoneDoneMock(...args),
   restartLearnJourney: (...args: unknown[]) => restartLearnJourneyMock(...args),
+  learnJourneyRestartBlocker: jest.requireActual('../../../docs-retrieval/learn-journey-restart-guard')
+    .learnJourneyRestartBlocker,
 }));
 
 jest.mock('../utils', () => ({
@@ -594,6 +596,27 @@ describe('LearningJourneyMilestoneToolbar', () => {
       expect(screen.queryByTestId(testIds.docsPanel.restartJourneyButton)).not.toBeInTheDocument();
     });
 
+    it('is not offered while a section of the journey is unavailable, and appears once the tree is complete', () => {
+      withProgress([100, 0, 0]);
+      const partial = makeLearnTab(0);
+      partial.content!.metadata.learningJourney!.hasUnavailableMilestones = true;
+      const { unmount } = renderToolbar({ activeTab: partial, actionsOnly: true });
+      expect(screen.queryByTestId(testIds.docsPanel.restartJourneyButton)).not.toBeInTheDocument();
+      unmount();
+
+      renderToolbar({ activeTab: makeLearnTab(0), actionsOnly: true });
+      expect(screen.getByTestId(testIds.docsPanel.restartJourneyButton)).toBeInTheDocument();
+    });
+
+    it('is not offered when a step URL cannot be cleared without touching another URL', () => {
+      withProgress([100, 0, 0]);
+      const tab = makeLearnTab(0);
+      tab.content!.metadata.learningJourney!.milestones[0]!.url = `${LEARN_JOURNEY}/${'a'.repeat(220)}/01-first/`;
+      renderToolbar({ activeTab: tab, actionsOnly: true });
+
+      expect(screen.queryByTestId(testIds.docsPanel.restartJourneyButton)).not.toBeInTheDocument();
+    });
+
     it('asks first, and clears nothing until the learner confirms', async () => {
       withProgress([100, 100, 100]);
       renderToolbar({ activeTab: makeLearnTab(0), actionsOnly: true });
@@ -605,7 +628,11 @@ describe('LearningJourneyMilestoneToolbar', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
 
-      await waitFor(() => expect(restartLearnJourneyMock).toHaveBeenCalledWith(LEARN_JOURNEY, LEARN_STEPS));
+      await waitFor(() =>
+        expect(restartLearnJourneyMock).toHaveBeenCalledWith(LEARN_JOURNEY, LEARN_STEPS, {
+          hasUnavailableMilestones: undefined,
+        })
+      );
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(reportAppInteractionMock).toHaveBeenCalledWith(
         'reset_progress_click',
@@ -655,7 +682,23 @@ describe('LearningJourneyMilestoneToolbar', () => {
       expect(restartLearnJourneyMock).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
 
-      await waitFor(() => expect(restartLearnJourneyMock).toHaveBeenCalledWith(LEARN_JOURNEY, LEARN_STEPS));
+      await waitFor(() =>
+        expect(restartLearnJourneyMock).toHaveBeenCalledWith(LEARN_JOURNEY, LEARN_STEPS, {
+          hasUnavailableMilestones: undefined,
+        })
+      );
+    });
+
+    it('is absent while a section of the journey is unavailable, and present once the tree is complete', () => {
+      withProgress([100, 0, 0]);
+      const partial = makeLearnTab(0);
+      partial.content!.metadata.learningJourney!.hasUnavailableMilestones = true;
+      const { unmount } = render(<FullScreenRestartJourneyButton activeTab={partial} />);
+      expect(screen.queryByTestId(testIds.docsPanel.restartJourneyButton)).not.toBeInTheDocument();
+      unmount();
+
+      render(<FullScreenRestartJourneyButton activeTab={makeLearnTab(0)} />);
+      expect(screen.getByTestId(testIds.docsPanel.restartJourneyButton)).toBeInTheDocument();
     });
 
     it.each([

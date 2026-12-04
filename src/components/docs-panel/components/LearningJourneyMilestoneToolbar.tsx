@@ -14,7 +14,11 @@ import {
   tabTypeToContentType,
   AnalyticsLinkType,
 } from '../../../lib/analytics';
-import { percentagesToProgress, resolveActiveMilestoneToolbarContext } from '../../../docs-retrieval';
+import {
+  learnJourneyRestartBlocker,
+  percentagesToProgress,
+  resolveActiveMilestoneToolbarContext,
+} from '../../../docs-retrieval';
 import { resolveLearnJourneyCompletionIdentity } from '../../../completion-records';
 import { getMilestoneStyles } from '../../../styles/docs-panel.styles';
 import { testIds } from '../../../constants/testIds';
@@ -198,7 +202,12 @@ export function LearningJourneyMilestoneToolbar({
   const openExternal = !isLearnJourney && externalUrl ? handleOpen : undefined;
   const isLesson = activeMilestoneContext.currentMilestone !== 0;
   const hasJourneyProgress = progress.percentages.some(({ percent }) => (percent ?? 0) > 0);
-  const showRestart = isLearnJourney && !isLesson && hasJourneyProgress;
+  const canRestart =
+    learnJourneyRestartBlocker({
+      stepUrls: activeMilestoneContext.milestones.map(({ url }) => url),
+      hasUnavailableMilestones: activeMilestoneContext.hasUnavailableMilestones,
+    }) === null;
+  const showRestart = isLearnJourney && !isLesson && hasJourneyProgress && canRestart;
   const showPanelModeActions = surface !== 'floating';
   const showMenu =
     showPanelModeActions || (actionsOnly && Boolean(openExternal || openController || showReset || showRestart));
@@ -265,6 +274,7 @@ export function LearningJourneyMilestoneToolbar({
             <RestartLearnJourneyModal
               baseUrl={activeMilestoneContext.baseUrl}
               stepUrls={activeMilestoneContext.milestones.map(({ url }) => url)}
+              hasUnavailableMilestones={activeMilestoneContext.hasUnavailableMilestones}
               tabType={activeTab.type}
               onClose={() => setConfirmingRestart(false)}
             />

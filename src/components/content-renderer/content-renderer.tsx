@@ -654,7 +654,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
     }
     setReadyFor({ url: content.url, contentKey: resolveGuideContentKey(content.url) });
     onContentReadyRef.current?.();
-    focusRequestedStepHeading(activeRef);
+    focusRequestedStepHeading(activeRef, content.url);
   }, [content.url, resolveGuideContentKey, activeRef]);
   const handleEndViewed = useCallback(() => {
     const contentKey = resolveGuideContentKey(content.url);

@@ -5,7 +5,11 @@ import { t } from '@grafana/i18n';
 
 import { usePathLessonProgress } from '../../LearningPaths/PathLessonProgressBar';
 import { resolveLearnJourneyCompletionIdentity } from '../../../completion-records';
-import { resolveActiveMilestoneToolbarContext, restartLearnJourney } from '../../../docs-retrieval';
+import {
+  learnJourneyRestartBlocker,
+  resolveActiveMilestoneToolbarContext,
+  restartLearnJourney,
+} from '../../../docs-retrieval';
 import {
   reportAppInteraction,
   UserInteraction,
@@ -20,11 +24,18 @@ import type { LearningJourneyTab } from '../../../types/content-panel.types';
 interface RestartLearnJourneyModalProps {
   baseUrl: string;
   stepUrls: readonly string[];
+  hasUnavailableMilestones?: boolean;
   tabType: LearningJourneyTab['type'];
   onClose: () => void;
 }
 
-export function RestartLearnJourneyModal({ baseUrl, stepUrls, tabType, onClose }: RestartLearnJourneyModalProps) {
+export function RestartLearnJourneyModal({
+  baseUrl,
+  stepUrls,
+  hasUnavailableMilestones,
+  tabType,
+  onClose,
+}: RestartLearnJourneyModalProps) {
   const handleRestart = async () => {
     onClose();
     reportAppInteraction(UserInteraction.ResetProgressClick, {
@@ -34,7 +45,7 @@ export function RestartLearnJourneyModal({ baseUrl, stepUrls, tabType, onClose }
       reset_scope: 'path' satisfies ResetScope,
     });
     try {
-      await restartLearnJourney(baseUrl, stepUrls);
+      await restartLearnJourney(baseUrl, stepUrls, { hasUnavailableMilestones });
     } catch (error) {
       logger.error('[DocsPanel] Failed to restart Learn journey', { error });
       getAppEvents().publish({
@@ -75,7 +86,11 @@ export function FullScreenRestartJourneyButton({ activeTab }: { activeTab: Learn
     !context ||
     context.currentMilestone !== 0 ||
     resolveLearnJourneyCompletionIdentity(context.baseUrl) === undefined ||
-    !progress.percentages.some(({ percent }) => (percent ?? 0) > 0)
+    !progress.percentages.some(({ percent }) => (percent ?? 0) > 0) ||
+    learnJourneyRestartBlocker({
+      stepUrls: context.milestones.map(({ url }) => url),
+      hasUnavailableMilestones: context.hasUnavailableMilestones,
+    }) !== null
   ) {
     return null;
   }
@@ -94,6 +109,7 @@ export function FullScreenRestartJourneyButton({ activeTab }: { activeTab: Learn
         <RestartLearnJourneyModal
           baseUrl={context.baseUrl}
           stepUrls={context.milestones.map(({ url }) => url)}
+          hasUnavailableMilestones={context.hasUnavailableMilestones}
           tabType={activeTab.type}
           onClose={() => setConfirming(false)}
         />

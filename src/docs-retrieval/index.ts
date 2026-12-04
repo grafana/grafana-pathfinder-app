@@ -18,6 +18,7 @@ export { omitLearnCoverTitle } from './learn-presentation';
 export { resolveLearnJourneyTitle } from './content-fetcher/learn-journey';
 export { listCompletedLearnJourneys, restartLearnJourney } from './learn-journey-progress';
 export type { CompletedLearnJourney } from './learn-journey-progress';
+export { learnJourneyRestartBlocker } from './learn-journey-restart-guard';
 
 // JSON guide parser (re-exported for tests + adjacent modules that import via
 // the barrel; the runtime entry remains in `./json-parser`).

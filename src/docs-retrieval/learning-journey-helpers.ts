@@ -17,6 +17,7 @@ import {
 } from '../types/content.types';
 import {
   journeyCompletionStorage,
+  learnJourneyRecordStorage,
   milestoneCompletionStorage,
   interactiveCompletionStorage,
 } from '../lib/user-storage';
@@ -1142,8 +1143,9 @@ async function completeLearnMilestone(
     source,
     completedAt: new Date().toISOString(),
   });
-  // The local twin of the journey record, so My learning can count and list the journey.
-  await journeyCompletionStorage.set(journeyBaseUrl, 100);
+  // Written only here, beside the journey record and only for a complete tree, so My learning counts a journey from
+  // this and never from a progress percentage.
+  await learnJourneyRecordStorage.set(journeyBaseUrl.replace(/\/+$/, ''), 100);
   dispatchProgress({ kind: 'guide', contentKey: journeyBaseUrl, percentage: 100, hasProgress: true });
 }
 

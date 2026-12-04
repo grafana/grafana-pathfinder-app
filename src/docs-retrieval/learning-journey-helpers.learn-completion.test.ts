@@ -43,7 +43,7 @@ jest.mock('../global-state/completion-store', () => ({
   evictContentCache: jest.fn(),
 }));
 
-import { interactiveCompletionStorage, learningProgressStorage } from '../lib/user-storage';
+import { interactiveCompletionStorage, journeyCompletionStorage, learningProgressStorage } from '../lib/user-storage';
 import { sanitizeContentKey } from '../global-state/content-key';
 import { subscribeGuideProgressRevision } from '../global-state/progress-events';
 import {
@@ -400,6 +400,107 @@ describe('Grafana Learn journey local record and restart', () => {
     await expect(reads[reads.length - 1]).resolves.toEqual([{ id: CLOUD.slug, url: CLOUD.baseUrl }]);
   });
 
+  describe('what counts as a journey record', () => {
+    it('does not count a 100% progress value that no journey record backs', async () => {
+      await journeyCompletionStorage.set(CLOUD.baseUrl, 100);
+
+      expect(journeyFacts()).toEqual([]);
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([]);
+    });
+
+    it('does not count a partial tree whose steps are all done once the full tree loads and writes 100% progress', async () => {
+      await completeJourney(CLOUD, { hasUnavailableMilestones: true });
+      expect(journeyFacts()).toEqual([]);
+
+      // docs-panel writes the mean of the milestone percentages on every complete-tree load.
+      await journeyCompletionStorage.set(CLOUD.baseUrl, 100);
+
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([]);
+    });
+
+    it('still counts a journey whose record was written, even after progress writes touch the same URL', async () => {
+      await completeJourney(CLOUD);
+      await journeyCompletionStorage.set(CLOUD.baseUrl, 100);
+      await journeyCompletionStorage.clear(CLOUD.baseUrl);
+
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([{ id: CLOUD.slug, url: CLOUD.baseUrl }]);
+    });
+  });
+
+  describe('restarting a tree that cannot be cleared safely', () => {
+    it('refuses to restart a partial tree and leaves every step, guard and record as it was', async () => {
+      await completeJourney(CLOUD, { hasUnavailableMilestones: true });
+
+      await expect(
+        restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD), { hasUnavailableMilestones: true })
+      ).rejects.toThrow();
+
+      expect(percentages(CLOUD)).toEqual([100, 100]);
+    });
+
+    it('restarts once the missing section recovers, clearing the steps that were unavailable too', async () => {
+      await completeJourney(CLOUD, { hasUnavailableMilestones: true });
+      await expect(
+        restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD).slice(0, 1), { hasUnavailableMilestones: true })
+      ).rejects.toThrow();
+
+      await restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD), { hasUnavailableMilestones: false });
+
+      expect(percentages(CLOUD)).toEqual([0, 0]);
+      await completeJourney(CLOUD);
+      expect(journeyFacts()).toHaveLength(1);
+    });
+
+    it('refuses a journey whose step URL the progress key would truncate, so another URL sharing its prefix keeps its progress', async () => {
+      const prefix = `${HUB}/long-journey/${'a'.repeat(200)}`;
+      const first = `${prefix}/01-first/`;
+      const sibling = `${prefix}/02-sibling/`;
+      await interactiveCompletionStorage.set(sanitizeContentKey(sibling), 100);
+      expect(sanitizeContentKey(first)).toBe(sanitizeContentKey(sibling));
+
+      await expect(restartLearnJourney(`${HUB}/long-journey`, [first])).rejects.toThrow();
+
+      await expect(interactiveCompletionStorage.get(sanitizeContentKey(sibling))).resolves.toBe(100);
+    });
+  });
+
+  describe('what a restart announces', () => {
+    function listenForClears(): { details: Array<{ contentKey?: string }>; stop: () => void } {
+      const details: Array<{ contentKey?: string }> = [];
+      const listener = (event: Event) => details.push((event as CustomEvent).detail ?? {});
+      window.addEventListener('interactive-progress-cleared', listener);
+      return { details, stop: () => window.removeEventListener('interactive-progress-cleared', listener) };
+    }
+
+    it('names the keys it cleared and never asks every reader to reset', async () => {
+      await completeJourney(CLOUD);
+      const clears = listenForClears();
+
+      await restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD));
+
+      clears.stop();
+      const keys = clears.details.map(({ contentKey }) => contentKey);
+      expect(keys).not.toContain('*');
+      expect(keys).not.toContain(undefined);
+      expect(keys).toEqual(expect.arrayContaining(stepUrls(CLOUD).map((url) => sanitizeContentKey(url))));
+    });
+
+    it('leaves an unrelated mounted reader alone: only a reader showing one of its keys resets', async () => {
+      await completeJourney(CLOUD);
+      const unrelatedKey = sanitizeContentKey('https://example.com/docs/some-other-guide/');
+      const resetsReader = (readerKey: string, details: Array<{ contentKey?: string }>) =>
+        // The shared observation provider's rule: no key or '*' resets everything, a key resets only its reader.
+        details.some(({ contentKey }) => !contentKey || contentKey === '*' || contentKey === readerKey);
+      const clears = listenForClears();
+
+      await restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD));
+
+      clears.stop();
+      expect(resetsReader(unrelatedKey, clears.details)).toBe(false);
+      expect(resetsReader(sanitizeContentKey(stepUrls(CLOUD)[0]!), clears.details)).toBe(true);
+    });
+  });
+
   it('announces the clear so open readers repaint', async () => {
     await completeJourney(CLOUD);
     const cleared = jest.fn();
@@ -408,6 +509,7 @@ describe('Grafana Learn journey local record and restart', () => {
     await restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD));
 
     window.removeEventListener('interactive-progress-cleared', cleared);
-    expect(cleared).toHaveBeenCalledTimes(1);
+    // One per cleared step key, and one for the journey URL, which the cover reads.
+    expect(cleared).toHaveBeenCalledTimes(stepUrls(CLOUD).length + 1);
   });
 });

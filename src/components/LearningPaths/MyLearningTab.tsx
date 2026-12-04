@@ -50,6 +50,7 @@ import { StorageEvents } from '../../lib/event-names';
 import {
   learningProgressStorage,
   journeyCompletionStorage,
+  learnJourneyRecordStorage,
   interactiveStepStorage,
   interactiveCompletionStorage,
   milestoneCompletionStorage,
@@ -539,6 +540,8 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
         await journeyCompletionStorage.clear(url);
       }
 
+      await learnJourneyRecordStorage.clearAll();
+
       // Milestone checklists outlive a per-path reset for paths that predate the
       // path-key fix, so a global reset has to drop them too — otherwise the next
       // single completion re-crosses the all-milestones threshold.
@@ -885,6 +888,9 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
 
       {!homepage && (
         <CompletedSection completed={completedPaths} learnJourneys={completedLearnJourneys} styles={styles} />
+      )}
+      {homepage && completedLearnJourneys.length > 0 && (
+        <CompletedSection completed={[]} learnJourneys={completedLearnJourneys} styles={styles} />
       )}
 
       {/* Preview Notice - at bottom to not distract from main content */}

@@ -24,6 +24,7 @@ describe('StorageKeys — stable string contract', () => {
       SETTINGS_GENERATION_PREFIX: 'grafana-pathfinder-settings-generation-v1:',
       // Core learner / progress state
       JOURNEY_COMPLETION: 'grafana-pathfinder-app-journey-completion',
+      LEARN_JOURNEY_RECORDED: 'grafana-pathfinder-app-learn-journey-recorded',
       INTERACTIVE_COMPLETION: 'grafana-pathfinder-app-interactive-completion',
       TABS: 'grafana-pathfinder-app-tabs',
       ACTIVE_TAB: 'grafana-pathfinder-app-active-tab',
