@@ -18,7 +18,7 @@ Filing an issue is always welcome. For implementation work, choose an issue labe
 
 ## Getting set up
 
-New to the codebase? Start at [`docs/developer/GETTING_STARTED.md`](docs/developer/GETTING_STARTED.md). It covers cloning, installing dependencies, running Grafana locally, and running the tests, along with a first-week reading list. The full developer doc index lives in [`AGENTS.md`](AGENTS.md), and the complete command reference is in [`docs/developer/COMMANDS.md`](docs/developer/COMMANDS.md).
+New to the codebase? Start at [`docs/developer/GETTING_STARTED.md`](docs/developer/GETTING_STARTED.md). It covers cloning, installing dependencies, running Grafana locally, and running the tests, along with a first-week reading list. Browse subsystem references in [the developer context index](docs/developer/CONTEXT_INDEX.md), and the complete command reference is in [`docs/developer/COMMANDS.md`](docs/developer/COMMANDS.md).
 
 ## Signed commits
 

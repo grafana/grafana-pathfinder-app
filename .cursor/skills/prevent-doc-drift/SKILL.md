@@ -1,6 +1,6 @@
 ---
 name: prevent-doc-drift
-description: Per-PR documentation-drift prevention. When a PR adds new code subsystems, scripts, skills, docs, plugin routes, feature flags, or changes architecture relationships, this skill produces the AGENTS.md, CLAUDE.md, and .cursor/rules/ updates needed in the same PR so agent guidance never falls behind the code. Use this on /review or directly before merge.
+description: Update developer references affected by a PR.
 ---
 
 # Prevent doc drift
@@ -46,7 +46,6 @@ Decide which mode applies based on context: if a `gh pr` command can determine t
    - `git diff --name-status <base>...HEAD` (status flags A / M / D / R)
    - `git diff --stat <base>...HEAD` (line counts)
    - `git log <base>..HEAD --oneline` (commit subjects)
-3. From `package.json`, read the current set of npm scripts: `jq -r '.scripts | keys[]' package.json` (you'll diff this against the table in AGENTS.md).
 
 If the diff is empty or doc-only, exit cleanly with "no source changes — no drift possible."
 
@@ -77,25 +76,20 @@ For each match, capture the path(s), surrounding diff context, and one-sentence 
 
 For each bucket with hits, consult the rules table below. Each rule lists the target doc file(s) and exactly what edit is required.
 
-| Bucket                                              | Target file(s)                                          | Required edit                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| --------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| New frontend subsystem                              | `AGENTS.md`                                             | Add the directory to the inline tier list in "Frontend tier model" under the correct tier (Tier 0 types, Tier 1 support, Tier 2 engines/hooks, Tier 3 integrations, Tier 4 UI). AGENTS.md carries only the one-line tier summary; the annotated tier definitions and the "Key dependency edges" table live in `.cursor/rules/systemPatterns.mdc` — if the subsystem participates in a load-bearing import edge, add the row there (see the next row). |
-| New frontend subsystem                              | `.cursor/rules/systemPatterns.mdc`                      | Add a one-paragraph entry in "Frontend subsystem reference" (purpose, entry point, tier), placed under the correct tier sub-heading.                                                                                                                                                                                                                                                                                                                  |
-| New frontend subsystem                              | `docs/developer/CONTEXT_INDEX.md`                       | Add an entry in the most relevant section (e.g., "Subsystem references") with path pattern (`src/<name>/*`) and a when-to-load description.                                                                                                                                                                                                                                                                                                           |
-| New backend file                                    | `.cursor/rules/systemPatterns.mdc`                      | Add a row to the `pkg/` "File map" table in "Backend architecture (`pkg/`)" with a one-line role description. AGENTS.md's "Backend (`pkg/`)" section is intentionally a short prose summary and is not the per-file catalog.                                                                                                                                                                                                                          |
-| New developer doc                                   | `AGENTS.md`                                             | Only if nearly every task needs it, add one bullet to the hot-paths list in "On-demand context" (the file has a byte budget). Otherwise rely on the next row (CONTEXT_INDEX is the canonical routing table).                                                                                                                                                                                                                                          |
-| New developer doc                                   | `docs/developer/CONTEXT_INDEX.md`                       | Verify an entry exists in the relevant section pointing at the new doc; add one if missing, with a when-to-load description.                                                                                                                                                                                                                                                                                                                          |
-| New developer doc with `.cursor/rules/` counterpart | `.cursor/rules/<counterpart>.mdc`                       | Add a "For full reference, see `docs/developer/<file>.md`" link near the top of the rule file.                                                                                                                                                                                                                                                                                                                                                        |
-| New design doc                                      | `docs/developer/CONTEXT_INDEX.md`                       | Add an entry in "AI-authoring design docs" (or the closest matching section) whose when-to-load description starts with "Design intent (may not match implementation)".                                                                                                                                                                                                                                                                               |
-| New rule                                            | `docs/developer/CONTEXT_INDEX.md`                       | Verify an entry exists in "Architecture and project context" (or the relevant section); add one if missing. The rule's `globs:` frontmatter carries its Cursor trigger. Only if nearly every task needs the rule, also add one bullet to the hot-paths list in AGENTS.md's "On-demand context".                                                                                                                                                       |
-| New skill                                           | `.claude/skills/<name>/SKILL.md`                        | Verify the new skill has both halves: the body under `.cursor/skills/<name>/SKILL.md` and a pointer stub at `.claude/skills/<name>/SKILL.md` whose `name` + `description` frontmatter matches the body verbatim. `src/validation/skill-references.test.ts` enforces this. No AGENTS.md, CLAUDE.md, or CONTEXT_INDEX skill enumeration to maintain — frontmatter is the single source of truth.                                                        |
-| New npm script                                      | `AGENTS.md`                                             | If the script belongs in the short list at the top of "Essential commands", add it there. Otherwise rely on `docs/developer/COMMANDS.md` (the canonical full command reference, which AGENTS.md links to).                                                                                                                                                                                                                                            |
-| New plugin HTTP route                               | `.cursor/rules/systemPatterns.mdc`                      | Document the route under "Backend architecture (`pkg/`)" — extend the `plugin/resources.go` row in the file map or the request-flow narrative below it with method + path + one-line purpose. AGENTS.md's `pkg/` summary stays prose.                                                                                                                                                                                                                 |
-| New feature flag                                    | `docs/developer/FEATURE_FLAGS.md`                       | Add the flag — name, type, default, what it controls.                                                                                                                                                                                                                                                                                                                                                                                                 |
-| New `data-test-*` attribute                         | `docs/developer/E2E_TESTING_CONTRACT.md`                | Add the new selector to the relevant section.                                                                                                                                                                                                                                                                                                                                                                                                         |
-| Renamed / moved subsystem                           | All doc files                                           | `grep -lr <old-path> AGENTS.md CLAUDE.md .cursor/rules/ docs/developer/` and rewrite each occurrence to the new path.                                                                                                                                                                                                                                                                                                                                 |
-| Removed subsystem                                   | `AGENTS.md`, `.cursor/rules/systemPatterns.mdc`, others | Remove the corresponding rows / paragraphs. If the removed feature represents an epic-scale change, recommend (in the PR description) a follow-up note in `docs/history/`.                                                                                                                                                                                                                                                                            |
-| Tier rule edit                                      | `AGENTS.md`, `.cursor/rules/systemPatterns.mdc`         | If a directory changed tier, update the tier list in AGENTS.md. Record a new allowlisted exception, with one sentence of justification, only in the annotated tier model in `.cursor/rules/systemPatterns.mdc`.                                                                                                                                                                                                                                       |
+| Bucket                                              | Target file(s)                                          | Required edit                                                                                                                                                                                                                                                                                   |
+| --------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New frontend subsystem                              | `.cursor/rules/systemPatterns.mdc`                      | Add a one-paragraph entry in "Frontend subsystem reference" (purpose, entry point, tier), placed under the correct tier sub-heading.                                                                                                                                                            |
+| New frontend subsystem                              | `docs/developer/CONTEXT_INDEX.md`                       | Add an entry in the most relevant section (e.g., "Subsystem references") with path pattern (`src/<name>/*`) and a when-to-load description.                                                                                                                                                     |
+| New backend file                                    | `.cursor/rules/systemPatterns.mdc`                      | Add a row to the `pkg/` "File map" table in "Backend architecture (`pkg/`)" with a one-line role description.                                                                                                                                                                                   |
+| New developer doc                                   | `docs/developer/CONTEXT_INDEX.md`                       | Verify an entry exists in the relevant section pointing at the new doc; add one if missing, with a when-to-load description.                                                                                                                                                                    |
+| New developer doc with `.cursor/rules/` counterpart | `.cursor/rules/<counterpart>.mdc`                       | Add a "For full reference, see `docs/developer/<file>.md`" link near the top of the rule file.                                                                                                                                                                                                  |
+| New design doc                                      | `docs/developer/CONTEXT_INDEX.md`                       | Add an entry in "AI-authoring design docs" (or the closest matching section) whose when-to-load description starts with "Design intent (may not match implementation)".                                                                                                                         |
+| New rule                                            | `docs/developer/CONTEXT_INDEX.md`                       | Verify an entry exists in "Architecture and project context" (or the relevant section); add one if missing. The rule's `globs:` frontmatter carries its Cursor trigger. Only if nearly every task needs the rule, also add one bullet to the hot-paths list in AGENTS.md's "On-demand context". |
+| New plugin HTTP route                               | `.cursor/rules/systemPatterns.mdc`                      | Document the route under "Backend architecture (`pkg/`)" — extend the `plugin/resources.go` row in the file map or the request-flow narrative below it with method + path + one-line purpose.                                                                                                   |
+| New feature flag                                    | `docs/developer/FEATURE_FLAGS.md`                       | Add the flag — name, type, default, what it controls.                                                                                                                                                                                                                                           |
+| New `data-test-*` attribute                         | `docs/developer/E2E_TESTING_CONTRACT.md`                | Add the new selector to the relevant section.                                                                                                                                                                                                                                                   |
+| Renamed / moved subsystem                           | All doc files                                           | `grep -lr <old-path> AGENTS.md CLAUDE.md .cursor/rules/ docs/developer/` and rewrite each occurrence to the new path.                                                                                                                                                                           |
+| Removed subsystem                                   | `AGENTS.md`, `.cursor/rules/systemPatterns.mdc`, others | Remove the corresponding rows / paragraphs. If the removed feature represents an epic-scale change, recommend (in the PR description) a follow-up note in `docs/history/`.                                                                                                                      |
 
 **CONCERNS.md coverage check (read-only)**: `docs/design/CONCERNS.md` is author-curated and forbidden from edits. However, for every **new frontend subsystem** detected, run:
 
@@ -118,7 +112,7 @@ To identify the closest matching concern, scan the `trigger_paths` column for th
 For each required edit:
 
 1. Read the target file's current content (or the relevant section).
-2. Compose the minimal change needed — a new row, a new bullet, a new paragraph. **Match the surrounding format exactly**: column alignment in markdown tables, sentence case per the project's writing style (see AGENTS.md), backtick conventions for code identifiers.
+2. Compose the minimal change needed — a new row, a new bullet, a new paragraph. **Match the surrounding format exactly**: column alignment in markdown tables, sentence case per the project's writing style (see `docs/developer/WRITING_AND_FILING_CONVENTIONS.md`), backtick conventions for code identifiers.
 3. **Sentence case**: capitalize only the first word and proper nouns (Grafana, Loki, Prometheus, Tempo, Mimir, Alloy, Grafana Cloud, etc.). Never title case for headings, button labels, or table cells.
 4. **No emojis** unless the existing file already uses them.
 5. Avoid touching unrelated lines. Surgical edits only.
@@ -187,29 +181,10 @@ This hands the issue off to `maintain-docs` on its next run.
 A directory under `src/<name>/` is a subsystem if **any** of the following hold:
 
 - It has its own `index.ts` barrel export
-- It is referenced in `AGENTS.md`'s "Frontend tier model" bullet list (existing subsystems)
 - It contains a `README.md`
 - It is imported from at least two other `src/<other>/` directories
 
 If the diff only adds files _inside_ an existing subsystem, this is not a "new subsystem" — it's an internal addition. Decide based on the directory structure, not the file count.
-
-### Detecting which tier a new subsystem belongs in
-
-The canonical tier model lives in `TIER_MAP` in `src/validation/import-graph.ts` and is documented in `AGENTS.md` "Frontend tier model" and `.cursor/rules/systemPatterns.mdc` "Frontend tier model". Imports flow downward only (higher tier may import lower; never the reverse).
-
-Tier 2 markers (engines & hooks):
-
-- The name contains `-engine`, `-manager`, `recovery`, or a similarly load-bearing identifier (note: `recovery` itself currently lives in Tier 1 because it depends only on `types/` — exact placement is dictated by what the subsystem actually imports, not by name alone)
-- It exports a service class or a hook that other subsystems depend on
-- It is imported by `components/` (Tier 4) or `pages/` (Tier 4)
-
-Tier 1 markers (support utilities):
-
-- Imports only `types/` and `constants/` (Tier 0)
-- Provides utility functions, not orchestration
-- Not imported by `components/` directly (or imported only as a low-level helper)
-
-When uncertain, default to Tier 1 — over-promotion (placing a new subsystem too high in the tier list) creates spurious "may import from anything" expectations that are harder to roll back than under-promotion. The architecture test (`src/validation/architecture.test.ts`) will catch any tier-doc mismatch on next CI run.
 
 ### Detecting renames in the diff
 
@@ -242,65 +217,6 @@ In each case, report briefly: "No drift detected — exiting cleanly."
 ## Integration with `/review`
 
 When `/review` runs, fold this skill into a routed worker or the root and use **review mode**. It emits a canonical no-impact defect and stays silent when no drift exists. `review-policy.mjs` owns disposition and `review-report.mjs` owns publication. The PR author can apply the suggested edits or invoke this skill in apply mode.
-
-## Examples
-
-### Example 1: PR adds a new engine
-
-PR diff includes:
-
-```
-A  src/recommendation-cache/index.ts
-A  src/recommendation-cache/cache.ts
-A  src/recommendation-cache/cache.test.ts
-M  src/context-engine/context.service.ts  (imports new cache)
-```
-
-Detected buckets: **New frontend subsystem**.
-
-Detected updates:
-
-- `AGENTS.md` "Frontend tier model" — add `recommendation-cache/` to the Tier 2 bullet (engines & hooks)
-- `.cursor/rules/systemPatterns.mdc` "Key dependency edges" — add the edge `context-engine` → `recommendation-cache`
-- `.cursor/rules/systemPatterns.mdc` "Frontend subsystem reference" — add a paragraph entry under the Tier 2 sub-heading (purpose, entry point, tier)
-
-### Example 2: PR adds a new npm script and feature flag
-
-PR diff includes:
-
-```
-M  package.json                     (+ "validate:e2e": "...")
-M  src/utils/openfeature.ts          (+ "useNewRecommender" flag)
-```
-
-Detected buckets: **New npm script**, **New feature flag**.
-
-Detected updates:
-
-- `AGENTS.md` "Essential commands" — add `npm run validate:e2e` only if it qualifies as a top-of-file essential command; otherwise log "no edit needed — script is documented in `docs/developer/COMMANDS.md` (canonical full command reference)"
-- `docs/developer/FEATURE_FLAGS.md` — add `useNewRecommender` to the flag table
-
-### Example 3: PR adds a new plugin HTTP route
-
-PR diff includes:
-
-```
-M  pkg/plugin/resources.go          (+ mux.HandleFunc("/sessions", a.handleSessions))
-M  pkg/plugin/sessions.go           (new file)
-```
-
-Detected buckets: **New backend file**, **New plugin HTTP route**.
-
-Detected updates:
-
-- `.cursor/rules/systemPatterns.mdc` "Backend architecture (`pkg/`)" — add `plugin/sessions.go` row to the file map with a one-line role description, and add the new `POST /sessions` route to the request-flow narrative (or extend the `plugin/resources.go` row note)
-- `AGENTS.md` "Backend (`pkg/`)" — no edit needed — the section only points at `docs/design/BACKEND_PROXY_PATTERN.md`, and routes are documented in `.cursor/rules/systemPatterns.mdc`
-
-### Example 4: contributor already updated docs
-
-PR diff includes a new subsystem **and** the corresponding rows in `AGENTS.md` and `.cursor/rules/systemPatterns.mdc`.
-
-The skill detects the new subsystem (Phase 1), runs the rules (Phase 2), then in Phase 3 reads each target file and finds the rows already present. It logs "no edit needed" for each and exits cleanly in Phase 4.
 
 ## Context window management
 

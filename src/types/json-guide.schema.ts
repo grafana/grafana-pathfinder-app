@@ -2,14 +2,15 @@
  * Zod Schemas for JSON Guide Types
  *
  * Runtime validation schemas that mirror the TypeScript types in json-guide.types.ts.
- * Type coupling is verified by tests in src/validation/__tests__/type-coupling.test.ts.
+ * Type coupling is verified by src/validation/type-coupling.test.ts.
  *
  * @coupling Types: json-guide.types.ts - schemas must stay in sync with types
  */
 
 import { z } from 'zod';
 
-import type { JsonBlock } from './json-guide.types';
+import type { JsonGuideFieldAlias } from './json-guide-aliases';
+import type { JsonBlock, JsonGuide } from './json-guide.types';
 import { isValidRequirement, unknownRequirementMessage } from './requirements.types';
 
 // ============ COMPLETENESS MESSAGES ============
@@ -1254,7 +1255,7 @@ export const JsonGuideSchemaStrict = z.object({
   title: z.string().min(1, 'Guide title is required'),
   blocks: z.array(JsonBlockSchema),
   translation: GuideTranslationAnnotationSchema.optional(),
-});
+} satisfies Record<keyof JsonGuide, z.ZodType>);
 
 /**
  * Root schema for JSON guide with passthrough (allows unknown fields).
@@ -1281,207 +1282,46 @@ export type InferredJsonQuizChoice = z.infer<typeof JsonQuizChoiceSchema>;
  */
 type KnownFieldsMetaKey = '_guide' | '_step' | '_choice' | '_conditionalSectionConfig';
 
-/**
- * Known fields for each block type.
- * Used by unknown-fields.ts to detect unknown fields for forward compatibility warnings.
- *
- * The `satisfies` clause is the ratchet: this registry must be **total** over
- * `JsonBlock['type']`. A block type with no entry here is invisible to
- * `detectUnknownFields`, which silently returns no warnings for it — so a
- * typo'd optional field would pass `validate --strict`. The public type stays
- * `Record<string, …>` so callers can index with an unvalidated `block.type`.
- */
-export const KNOWN_FIELDS: Record<string, ReadonlySet<string>> = {
-  _guide: new Set(['schemaVersion', 'id', 'title', 'blocks', 'translation']),
-  _step: new Set([
-    'id',
-    'action',
-    'reftarget',
+type BlockSchemas = {
+  [Kind in JsonBlock['type']]: {
+    shape: Record<
+      Exclude<keyof Extract<JsonBlock, { type: Kind }>, Kind extends 'interactive' ? JsonGuideFieldAlias : never>,
+      z.ZodType
+    > & { type: z.ZodLiteral<Kind> };
+  };
+};
 
-    'targetvalue',
-    'targetstate',
-    'requirements',
-    'tooltip',
-    'description',
-    'skippable',
-    'formHint',
-    'validateInput',
-    'lazyRender',
-    'scrollContainer',
-  ]),
-  _choice: new Set(['id', 'text', 'correct', 'hint', 'pinned']),
-  // `authorNote` is the editor-only annotation spread from
-  // `AuthorAnnotatedSchema` into every block type. It's stripped on
-  // export, but stays in the schema so authoring tools can persist it.
-  markdown: new Set(['type', 'id', 'content', 'assistantEnabled', 'assistantId', 'assistantType', 'authorNote']),
-  divider: new Set(['type', 'id', 'authorNote']),
-  html: new Set(['type', 'id', 'content', 'authorNote']),
-  image: new Set(['type', 'id', 'src', 'alt', 'width', 'height', 'authorNote']),
-  video: new Set(['type', 'id', 'src', 'provider', 'title', 'start', 'end', 'authorNote']),
-  callout: new Set(['type', 'id', 'title', 'content', 'authorNote']),
-  interactive: new Set([
-    'type',
-    'id',
-    'action',
-    'reftarget',
+const fieldSchemas = {
+  markdown: JsonMarkdownBlockSchema,
+  divider: JsonDividerBlockSchema,
+  html: JsonHtmlBlockSchema,
+  image: JsonImageBlockSchema,
+  video: JsonVideoBlockSchema,
+  callout: JsonCalloutBlockSchema,
+  interactive: JsonInteractiveBlockSchema,
+  multistep: JsonMultistepBlockSchema,
+  guided: JsonGuidedBlockSchema,
+  section: JsonSectionBlockSchema,
+  collapsible: JsonCollapsibleBlockSchema,
+  conditional: JsonConditionalBlockSchema,
+  quiz: JsonQuizBlockSchema,
+  input: JsonInputBlockSchema,
+  assistant: JsonAssistantBlockSchema,
+  terminal: JsonTerminalBlockSchema,
+  'terminal-connect': JsonTerminalConnectBlockSchema,
+  'code-block': JsonCodeBlockBlockSchema,
+  challenge: JsonChallengeBlockSchema,
+  'grot-guide': JsonGrotGuideBlockSchema,
+  'snippet-ref': JsonSnippetRefBlockSchema,
+  _guide: JsonGuideSchemaStrict,
+  _step: JsonStepSchema,
+  _choice: JsonQuizChoiceSchema,
+  _conditionalSectionConfig: ConditionalSectionConfigSchema,
+} satisfies BlockSchemas & Record<KnownFieldsMetaKey, z.ZodObject>;
 
-    'targetvalue',
-    'targetstate',
-    'content',
-    'tooltip',
-    'requirements',
-    'objectives',
-    'skippable',
-    'hint',
-    'formHint',
-    'validateInput',
-    'showMe',
-    'doIt',
-    'completeEarly',
-    'verify',
-    'lazyRender',
-    'scrollContainer',
-    'openGuide',
-    'assistantEnabled',
-    'assistantId',
-    'assistantType',
-    'authorNote',
-  ]),
-  multistep: new Set(['type', 'id', 'content', 'steps', 'requirements', 'objectives', 'skippable', 'authorNote']),
-  guided: new Set([
-    'type',
-    'id',
-    'content',
-    'steps',
-    'stepTimeout',
-    'requirements',
-    'objectives',
-    'skippable',
-    'completeEarly',
-    'authorNote',
-  ]),
-  section: new Set([
-    'type',
-    'id',
-    'title',
-    'blocks',
-    'requirements',
-    'objectives',
-    'autoCollapse',
-    'whenRequirementsUnmet',
-    'authorNote',
-  ]),
-  collapsible: new Set(['type', 'id', 'title', 'collapsed', 'blocks', 'authorNote']),
-  conditional: new Set([
-    'type',
-    'id',
-    'conditions',
-    'whenTrue',
-    'whenFalse',
-    'description',
-    'display',
-    'reftarget',
-    'whenTrueSectionConfig',
-    'whenFalseSectionConfig',
-    'authorNote',
-  ]),
-  _conditionalSectionConfig: new Set(['title', 'requirements', 'objectives']),
-  quiz: new Set([
-    'type',
-    'id',
-    'question',
-    'choices',
-    'multiSelect',
-    'completionMode',
-    'maxAttempts',
-    'requirements',
-    'skippable',
-    'shuffle',
-    'authorNote',
-  ]),
-  input: new Set([
-    'type',
-    'id',
-    'prompt',
-    'inputType',
-    'format',
-    'variableName',
-    'placeholder',
-    'checkboxLabel',
-    'choices',
-    'defaultValue',
-    'required',
-    'pattern',
-    'validationMessage',
-    'requirements',
-    'skippable',
-    'datasourceFilter',
-    'dataCheckQuery',
-    'dataCheckFailureMessage',
-    'dataCheckTimeFrom',
-    'dataCheckTimeTo',
-    'dataCheckBlocking',
-    'authorNote',
-  ]),
-  assistant: new Set(['type', 'id', 'assistantId', 'assistantType', 'blocks', 'authorNote']),
-  terminal: new Set([
-    'type',
-    'id',
-    'command',
-    'content',
-    'requirements',
-    'objectives',
-    'skippable',
-    'hint',
-    'authorNote',
-  ]),
-  'terminal-connect': new Set([
-    'type',
-    'id',
-    'content',
-    'buttonText',
-    'vmTemplate',
-    'vmApp',
-    'vmScenario',
-    'credentials',
-    'authorNote',
-  ]),
-  'code-block': new Set([
-    'type',
-    'id',
-    'reftarget',
-
-    'language',
-    'code',
-    'content',
-    'requirements',
-    'objectives',
-    'skippable',
-    'hint',
-    'authorNote',
-  ]),
-  challenge: new Set([
-    'type',
-    'id',
-    'mode',
-    'title',
-    'brief',
-    'vmTemplate',
-    'vmScenario',
-    'vmApp',
-    'setupCommands',
-    'setupScript',
-    'successCriteria',
-    'hintLevels',
-    'failureMessage',
-    'requirements',
-    'objectives',
-    'skippable',
-    'authorNote',
-  ]),
-  'grot-guide': new Set(['type', 'id', 'welcome', 'screens', 'authorNote']),
-  'snippet-ref': new Set(['type', 'id', 'snippetId', 'authorNote']),
-} satisfies Record<JsonBlock['type'] | KnownFieldsMetaKey, ReadonlySet<string>>;
+export const KNOWN_FIELDS: Record<string, ReadonlySet<string>> = Object.fromEntries(
+  Object.entries(fieldSchemas).map(([kind, schema]) => [kind, new Set(Object.keys(schema.shape))])
+);
 
 /**
  * All valid block type names. Derived from `KNOWN_FIELDS` so the two cannot

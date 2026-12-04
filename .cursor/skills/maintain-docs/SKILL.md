@@ -1,6 +1,6 @@
 ---
 name: maintain-docs
-description: Periodic documentation maintenance audit. Finds orphaned docs, detects drift between .cursor/rules/ and docs/developer/, validates doc correctness against source code, tracks structural issues in a persistent backlog, and opens PRs to close highest-priority gaps per run. Use when the user asks to audit documentation, sync docs, or maintain the knowledge base.
+description: Audit developer documentation for drift, missing references, and orphaned pages.
 ---
 
 # Documentation maintenance
@@ -104,14 +104,7 @@ Goal: Build a prioritized list of documentation issues without reading every fil
 
 #### Step 1: Parse the discovery graph
 
-1. Read `AGENTS.md` and `docs/developer/CONTEXT_INDEX.md` (the canonical routing table)
-2. Extract all file references from:
-   - Every entry in `CONTEXT_INDEX.md`
-   - The "On-demand context" hot-paths list in `AGENTS.md`
-   - Inline links and references throughout the file
-   - The "PR reviews" section
-   - Any other tables or lists that reference documentation files
-3. This produces the **indexed set** — files reachable from `AGENTS.md` directly or through `CONTEXT_INDEX.md`
+Start at `docs/developer/CONTEXT_INDEX.md` and follow references to build the set of indexed files.
 
 #### Step 2: Discover all documentation files
 
@@ -125,7 +118,7 @@ Goal: Build a prioritized list of documentation issues without reading every fil
 For each file in the full set, assign one status:
 
 - **Indexed**: File is in the indexed set. Candidate for staleness check.
-- **Orphaned**: File exists but has no path from `AGENTS.md` or `CONTEXT_INDEX.md`. Candidate for indexing.
+- **Orphaned**: File exists but has no path from `CONTEXT_INDEX.md`. Candidate for indexing.
 - **Missing**: Referenced in `AGENTS.md` or `CONTEXT_INDEX.md` but file does not exist. Broken link, candidate for cleanup.
 
 For each **orphaned** file:
@@ -146,7 +139,7 @@ For each **indexed** file:
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | **HIGH**   | Operational doc with no discovery path that constrains a common agent task (releases, feature flags, interactive authoring, CLI tools) |
 | **HIGH**   | `.cursor/rules/` ↔ `docs/developer/` pair with suspected drift (both cover the same topic)                                             |
-| **HIGH**   | Missing referenced file — broken link in AGENTS.md                                                                                     |
+| **HIGH**   | Missing referenced file — broken link in the context index                                                                             |
 | **HIGH**   | Indexed doc with structural source changes (new/deleted/renamed files) in a high-traffic domain                                        |
 | **HIGH**   | Backlog work item older than 3 runs that has not been addressed                                                                        |
 | **MEDIUM** | Indexed doc with structural source changes in a lower-traffic domain                                                                   |
@@ -331,7 +324,7 @@ Documentation maintenance run — [DATE].
 This skill is designed to stay within context limits:
 
 - **Phase 0** reads the backlog file and runs one `gh` command — minimal context
-- **Phase 1** reads only AGENTS.md, CONTEXT_INDEX.md, file listings, and first ~30 lines of orphaned docs (after exclusion filtering)
+- **Phase 1** reads only CONTEXT_INDEX.md, file listings, and first ~30 lines of orphaned docs (after exclusion filtering)
 - **Phase 2** delegates deep reads to sub-agents, each scoped to one doc plus its related code
 - **Phase 2.5** reads the combined `git diff` for verification — proportional to the number of fixes attempted
 - **Phase 3** is mechanical (backlog update, git operations, prettier, PR creation)

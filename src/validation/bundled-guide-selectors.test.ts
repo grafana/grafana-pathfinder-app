@@ -153,6 +153,11 @@ function loadGuides(): BundledGuide[] {
 const guides = loadGuides().filter((guide) => guide.uses.length > 0);
 
 describe('bundled guide grafana: selectors', () => {
+  it('ships the selector catalog for the pinned Grafana runtime', () => {
+    const { dependencies } = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8'));
+    expect(dependencies['@grafana/e2e-selectors']).toBe(dependencies['@grafana/runtime']);
+  });
+
   it('finds guides that use grafana: selectors', () => {
     expect(guides.length).toBeGreaterThan(0);
   });

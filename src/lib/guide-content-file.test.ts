@@ -15,6 +15,8 @@ describe('parseContentFileUrl', () => {
   it.each([
     ['content.json', { base: '', query: '' }],
     ['/content.json', { base: '', query: '' }],
+    ['/content.fr.json', { base: '', locale: 'fr', query: '' }],
+    ['/content.pt-br.json?q=%2F#top', { base: '', locale: 'pt-BR', query: '?q=%2F#top' }],
     [`${PACKAGE}/content.json`, { base: PACKAGE, query: '' }],
     [`${PACKAGE}/content.ja.json`, { base: PACKAGE, locale: 'ja', query: '' }],
     [`${PACKAGE}/content.ja-JP.json`, { base: PACKAGE, locale: 'ja-JP', query: '' }],
@@ -111,6 +113,7 @@ describe('canonicalContentFileUrl', () => {
     [`${PACKAGE}/content.ja-JP.json?ref=main#x`, { url: `${PACKAGE}/content.json?ref=main#x`, locale: 'ja-JP' }],
     ['bundled:welcome-to-grafana/content.ja.json', { url: 'bundled:welcome-to-grafana/content.json', locale: 'ja' }],
     ['content.ja.json', { url: 'content.json', locale: 'ja' }],
+    ['/content.JA-jp.json?from=/a#b', { url: '/content.json?from=/a#b', locale: 'ja-JP' }],
   ])('turns the localized %s into the canonical URL plus its locale', (url, expected) => {
     expect(canonicalContentFileUrl(url)).toEqual(expected);
   });
@@ -133,6 +136,14 @@ describe('contentFileSiblingUrl', () => {
     expect(contentFileSiblingUrl(`${PACKAGE}/content.ja.json?x=1`, 'manifest.json')).toBe(
       `${PACKAGE}/manifest.json?x=1`
     );
+  });
+
+  it.each([
+    ['content.ja.json', 'manifest.json'],
+    ['/content.json', '/manifest.json'],
+    ['/content.ja.json?from=/a#b', '/manifest.json?from=/a#b'],
+  ])('preserves the directory and suffix of %s', (url, expected) => {
+    expect(contentFileSiblingUrl(url, 'manifest.json')).toBe(expected);
   });
 
   it('is undefined for a URL that names no content file', () => {

@@ -1,6 +1,6 @@
 ---
 name: e2e-guide-analysis
-description: Run E2E CLI against a JSON guide to analyze edge cases and behavior. Use when the user wants to test a guide with the e2e CLI for learning purposes, study e2e failures, analyze screenshots, or investigate edge cases in the guide runner.
+description: Run a guide through the E2E CLI and diagnose failures from its trace and screenshots.
 ---
 
 # E2E Guide Analysis
@@ -20,7 +20,7 @@ Before running, ensure:
 ### Step 1: Run E2E CLI with maximum diagnostics
 
 ```bash
-npx pathfinder-cli e2e <GUIDE_PATH> \
+npx pathfinder-cli@latest e2e <GUIDE_PATH> \
   --verbose \
   --always-screenshot \
   --trace \

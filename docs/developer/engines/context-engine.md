@@ -6,7 +6,7 @@ The Context Engine (`src/context-engine/`) analyzes the user's current Grafana s
 
 <!-- intent -->
 
-**Purpose**: The Context Engine exists to fulfill the project's core goal of personalized, in-product documentation — "Grafana should sense what you need and give you that, not everything" (from `projectbrief.mdc`). It bridges user activity signals (URL navigation, EchoSrv analytics events, API data) to a recommendation system that surfaces relevant learning content without requiring users to search externally.
+**Purpose**: The Context Engine exists to fulfill the project's core goal of personalized, in-product documentation. It bridges user activity signals (URL navigation, EchoSrv analytics events, API data) to a recommendation system that surfaces relevant learning content without requiring users to search externally.
 
 **Constraints**:
 
@@ -17,7 +17,7 @@ The Context Engine (`src/context-engine/`) analyzes the user's current Grafana s
 
 **Non-goals**:
 
-- Not a replacement for reference documentation — targets beginners and intermediate users, not deep experts (from `projectbrief.mdc`)
+- Not a replacement for reference documentation — targets beginners and intermediate users, not deep experts
 - Does not create, modify, or cache content — only discovers and routes to existing content
 - Does not implement its own debounce/timer primitives — delegates to the shared `TimeoutManager` utility
 

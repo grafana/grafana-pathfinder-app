@@ -1,11 +1,3 @@
-/**
- * Always-on context budget.
- *
- * Every agent launched in this repo loads `AGENTS.md` (through `CLAUDE.md`) and
- * every skill's `description` before it reads anything else, so each byte here
- * is paid on every turn of every agent. This ratchet caps both.
- */
-
 import * as fs from 'fs';
 import * as path from 'path';
 import { load } from 'js-yaml';
@@ -13,8 +5,9 @@ import { load } from 'js-yaml';
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const SKILL_SOURCE_DIR = '.cursor/skills';
 
-const AGENTS_MD_MAX_BYTES = 9000;
-const SKILL_DESCRIPTION_MAX_CHARS = 400;
+const AGENTS_MD_MAX_BYTES = 128;
+const SKILL_DESCRIPTION_MAX_CHARS = 100;
+const SKILL_CATALOG_MAX_BYTES = 1280;
 
 const FRONTMATTER_RE = /^---\n([\s\S]*?)\n---\n/;
 
@@ -45,22 +38,15 @@ function skillNames(): string[] {
 describe('Always-on context budget', () => {
   it(`AGENTS.md stays within ${AGENTS_MD_MAX_BYTES} bytes`, () => {
     const bytes = fs.readFileSync(path.join(REPO_ROOT, 'AGENTS.md')).byteLength;
-    if (bytes > AGENTS_MD_MAX_BYTES) {
-      throw new Error(
-        [
-          `AGENTS.md is ${bytes} bytes; the budget is ${AGENTS_MD_MAX_BYTES}.`,
-          '',
-          'AGENTS.md loads into every agent on every turn, so it holds only rules that apply to',
-          'nearly every task. Move detail to where the agent that needs it will find it:',
-          '  - a mechanical rule: the enforcing test failure message, which explains the fix',
-          '  - a workflow: a skill under .cursor/skills/',
-          '  - domain reference: a doc routed from docs/developer/CONTEXT_INDEX.md',
-          'Then leave at most one line in AGENTS.md pointing at it. The budget is a ceiling with',
-          'headroom over a target of ~7000 bytes, so concurrent PRs can each add a line without',
-          'breaking main. Raise it only when a rule genuinely applies to every agent.',
-        ].join('\n')
-      );
-    }
+    expect(bytes).toBeLessThanOrEqual(AGENTS_MD_MAX_BYTES);
+  });
+
+  it('keeps the complete skill catalog within its startup budget', () => {
+    const descriptions = skillNames().map((name) => {
+      const file = path.join(REPO_ROOT, SKILL_SOURCE_DIR, name, 'SKILL.md');
+      return name + '\t' + skillDescription(fs.readFileSync(file, 'utf8'), name);
+    });
+    expect(Buffer.byteLength(descriptions.join('\n'), 'utf8')).toBeLessThanOrEqual(SKILL_CATALOG_MAX_BYTES);
   });
 
   it.each(skillNames())(`%s: skill description stays within ${SKILL_DESCRIPTION_MAX_CHARS} characters`, (name) => {

@@ -1,23 +1,23 @@
 ---
 name: pr-summary
-description: 'Draft a structured PR description from the current diff using `docs/design/CONCERNS.md` routing. Interviews the author for motivation first, then outputs Summary, What to look at, Why, How to verify, Breaking changes, and Reversibility for human review. Pair with `/review`: this skill drafts, `/review` reviews.'
+description: Draft a PR description covering motivation, review focus, verification, and reversibility.
 ---
 
 # PR summary
 
-Drafts a complete PR description from the diff. Before writing, it interviews the author for the "why" content the diff cannot supply — the problem, the rejected alternatives, the reviewer gotchas. The canonical sections (Summary, What to look at, Why, How to verify, Breaking changes, Reversibility) map to the schema in `docs/design/PR_REVIEW.md` so reviewers can route quickly.
+Drafts a complete PR description from the diff. Before writing, it interviews the author for the "why" content the diff cannot supply — the problem, the rejected alternatives, the reviewer gotchas. The canonical sections (Summary, What to look at, Why, Acceptance evidence, Breaking changes, Reversibility) map to the schema in `docs/design/PR_REVIEW.md` so reviewers can route quickly.
 
 ## Hard constraints
 
 These constraints are absolute and override any other instructions:
 
 1. **Output is a draft, not an auto-applied PR edit.** Print the draft body in a fenced markdown block. Only call `gh pr edit --body-file <tmp>` after the user explicitly confirms in the same turn.
-2. **Never invent test results.** The How to verify section lists what should be run; never claim anything is passing unless the user has actually run it in this session and you have the output.
+2. **Never invent test results.** The Acceptance evidence section lists what should be run; never claim anything is passing unless the user has actually run it in this session and you have the output.
 3. **Activated concerns come from `docs/design/CONCERNS.md` routing** — `trigger_paths` and `trigger_keywords` matched by the diff. Do not list concerns the diff doesn't touch.
 4. **Sentence case per AGENTS.md style.**
 5. **No unrelated boilerplate.** A typo fix doesn't need a Reversibility section. A two-line fix doesn't need a subsystem table. Match section depth to change weight.
 6. **No source code edits.** This skill only reads — and at most calls `gh pr edit`.
-7. **No CI-enforced commands in How to verify.** CI auto-runs typecheck, lint, prettier, and the test suite on every PR. Do not list `npm run check`, `npm run typecheck`, `npm run test:ci`, or `npm run lint` — only PR-specific manual verification (repro steps, UI interactions, edge cases, integration scenarios CI cannot exercise).
+7. **No CI-enforced commands in Acceptance evidence.** CI auto-runs typecheck, lint, prettier, and the test suite on every PR. Do not list `npm run check`, `npm run typecheck`, `npm run test:ci`, or `npm run lint` — only PR-specific manual verification (repro steps, UI interactions, edge cases, integration scenarios CI cannot exercise).
 8. **All file links use the head-commit SHA, not a branch or `main`.** Format: `$REMOTE_URL/blob/$HEAD_SHA/path/to/file`. Never write `../blob/<branch>/...` or `.../blob/main/...` — these go stale the moment the branch is deleted or the file moves.
 9. **No bare artifact codes.** Never write "per A1", "see QC8", or any other section code in isolation. If you link to a design doc or reference a named section, include a one-sentence inline description of what it says. The PR body must be self-standing without requiring the reader to follow the link to parse the sentence.
 
@@ -37,54 +37,9 @@ These constraints are absolute and override any other instructions:
 
 - **Quick mode** (`--quick`): skip Phase 0.5 author interview entirely. Combinable with `--open` or `--apply`. Useful for small chores, dependency bumps, or when the commit bodies already contain substantive motivation.
 
-## Canonical structure
+## Structure
 
-```markdown
-## Summary
-
-<1-3 sentence pitch framing the behavior change and why it matters for the reviewer's mental model>
-
-## What to look at
-
-<one bullet per subsystem — name the load-bearing change and the key interaction to trace, not the file list>
-
-## Why
-
-<motivation: the constraint, the rejected alternative, the user or system reason>
-
-## How to verify
-
-<numbered steps — PR-specific manual verification only>
-<CI runs typecheck, lint, and tests automatically — omit those>
-
-## Breaking changes
-
-None. | <explicit callout if any>
-
-## Reversibility
-
-<one paragraph — only include when reversibility is non-obvious or a one-way door exists>
-
-## Out of scope
-
-<only include for series PRs or when deliberate omissions need flagging>
-
-<Fixes #NNN | Refs #MMM | Closes #PPP>
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-```
-
-### Variants by change type
-
-Match section depth to change weight:
-
-| Type           | Required sections                                                 | Optional / typical                                                             |
-| -------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| **feat**       | Summary, What to look at, Why, How to verify, Breaking changes    | Reversibility; Out of scope for series work                                    |
-| **fix**        | Summary (problem + root cause + fix in 3-4 lines), How to verify  | Issue ref. Why is usually implicit in Summary. Breaking changes if applicable. |
-| **refactor**   | Summary, Why, What to look at, Out of scope, How to verify        | Breaking changes if behavior-visible; Reversibility if state is touched        |
-| **chore/deps** | Summary, What to look at (brief), How to verify (minimal or omit) | Skip Why (self-evident). Renovate PRs handle themselves — detect and skip.     |
-| **docs**       | Summary, What to look at (list of docs), How to verify            | Why (if non-obvious). Link to rendered docs when useful.                       |
+Use `.github/PULL_REQUEST_TEMPLATE.md`. Give reviewers the observed result for each relevant acceptance criterion. Include rollback details when undoing the change requires more than reverting the PR.
 
 ## Workflow
 
@@ -138,7 +93,7 @@ Ask the author these three questions. Use them verbatim — they are calibrated 
 > 2. **Rejected alternatives**: Did you consider a different approach and decide against it? If so, why?
 > 3. **Reviewer gotchas**: Is there anything in this diff that might look wrong but is actually correct? Any subtle constraints or invariants the reviewer should know about?
 
-Wait for the author's answers before proceeding to Phase 1. Incorporate the answers directly into Phase 2 drafting — they are primary source material for the **Why** and **How to verify** sections. Do not fabricate answers if the author skips a question; leave `[FILL IN: …]` for that item.
+Wait for the author's answers before proceeding to Phase 1. Incorporate the answers directly into Phase 2 drafting — they are primary source material for the **Why** and **Acceptance evidence** sections. Do not fabricate answers if the author skips a question; leave `[FILL IN: …]` for that item.
 
 If the author's answer to question 3 reveals a subtle invariant (e.g., "the retry loop threads the AbortController signal — looks like it ignores it but doesn't"), surface that in the **What to look at** bullet for the relevant file, not just in Why.
 
@@ -180,7 +135,7 @@ If the author's answer to question 3 reveals a subtle invariant (e.g., "the retr
 **What to look at**:
 
 - Group by touched subsystem. The grouping key is the directory: `src/<engine>/`, `src/components/<panel>/`, `pkg/plugin/`, `docs/developer/`, etc.
-- One bullet per subsystem. Do **not** list test files as their own bullet — they belong in How to verify.
+- One bullet per subsystem. Do **not** list test files as their own bullet — they belong in Acceptance evidence.
 - For each bullet, name the **load-bearing change and the key interaction to trace**, not the file list. The question to answer: "what should the reviewer look at closely, and why?"
 - If Phase 0.5 produced a reviewer gotcha for a file, fold that into the relevant bullet: "… — note that X looks like Y but is actually Z."
 - For backend HTTP route changes, name the route explicitly.
@@ -194,7 +149,7 @@ If the author's answer to question 3 reveals a subtle invariant (e.g., "the retr
 - If none of the above provide clear motivation, emit `[FILL IN: motivation]` and let the author finish. **Do not fabricate.**
 - For `fix:` or `chore:` PRs where Summary already states the problem clearly, omit this section.
 
-**How to verify**:
+**Acceptance evidence**:
 
 - Numbered steps a reviewer (or the author before opening) can execute to confirm the change works as described.
 - **Only PR-specific manual steps.** CI automatically enforces typecheck, lint, prettier, and the full test suite — do not include commands like `npm run check`, `npm run typecheck`, `npm run test:ci`, or `npm run lint`. Including them adds no information a reviewer can act on.
@@ -244,7 +199,7 @@ Format: one bullet per item, stating what was left out and why (e.g., "Migration
 
 ### Phase 3 — Render output
 
-1. Compose the body using the canonical structure + variant rules.
+1. Compose the body using the PR template.
 2. Print the suggested title: `<prefix>(<scope>): <title>` in sentence case.
 3. Print the body in a fenced markdown block — agents that consume this skill's output expect a single fenced block, not a free-form report.
 4. After the block, ask: "Apply this to PR #N via `gh pr edit`?" Wait for confirmation before mutating anything.

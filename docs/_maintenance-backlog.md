@@ -79,8 +79,6 @@ Persistent tracker for the maintain-docs skill's persistent state across runs.
 - `docs/sources/administrators-reference/_index.md` — Same as above.
 - `docs/sources/architecture/_index.md` — Same as above.
 - `docs/sources/upgrade-notes/_index.md` — Same as above.
-- `docs/developer/src/README.md` — Broad source-tree overview that duplicates AGENTS.md code organization section. Too granular to stay accurate; no agent-specific constraints.
-- `docs/developer/components/README.md` — Components directory overview. Agents get this context from AGENTS.md code organization and on-demand docs already.
 - `docs/developer/components/App/README.md` — Local component README for App root. Context for developers working on App component only.
 - `docs/developer/components/AppConfig/README.md` — Local component README for plugin configuration UI.
 - `docs/developer/components/block-editor/README.md` — Local component README for visual JSON guide editor.
@@ -88,9 +86,6 @@ Persistent tracker for the maintain-docs skill's persistent state across runs.
 - `docs/developer/components/SelectorDebugPanel/README.md` — Local component README for developer tools panel.
 - `docs/developer/components/PrTester/README.md` — Local component README for PR testing tool.
 - `docs/developer/components/LearningPaths/README.md` — Local component README for learning path UI. Complemented by the now-indexed `docs/developer/learning-paths/README.md`.
-- `docs/developer/components/LiveSession/README.md` — Local component README. Redundant with already-indexed `LIVE_SESSIONS.md`.
-- `docs/developer/components/FeedbackButton/README.md` — Local component README for feedback button.
-- `docs/developer/pages/README.md` — Pages directory README. Very narrow scope (single page definition).
 - `docs/developer/styles/README.md` — Styles directory README. Useful for style work but no agent-level constraints.
 - `.cursor/skills/plugin-bundle-size/SKILL.md` — Discovered automatically by IDE via `.cursor/skills/` glob pattern. No AGENTS.md entry needed.
 - `.cursor/skills/bugfix/SKILL.md` — Workflow skill invoked via `/bugfix`; auto-discovered by the IDE via the `.cursor/skills/` glob. Consistent with the other workflow-skill exclusions; no AGENTS.md entry needed. (Its companion reference `docs/developer/bugfix-patterns.md` is already indexed.)

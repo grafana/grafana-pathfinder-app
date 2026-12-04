@@ -1,6 +1,6 @@
 ---
 name: review
-description: 'Routed PR review orchestrator for grafana-pathfinder-app. Use for `/review` or any review of a PR in this repo, instead of grafana-engineering:review, grafana-engineering:pr-review, or code-review.'
+description: Review a PR in this repository, including the community contributor gate.
 ---
 
 # PR review orchestrator
@@ -8,6 +8,8 @@ description: 'Routed PR review orchestrator for grafana-pathfinder-app. Use for 
 Decide whether the repository is better off with the change merged. Use this bounded pipeline: Route → Observe → Verify → Dispose → Reconcile → Render → Await user approval → Publish.
 
 ## 1. Route
+
+For authors outside `.github/community-pr-gate.json`’s internal handles, run `/community-pr` before reviewing or running contributor code.
 
 Read `docs/design/CONCERNS.md` once. Classify the PR as `product-runtime`, `contracts-and-schemas`, `infra-build-ci`, `tests-only`, `docs-only`, or `mixed`; use `mixed` when uncertain.
 
@@ -29,20 +31,9 @@ Build a plan input containing `mode`, routed concerns, and each packet's actual 
 node .cursor/review-shared/concern-context.mjs --plan <plan-file>
 ```
 
-Each routed entry is `{ id, category, context }`, where `category` is the packet's own `always-on`, `subsystem`, or `cross-cutting` value; the planner rejects any other value and treats a missing one as `always-on`. Mark a dedicated security entry with `specialist: "security"`; pass a gated scan separately as `contract_evolution: { concern_id, context }`. When more than one gate fires, pass every fired gate as an array of those objects, each also carrying `touches_anchor_with_consumers` and the gate's own `prior_semantic_pr_count`. The planner rejects a listed gate that omits either field, or states a `concern_id` outside lowercase letters, digits, and hyphens, a non-boolean anchor flag, or a non-finite count. The singular object form ignores both ranking fields, because one gate ranks against nothing.
+Give the planner each concern's id, category, and excerpts. Group concerns that share a hunk. Use the returned assignments and let root synthesize across them.
 
-Every concern must have an observation worker or `root` owner. Each worker packet is limited to eight files and 30,000 characters; `worker_count` and these caps exclude skeptic agents.
-
-### First round
-
-- The planner sets the general observation worker count from routed breadth: two for up to six concerns, then one per three concerns, capped at six.
-- Bundle concerns that inspect the same files or hunks.
-- Attach the always-on questions to relevant bundles instead of assigning one worker per concern.
-- A gated contract-evolution specialist may take one further observation slot.
-- A standalone security specialist consumes one general observation slot.
-- The root orchestrator owns synthesis and whatever still overflows. Overflow is the expensive failure mode, because root reviews it serially; prefer delegating a concern over keeping it.
-
-Use the standalone security skill for auth, tokens, secrets, URL or redirect trust boundaries, workflow permissions, publishing, cross-origin transport, or dependency manifest changes. Mark that plan entry `specialist: "security"`; do not also add it outside the observation-worker budget. Its adapter returns only canonical observations or `no_findings`; ignore any `clean|minor|blocking` disposition or custom report because `review-policy.mjs` remains the sole disposition authority.
+Mark a security specialist for changes to authentication, secrets, URL trust, permissions, publication, transport, or dependencies. Supply every triggered contract-evolution gate to the planner. Both specialists produce observations for the same disposition policy.
 
 ### Incremental rounds
 

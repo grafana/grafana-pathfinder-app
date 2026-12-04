@@ -1,40 +1,6 @@
 import { defineConfig } from 'eslint/config';
 import baseConfig from './.config/eslint.config.mjs';
-
-// ---------------------------------------------------------------------------
-// Phase 5: Tier model constants (Epic #603)
-// Mirror of TIER_MAP from src/validation/import-graph.ts.
-// Keep in sync — the ratchet tests in architecture.test.ts are the source of
-// truth; these rules provide faster editor-time feedback on the same boundaries.
-// ---------------------------------------------------------------------------
-
-const TIER_2_ENGINES = [
-  'context-engine',
-  'docs-retrieval',
-  'interactive-engine',
-  'requirements-manager',
-  'learning-paths',
-  'package-engine',
-  'snippet-engine',
-  'hooks',
-];
-const TIER_1_PLUS = [
-  'lib',
-  'security',
-  'styles',
-  'global-state',
-  'utils',
-  'validation',
-  'recovery',
-  'completion-records',
-  ...TIER_2_ENGINES,
-  'integrations',
-  'components',
-  'pages',
-];
-const TIER_2_PLUS = [...TIER_2_ENGINES, 'integrations', 'components', 'pages'];
-const TIER_3_PLUS = ['integrations', 'components', 'pages'];
-const TIER_4 = ['components', 'pages'];
+import frontendTiers from './src/validation/frontend-tiers.json' with { type: 'json' };
 
 /**
  * Build a regex pattern that matches relative imports escaping to a banned
@@ -335,76 +301,18 @@ export default defineConfig([
     },
   },
 
-  // ---------------------------------------------------------------------------
-  // Phase 5: Import boundary rules (Epic #603)
-  // Encode the tier model as lint rules. Known violations have targeted
-  // suppression comments referencing ALLOWED_*_VIOLATIONS in
-  // architecture.test.ts. New violations are caught at editor time.
-  // ---------------------------------------------------------------------------
-
-  // Tier 0 (types/, constants/) — no imports from Tier 1+
-  tierBoundaryConfig(
-    ['types', 'constants'],
-    [
-      {
-        regex: bannedDirRegex(TIER_1_PLUS),
-        message:
-          'Tier 0 (types/, constants/) must not import from higher tiers. ' +
-          'These are foundational modules — move shared logic downward or define it here.',
-      },
-    ]
-  ),
-
-  // Tier 1 (lib/, security/, styles/, global-state/, utils/, validation/, recovery/, completion-records/) — no imports from Tier 2+
-  tierBoundaryConfig(
-    ['lib', 'security', 'styles', 'global-state', 'utils', 'validation', 'recovery', 'completion-records'],
-    [
-      {
-        regex: bannedDirRegex(TIER_2_PLUS),
-        message:
-          'Tier 1 (lib/, security/, styles/, global-state/, utils/, validation/, recovery/, completion-records/) must not import from Tier 2+ modules. ' +
-          'Move shared logic to types/ or lib/. See TIER_MAP in src/validation/import-graph.ts.',
-      },
-    ]
-  ),
-
-  // Tier 2 engines — no imports from Tier 3+ (vertical) or other engines (lateral)
-  ...TIER_2_ENGINES.map((engine) => {
-    const otherEngines = TIER_2_ENGINES.filter((e) => e !== engine);
-    return tierBoundaryConfig(
-      [engine],
-      [
-        {
-          regex: bannedDirRegex(TIER_3_PLUS),
-          message:
-            'Tier 2 engines must not import from Tier 3-4 (integrations/, components/, pages/). ' +
-            'Use dependency injection or move shared types downward. ' +
-            'See ALLOWED_VERTICAL_VIOLATIONS in architecture.test.ts for documented exceptions.',
-        },
-        {
-          regex: bannedDirRegex(otherEngines),
-          message:
-            'Tier 2 engines should not import from other Tier 2 engines. ' +
-            'Extract shared types to types/ or lib/, or use dependency injection. ' +
-            'See ALLOWED_LATERAL_VIOLATIONS in architecture.test.ts for documented exceptions.',
-        },
-      ]
-    );
+  ...Object.entries(frontendTiers).map(([source, tier]) => {
+    const forbidden = Object.entries(frontendTiers)
+      .filter(([target, targetTier]) => targetTier > tier || (tier === 2 && targetTier === 2 && target !== source))
+      .map(([target]) => target);
+    const patterns = forbidden.length
+      ? [
+          {
+            regex: bannedDirRegex(forbidden),
+            message: `Import crosses the architecture boundary for ${source}/. Move the shared capability to a lower tier.`,
+          },
+        ]
+      : [];
+    return tierBoundaryConfig([source], patterns);
   }),
-
-  // Tier 3 (integrations/) — no imports from Tier 4
-  tierBoundaryConfig(
-    ['integrations'],
-    [
-      {
-        regex: bannedDirRegex(TIER_4),
-        message:
-          'Tier 3 (integrations/) must not import from Tier 4 (components/, pages/). ' +
-          'Integrations must not depend on presentation-layer modules.',
-      },
-    ]
-  ),
-
-  // Tier 4 (components/, pages/) — no upward tier restrictions, but test-utils ban applies
-  tierBoundaryConfig(['components', 'pages'], []),
 ]);

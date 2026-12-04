@@ -1,6 +1,6 @@
 ---
 name: techdebt
-description: 'Locate technical debt in a subsystem or architectural component of a codebase. Use when the user runs `/techdebt <subsystem>` or asks to audit a module for smells, duplication, prop drilling, dead code, or other debt patterns. Examples: "/techdebt src/auth", "find tech debt in components/docs-panel", "audit the interactive-engine for smells".'
+description: Find and prioritize technical debt in a named subsystem.
 ---
 
 # techdebt — Locate Technical Debt in a Subsystem
@@ -31,7 +31,7 @@ Categories:
 
 ## Workflow
 
-1. **Resolve target** → concrete file set. Accept directory, glob, or named subsystem (consult repo's `AGENTS.md` / architecture docs if the term is symbolic). Print resolved file count before continuing.
+1. **Resolve target** → concrete file set. Accept directory, glob, or named subsystem (consult `docs/developer/CONTEXT_INDEX.md` if the term is symbolic). Print resolved file count before continuing.
 2. **Build inventory** in one pass:
    - File list with LOC
    - Exported symbols per file

@@ -96,8 +96,6 @@ function formatFailure(scanned: ScannedFile[]): string {
     'These invisible Unicode formatting characters can make source text misleading or alter its display.',
     'Remove the raw character from the tracked file. If the character is required at runtime, encode it',
     'as an escape or construct it in code rather than embedding the raw code point in source.',
-    '',
-    'See AGENTS.md § "Control characters in source".',
   ].join('\n');
 }
 
@@ -198,7 +196,7 @@ describe('Tracked files contain no forbidden Unicode format characters', () => {
 
       expect(message).toContain('example.ts:3:12');
       expect(message).toContain('U+200F');
-      expect(message).toContain('AGENTS.md');
+      expect(message).toContain('as an escape');
     });
 
     it('should report all distinct locations up to the configured limit', () => {

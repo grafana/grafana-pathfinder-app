@@ -1,11 +1,6 @@
 ---
 title: Frontend Security Rule
 description: Unified frontend security rule covering frontend code and AI agent behavior.
-globs:
-  - '**/*.ts'
-  - '**/*.tsx'
-  - '**/*.js'
-  - '**/*.jsx'
 alwaysApply: false
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: create-experiment
-description: 'Set up, review, or retire an A/B experiment in Grafana Pathfinder end to end: MTFF flag, variant validation, enrollment seam, exposure analytics, QA overrides, tests, docs, and a retirement plan. Use for `/create-experiment` or any request to add an experiment, a variant, or an experiment-gated feature.'
+description: Set up, review, or retire a stack-level feature experiment.
 ---
 
 # create-experiment — Set up a Pathfinder A/B experiment
@@ -119,7 +119,7 @@ Put the UI in its own directory (`src/components/<Experiment>/`) and gate it on 
 
 - **Control must be byte-identical to today.** If the control arm renders anything new, the experiment measures the wrong thing.
 - Read the arm through `useMemo(() => enrollMyExperiment(), [])` rather than calling it bare in render — evaluation has a side effect and must not run on every render pass.
-- UI text goes through `t()` from `@grafana/i18n` in sentence case, then `npm run i18n-extract` and the `i18n-sync` skill for the other locales. Add only your keys; the locale files carry unrelated drift and a full re-extract buries the change.
+- UI text goes through `t()` from `@grafana/i18n` in sentence case, then `npm run i18n-extract` and `npm run i18n:sync` for the other locales. Add only your keys; the locale files carry unrelated drift and a full re-extract buries the change.
 - If the treatment is dismissible, persist dismissal under a `StorageKeys` entry in `src/lib/storage-keys.ts` and read it synchronously so there is no flash. Dismissal hides the UI — it must not un-enroll the user.
 
 ### 6. Add behaviour analytics

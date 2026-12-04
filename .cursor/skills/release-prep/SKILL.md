@@ -1,6 +1,6 @@
 ---
 name: release-prep
-description: Orchestrate the pre-release flow for grafana-pathfinder-app — bump the version in package.json, draft a CHANGELOG entry (via the `changelog` skill), run `npm run check` and `npm run build`, then print the exact `git tag` command for the user to execute. Never creates or pushes the tag itself; tagging is a one-way door the user owns.
+description: Prepare and verify a release before the maintainer tags it.
 ---
 
 # Release prep
@@ -90,32 +90,7 @@ Reply with the version to proceed, or override with a different one.
 
 ### Phase 2 — Bump version
 
-The version lives in **two** files that must stay in lock-step: `package.json` (the manifest) and `package-lock.json` (two occurrences — root `version` + the root project entry under `packages[""].version`). `src/plugin.json` uses the literal `"%VERSION%"` placeholder substituted at build time and must not be edited by this skill.
-
-1. **Edit `package.json`**: replace the `"version"` field's value with the target version (no `v` prefix — just `"2.11.0"`).
-
-2. **Edit `package-lock.json`** — both `version` fields:
-
-   ```
-   line 3:  "version": "2.10.0",          → "2.11.0"
-   line 9:  "version": "2.10.0",          → "2.11.0"   (under packages[""])
-   ```
-
-   **Why a targeted edit and not `npm version` / `npm install --package-lock-only`:** those commands tend to pull in unrelated lockfile churn (peer-flag annotations, resolved-URL or integrity-hash drift, transitive range updates) on top of the version bump. A release-prep PR must contain only the bump, so we edit the two specific lines directly. `npm version <ver> --no-git-tag-version` would also create a commit + ignore the lockfile-only path; `npm install --package-lock-only` updates the lockfile but with the noted churn risk. Targeted edit is the single deterministic option.
-
-   If you ever observe more than the two version lines drifting in the lockfile from a previous developer's `npm install`, that drift is **separate** from the release and belongs in its own `chore(deps)` PR — do not bundle it.
-
-3. **Verify nothing else needs the bump**:
-
-   ```
-   rg '"version"\s*:\s*"<previous-version>"' --glob '!node_modules' --glob '!.claude' --glob '!**/dist/**'
-   ```
-
-   Expected: only `package.json` and `package-lock.json` (×2). Anything else (e.g., a new manifest a feature PR added) is a signal — surface it to the user before continuing.
-
-4. **Run `npm run prettier`** on the edited files to keep formatting canonical.
-
-**Do not stage or commit yet** — combine with the CHANGELOG draft into one commit at the end of Phase 3.
+Run `npm version <target> --no-git-tag-version --ignore-scripts --offline`. Inspect the diff. The version changes in the manifest, the lockfile root, and the lockfile’s root package entry. Resolve any unrelated lockfile changes before staging.
 
 ### Phase 3 — Draft CHANGELOG
 

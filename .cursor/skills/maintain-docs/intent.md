@@ -8,7 +8,7 @@ PRs which this skill has created [can be viewed here](https://github.com/grafana
 
 The git repository is not just source code with some documentation alongside it. It is a **context database** — a structured store of knowledge that agents draw from every time they work on this codebase. The code, the rules in `.cursor/rules/`, the docs in `docs/developer/`, the skills, `AGENTS.md` itself — all of it shapes the quality of what an agent produces. An agent with rich, accurate context makes changes that cohere with the existing system. An agent without it guesses, and guesses break things.
 
-`AGENTS.md` is the **thin shim and task router** over this context database. It doesn't contain the knowledge itself — it tells agents _where to look_ for what they need. It maps task domains to the files that explain those domains: "working on the interactive engine? Read these files. Doing a PR review? Load these rules." This indexing layer is what makes the context database navigable rather than a pile of files an agent has to explore from scratch.
+The on-demand index is `docs/developer/CONTEXT_INDEX.md`.
 
 The maintain-docs skill exists to serve a **bootstrapping loop**. Each time the skill runs, it finds docs that have drifted from the code and corrects them. It finds files that exist but aren't reachable from `AGENTS.md` and indexes them. It finds references to files that no longer exist and cleans them up. Each of these small corrections means the _next_ agent that works on this codebase starts with slightly better context than the last one. Over time, the system accumulates more lightweight, topic-indexed context — and every agent invocation benefits from the accumulated work of all previous runs.
 

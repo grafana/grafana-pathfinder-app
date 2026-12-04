@@ -65,7 +65,7 @@ mage build:darwinARM64   # or build:darwin / build:linux / build:linuxARM64 / bu
 docker compose restart grafana
 ```
 
-The plugin's Go code lives in `pkg/`; the entrypoint is `pkg/main.go`. Backend resource handlers are wired from `pkg/provider/provider.go`. See [`AGENTS.md`](../../AGENTS.md) for the rest of the layout.
+The plugin's Go code lives in `pkg/`; the entrypoint is `pkg/main.go`. Backend resource handlers are wired from `pkg/provider/provider.go`. See the [backend route recipe](../design/BACKEND_PROXY_PATTERN.md) for new handlers.
 
 ## Pre-merge check
 
@@ -105,7 +105,7 @@ staged `.ts`/`.tsx`/`.js`/`.mjs` files, and Prettier alone to staged
 
 Once you have the plugin running, work through these docs in order:
 
-1. **[`AGENTS.md`](../../AGENTS.md)** — The agent / developer reference. Project layout, conventions, on-demand docs index.
+1. **[Developer context index](CONTEXT_INDEX.md)** — Find the design and operational references for a subsystem.
 2. **[`docs/developer/LOCAL_DEV.md`](LOCAL_DEV.md)** — More detail on the build commands.
 3. **[`docs/developer/DEV_MODE.md`](DEV_MODE.md)** — How to enable dev mode and what it exposes.
 4. **[`docs/developer/CUSTOM_GUIDES.md`](CUSTOM_GUIDES.md)** — How custom guides flow through the block editor and backend.

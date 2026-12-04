@@ -57,6 +57,63 @@ export function localeKeys(english, locale) {
   return { required, allowed };
 }
 
+export function stubMissingTranslations(englishTree, localeTree, locale) {
+  const english = flattenCatalog(englishTree);
+  const existing = flattenCatalog(localeTree);
+  const { required, allowed } = localeKeys(english, locale);
+  const missing = [...required].filter((key) => !Object.hasOwn(existing, key)).sort();
+  const stale = Object.keys(existing)
+    .filter((key) => !allowed.has(key))
+    .sort();
+  const paths = new Map();
+  function indexPaths(node, parent) {
+    for (const [key, value] of Object.entries(node)) {
+      const parts = [...parent, key];
+      if (typeof value === 'string') {
+        paths.set(parts.join('.'), parts);
+      } else {
+        indexPaths(value, parts);
+      }
+    }
+  }
+  indexPaths(englishTree, []);
+  const result = structuredClone(localeTree);
+  for (const key of missing) {
+    const templateKey = paths.has(key) ? key : key.replace(pluralSuffix, '_other');
+    const parts = paths.get(templateKey);
+    let node = result;
+    for (const part of parts.slice(0, -1)) {
+      if (!Object.hasOwn(node, part)) {
+        Object.defineProperty(node, part, { value: Object.create(null), enumerable: true });
+      }
+      node = node[part];
+      if (typeof node === 'string') {
+        throw new Error(`Cannot add ${locale} key ${key} below an existing translation`);
+      }
+    }
+    const leaf = key === templateKey ? parts.at(-1) : parts.at(-1).replace(pluralSuffix, key.match(pluralSuffix)[0]);
+    if (Object.hasOwn(node, leaf)) {
+      throw new Error(`Cannot replace existing ${locale} namespace ${key} with a translation`);
+    }
+    Object.defineProperty(node, leaf, { value: '', enumerable: true });
+  }
+  function sortTree(node) {
+    return Object.fromEntries(
+      Object.keys(node)
+        .sort()
+        .map((key) => [key, typeof node[key] === 'string' ? node[key] : sortTree(node[key])])
+    );
+  }
+  const filled = Object.values(existing).filter((value) => value.trim()).length;
+  return {
+    catalog: missing.length ? sortTree(result) : localeTree,
+    filled,
+    empty: Object.keys(existing).length - filled,
+    missing,
+    stale,
+  };
+}
+
 export function englishValue(english, key) {
   return english[key] ?? english[key.replace(pluralSuffix, '_other')];
 }

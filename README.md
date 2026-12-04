@@ -85,7 +85,7 @@ See the [JSON Guide Demo](src/bundled-interactives/json-guide-demo/content.json)
 
 ## For developers
 
-If you're new to the codebase, start at **[`docs/developer/GETTING_STARTED.md`](docs/developer/GETTING_STARTED.md)** for the five-minute quickstart and first-week reading list. The full developer doc index lives in **[`AGENTS.md`](AGENTS.md)**.
+If you're new to the codebase, start at **[`docs/developer/GETTING_STARTED.md`](docs/developer/GETTING_STARTED.md)** for the five-minute quickstart and first-week reading list. Browse subsystem references in [the developer context index](docs/developer/CONTEXT_INDEX.md).
 
 ## Contributing
 

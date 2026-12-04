@@ -192,8 +192,7 @@ function formatSourceSection(sourceLike: ScannedFile[]): string[] {
     'If a test fixture genuinely needs the raw byte, build it in code with String.fromCharCode',
     'rather than embedding it in the source.',
     '',
-    'Tab, newline, and carriage return are allowed. Everything else below 0x20, plus 0x7f, is',
-    'not. See AGENTS.md § "Control characters in source".',
+    'Tab, newline, and carriage return are allowed. Escape other bytes below 0x20 and 0x7f.',
   ];
 }
 
@@ -276,7 +275,7 @@ describe('Tracked files contain no raw control bytes', () => {
       expect(message).toContain('example.ts:1:1');
       expect(message).toContain('0x00 (NUL)');
       expect(message).toContain('\\x00');
-      expect(message).toContain('AGENTS.md');
+      expect(message).toContain('String.fromCharCode');
       expect(message).toContain('#1536');
     });
 

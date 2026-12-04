@@ -15,7 +15,7 @@ It ships in the same npm package and Docker image as the rest of `pathfinder-cli
 node dist/cli/cli/index.js mcp
 
 # Or, once the npm package is published:
-npx pathfinder-cli mcp
+npx pathfinder-cli@latest mcp
 
 # Or via the Docker image:
 docker run --rm -i ghcr.io/grafana/pathfinder-cli:main mcp
@@ -149,7 +149,7 @@ Because MCP calls the runners directly, `validateCommandArgs` answers the questi
 The `repository-tools.ts` and `find-guides.ts` surface is read-only against a public package CDN (`pathfinder_read_repository`, `pathfinder_launch_package`, `pathfinder_find_guides`). They are stateless (no artifact in/out) and need no auth.
 
 - **Default repository**: `https://interactive-learning.grafana.net/packages/`.
-- **Override**: set `PATHFINDER_REPOSITORY_URL` (trailing slash optional) on the process. The HTTP transport's deploy passes this through unchanged; for stdio clients, set it on the `npx pathfinder-cli mcp` invocation.
+- **Override**: set `PATHFINDER_REPOSITORY_URL` (trailing slash optional) on the process. The HTTP transport's deploy passes this through unchanged; for stdio clients, set it on the `npx pathfinder-cli@latest mcp` invocation.
 - **Caching**: `repository.json` is cached in-process for 60 seconds with single-flight dedup, both keyed by repository base URL. Per-package `content.json` / `manifest.json` fetches are uncached, except the guide content `pathfinder_find_steps` keeps on disk (see below).
 - **Validation is non-fatal**: `get-package` / `get-manifest` always return `raw` (the bytes the CDN served) plus a `validation` report. Schema drift surfaces as `validation.issues` and never hard-fails. This is intentional — these tools are a discovery surface and clients debugging drift need to see the actual bytes.
 - **Errors are structured, never thrown**: `{ status: "error", code, message, httpStatus? }` with `code` ∈ `HTTP_ERROR | NETWORK_ERROR | PARSE_ERROR | NOT_FOUND`.

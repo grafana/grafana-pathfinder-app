@@ -1,8 +1,15 @@
-import { appendFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compareBaseline, flattenCatalog, inspectCatalogs, pruneBaseline } from './lib/i18n-ratchet.mjs';
+import {
+  compareBaseline,
+  flattenCatalog,
+  inspectCatalogs,
+  pruneBaseline,
+  stubMissingTranslations,
+} from './lib/i18n-ratchet.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const baselinePath = path.join(root, 'src/locales/parity-baseline.json');
@@ -36,11 +43,53 @@ function report(level, message) {
   }
 }
 
+function fillMissing() {
+  const fileFor = (locale) => path.join(root, 'src/locales', locale, catalogName);
+  const english = JSON.parse(readFileSync(fileFor('en-US'), 'utf8'));
+  const locales = require('../src/locales/i18next-parser.config.js').locales;
+  const changes = locales
+    .filter((locale) => locale !== 'en-US')
+    .map((locale) => {
+      const file = fileFor(locale);
+      let original;
+      try {
+        original = readFileSync(file, 'utf8');
+      } catch (error) {
+        if (error.code !== 'ENOENT') {
+          throw error;
+        }
+      }
+      const result = stubMissingTranslations(english, original === undefined ? {} : JSON.parse(original), locale);
+      return { file, locale, original, ...result };
+    });
+  for (const { file, locale, original, catalog, filled, empty, missing, stale } of changes) {
+    if (missing.length) {
+      mkdirSync(path.dirname(file), { recursive: true });
+      const next = JSON.stringify(catalog, null, 2) + '\n';
+      if (original === undefined) {
+        writeFileSync(file, next, { flag: 'wx' });
+      } else {
+        if (readFileSync(file, 'utf8') !== original) {
+          throw new Error(`Catalog changed during sync: ${locale}`);
+        }
+        const temporary = file + '.' + randomUUID();
+        writeFileSync(temporary, next, { flag: 'wx' });
+        renameSync(temporary, file);
+      }
+    }
+    console.log(JSON.stringify({ locale, filled, empty, stubbed: missing, stale }));
+  }
+}
+
 function run() {
   const args = process.argv.slice(2);
+  if (args.length === 1 && args[0] === '--stub-missing') {
+    fillMissing();
+    return;
+  }
   const prune = args[0] === '--prune' && args.length === 1;
   if (args.length && !prune) {
-    throw new Error('Usage: node scripts/check-i18n.mjs [--prune]');
+    throw new Error('Usage: node scripts/check-i18n.mjs [--prune | --stub-missing]');
   }
   const catalogs = readCatalogs();
   const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'));

@@ -202,4 +202,4 @@ npm run lint
 
 - [Architecture Overview (GraphViz DOT format)](../architecture.dot)
 - [Local Development](LOCAL_DEV.md)
-- [Component Documentation](components/README.md)
+- [Subsystem references](CONTEXT_INDEX.md#subsystem-references)

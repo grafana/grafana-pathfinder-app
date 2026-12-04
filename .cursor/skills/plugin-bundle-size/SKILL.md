@@ -1,6 +1,6 @@
 ---
 name: plugin-bundle-size
-description: 'Reduce Grafana app plugin bundle size with React.lazy, Suspense, and webpack code splitting. Use when module.js is too large, the plugin loads slowly, or the user asks to code split, lazy load plugin pages, or cut the initial JS payload.'
+description: Reduce the plugin’s initial JavaScript payload and verify the bundle sizes.
 ---
 
 # Grafana plugin bundle size optimisation
@@ -26,147 +26,11 @@ When in doubt, stop after Priority 2. Routes alone typically reduce `module.js` 
 
 ---
 
-## Step 1: Add bundle size CI reporting (recommended)
+## Measure the baseline
 
-Add the `grafana/plugin-actions/bundle-size` action to get automatic bundle size comparison comments on every PR. This posts a table showing entry point size changes, file count diffs, and total bundle impact — making regressions visible before merge.
+Use the PR's Bundle Stats check. The measurement and initial JavaScript budget run in `.github/workflows/bundle-stats.yml`. Inspect the emitted chunks before choosing a split.
 
-**Root-level plugins** (plugin at repo root):
-
-```yaml
-# .github/workflows/bundle-size.yml
-name: Bundle Size
-on:
-  pull_request:
-  push:
-    branches: [main]
-  workflow_dispatch:
-
-jobs:
-  bundle-size:
-    runs-on: ubuntu-x64-large
-    permissions:
-      contents: write
-      id-token: write
-      pull-requests: write
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-      - name: Install and build
-        run: yarn install
-      - name: Bundle Size
-        uses: grafana/plugin-actions/bundle-size@a66a1c96cdbb176f9cccf10cf23593e250db7cce # bundle-size/v1.1.0
-```
-
-**Subdirectory plugins** (e.g. `plugin/` in a monorepo):
-
-The action's install step runs at the repo root and cannot find `yarn.lock` in a subdirectory. Work around this by installing deps yourself and symlinking to root:
-
-```yaml
-# .github/workflows/bundle-size.yml
-name: Bundle Size
-on:
-  pull_request:
-    paths: ['plugin/**']
-  push:
-    branches: [main]
-    paths: ['plugin/**']
-  workflow_dispatch:
-
-jobs:
-  bundle-size:
-    runs-on: ubuntu-x64-large
-    permissions:
-      contents: write
-      id-token: write
-      pull-requests: write
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: ./plugin/.nvmrc
-
-      # Auth for private npm registries (if needed)
-      # - uses: google-github-actions/auth@v3 ...
-      # - run: npx google-artifactregistry-auth ...
-
-      - name: Install dependencies
-        working-directory: ./plugin
-        run: yarn install
-
-      - name: Symlink plugin to root for bundle-size action
-        run: |
-          ln -s plugin/yarn.lock yarn.lock
-          ln -s plugin/package.json package.json
-          ln -s plugin/.yarnrc.yml .yarnrc.yml
-          ln -s plugin/node_modules node_modules
-
-      - name: Bundle Size
-        uses: grafana/plugin-actions/bundle-size@a66a1c96cdbb176f9cccf10cf23593e250db7cce # bundle-size/v1.1.0
-        with:
-          working-directory: ./plugin
-```
-
-**How it works:**
-
-- On **push to main**: builds and uploads a `main-branch-stats` artifact as baseline
-- On **PRs**: builds the PR, downloads the baseline, compares, and posts a comment
-- First run on main generates the baseline — use `workflow_dispatch` to trigger manually after adding the workflow
-- The `threshold` input (default `5`) controls whether the comment is posted (only when entry point diff exceeds N%)
-
-**Reference:** [grafana-k8s-plugin workflow](https://github.com/grafana/grafana-k8s-plugin/blob/main/.github/workflows/grafana.yml) (root-level), [cloud-onboarding #10388](https://github.com/grafana/cloud-onboarding/pull/10388) (subdirectory)
-
----
-
-## Step 2: Detect plugin context
-
-```bash
-# Confirm this is an app plugin (type: "app" — datasource/panel plugins have different needs)
-jq -r '"\(.id) — \(.type)"' src/plugin.json
-
-# Locate the entry point
-ls src/module.ts src/module.tsx 2>/dev/null
-
-# Measure the current PRODUCTION bundle size BEFORE making any changes
-# Dev builds are unminified and much larger — always measure production
-yarn build 2>/dev/null || npm run build
-echo "=== module.js ==="
-ls -lah dist/module.js
-echo "=== all JS chunks ==="
-ls -lah dist/*.js | sort -k5 -rh | head -20
-echo "=== chunk count ==="
-ls dist/*.js | wc -l
-```
-
-Record the baseline. A pre-split plugin commonly has a `module.js` of 1–3 MB with no other JS chunks.
-
----
-
-## Step 3: Check and update create-plugin
-
-The `@grafana/create-plugin` tool controls `.config/webpack/`, `.config/jest/`, and other build scaffolding. Updating it often unlocks faster SWC compilation and better chunk output.
-
-```bash
-# Check current version
-cat .config/.cprc.json 2>/dev/null || grep '"@grafana/create-plugin"' package.json
-
-# Get the latest version
-npm view @grafana/create-plugin version
-
-# Update if outdated
-npx @grafana/create-plugin@latest update
-```
-
-After updating, review the diff (especially `.config/webpack/webpack.config.ts`) and run a test build before proceeding. If the update introduces breaking changes, fix them first.
-
-> **Custom webpack configs:** If the plugin has a top-level `webpack.config.ts` that `webpack-merge`s the scaffolded base config, review the merge carefully after updating — custom rules or plugins may conflict with new scaffolding.
-
----
-
-## Step 4: Analyse the codebase — find what to split
+## Find what to split
 
 Read these files in order of impact. Do **not** start implementing until you have read all of them.
 
@@ -211,7 +75,7 @@ grep -n "^export const\|^export let" src/module.ts src/module.tsx 2>/dev/null
 grep -rn "from '.*module'" src/ --include="*.ts" --include="*.tsx" | grep -v node_modules
 ```
 
-Look for: `export const faro = initializeFaro()` or similar. These **must** be extracted to a dedicated file before lazy-loading (see Step 4 Priority 1 note on singletons).
+Look for: `export const faro = initializeFaro()` or similar. These **must** be extracted to a dedicated file before lazy-loading.
 
 **Heavy synchronous imports:**
 
@@ -225,7 +89,7 @@ Now prioritise. A good rule: if a file is imported by `module.ts` directly (even
 
 ---
 
-## Step 5: Implement splits — in priority order
+## Implement splits in priority order
 
 > **Named vs default exports:** `React.lazy()` requires the target module to have a `default` export. Most Grafana plugin components use **named exports** — these need a `.then()` re-map:
 >
@@ -597,7 +461,7 @@ Same pattern for `AnnotationSupport.QueryEditor`. Use `import type` for props in
 
 ---
 
-## Step 6: Group related chunks if over-splitting
+## Group related chunks
 
 If the build produces more than ~25 JS files, use webpack magic comments to group related pages into a single chunk:
 
@@ -611,7 +475,7 @@ Use one `webpackChunkName` per logical feature area. Don't group unrelated pages
 
 ---
 
-## Step 7: Measure and verify
+## Measure and verify
 
 ```bash
 yarn build 2>/dev/null || npm run build
@@ -645,7 +509,7 @@ npx webpack-bundle-analyzer dist/stats.json 2>/dev/null || \
 
 ---
 
-## Step 8: Test the running plugin
+## Test the running plugin
 
 Lazy loading can expose runtime errors that were previously hidden by eager loading.
 
@@ -666,9 +530,9 @@ Lazy loading can expose runtime errors that were previously hidden by eager load
 | Extension crashes                                            | Missing `AppProviders` context                                                            | Wrap the default export in the extension file with `<AppProviders>`                                 |
 | Too many chunks (50+)                                        | Every subcomponent split                                                                  | Use `webpackChunkName` to group related pages                                                       |
 | `module.js` barely shrank after rename                       | Entry point re-exports a singleton (`faro`, analytics) that pulls in its whole init tree  | Extract singleton to `src/faro.ts`; `module.tsx` re-exports it with `export { faro } from './faro'` |
-| Circular dependency warning after split                      | Feature files import from `module.ts` (e.g. `faro`) and module.tsx lazy-imports them back | Extract the exported value to a dedicated file (see singleton note in Step 4)                       |
+| Circular dependency warning after split                      | Feature files import from `module.ts` (e.g. `faro`) and module.tsx lazy-imports them back | Extract the exported value to a dedicated file                                                      |
 | Build fails after rename                                     | `swc-loader` or `ts-loader` needs tsx support                                             | Ensure `tsconfig.json` has `"jsx": "react-jsx"` and `"tsx"` in the parser config                    |
-| `lazy()` throws "does not provide an export named 'default'" | Component uses a named export, not a default export                                       | Use `.then(m => ({ default: m.ComponentName }))` (see named export note in Step 4)                  |
+| `lazy()` throws "does not provide an export named 'default'" | Component uses a named export, not a default export                                       | Use `.then(m => ({ default: m.ComponentName }))`                                                    |
 | Datasource editor blank after split                          | Suspense missing on `VariableSupport.editor` or `AnnotationSupport.QueryEditor`           | Wrap the assigned component with a Suspense boundary (see datasource plugin section)                |
 | `React.lazy` not available                                   | Very old React or CommonJS module output                                                  | Requires React ≥ 16.6 and `esModuleInterop: true` in tsconfig                                       |
 | Chunks not loading in prod                                   | `output.publicPath` mismatch                                                              | Verify `publicPath` in webpack config matches `public/plugins/<PLUGIN_ID>/`                         |

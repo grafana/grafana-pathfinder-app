@@ -238,3 +238,38 @@ test('CLI reports structural counts only after wording-only edits', (t) => {
       'New violations: 0. Resolved baseline entries: 0.\n'
   );
 });
+
+test('sync fills locale plural forms, preserves translations and stale keys, and is idempotent', (t) => {
+  const f = fixture(t);
+  const english = { group: { 'title.with.dot': 'Title', items_one: 'One', items_other: 'Many' } };
+  f.catalog('en-US', english);
+  f.catalog('pt-BR', { stale: 'Keep', group: { items_one: 'Um' } });
+  const read = (locale) =>
+    readFileSync(path.join(f.root, 'src/locales', locale, 'grafana-pathfinder-app.json'), 'utf8');
+  const original = read('en-US');
+  const first = f.run('--stub-missing');
+  assert.equal(first.status, 0, first.stderr);
+  const report = JSON.parse(first.stdout);
+  assert.deepEqual(report.stubbed, ['group.items_many', 'group.items_other', 'group.title.with.dot']);
+  assert.deepEqual(report.stale, ['stale']);
+  assert.deepEqual(JSON.parse(read('pt-BR')), {
+    group: { items_one: 'Um', items_many: '', items_other: '', 'title.with.dot': '' },
+    stale: 'Keep',
+  });
+  const synced = read('pt-BR');
+  assert.deepEqual(JSON.parse(f.run('--stub-missing').stdout).stubbed, []);
+  assert.equal(read('pt-BR'), synced);
+  assert.equal(read('en-US'), original);
+});
+
+test('sync refuses to overwrite a translation with a namespace and creates a missing catalog', (t) => {
+  const f = fixture(t);
+  f.catalog('en-US', { group: { title: 'Title' } });
+  f.catalog('pt-BR', { group: 'Existing translation' });
+  const file = path.join(f.root, 'src/locales/pt-BR/grafana-pathfinder-app.json');
+  assert.equal(f.run('--stub-missing').status, 1);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { group: 'Existing translation' });
+  rmSync(file);
+  assert.equal(f.run('--stub-missing').status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { group: { title: '' } });
+});

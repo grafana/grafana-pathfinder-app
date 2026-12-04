@@ -49,36 +49,11 @@ Skeptics answer truth only:
 
 `verdict` is `confirmed`, `refuted`, or `uncertain`. No other field is accepted.
 
-`review-policy.mjs` derives the lane from observation facts:
-
-- A critical, high, or provisionally blocking defect gets two independent skeptics and one tiebreaker only when needed. It drops only on a two-of-three refutation majority.
-- A medium non-blocking defect gets one skeptic and an adjudicator only after a refuted or uncertain first verdict. It drops only when the adjudicator refutes.
-- A low non-blocking defect and every optional observation pass without verification.
-
-Related findings with the same concern and evidence surface may share a packet in groups of four. The two independent skeptic roles never share an agent. Verification yields `needs_verification`, `established`, or `dropped`; it never yields a disposition.
+Use the verification requests returned by `advanceReviewPolicy` in `.cursor/skills/review/scripts/review-policy.mjs`. Give independent skeptics separate sessions.
 
 ## Disposition policy
 
-For an established defect, `review-policy.mjs` applies this closed rule in order:
-
-1. PR-caused or newly reachable protected harm is `blocking`.
-2. An adjacent condition below `high` severity is `dropped`.
-3. A surviving pre-existing or unreachable latent condition is `follow_up`, including protected harm.
-4. A condition induced by optional earlier advice is `follow_up`, unless rule 1 applies.
-5. A late finding is `follow_up`, unless rule 1 applies.
-6. A PR-caused one-way door is `blocking`.
-7. A condition with no current harm is `follow_up`.
-8. Every other confirmed regression or newly reachable condition is `blocking`.
-
-Protected harm is derived from either a `security`, `data_loss`, or `credential_exposure` impact, or `breaks_shipped_path: true`, combined with `regression` or `latent_reachable` origin. One-way-door status is derived from `reversibility`.
-
-Adjacent means `pre_existing` or `latent_unreachable`: a real condition this PR did not cause, usually in a file it happens to touch. A low or medium adjacent finding widens PR scope for little value, so rule 2 drops it instead of deferring it, and the facade applies that rule before verification so it never consumes a skeptic. Rule 2 exempts protected impact, `breaks_shipped_path`, and a `clearance_contradiction`, so neither a severity mislabel nor the retraction of a wrong prior clearance can silence a real finding. A surviving adjacent follow-up states filing a separate issue as its `suggested_action`; it is never stated as work for this PR.
-
-Optional observations use the same facade. A scope-widening suggestion or nit is `dropped`, for the same scope reason as rule 2. At round three or later, a new suggestion or nit drops. A prior unresolved optional observation may carry by stable ID without new prose only when its finding ID and concern exactly match an entry in the facade's `prior_deferred` input. Before round three, optional work within the changed surface preserves its `suggestion` or `nit` kind.
-
-Every policy request, verification-batch request, and `ReviewReport` supplies an explicit integer round from 1 through 100. Missing or out-of-range values fail closed. Only the orchestrator derives a fallback when a version 1 marker supplies no reliable round.
-
-The facade returns only `needs_verification`, `final`, or `dropped`. A final result has one disposition and one stable reason. No downstream phase changes it.
+Pass established observations to `advanceReviewPolicy`. For an adjacent follow-up, describe the issue to file separately. Include the prior clearance and new evidence when retracting an earlier judgment.
 
 ## Reconciliation
 
@@ -171,7 +146,7 @@ Apply security rules F1–F6 to frontend changes. For a React hit, use `.cursor/
 | Missing accessible name or keyboard interaction              | QC7 | Medium   |
 | Decorative, stale, or restating comments on touched code     | QC8 | Medium   |
 
-For QC8, use the keep-list in `AGENTS.md`. Load `.cursor/skills/comment-hygiene/SKILL.md` only for a borderline call or to cite a shape number. Flag changed lines and stale adjacent comments inside a changed function, not untouched cleanup.
+For a borderline QC8 comment, consult `.cursor/skills/comment-hygiene/SKILL.md`. Flag changed lines and stale adjacent comments inside a changed function, not untouched cleanup.
 
 ## Go backend checks
 
@@ -208,57 +183,11 @@ After policy and reconciliation, render one `ReviewReport`:
 
 Each finding contains only `id`, `concern_id`, `disposition`, `severity`, `title`, `problem`, `suggested_action`, and optional `reversibility`. Disposition is `blocking`, `follow_up`, `suggestion`, or `nit`. The report does not carry confidence, reviewer reasoning, or follow-up ownership.
 
-`review-report.mjs` validates, sorts by disposition then severity, renders every retained finding, derives the verdict and counts, and emits exactly one marker plus one trailing operator recap. It performs no policy decisions.
-
-Findings render under flat `Blockers:`, `Follow-ups:`, and `Suggestions & nits:` labels, each an independently numbered list, suggestions before nits, empty labels omitted. There is no section preamble and no Markdown heading; `## Review incomplete` is the one heading the renderer emits, and only for that mode.
-
-Rendering does not authorize publication. Present the complete output to the user and obtain explicit approval before posting it or otherwise mutating GitHub.
-
-An incomplete assessment needs one concise reason, claims no mergeability, and emits no marker. A complete report with no blockers says the PR is mergeable.
+Use `renderReviewReport` in `.cursor/skills/review/scripts/review-report.mjs` to produce the publication text. Show the complete output and obtain approval before posting. If verification is incomplete, explain which evidence is missing.
 
 ### Re-review state
 
-The renderer writes version 2 only:
-
-```json
-{
-  "version": 2,
-  "round": 3,
-  "reviewed_head": "<40 hex>",
-  "blocking_findings": [{ "id": "B1", "concern_id": "security" }],
-  "deferred": [{ "id": "F1", "concern_id": "documentation-alignment" }],
-  "cleared": [{ "claim": "...", "concern_id": "...", "reason": "..." }]
-}
-```
-
-When that complete value exceeds `MAX_MARKER`, it writes only:
-
-```json
-{
-  "version": 2,
-  "round": 3,
-  "reviewed_head": "<40 hex>",
-  "blocking_findings": [],
-  "deferred": [],
-  "cleared": [],
-  "truncated": true
-}
-```
-
-A truncated marker always forces a full next review. The parser keeps version 1 and legacy `Purpose` recap read compatibility, recap adjacency, strict shape checks, and fail-closed behavior for malformed, duplicated, forged, oversized, or misplaced state. Provenance and ancestor validation remain caller preconditions: suppressive state is honored only from the same reviewer's prior review and only when `reviewed_head` is an ancestor.
-
-### Operator recap
-
-The last four lines are always:
-
-```text
-PR Review: https://github.com/grafana/grafana-pathfinder-app/pull/1702
-Summary: add divider guide blocks
-Verdict: Request Changes
-Results: 1 blocker, 5 non-blocking findings, 2 follow-ups
-```
-
-Nothing follows the results line. `Summary` is one line of at most 120 characters. `Verdict` is `Approve`, `Approve with Minor`, `Request Changes`, or `Review Incomplete`. Results count current rendered findings: suggestions plus nits are non-blocking findings, and carried deferred IDs without repeated prose are not follow-ups.
+Only honor suppressive state from the same reviewer's previous review, after verifying the reviewed commit is an ancestor of the current head. A truncated marker requires a full review.
 
 ### Debug trace
 

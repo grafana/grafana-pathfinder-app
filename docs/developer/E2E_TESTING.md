@@ -2,8 +2,6 @@
 
 The Pathfinder CLI includes an end-to-end test runner for interactive JSON guides. It verifies that guide steps function correctly in a live Grafana instance by automating interactions through a real browser.
 
-For prescriptive agent constraints on testing (unit, integration, and E2E), see `.cursor/rules/testingStrategy.mdc`.
-
 This is the canonical implementation-backed reference for E2E CLI behavior. Verify behavior against this document and the source files below before changing code.
 
 ## Key concepts
@@ -45,22 +43,22 @@ CLI guide runner specs in `tests/e2e-runner/` must import `test` from `./fixture
 npm run build:cli
 
 # Test a specific guide file
-npx pathfinder-cli e2e ./path/to/guide.json
+npx pathfinder-cli@latest e2e ./path/to/guide.json
 
 # Test all bundled guides
-npx pathfinder-cli e2e --bundled
+npx pathfinder-cli@latest e2e --bundled
 
 # Test a specific bundled guide by name
-npx pathfinder-cli e2e bundled:welcome-to-grafana
+npx pathfinder-cli@latest e2e bundled:welcome-to-grafana
 
 # Run against an isolated, clean-slate docker-compose stack (see below)
-npx pathfinder-cli e2e --bundled --clean
+npx pathfinder-cli@latest e2e --bundled --clean
 ```
 
 ## CLI reference
 
 ```bash
-npx pathfinder-cli e2e [options] [files...]
+npx pathfinder-cli@latest e2e [options] [files...]
 ```
 
 ### Options
@@ -95,12 +93,12 @@ npx pathfinder-cli e2e [options] [files...]
 
 The CLI accepts these input formats:
 
-1. **File paths**: `npx pathfinder-cli e2e ./my-guide.json ./another.json`
-2. **Bundled flag**: `npx pathfinder-cli e2e --bundled` (tests all guides in `src/bundled-interactives/`)
-3. **Bundled by name**: `npx pathfinder-cli e2e bundled:welcome-to-grafana`
+1. **File paths**: `npx pathfinder-cli@latest e2e ./my-guide.json ./another.json`
+2. **Bundled flag**: `npx pathfinder-cli@latest e2e --bundled` (tests all guides in `src/bundled-interactives/`)
+3. **Bundled by name**: `npx pathfinder-cli@latest e2e bundled:welcome-to-grafana`
 4. **Local package directory**: `node dist/cli/cli/index.js e2e --package ./my-package/` (reads `content.json` + `manifest.json`; use `--repository <index-file>` for a local-target path or journey, or `--repository <checkout-directory>` for an explicit cloud-tier package)
-5. **Remote package ID**: `npx pathfinder-cli e2e --package alerting-101` (guides, paths, and journeys resolve via the recommender; see [Remote package-aware testing](#remote-package-aware-testing))
-6. **Remote repository**: `npx pathfinder-cli e2e --remote` (every package in the CDN index)
+5. **Remote package ID**: `npx pathfinder-cli@latest e2e --package alerting-101` (guides, paths, and journeys resolve via the recommender; see [Remote package-aware testing](#remote-package-aware-testing))
+6. **Remote repository**: `npx pathfinder-cli@latest e2e --remote` (every package in the CDN index)
 
 ## Exit codes
 
@@ -441,7 +439,7 @@ Consumers that need a language-agnostic contract can extract the JSON Schema fro
 
 ```bash
 # from a checkout
-npx pathfinder-cli schema e2e-report --include-version
+npx pathfinder-cli@latest schema e2e-report --include-version
 
 # from the published runner image (self-describing, in-sync by construction)
 docker run --rm --entrypoint node ghcr.io/grafana/pathfinder-e2e-runner:commit-<sha> \
@@ -477,13 +475,13 @@ Trace capture is disabled for bearer-token cloud runs. Traces can contain author
 To verify guided-block support (substep loop, comment box contract, completion), run the E2E CLI against a guide that includes at least one guided block. The bundled guide **Block editor tutorial** (`block-editor-tutorial`) contains a guided block with two highlight substeps and is skippable:
 
 ```bash
-npx pathfinder-cli e2e bundled:block-editor-tutorial
+npx pathfinder-cli@latest e2e bundled:block-editor-tutorial
 ```
 
 Or by path:
 
 ```bash
-npx pathfinder-cli e2e src/bundled-interactives/block-editor-tutorial/content.json
+npx pathfinder-cli@latest e2e src/bundled-interactives/block-editor-tutorial/content.json
 ```
 
 Guided steps are discovered via `data-targetaction="guided"` and `data-test-substep-total`; after "Do it", the runner drives substeps using only the comment box (`data-test-action`, `data-test-reftarget`, `data-test-target-value`) and step state (`data-test-step-state`, `data-test-substep-index`). Full coverage (button, highlight, formfill, hover, noop, skippable) may require additional guides such as `prometheus-grafana-101` or `loki-grafana-101`.
@@ -500,7 +498,7 @@ The bundled guide `e2e-framework-test` validates the E2E runner itself. It follo
 Run it to verify your setup:
 
 ```bash
-npx pathfinder-cli e2e bundled:e2e-framework-test
+npx pathfinder-cli@latest e2e bundled:e2e-framework-test
 ```
 
 ## Dependency-aware ordering
@@ -661,7 +659,7 @@ jobs:
         run: npx playwright install chromium
 
       - name: Run E2E tests
-        run: npx pathfinder-cli e2e --bundled --output results.json
+        run: npx pathfinder-cli@latest e2e --bundled --output results.json
 
       - name: Upload test artifacts
         if: failure()
@@ -911,35 +909,35 @@ With `--output`, pre-run skips are recorded under a `preRunSkipped` array, and e
 
 ```bash
 # Resolve and test a single published guide against local Grafana
-npx pathfinder-cli e2e --package alerting-101
+npx pathfinder-cli@latest e2e --package alerting-101
 
 # Resolve and test every milestone in a published path
-npx pathfinder-cli e2e --package prometheus-lj
+npx pathfinder-cli@latest e2e --package prometheus-lj
 
 # Test the whole published repository (local-tier guides run, cloud guides skip)
-npx pathfinder-cli e2e --remote --output results.json
+npx pathfinder-cli@latest e2e --remote --output results.json
 
 # Resolve and test a cloud-tier guide on Grafana Cloud with per-chain ephemeral auth
 export GRAFANA_LEARN_ADMIN_TOKEN=glsa_admin_xxx
-npx pathfinder-cli e2e --tier cloud --package alerting-101 \
+npx pathfinder-cli@latest e2e --tier cloud --package alerting-101 \
   --cloud-url https://learn.grafana.net/ \
   --cloud-instance-admin-token learn.grafana.net=GRAFANA_LEARN_ADMIN_TOKEN
 
 # Test all cloud-tier guides against the default cloud instance
-npx pathfinder-cli e2e --remote --tier cloud \
+npx pathfinder-cli@latest e2e --remote --tier cloud \
   --cloud-url https://learn.grafana.net/ \
   --cloud-instance-admin-token learn.grafana.net=GRAFANA_LEARN_ADMIN_TOKEN
 
 # Test all cloud guides with pool-manager isolated stacks
 export POOL_MANAGER_TOKEN=pool_manager_token_xxx
-npx pathfinder-cli e2e --remote --tier cloud \
+npx pathfinder-cli@latest e2e --remote --tier cloud \
   --cloud-stack-pool-manager-url https://pool-manager.example.com/ \
   --cloud-stack-pool-manager-token POOL_MANAGER_TOKEN \
   --cloud-stack-pool-id <pool-id>
 
 # Test a guide whose manifest declares instance: play.grafana.org
 export GRAFANA_PLAY_ADMIN_TOKEN=glsa_play_admin_xxx
-npx pathfinder-cli e2e --tier cloud --package play-guide \
+npx pathfinder-cli@latest e2e --tier cloud --package play-guide \
   --cloud-instance-admin-token play.grafana.org=GRAFANA_PLAY_ADMIN_TOKEN
 ```
 

@@ -9,7 +9,6 @@ Load these files **only when working in the relevant domain**.
 ## Architecture and project context
 
 - `projectbrief.mdc` — Understanding project scope and goals
-- `techContext.mdc` — Tech stack, dependencies, build system
 - `systemPatterns.mdc` — Architecture, component relationships, per-subsystem entry points and key files
 - `docs/design/CONCERNS.md` — Compact PR review routing, impact analysis, and change risk classification
 - `docs/design/CONCERN_DETAILS.md` — Design intent (may not match implementation); review guidance, one-way doors, and contract anchors; extract only the activated concern with the review skill's script
@@ -18,7 +17,7 @@ Load these files **only when working in the relevant domain**.
 
 - `interactiveRequirements.mdc` — Interactive tutorial system work
 - `STEP_MODEL.md` — End-to-end model for step completion — store ownership (`global-state/completion-store.ts`), reset paths, stable step IDs (`global-state/step-id.ts`), section-completed gate, FSM ↔ store bridge. Load when touching completion, reset, or stable-ID code.
-- `tracked-step-types.mdc` — Adding, renaming, or removing an interactive step component type. Lists the 4-site registry (`STEP_TYPE_SCHEMAS` + `INTERACTIVE_STEP_COMPONENT_TYPES` + `COMPLETION_AFFORDANCE_BLOCK_TYPES` + `resolveStepIdForBlock`) that must stay in sync.
+- `tracked-step-types.mdc` — Decide whether an interactive block contributes to guide completion.
 - `schema-coupling.mdc` — JSON guide / snippet types or schemas
 - `interactive-examples/*.md` — Authoring interactive guides (format, types, selectors)
 - `engines/*.md` — Engine subsystem internals (context, interactive, requirements)
@@ -27,11 +26,10 @@ Load these files **only when working in the relevant domain**.
 
 ## Security, review, and testing
 
-- `WRITING_AND_FILING_CONVENTIONS.md` — Sentence-case writing style, filing issues, A/B experiments, `npx` examples, tech-debt audits
+- `WRITING_AND_FILING_CONVENTIONS.md` — Sentence-case writing style, filing issues, A/B experiments, tech-debt audits
 
 - `frontend-security.mdc` — Frontend security (from security team)
 - `react-antipatterns.mdc` — PR reviews (on hit), hooks/effects/state. An index — routes each R-code to a themed file holding the detail
-- `testingStrategy.mdc` — Writing or reviewing tests
 - `docs/design/PR_REVIEW.md` — PR review standards: pattern catalog (R1-R21, F1-F6, QC1-QC7, G1-G7), reviewer and evolution-packet schemas, comment prefixes, and the final `ReviewReport` schema the renderer consumes
 - `E2E_TESTING_CONTRACT.md` — E2E testing, `data-test-*` attributes
 - `E2E_TESTING.md` — E2E guide test runner: CLI reference, package-aware testing (guides, paths/journeys), milestone expansion and dependency planning, report selection metadata, options, troubleshooting, error classification, environment variables

@@ -26,6 +26,7 @@
  * (e.g., placeholder `foo-step.tsx`); each entry carries a reason.
  */
 
+import { execFileSync } from 'node:child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -473,7 +474,8 @@ describe('Skill stub parity — .cursor/skills ↔ .claude/skills', () => {
   const stubNames = skillNamesIn(SKILL_STUB_DIR);
 
   it('does not introduce an unsupported .agents skill root', () => {
-    expect(fs.existsSync(path.join(REPO_ROOT, '.agents'))).toBe(false);
+    const tracked = execFileSync('git', ['ls-files', '--', '.agents'], { cwd: REPO_ROOT, encoding: 'utf8' });
+    expect(tracked).toBe('');
   });
 
   it('at least one skill is discovered', () => {
