@@ -232,6 +232,12 @@
     "welcomeBack": "",
     "welcomeBackName": ""
   },
+  "translationNotice": {
+    "fallbackBody": "",
+    "fallbackTitle": "",
+    "staleTitle": "",
+    "viewInEnglish": ""
+  },
   "appConfig": {
     "beta": "Beta",
     "pathfinderEnabled": "Enable interactive learning",

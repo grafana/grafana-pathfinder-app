@@ -252,5 +252,11 @@
     "track": "",
     "welcomeBack": "",
     "welcomeBackName": ""
+  },
+  "translationNotice": {
+    "fallbackBody": "",
+    "fallbackTitle": "",
+    "staleTitle": "",
+    "viewInEnglish": ""
   }
 }

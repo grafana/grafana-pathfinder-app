@@ -245,6 +245,12 @@
     "welcomeBack": "Te damos la bienvenida de nuevo",
     "welcomeBackName": "Te damos la bienvenida de nuevo, {{- name}}"
   },
+  "translationNotice": {
+    "fallbackBody": "",
+    "fallbackTitle": "",
+    "staleTitle": "",
+    "viewInEnglish": ""
+  },
   "appConfig": {
     "beta": "Beta",
     "pathfinderEnabled": "Habilitar el aprendizaje interactivo",
