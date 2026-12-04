@@ -53,6 +53,16 @@ Register a material risk the bounded scan missed with `--risk /abs/risks.json`, 
 
 For each selected concern, inspect this round's changed behavior and affected consumers at head, comparing with the merge base to establish attribution. Read the direct consumers of exports changed this round and the relevant tests. A diff-only skim is not a review, and loading a packet is not evidence that you reviewed the concern.
 
+### Pattern catalogs
+
+When changed files match, read the matching section of `docs/design/PR_REVIEW.md`:
+
+- `React reliability, security, and quality checks` (R1-R21, F1-F6, QC1-QC8) for changed `*.ts`, `*.tsx`, `*.js`, or `*.jsx` files. Load `.cursor/rules/react-antipatterns.mdc` and `.cursor/rules/frontend-security.mdc` only for rules that hit.
+- `Go backend checks` (G1-G7) for changed `pkg/**/*.go`, `kinds/manifest.cue`, or `src/lib/backend-routes.ts`. Verify `npm run lint:go`, `npm run test:go`, and `go build ./...` once the contributor gate allows execution.
+- The comment-hygiene skill only for a borderline QC8 call or a needed shape citation.
+
+A catalog hit is a lead. Its severity does not decide its destination.
+
 ### Sync nominations
 
 Read `sync-hits.json`. Each hit is a place where something the PR changed is also mentioned, and was left alone:

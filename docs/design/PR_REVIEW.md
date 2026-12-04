@@ -1,6 +1,6 @@
 # PR review pattern catalog
 
-This is the canonical catalog of code patterns that a PR review checks: React reliability, security, and quality (R1-R21, F1-F6, QC1-QC8) and Go backend checks (G1-G7). The `/review` process lives in `.cursor/skills/review/SKILL.md` and its result schema in `.cursor/skills/review/references/result-format.md`; routing lives in `docs/design/CONCERNS.md`; concern details are loaded with `concern-context.mjs`.
+This is the canonical catalog of code patterns that a PR review checks: React reliability, security, and quality (R1-R21, F1-F6, QC1-QC8) and Go backend checks (G1-G7). The `/review` process lives in `.cursor/skills/review/SKILL.md`, which loads these sections by changed file type, and its result schema lives in `.cursor/skills/review/references/result-format.md`; routing lives in `docs/design/CONCERNS.md`; concern details are loaded with `concern-context.mjs`.
 
 ## React reliability, security, and quality checks
 
