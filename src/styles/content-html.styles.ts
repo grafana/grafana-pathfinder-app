@@ -15,6 +15,7 @@ const guideComponent = `:is(
 const followedByComponent = `:has(+ ${guideComponent}, + ${guideMarkupBlock} > ${guideComponent}:first-child)`;
 const followedByReveal = `:has(+ .journey-collapse, + ${guideMarkupBlock} > .journey-collapse:first-child)`;
 const followedByParagraph = `:has(+ p, + ${guideMarkupBlock} > p:first-child)`;
+const followedByList = `:has(+ :is(ul, ol), + ${guideMarkupBlock} > :is(ul, ol):first-child)`;
 const followedByDivider = `:has(+ hr, + ${guideMarkupBlock} > hr:first-child)`;
 const dividerLeadIn = ':is(p, ul, ol)';
 const headingWithParagraph = `${guideHeading}:where(${followedByParagraph}, ${guideMarkupBlock}${followedByParagraph} > :last-child)`;
@@ -1672,11 +1673,9 @@ const getLessonContentStyles = (theme: GrafanaTheme2) => ({
       marginBottom: theme.spacing(3),
     },
     [`& > :is(iframe, video), & > ${guideMarkupBlock} > :is(iframe, video)`]: { display: 'block' },
-    [`& p:has(+ ul, + :is(.markdown-block, .html-block) > ul:first-child),
-      & :is(.markdown-block, .html-block):has(+ ul, + :is(.markdown-block, .html-block) > ul:first-child) > p:last-child`]:
-      {
-        marginBottom: theme.spacing(1),
-      },
+    [`& p${followedByList}, & ${guideMarkupBlock}${followedByList} > p:last-child`]: {
+      marginBottom: theme.spacing(1),
+    },
     [`& .journey-quiz:where(${followedByReveal}, ${guideMarkupBlock}${followedByReveal} > :last-child)`]: {
       marginBottom: theme.spacing(1.5),
     },

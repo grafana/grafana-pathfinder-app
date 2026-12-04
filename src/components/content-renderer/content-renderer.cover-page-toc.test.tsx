@@ -65,7 +65,10 @@ describe('ContentRenderer cover-page table of contents', () => {
         <div class="orange-outline-list"><div class="icon-heading"><h2>Introduction</h2></div></div>
         <p>List lead-in</p>
         <ul><li>First bullet</li><li>Second bullet</li></ul>
+        <p>Numbered list lead-in</p>
         <ol><li>First numbered item</li><li>Second numbered item</li></ol>
+        <div class="markdown-block"><p>Wrapped list lead-in</p></div>
+        <div class="html-block"><ol><li>Wrapped numbered item</li></ol></div>
         <h2>More detail</h2>
         <h3>Example</h3>
         <p>First subsection body</p>
@@ -124,6 +127,8 @@ describe('ContentRenderer cover-page table of contents', () => {
     expect(getComputedStyle(screen.getByText('Second paragraph')).marginBottom).toBe(theme.spacing(2));
     expect(getComputedStyle(screen.getByText('Third paragraph')).marginBottom).toBe(theme.spacing(2));
     expect(getComputedStyle(screen.getByText('List lead-in')).marginBottom).toBe(theme.spacing(1));
+    expect(getComputedStyle(screen.getByText('Numbered list lead-in')).marginBottom).toBe(theme.spacing(1));
+    expect(getComputedStyle(screen.getByText('Wrapped list lead-in')).marginBottom).toBe(theme.spacing(1));
     expect(getComputedStyle(introduction).marginTop).toBe(theme.spacing(7));
     expect(getComputedStyle(moreDetail).marginTop).toBe(theme.spacing(7));
     expect(getComputedStyle(screen.getByText('First bullet')).marginBottom).toBe(theme.spacing(0.5));
