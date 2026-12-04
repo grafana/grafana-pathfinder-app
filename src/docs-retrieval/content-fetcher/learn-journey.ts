@@ -15,6 +15,7 @@ import { isGrafanaDocsUrl, isTrustedFinalUrl, parseUrlSafely } from '../../secur
 import { isLearnJourneyModeUrl, learnJourneyLocation } from '../../utils/learn-journey-mode';
 import { enforceHttps } from './fetch-raw';
 import { parseIndexWeight } from './learn-index-weight';
+import { selectLearnHomeEntries } from './learn-home';
 import { urlsMatch } from './url-utils';
 
 const LEARN_ORIGIN = 'https://grafana.com';
@@ -41,6 +42,8 @@ export interface LearnJourneyPlan {
   currentMilestone: number;
   /** The journey or step page to fetch; a section URL becomes its first step. */
   fetchUrl: string;
+  /** The journey's own title from the Learn home directory, when the directory answered. */
+  journeyTitle?: string;
 }
 
 interface IndexEntry {
@@ -57,8 +60,16 @@ interface CacheEntry {
 
 const cache = new Map<string, CacheEntry>();
 
+interface TitleCacheEntry {
+  expiresAt: number;
+  promise: Promise<Map<string, string> | null>;
+}
+
+const titleCache = new Map<string, TitleCacheEntry>();
+
 export function resetLearnJourneyCache(): void {
   cache.clear();
+  titleCache.clear();
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -271,6 +282,50 @@ export function resolveLearnJourney(baseUrl: string, context?: GuideLoadContext)
   return entry.promise;
 }
 
+/** The Learn home sits one level above its journeys and lists each journey's own title. */
+function learnHomeUrl(journeyBaseUrl: string): string {
+  return withoutTrailingSlash(journeyBaseUrl).replace(/\/[^/]+$/, '');
+}
+
+async function loadJourneyTitles(homeUrl: string, context: GuideLoadContext | undefined) {
+  const index = await fetchIndex(homeUrl, context);
+  if (!index) {
+    return null;
+  }
+  return new Map(
+    selectLearnHomeEntries(index).map(({ url, title }) => [withoutTrailingSlash(url).toLowerCase(), title])
+  );
+}
+
+/**
+ * A journey's own title, which no step page or section index carries. It comes from the Learn home directory,
+ * one request shared by every journey and kept like a resolved journey: ten minutes, or thirty seconds after a
+ * failure. `undefined` when the directory is unavailable or does not list the journey.
+ */
+export async function resolveLearnJourneyTitle(
+  journeyBaseUrl: string,
+  context?: GuideLoadContext
+): Promise<string | undefined> {
+  const homeUrl = learnHomeUrl(journeyBaseUrl);
+  const now = Date.now();
+  let entry = titleCache.get(homeUrl);
+  if (!entry || entry.expiresAt <= now) {
+    const created: TitleCacheEntry = { expiresAt: Number.POSITIVE_INFINITY, promise: Promise.resolve(null) };
+    created.promise = loadJourneyTitles(homeUrl, context)
+      .catch((error): null => {
+        logger.warn('Learn journey directory request failed', { error });
+        return null;
+      })
+      .then((titles) => {
+        created.expiresAt = Date.now() + (titles ? LEARN_JOURNEY_TTL_MS : LEARN_FAILURE_TTL_MS);
+        return titles;
+      });
+    titleCache.set(homeUrl, created);
+    entry = created;
+  }
+  return (await entry.promise)?.get(withoutTrailingSlash(journeyBaseUrl).toLowerCase());
+}
+
 function locate(journey: LearnJourney, url: string, location: LearnLocation): LearnJourneyPlan | undefined {
   if (location.kind === 'journey') {
     return { journey, currentMilestone: 0, fetchUrl: url };
@@ -304,13 +359,17 @@ export async function planLearnJourney(url: string, context?: GuideLoadContext):
   if (!location?.journeyBaseUrl || !isLearnJourneyModeUrl(classification)) {
     return undefined;
   }
-  const journey = await resolveLearnJourney(location.journeyBaseUrl, context);
+  const [journey, journeyTitle] = await Promise.all([
+    resolveLearnJourney(location.journeyBaseUrl, context),
+    resolveLearnJourneyTitle(location.journeyBaseUrl, context),
+  ]);
   if (!journey) {
     logger.warn('Learn journey unavailable; opening it as a single document');
     recordLearnFallback(url, 'learn-journey-unavailable', context);
     return undefined;
   }
-  const plan = locate(journey, url, location);
+  const located = locate(journey, url, location);
+  const plan = located && journeyTitle ? { ...located, journeyTitle } : located;
   if (!plan) {
     logger.warn('Learn page is not in its journey index; opening it as a single document');
     recordLearnFallback(url, 'learn-page-not-in-index', context);
@@ -333,6 +392,7 @@ export function learnJourneyMetadata(plan: LearnJourneyPlan, summary: string): L
     milestones: journey.milestones,
     baseUrl: journey.baseUrl,
     summary,
+    ...(plan.journeyTitle && { title: plan.journeyTitle }),
     ...(journey.hasUnavailableMilestones && { hasUnavailableMilestones: true }),
   };
 }

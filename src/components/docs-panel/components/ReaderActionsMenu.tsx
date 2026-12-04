@@ -10,6 +10,12 @@ interface ReaderActionsMenuProps {
   openAriaLabel?: string;
   onOpenController?: () => void;
   onReset?: () => Promise<void> | void;
+  /** Names what Reset clears when the reader is one step of a larger journey. */
+  resetLabel?: string;
+  /** Starts a whole journey over; offered on the journey cover. */
+  onRestart?: () => void;
+  /** Replaces Dock in full screen, where it leaves for the sidebar. */
+  fullScreenDockLabel?: string;
   showPanelModeActions?: boolean;
 }
 
@@ -18,6 +24,9 @@ export function ReaderActionsMenu({
   openAriaLabel,
   onOpenController,
   onReset,
+  resetLabel,
+  onRestart,
+  fullScreenDockLabel,
   showPanelModeActions = true,
 }: ReaderActionsMenuProps) {
   const { panelMode, handleTogglePanelMode, handleGoFullScreen } = usePanelModeControls();
@@ -40,19 +49,39 @@ export function ReaderActionsMenu({
           onClick={onOpen}
         />
       )}
+      {onRestart && (
+        <Menu.Item
+          label={t('docsPanel.restartJourney', 'Restart journey')}
+          icon="history-alt"
+          testId={testIds.docsPanel.restartJourneyButton}
+          onClick={onRestart}
+        />
+      )}
       {onReset && (
         <Menu.Item
-          label={t('docsPanel.resetGuide', 'Reset guide')}
+          label={resetLabel ?? t('docsPanel.resetGuide', 'Reset guide')}
           icon="history-alt"
           testId={testIds.docsPanel.resetGuideButton}
           onClick={onReset}
         />
       )}
-      {showPanelModeActions && (onOpenController || onOpen || onReset) && <Menu.Divider />}
+      {showPanelModeActions && (onOpenController || onOpen || onReset || onRestart) && <Menu.Divider />}
       {showPanelModeActions && (
         <Menu.Item
-          label={panelMode === 'sidebar' ? t('docsPanel.popOut', 'Pop out') : t('docsPanel.dock', 'Dock')}
-          ariaLabel={panelMode === 'sidebar' ? 'Pop out to floating panel' : 'Dock guide'}
+          label={
+            panelMode === 'sidebar'
+              ? t('docsPanel.popOut', 'Pop out')
+              : panelMode === 'fullscreen' && fullScreenDockLabel
+                ? fullScreenDockLabel
+                : t('docsPanel.dock', 'Dock')
+          }
+          ariaLabel={
+            panelMode === 'sidebar'
+              ? 'Pop out to floating panel'
+              : panelMode === 'fullscreen' && fullScreenDockLabel
+                ? fullScreenDockLabel
+                : 'Dock guide'
+          }
           icon={panelMode === 'sidebar' ? 'corner-up-right' : 'corner-down-right-alt'}
           onClick={handleTogglePanelMode}
           testId={testIds.docsPanel.popOutButton}

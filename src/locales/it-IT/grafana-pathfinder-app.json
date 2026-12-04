@@ -74,13 +74,22 @@
     "resetGuideErrorMessage": "Impossibile reimpostare i progressi della guida. Riprova o ricarica la pagina.",
     "resetGuideErrorTitle": "Reimpostazione non riuscita",
     "resetGuideTooltip": "Reimposta tutti i passaggi interattivi",
+    "resetStep": "",
+    "restartJourney": "",
+    "restartJourneyBody": "",
+    "restartJourneyCancel": "",
+    "restartJourneyConfirm": "",
+    "restartJourneyErrorMessage": "",
+    "restartJourneyErrorTitle": "",
+    "restartJourneyTitle": "",
     "settings": "Impostazioni",
     "showMoreTabs_many": "Mostra {{count}} schede in più",
     "showMoreTabs_one": "Mostra {{count}} scheda in più",
     "showMoreTabs_other": "Mostra {{count}} schede in più",
     "switchToTab": "Passa a {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "continueInSidebar": ""
   },
   "feedbackButton": {
     "ariaLabel": "Fornisci feedback su questo plugin",

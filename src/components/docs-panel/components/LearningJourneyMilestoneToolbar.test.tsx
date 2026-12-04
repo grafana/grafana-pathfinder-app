@@ -13,17 +13,22 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
   LearningJourneyMilestoneToolbar,
   type LearningJourneyMilestoneToolbarProps,
 } from './LearningJourneyMilestoneToolbar';
+import { FullScreenRestartJourneyButton } from './RestartLearnJourney';
 import { testIds } from '../../../constants/testIds';
 import type { Milestone } from '../../../types/content.types';
 import type { LearningJourneyTab } from '../../../types/content-panel.types';
 import type { DocsPanelModelOperations } from '../types';
 
-jest.mock('@grafana/runtime', () => ({ config: { appSubUrl: '' } }));
+const publishMock = jest.fn();
+jest.mock('@grafana/runtime', () => ({
+  config: { appSubUrl: '' },
+  getAppEvents: () => ({ publish: publishMock }),
+}));
 
 jest.mock('@grafana/i18n', () => {
   const actual = jest.requireActual('@grafana/i18n');
@@ -44,12 +49,14 @@ const reportAppInteractionMock = jest.fn();
 const markMilestoneDoneMock = jest.fn();
 const journeyMilestonePercentagesMock = jest.fn();
 const usePanelModeControlsMock = jest.fn();
+const restartLearnJourneyMock = jest.fn();
 
 jest.mock('../../../lib/analytics', () => ({
   reportAppInteraction: (...args: unknown[]) => reportAppInteractionMock(...args),
   UserInteraction: {
     MilestoneArrowInteractionClick: 'milestone_arrow_interaction_click',
     OpenExtraResource: 'open_extra_resource',
+    ResetProgressClick: 'reset_progress_click',
   },
   getContentTypeForAnalytics: () => 'learning-journey',
   tabTypeToContentType: (type?: string) => (type === 'interactive' ? 'interactive-guide' : type || 'docs'),
@@ -75,6 +82,7 @@ jest.mock('../../../docs-retrieval', () => ({
     .resolveActiveMilestoneToolbarContext,
   getMilestoneSlug: jest.requireActual('../../../lib/learning-journey-url').getMilestoneSlug,
   markMilestoneDone: (...args: unknown[]) => markMilestoneDoneMock(...args),
+  restartLearnJourney: (...args: unknown[]) => restartLearnJourneyMock(...args),
 }));
 
 jest.mock('../utils', () => ({
@@ -93,7 +101,17 @@ jest.mock('@grafana/ui', () => {
   Menu.Item = MenuItem;
   Menu.Divider = () => Real.createElement('hr');
 
+  const ConfirmModal = ({ title, body, confirmText, dismissText, onConfirm, onDismiss }: any) =>
+    Real.createElement(
+      'div',
+      { role: 'dialog', 'aria-label': title },
+      Real.createElement('p', null, body),
+      Real.createElement('button', { onClick: onConfirm }, confirmText),
+      Real.createElement('button', { onClick: onDismiss }, dismissText)
+    );
+
   return {
+    ConfirmModal,
     Icon: ({ name }: { name: string }) => Real.createElement('span', { 'data-icon': name }, name),
     IconButton: ({ name, onClick, disabled, tooltip, tooltipPlacement, ...rest }: any) => {
       // Drop Grafana-specific props that aren't valid DOM attributes; keep
@@ -175,6 +193,40 @@ function makeJourneyTab(overrides: Partial<LearningJourneyTab> = {}): LearningJo
     } as any,
     ...overrides,
   };
+}
+
+const LEARN_JOURNEY = 'https://grafana.com/docs/learning-hub/basic-alerting';
+const LEARN_STEPS = [
+  `${LEARN_JOURNEY}/01-intro/01-journey-overview/`,
+  `${LEARN_JOURNEY}/01-intro/02-what-is-alerting/`,
+  `${LEARN_JOURNEY}/02-build/01-create-a-rule/`,
+];
+
+function makeLearnTab(currentMilestone: number): LearningJourneyTab {
+  const tab = makeJourneyTab({
+    baseUrl: currentMilestone === 0 ? LEARN_JOURNEY : LEARN_STEPS[currentMilestone - 1],
+    currentUrl: currentMilestone === 0 ? LEARN_JOURNEY : LEARN_STEPS[currentMilestone - 1],
+  });
+  tab.content!.url = tab.currentUrl!;
+  tab.content!.metadata.learningJourney = {
+    currentMilestone,
+    totalMilestones: LEARN_STEPS.length,
+    baseUrl: LEARN_JOURNEY,
+    title: 'Introduction to Grafana Alerting',
+    milestones: LEARN_STEPS.map((url, index) => ({
+      number: index + 1,
+      title: `Step ${index + 1}`,
+      url,
+      isActive: index + 1 === currentMilestone,
+    })),
+  };
+  return tab;
+}
+
+function withProgress(percents: number[]): void {
+  journeyMilestonePercentagesMock.mockImplementation((_: string, milestones: Milestone[]) =>
+    milestones.map((milestone, index) => ({ milestone, percent: percents[index] ?? 0 }))
+  );
 }
 
 function renderToolbar(props: Partial<LearningJourneyMilestoneToolbarProps> = {}) {
@@ -438,6 +490,191 @@ describe('LearningJourneyMilestoneToolbar', () => {
       });
       renderToolbar();
       expect(screen.queryByLabelText('Open in full screen')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Grafana Learn journey menu', () => {
+    it('offers no way out to the website and no second window on a step', () => {
+      renderToolbar({ activeTab: makeLearnTab(1), hasInteractiveProgress: true, progressKey: 'k' });
+
+      expect(screen.queryByLabelText('Open')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Open in interactive window')).not.toBeInTheDocument();
+      expect(screen.queryByTestId(testIds.docsPanel.openControllerTabButton)).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Pop out to floating panel')).toBeInTheDocument();
+      expect(screen.getByLabelText('Open in full screen')).toBeInTheDocument();
+    });
+
+    it('offers neither on the cover either', () => {
+      renderToolbar({ activeTab: makeLearnTab(0), actionsOnly: true });
+
+      expect(screen.queryByLabelText('Open')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Open in interactive window')).not.toBeInTheDocument();
+    });
+
+    it('names the step-level reset "Reset step"', () => {
+      const onResetGuide = jest.fn();
+      renderToolbar({ activeTab: makeLearnTab(2), hasInteractiveProgress: true, progressKey: 'k', onResetGuide });
+
+      expect(screen.queryByLabelText('Reset guide')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByLabelText('Reset step'));
+      expect(onResetGuide).toHaveBeenCalledWith('k', expect.objectContaining({ id: 'tab-1' }));
+    });
+
+    it('calls Dock "Continue in sidebar" in full screen, where it leaves for the sidebar', () => {
+      const handleTogglePanelMode = jest.fn();
+      usePanelModeControlsMock.mockReturnValue({
+        panelMode: 'fullscreen',
+        handleTogglePanelMode,
+        handleGoFullScreen: jest.fn(),
+      });
+      renderToolbar({ activeTab: makeLearnTab(1), surface: 'fullscreen' });
+
+      expect(screen.queryByLabelText('Dock guide')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByLabelText('Continue in sidebar'));
+      expect(handleTogglePanelMode).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the sidebar’s Pop out label', () => {
+      renderToolbar({ activeTab: makeLearnTab(1) });
+
+      expect(screen.queryByLabelText('Continue in sidebar')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Pop out to floating panel')).toBeInTheDocument();
+    });
+
+    it('leaves the other journeys’ menu as it was: Open, a second window, Reset guide and Dock', () => {
+      usePanelModeControlsMock.mockReturnValue({
+        panelMode: 'fullscreen',
+        handleTogglePanelMode: jest.fn(),
+        handleGoFullScreen: jest.fn(),
+      });
+      renderToolbar({ surface: 'fullscreen', hasInteractiveProgress: true, progressKey: 'k' });
+
+      expect(screen.getByLabelText('Open')).toBeInTheDocument();
+      expect(screen.getByLabelText('Open in interactive window')).toBeInTheDocument();
+      expect(screen.getByLabelText('Reset guide')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Reset step')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Dock guide')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Continue in sidebar')).not.toBeInTheDocument();
+      expect(screen.queryByTestId(testIds.docsPanel.restartJourneyButton)).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Restart journey', () => {
+    beforeEach(() => {
+      restartLearnJourneyMock.mockResolvedValue(undefined);
+    });
+
+    it('is offered on a Learn journey cover that has progress', () => {
+      withProgress([100, 0, 0]);
+      renderToolbar({ activeTab: makeLearnTab(0), actionsOnly: true });
+
+      expect(screen.getByTestId(testIds.docsPanel.restartJourneyButton)).toHaveTextContent('Restart journey');
+    });
+
+    it('is not offered before any step is done', () => {
+      withProgress([0, 0, 0]);
+      renderToolbar({ activeTab: makeLearnTab(0), actionsOnly: true });
+
+      expect(screen.queryByTestId(testIds.docsPanel.restartJourneyButton)).not.toBeInTheDocument();
+    });
+
+    it('is not offered inside a step, which has Reset step instead', () => {
+      withProgress([100, 0, 0]);
+      renderToolbar({ activeTab: makeLearnTab(2) });
+
+      expect(screen.queryByTestId(testIds.docsPanel.restartJourneyButton)).not.toBeInTheDocument();
+    });
+
+    it('is not offered on another kind of journey cover', () => {
+      withProgress([100, 0, 0]);
+      const tab = makeJourneyTab();
+      tab.content!.metadata.learningJourney!.currentMilestone = 0;
+      renderToolbar({ activeTab: tab, actionsOnly: true });
+
+      expect(screen.queryByTestId(testIds.docsPanel.restartJourneyButton)).not.toBeInTheDocument();
+    });
+
+    it('asks first, and clears nothing until the learner confirms', async () => {
+      withProgress([100, 100, 100]);
+      renderToolbar({ activeTab: makeLearnTab(0), actionsOnly: true });
+
+      fireEvent.click(screen.getByTestId(testIds.docsPanel.restartJourneyButton));
+
+      expect(screen.getByRole('dialog', { name: 'Restart journey?' })).toBeInTheDocument();
+      expect(restartLearnJourneyMock).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+
+      await waitFor(() => expect(restartLearnJourneyMock).toHaveBeenCalledWith(LEARN_JOURNEY, LEARN_STEPS));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(reportAppInteractionMock).toHaveBeenCalledWith(
+        'reset_progress_click',
+        expect.objectContaining({ reset_scope: 'path', interaction_location: 'learn_journey_cover' })
+      );
+    });
+
+    it('keeps the progress when the learner cancels', () => {
+      withProgress([100, 0, 0]);
+      renderToolbar({ activeTab: makeLearnTab(0), actionsOnly: true });
+
+      fireEvent.click(screen.getByTestId(testIds.docsPanel.restartJourneyButton));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      expect(restartLearnJourneyMock).not.toHaveBeenCalled();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('tells the learner when the restart fails', async () => {
+      withProgress([100, 0, 0]);
+      restartLearnJourneyMock.mockRejectedValue(new Error('storage down'));
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      renderToolbar({ activeTab: makeLearnTab(0), actionsOnly: true });
+
+      fireEvent.click(screen.getByTestId(testIds.docsPanel.restartJourneyButton));
+      fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+
+      await waitFor(() =>
+        expect(publishMock).toHaveBeenCalledWith({
+          type: 'alert-error',
+          payload: ['Restart failed', "Couldn't restart the journey. Reload the page and try again."],
+        })
+      );
+    });
+  });
+
+  describe('Restart journey in full screen, where the cover has no actions menu', () => {
+    beforeEach(() => {
+      restartLearnJourneyMock.mockResolvedValue(undefined);
+    });
+
+    it('is a header button on a Learn cover that has progress, and asks before clearing', async () => {
+      withProgress([100, 0, 0]);
+      render(<FullScreenRestartJourneyButton activeTab={makeLearnTab(0)} />);
+
+      fireEvent.click(screen.getByTestId(testIds.docsPanel.restartJourneyButton));
+      expect(restartLearnJourneyMock).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+
+      await waitFor(() => expect(restartLearnJourneyMock).toHaveBeenCalledWith(LEARN_JOURNEY, LEARN_STEPS));
+    });
+
+    it.each([
+      ['before any step is done', 0, [0, 0, 0]],
+      ['inside a step', 2, [100, 0, 0]],
+    ])('is absent %s', (_name, milestone, percents) => {
+      withProgress(percents);
+      render(<FullScreenRestartJourneyButton activeTab={makeLearnTab(milestone)} />);
+
+      expect(screen.queryByTestId(testIds.docsPanel.restartJourneyButton)).not.toBeInTheDocument();
+    });
+
+    it('is absent on another kind of journey cover', () => {
+      withProgress([100, 0, 0]);
+      const tab = makeJourneyTab();
+      tab.content!.metadata.learningJourney!.currentMilestone = 0;
+      render(<FullScreenRestartJourneyButton activeTab={tab} />);
+
+      expect(screen.queryByTestId(testIds.docsPanel.restartJourneyButton)).not.toBeInTheDocument();
     });
   });
 

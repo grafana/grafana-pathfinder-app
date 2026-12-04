@@ -1142,6 +1142,8 @@ async function completeLearnMilestone(
     source,
     completedAt: new Date().toISOString(),
   });
+  // The local twin of the journey record, so My learning can count and list the journey.
+  await journeyCompletionStorage.set(journeyBaseUrl, 100);
 }
 
 export async function markMilestoneDone(

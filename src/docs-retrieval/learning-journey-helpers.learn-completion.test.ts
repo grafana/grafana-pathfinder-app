@@ -53,6 +53,7 @@ import {
   resolveSurfaceCompletionIdentity,
 } from './learning-journey-helpers';
 import { resetGuideProgress } from '../components/docs-panel/hooks/resetGuideProgress';
+import { listCompletedLearnJourneys, restartLearnJourney } from './learn-journey-progress';
 import { onCompletionRecorded, __resetRecorderForTests, type CompletionFact } from '../completion-records';
 import type { ContentMetadata, Milestone } from '../types/content.types';
 
@@ -307,5 +308,93 @@ describe('Grafana Learn identity on the other completion surfaces', () => {
       `get-started-grafana-cloud/01-intro/${OVERVIEW}`,
       `get-started-grafana-cloud/01-intro/${OVERVIEW}`,
     ]);
+  });
+});
+
+describe('Grafana Learn journey local record and restart', () => {
+  const stepUrls = (j: Journey) => milestones(j).map(({ url }) => url);
+  const percentages = (j: Journey) =>
+    journeyMilestonePercentages(j.baseUrl, milestones(j)).map(({ percent }) => percent);
+
+  async function completeJourney(j: Journey, options: { hasUnavailableMilestones?: boolean } = {}): Promise<void> {
+    for (let index = 0; index < j.stepPaths.length; index++) {
+      await completeStep(j, index, options);
+    }
+  }
+
+  it('lists a journey once every step is complete and not before', async () => {
+    await completeStep(CLOUD, 0);
+    await expect(listCompletedLearnJourneys()).resolves.toEqual([]);
+
+    await completeStep(CLOUD, 1);
+    await expect(listCompletedLearnJourneys()).resolves.toEqual([{ id: CLOUD.slug, url: CLOUD.baseUrl }]);
+  });
+
+  it('does not list a journey whose finished steps have no journey record, such as a partial tree', async () => {
+    await completeJourney(CLOUD, { hasUnavailableMilestones: true });
+
+    expect(percentages(CLOUD)).toEqual([100, 100]);
+    expect(journeyFacts()).toEqual([]);
+    await expect(listCompletedLearnJourneys()).resolves.toEqual([]);
+  });
+
+  it('lists only the journey that was finished', async () => {
+    await completeStep(ASSISTANT, 0);
+    await completeJourney(CLOUD);
+
+    await expect(listCompletedLearnJourneys()).resolves.toEqual([{ id: CLOUD.slug, url: CLOUD.baseUrl }]);
+  });
+
+  it('clears every step and the journey, so the cover reads 0 and the journey is no longer listed', async () => {
+    await completeJourney(CLOUD);
+    expect(percentages(CLOUD)).toEqual([100, 100]);
+
+    await restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD));
+
+    expect(percentages(CLOUD)).toEqual([0, 0]);
+    await expect(listCompletedLearnJourneys()).resolves.toEqual([]);
+  });
+
+  it('leaves another journey that shares step slugs untouched', async () => {
+    await completeJourney(ASSISTANT);
+    await completeJourney(CLOUD);
+
+    await restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD));
+
+    expect(percentages(ASSISTANT)).toEqual([100, 100]);
+    await expect(listCompletedLearnJourneys()).resolves.toEqual([{ id: ASSISTANT.slug, url: ASSISTANT.baseUrl }]);
+  });
+
+  it('keeps the records already sent and writes a new journey record when the journey is finished again', async () => {
+    await completeJourney(CLOUD);
+    const sent = emitted.length;
+    expect(journeyFacts()).toHaveLength(1);
+
+    await restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD));
+    expect(emitted).toHaveLength(sent);
+
+    await completeJourney(CLOUD);
+
+    expect(journeyFacts().map((fact) => fact.guideId)).toEqual([CLOUD.slug, CLOUD.slug]);
+    expect(guideFacts()).toHaveLength(4);
+    await expect(listCompletedLearnJourneys()).resolves.toEqual([{ id: CLOUD.slug, url: CLOUD.baseUrl }]);
+  });
+
+  it('does not write a second journey record without a restart', async () => {
+    await completeJourney(CLOUD);
+    await completeJourney(CLOUD);
+
+    expect(journeyFacts()).toHaveLength(1);
+  });
+
+  it('announces the clear so open readers repaint', async () => {
+    await completeJourney(CLOUD);
+    const cleared = jest.fn();
+    window.addEventListener('interactive-progress-cleared', cleared);
+
+    await restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD));
+
+    window.removeEventListener('interactive-progress-cleared', cleared);
+    expect(cleared).toHaveBeenCalledTimes(1);
   });
 });

@@ -98,8 +98,12 @@ jest.mock('../../lib/telemetry/bridge', () => ({
 }));
 
 const resolvePackageNavLinksMock = jest.fn();
+const listCompletedLearnJourneysMock = jest.fn();
+const resolveLearnJourneyTitleMock = jest.fn();
 jest.mock('../../docs-retrieval', () => ({
   resolvePackageNavLinks: (...args: unknown[]) => resolvePackageNavLinksMock(...args),
+  listCompletedLearnJourneys: () => listCompletedLearnJourneysMock(),
+  resolveLearnJourneyTitle: (...args: unknown[]) => resolveLearnJourneyTitleMock(...args),
 }));
 
 const publishMock = jest.fn();
@@ -330,6 +334,8 @@ const okResult: PrepareGuideLaunchResult = {
 beforeEach(() => {
   jest.requireMock('../../utils/openfeature').useBooleanFlag.mockReturnValue(true);
   jest.clearAllMocks();
+  listCompletedLearnJourneysMock.mockResolvedValue([]);
+  resolveLearnJourneyTitleMock.mockResolvedValue(undefined);
   prepareMock.mockImplementation(async (url, context) =>
     okResult.ok
       ? {
@@ -2862,4 +2868,59 @@ it('does not launch an organization cover returned for a public path', async () 
   fireEvent.click(screen.getByTestId(testIds.learningPaths.continueButton('public-collision')));
   await waitFor(() => expect(resolvePackageNavLinksMock).toHaveBeenCalled());
   expect(prepareMock).not.toHaveBeenCalled();
+});
+
+describe('finished Grafana Learn journeys', () => {
+  const alerting = {
+    id: 'basic-alerting',
+    url: 'https://grafana.com/docs/learning-hub/basic-alerting',
+  };
+
+  it('counts a finished Learn journey as a completed learning path on the Learn home', async () => {
+    mockPaths = [];
+    mockCatalogItems = [];
+    mockCatalogProgress = new Map();
+    listCompletedLearnJourneysMock.mockResolvedValue([alerting]);
+
+    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+    await waitFor(() => {
+      const calls = jest.requireMock('@grafana/i18n').Trans.mock.calls;
+      expect(calls[calls.length - 1][0].values.pathsCompleted).toBe(1);
+    });
+  });
+
+  it('lists a finished Learn journey by its website title with the other completed paths', async () => {
+    listCompletedLearnJourneysMock.mockResolvedValue([alerting]);
+    resolveLearnJourneyTitleMock.mockResolvedValue('Introduction to Grafana Alerting');
+
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
+
+    const completed = screen.getByTestId(testIds.learningPaths.completedSection);
+    await waitFor(() => expect(completed).toHaveTextContent('Introduction to Grafana Alerting'));
+    expect(completed).toHaveTextContent('Done path');
+    expect(resolveLearnJourneyTitleMock).toHaveBeenCalledWith(alerting.url);
+  });
+
+  it('lists the journey by a readable name when the Learn directory has no title for it', async () => {
+    listCompletedLearnJourneysMock.mockResolvedValue([alerting]);
+
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
+
+    await waitFor(() =>
+      expect(screen.getByTestId(testIds.learningPaths.completedSection)).toHaveTextContent('Basic Alerting')
+    );
+  });
+
+  it('counts nothing when no Learn journey has a completion record', async () => {
+    mockPaths = [];
+    mockCatalogItems = [];
+    mockCatalogProgress = new Map();
+
+    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+    await waitFor(() => expect(listCompletedLearnJourneysMock).toHaveBeenCalled());
+    const calls = jest.requireMock('@grafana/i18n').Trans.mock.calls;
+    expect(calls[calls.length - 1][0].values.pathsCompleted).toBe(0);
+  });
 });

@@ -15,6 +15,7 @@ import { useContentReset, useAutoOpenListener, useAssistantPathfinderListener } 
 import { useKeyboardShortcuts } from '../docs-panel/keyboard-shortcuts.hook';
 import { consumePendingGuideOnMount, initializePanelTabsOnMount } from '../docs-panel/pendingGuideRouter';
 import { LearningJourneyMilestoneToolbar } from '../docs-panel/components';
+import { FullScreenRestartJourneyButton } from '../docs-panel/components/RestartLearnJourney';
 import { getGuideStripTabs, isNonContentTab } from '../docs-panel/utils';
 import { FloatingPanelContent } from '../floating-panel/FloatingPanelContent';
 import { GuideProgressBar } from '../guide-progress';
@@ -661,6 +662,11 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
       // own "Pop out" button which dispatches the equivalent event.
       onGoFloating={hasActiveGuide || isEditorTab ? handleSwitchToFloating : undefined}
       subHeader={readerToolbar}
+      headerActions={
+        isCoverPage && activeTab?.type === 'learning-journey' ? (
+          <FullScreenRestartJourneyButton activeTab={activeTab} />
+        ) : undefined
+      }
       assistant={
         content && hasActiveGuide ? <ReaderAssistant content={content} activeTab={activeTab ?? null} /> : undefined
       }

@@ -100,8 +100,23 @@ describe('fetchContent with Learn journey mode on', () => {
     const afterCover = indexRequests().length;
     await fetchContent(`${STEP}/`);
 
-    expect(afterCover).toBe(4);
-    expect(indexRequests()).toHaveLength(4);
+    expect(afterCover).toBe(5);
+    expect(indexRequests()).toHaveLength(5);
+  });
+
+  it('names the journey on a step, which carries no title of its own', async () => {
+    const { content } = await fetchContent(`${STEP}/`);
+
+    expect(content?.metadata.learningJourney?.title).toBe('Introduction to data sources');
+  });
+
+  it('opens a step without a journey title when the directory is unavailable', async () => {
+    installFetch({ failing: ['/docs/learning-hub/index.json'] });
+
+    const { content } = await fetchContent(`${STEP}/`);
+
+    expect(content?.type).toBe('learning-journey');
+    expect(content?.metadata.learningJourney).not.toHaveProperty('title');
   });
 
   it('falls back to a single document when the journey index fails', async () => {

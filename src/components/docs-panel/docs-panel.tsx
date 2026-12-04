@@ -50,6 +50,7 @@ import {
 } from '../../lib/analytics';
 import { rewriteGuideTrees } from '../../lib/guide-counting-source';
 import { logger } from '../../lib/logging';
+import { cancelStepHeadingFocus, requestStepHeadingFocus } from '../../lib/step-focus';
 import { usePanelReadyMeasurement } from './hooks/usePanelReadyMeasurement';
 import { tabStorage, useUserStorage } from '../../lib/user-storage';
 import {
@@ -853,14 +854,20 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
         activeTab.activeTrackMilestones
       );
       if (nextUrl) {
-        await this.loadTab(activeTab.id, nextUrl, {
-          ...(options?.rejectOnError && { rejectOnError: true }),
-          explicitGuideId: getNextMilestoneIdFromContent(
-            activeTab.content,
-            activeTab.activeTrackId,
-            activeTab.activeTrackMilestones
-          ),
-        });
+        requestStepHeadingFocus();
+        try {
+          await this.loadTab(activeTab.id, nextUrl, {
+            ...(options?.rejectOnError && { rejectOnError: true }),
+            explicitGuideId: getNextMilestoneIdFromContent(
+              activeTab.content,
+              activeTab.activeTrackId,
+              activeTab.activeTrackMilestones
+            ),
+          });
+        } catch (error) {
+          cancelStepHeadingFocus();
+          throw error;
+        }
       }
     }
   }
@@ -878,6 +885,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
         // page (see getPreviousMilestoneIdFromContent) — correct, since the
         // cover page has no guide id of its own and must stay on the
         // no-explicit-id default (isCoverPageLoad true).
+        requestStepHeadingFocus();
         this.loadTab(activeTab.id, prevUrl, {
           explicitGuideId: getPreviousMilestoneIdFromContent(
             activeTab.content,

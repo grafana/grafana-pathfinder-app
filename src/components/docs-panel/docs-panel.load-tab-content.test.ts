@@ -249,6 +249,7 @@ import {
 } from '../../docs-retrieval';
 import { tabStorage } from '../../lib/user-storage';
 import type { PreparedRawContent } from '../../types/content.types';
+import { cancelStepHeadingFocus, focusRequestedStepHeading } from '../../lib/step-focus';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -366,6 +367,69 @@ describe.each([false, true])('milestone navigation failure with docs loader %s',
       expect(panel.getActiveTab()).toBe(newerTab);
     }
   );
+
+  describe('keyboard focus after Next and Previous', () => {
+    const stepOnScreen = () => {
+      const root = document.createElement('div');
+      root.innerHTML = '<h1>Next step</h1>';
+      document.body.appendChild(root);
+      return root;
+    };
+
+    afterEach(() => {
+      cancelStepHeadingFocus();
+      document.body.innerHTML = '';
+    });
+
+    it('asks for the new step’s heading to take focus once Next has loaded it', async () => {
+      const panel = makePanel();
+      const fetch = useDocsLoader ? (loadDocsTabContentResult as jest.Mock) : mockFetchContent;
+      fetch.mockResolvedValueOnce({ content: { ...preparedContent, url: 'bundled:next' } });
+
+      await panel.navigateToNextMilestone();
+      const root = stepOnScreen();
+      focusRequestedStepHeading({ current: root });
+
+      expect(document.activeElement).toBe(root.querySelector('h1'));
+    });
+
+    it('asks the same for Previous', async () => {
+      (getPreviousMilestoneUrlFromContent as jest.Mock).mockReturnValue('bundled:previous');
+      const panel = makePanel();
+      const fetch = useDocsLoader ? (loadDocsTabContentResult as jest.Mock) : mockFetchContent;
+      fetch.mockResolvedValueOnce({ content: { ...preparedContent, url: 'bundled:previous' } });
+
+      await panel.navigateToPreviousMilestone();
+      const root = stepOnScreen();
+      focusRequestedStepHeading({ current: root });
+
+      expect(document.activeElement).toBe(root.querySelector('h1'));
+    });
+
+    it('does not move focus when the next step failed to load', async () => {
+      const panel = makePanel();
+      const fetch = useDocsLoader ? (loadDocsTabContentResult as jest.Mock) : mockFetchContent;
+      fetch.mockRejectedValueOnce(new Error('Offline'));
+
+      await expect(panel.navigateToNextMilestone({ rejectOnError: true })).rejects.toThrow('Failed to load');
+      const root = stepOnScreen();
+      focusRequestedStepHeading({ current: root });
+
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('does not move focus for a load nobody asked for', async () => {
+      const panel = makePanel();
+      const fetch = useDocsLoader ? (loadDocsTabContentResult as jest.Mock) : mockFetchContent;
+      fetch.mockResolvedValueOnce({ content: { ...preparedContent, url: 'bundled:other' } });
+
+      await panel.loadTab('journey-tab', 'bundled:other');
+      const root = stepOnScreen();
+      focusRequestedStepHeading({ current: root });
+
+      expect(document.activeElement).toBe(document.body);
+    });
+  });
 
   it('preserves non-rejecting tab-error behavior for existing navigation and load callers', async () => {
     const panel = makePanel();

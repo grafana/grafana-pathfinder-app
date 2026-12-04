@@ -136,6 +136,8 @@ The Go side (`pkg/services/completion_attempt.go`) upserts one record per `(user
 
 `resetGuideProgress` (`src/components/docs-panel/hooks/resetGuideProgress.ts`) clears step, percentage and mark storage, evicts the store cache, derives the identity the writer would have used (from the milestone URL for a milestone, so a Learn step resets its path identity), and calls `invalidateEmittedCompletion`. That lifts both guards and calls `clearAttempt`, which also discards the queue's partials for that attempt. "Reset all" goes through `invalidateAllEmittedCompletions` → `clearAllAttempts` and `discardQueuedCompletionWrites`. The next `'change'` mints a fresh attempt.
 
+**Restart a Grafana Learn journey.** `restartLearnJourney` (`src/docs-retrieval/learn-journey-progress.ts`) runs the same local clears for every step of the resolved tree and also clears the journey's local marker, `journeyCompletionStorage[<journey URL>]`. `completeLearnMilestone` writes that marker beside the durable journey record, which is never written from a partial tree, so My learning lists only journeys that have the record. The restart then calls `invalidateEmittedCompletion` for each step's `('grafana-learn', <path>)` identity and for the journey's `('grafana-learn', <slug>)` identity. Durable records already sent stay as history; the restart never deletes them. Finishing the journey again starts a new attempt and writes a new journey record. `learning-journey-helpers.learn-completion.test.ts` pins both halves.
+
 ## Invariants
 
 - **Owner-scoped attempts.** Attempts are device-local, stored under the `(user, org)` queue owner, never synchronized through user storage, and legacy unscoped entries are never adopted.

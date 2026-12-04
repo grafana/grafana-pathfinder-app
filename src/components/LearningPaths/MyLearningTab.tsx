@@ -77,6 +77,7 @@ import { DiscoverMoreSection } from './sections/DiscoverMoreSection';
 import { useCatalogLaunch } from './useCatalogLaunch';
 import { ContinueLearningSection } from './sections/ContinueLearningSection';
 import { CompletedSection } from './sections/CompletedSection';
+import { useCompletedLearnJourneys } from './useCompletedLearnJourneys';
 
 interface MyLearningTabProps {
   homepage?: boolean;
@@ -178,6 +179,8 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
     const online = onlinePaths.filter((path) => getPathAssignment(assignmentByTargetId, path)?.satisfied);
     return [...local, ...online];
   }, [paths, onlinePaths, isPathCompleted, assignmentByTargetId]);
+
+  const completedLearnJourneys = useCompletedLearnJourneys();
 
   const excludeIdentities = useMemo(
     () => pathCatalogIdentities([...inProgress, ...completedPaths]),
@@ -575,7 +578,8 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
     }
     return completed.size;
   }, [homepage, progress.completedGuides, catalog.items, catalogProgress]);
-  const totalPathsCompleted = allHomePathEntries.filter((entry) => entry.percent >= 100).length;
+  const totalPathsCompleted =
+    allHomePathEntries.filter((entry) => entry.percent >= 100).length + completedLearnJourneys.length;
   const totalBadgesEarned = progress.earnedBadges.length;
   const legacyBadgesHidden = useLegacyBadgesHidden();
 
@@ -879,7 +883,9 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
         />
       )}
 
-      {!homepage && <CompletedSection completed={completedPaths} styles={styles} />}
+      {!homepage && (
+        <CompletedSection completed={completedPaths} learnJourneys={completedLearnJourneys} styles={styles} />
+      )}
 
       {/* Preview Notice - at bottom to not distract from main content */}
       <div className={styles.previewNotice}>

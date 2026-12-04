@@ -1,0 +1,41 @@
+import React from 'react';
+import { render, screen, waitFor } from '@testing-library/react';
+import { ContentRenderer } from './content-renderer';
+import { UNTRACKED_COMPLETION } from '../../test-utils/content-renderer-completion';
+import { cancelStepHeadingFocus, requestStepHeadingFocus } from '../../lib/step-focus';
+import type { RawContent } from '../../types/content.types';
+
+function step(heading: string): RawContent {
+  return {
+    content: JSON.stringify({
+      id: 'step',
+      title: 'Step',
+      blocks: [{ type: 'markdown', content: `# ${heading}\n\nBody` }],
+    }),
+    type: 'interactive',
+    url: 'backend-guide:step',
+    lastFetched: '',
+    metadata: { title: 'Step' },
+  };
+}
+
+afterEach(() => cancelStepHeadingFocus());
+
+it('puts keyboard focus on the new step’s heading when a Next or Previous asked for it', async () => {
+  requestStepHeadingFocus();
+  render(<ContentRenderer completion={UNTRACKED_COMPLETION} content={step('Journey overview')} />);
+
+  const heading = await screen.findByRole('heading', { name: 'Journey overview' });
+
+  await waitFor(() => expect(heading).toHaveFocus());
+});
+
+it('leaves focus where it was for a load that no navigation asked for', async () => {
+  render(<ContentRenderer completion={UNTRACKED_COMPLETION} content={step('Journey overview')} />);
+
+  const heading = await screen.findByRole('heading', { name: 'Journey overview' });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(heading).not.toHaveFocus();
+  expect(document.body).toHaveFocus();
+});

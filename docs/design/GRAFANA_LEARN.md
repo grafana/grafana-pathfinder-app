@@ -102,10 +102,13 @@ The numbered rules below are implemented behind the flag by [#2512](https://gith
 3. The cover is the journey URL and has position 0. A step URL has its milestone number. A section or module URL opens the journey at the section's first step, matching the website. A URL missing from the tree renders as a single document with no toolbar and logs a diagnostic. The tab's current URL is the milestone's own permalink, so a section opened at its first step and a step typed without the trailing slash both agree with the toolbar.
 4. The tab title comes from `params.title` (then `params.menutitle`, then `Step N`) for a step, and from the page title without its ` | Grafana Labs` suffix for the cover. The slug-based placeholder a deep link opens with is replaced once the content loads; a title the reader already saw, such as link text, is kept.
 5. A link to a step of the journey open in the active tab loads that step in the active tab, matched by the journey base URL both sides classify to. Any other Learn link opens a new tab, which becomes a journey tab once Learn is classified.
+6. A step page and the section indexes carry no journey title, so the title comes from the Learn home `index.json`, one request for every journey, cached like a resolved journey (ten minutes, thirty seconds after a failure). `planLearnJourney` asks for it beside the journey tree and puts it on `learningJourney.title`; the full-screen breadcrumb reads `Learn › <journey title> › <step title>` from it. When the directory is unavailable the breadcrumb falls back to the generic path title. My learning reads the same lookup to name a finished journey.
+7. A Learn journey is read inside the product. Its More actions menu has no Open, which would send the learner to the website, and no Open in interactive window, because Learn steps have no Show me or Do it for a second window to drive. In full screen, Dock reads Continue in sidebar. The step-level reset reads Reset step, and the cover offers Restart journey, with a confirmation (in the More actions menu in the sidebar, a header button in full screen).
+8. Next and Previous move keyboard focus to the new step's heading once it is on screen (`src/lib/step-focus.ts`), so the learner keeps their place. A navigation asks for it; the renderer answers when the content is ready.
 
 ## 6. Cache and partial failure
 
-A journey needs one `index.json` request plus one per section: up to nine. The table of contents and every step load need the result.
+A journey needs one `index.json` request plus one per section: up to nine. The journey title adds one request for the Learn home directory, shared by every journey. The table of contents and every step load need the result.
 
 - Cache the resolved journey in a module-level map keyed by journey base URL, with in-flight deduplication and a ten-minute lifetime. It holds anonymous public data only, so it respects the rule that per-user data never enters a shared cache. Persist nothing. The map is pruned of expired entries and holds at most 64 journeys.
 - Cache a failure, and a partial tree, for at most thirty seconds, so a recovered website is picked up quickly.
@@ -127,6 +130,8 @@ Decision: Learn records use a new `guideSource: 'grafana-learn'`. The completion
 - Learn never writes a bare slug into the shared completed-guides list, so it stays clear of curated paths and badges until product asks for Learn badges.
 - Progress stays on the per-URL key, and a step matches its milestone by path, so two steps with one slug in the same journey stay apart.
 - A renamed or moved step loses its completion, because the permalink is the only stable identifier the index offers. That is the same as legacy docs paths.
+- Writing the journey record also writes a local twin, `journeyCompletionStorage[<journey URL>] = 100`. My learning counts and lists the journeys with that twin, so a journey with finished steps and no record, such as a partial tree, is never counted as complete. The listing is titles only; artwork and progress cards for Learn journeys need their own design.
+- Restart journey clears the local progress of every step and the twin, and lifts the write-side guard for each identity, so finishing again starts a new attempt and writes a new journey record. Durable records already sent are history and stay. See section 8 of `docs/developer/COMPLETION_RECORDING.md`.
 
 Decision 11 of `docs/design/COMPLETION-MODEL.md` and section 3 of `docs/developer/COMPLETION_RECORDING.md` describe the identity and its trade-off.
 

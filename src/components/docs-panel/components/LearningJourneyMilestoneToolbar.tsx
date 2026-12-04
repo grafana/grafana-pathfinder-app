@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { IconButton, Tooltip, useStyles2 } from '@grafana/ui';
 import { t } from '@grafana/i18n';
 
@@ -15,6 +15,7 @@ import {
   AnalyticsLinkType,
 } from '../../../lib/analytics';
 import { percentagesToProgress, resolveActiveMilestoneToolbarContext } from '../../../docs-retrieval';
+import { resolveLearnJourneyCompletionIdentity } from '../../../completion-records';
 import { getMilestoneStyles } from '../../../styles/docs-panel.styles';
 import { testIds } from '../../../constants/testIds';
 import type { LearningJourneyTab } from '../../../types/content-panel.types';
@@ -24,6 +25,7 @@ import { usePathfinderPluginConfig } from '../../../hooks';
 import { parseUrlSafely } from '../../../security';
 import { pickControllerTabOpenAction } from '../utils/controller-tab-open-action';
 import { ReaderActionsMenu } from './ReaderActionsMenu';
+import { RestartLearnJourneyModal } from './RestartLearnJourney';
 
 export type MilestoneToolbarSurface = 'sidebar' | 'fullscreen' | 'floating';
 
@@ -84,6 +86,7 @@ export function LearningJourneyMilestoneToolbar({
         )
       : null;
   const progress = usePathLessonProgress(activeMilestoneContext);
+  const [confirmingRestart, setConfirmingRestart] = useState(false);
 
   if (!activeMilestoneContext) {
     return null;
@@ -188,10 +191,18 @@ export function LearningJourneyMilestoneToolbar({
     milestoneUrl: currentMs?.url,
     trackId: activeTab.activeTrackId,
   });
-  const openController = pluginConfig.enableTwoTabController && createControllerUrl;
-  const showPanelModeActions = surface !== 'floating';
-  const showMenu = showPanelModeActions || (actionsOnly && Boolean(externalUrl || openController || showReset));
+  // A Learn journey is read inside the product: it offers no way out to the website, and its steps have no
+  // Show me or Do it for a second window to drive.
+  const isLearnJourney = resolveLearnJourneyCompletionIdentity(activeMilestoneContext.baseUrl) !== undefined;
+  const openController = !isLearnJourney && pluginConfig.enableTwoTabController && createControllerUrl;
+  const openExternal = !isLearnJourney && externalUrl ? handleOpen : undefined;
   const isLesson = activeMilestoneContext.currentMilestone !== 0;
+  const hasJourneyProgress = progress.percentages.some(({ percent }) => (percent ?? 0) > 0);
+  const showRestart = isLearnJourney && !isLesson && hasJourneyProgress;
+  const showPanelModeActions = surface !== 'floating';
+  const showMenu =
+    showPanelModeActions || (actionsOnly && Boolean(openExternal || openController || showReset || showRestart));
+
   const showModuleNavigation = isLesson || !activeTab.content?.metadata.learningJourney?.milestones.length;
   const previousDisabled = activeTab.isLoading || !panel.canNavigatePrevious();
   const nextDisabled = activeTab.isLoading || !panel.canNavigateNext();
@@ -240,11 +251,22 @@ export function LearningJourneyMilestoneToolbar({
           {showMenu && (
             <ReaderActionsMenu
               showPanelModeActions={showPanelModeActions}
-              onOpen={externalUrl ? handleOpen : undefined}
+              onOpen={openExternal}
               onOpenController={
                 openController ? () => window.open(openController(), '_blank', 'noopener,noreferrer') : undefined
               }
               onReset={showReset ? handleReset : undefined}
+              resetLabel={isLearnJourney ? t('docsPanel.resetStep', 'Reset step') : undefined}
+              onRestart={showRestart ? () => setConfirmingRestart(true) : undefined}
+              fullScreenDockLabel={isLearnJourney ? t('docsPanel.continueInSidebar', 'Continue in sidebar') : undefined}
+            />
+          )}
+          {confirmingRestart && (
+            <RestartLearnJourneyModal
+              baseUrl={activeMilestoneContext.baseUrl}
+              stepUrls={activeMilestoneContext.milestones.map(({ url }) => url)}
+              tabType={activeTab.type}
+              onClose={() => setConfirmingRestart(false)}
             />
           )}
         </>

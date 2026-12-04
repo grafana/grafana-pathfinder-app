@@ -232,6 +232,55 @@ describe('FullScreenPanel course breadcrumb', () => {
   });
 });
 
+describe('FullScreenPanel Learn journey breadcrumb', () => {
+  const journeyUrl = 'https://grafana.com/docs/learning-hub/basic-alerting';
+  const stepUrl = `${journeyUrl}/01-intro/01-journey-overview/`;
+
+  it('names the journey in the middle crumb and links it to the journey cover', async () => {
+    const originalTab = mockTab;
+    const content = {
+      ...mockTab.content,
+      url: stepUrl,
+      type: 'learning-journey',
+      metadata: {
+        title: 'Journey overview',
+        trackMemberBaseUrl: undefined,
+        learningJourney: {
+          baseUrl: journeyUrl,
+          currentMilestone: 1,
+          totalMilestones: 1,
+          title: 'Introduction to Grafana Alerting',
+          milestones: [{ number: 1, title: 'Journey overview', url: stepUrl, isActive: true }],
+        },
+      },
+    };
+    mockTab = {
+      ...mockTab,
+      title: 'Journey overview',
+      baseUrl: stepUrl,
+      currentUrl: stepUrl,
+      type: 'learning-journey',
+      content,
+    };
+
+    try {
+      render(<Renderer model={{}} />);
+      await act(async () => {});
+
+      const [pageState] = mockSetPageState.mock.lastCall!;
+      expect(pageState.title).toBe('Journey overview');
+      const course = pageState.getParentPage().state;
+      expect(course.title).toBe('Introduction to Grafana Alerting');
+      expect(course.url).toBe(
+        `${PLUGIN_BASE_URL}/${ROUTES.FullScreen}?doc=${encodeURIComponent(journeyUrl)}&type=learning-journey`
+      );
+      expect(course.getParentPage().state.title).toBe('Learn');
+    } finally {
+      mockTab = originalTab;
+    }
+  });
+});
+
 describe('FullScreenPanel docked sidebar on mount', () => {
   beforeEach(() => mockPublish.mockClear());
   afterEach(() => localStorage.removeItem(EXTENSION_SIDEBAR_DOCKED_KEY));
