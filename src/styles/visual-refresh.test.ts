@@ -5,7 +5,11 @@ import { getContainerStyles as docsContainer } from './docs-panel.styles';
 import { getInteractiveStyles } from './interactive.styles';
 import { journeyContentHtml, docsContentHtml } from './content-html.styles';
 
-const rules = (className: string) => cache.registered[className];
+const rules = (classNames: string) =>
+  classNames
+    .split(' ')
+    .map((name) => cache.registered[name])
+    .join('');
 
 it('uses the available body typography for interactive guide styles', () => {
   const theme = createTheme();

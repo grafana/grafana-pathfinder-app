@@ -13,7 +13,7 @@ import { GrafanaTheme2 } from '@grafana/data';
 import { TabsBar, Tab, TabContent, Badge, Tooltip, LoadingPlaceholder, Button, Icon, useStyles2 } from '@grafana/ui';
 import { getSelectionStyles } from './content-renderer.styles';
 import { getMilestoneScrollKey, useMilestoneScroll } from './useMilestoneScroll';
-import { journeyContentHtml, docsContentHtml, guideArticleHeadings } from '../../styles/content-html.styles';
+import { getContentHtmlClass, guideArticleHeadings } from '../../styles/content-html.styles';
 import { getTypographyVariant } from '../../styles/typography-compat';
 
 import { RawContent, ContentParseResult, GuideCountingSource, Milestone } from '../../types/content.types';
@@ -2321,8 +2321,8 @@ const getOverviewArticleStyles = (theme: GrafanaTheme2) => {
     },
   };
   return {
-    journey: css(journeyContentHtml(theme), layout),
-    docs: css(docsContentHtml(theme), layout),
+    journey: css(getContentHtmlClass(theme, 'journey'), layout),
+    docs: css(getContentHtmlClass(theme, 'docs'), layout),
     panel: css({
       '&& > :last-child, && > :is(.markdown-block, .html-block):last-child > :last-child': { marginBottom: 0 },
     }),

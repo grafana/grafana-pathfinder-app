@@ -1,4 +1,5 @@
 import { css } from '@emotion/css';
+import type { CSSObject } from '@emotion/css/create-instance';
 import { GrafanaTheme2 } from '@grafana/data';
 import { getTypographyVariant } from './typography-compat';
 
@@ -39,7 +40,7 @@ const getGuideAdmonitionColors = (theme: GrafanaTheme2, tone: 'info' | 'warning'
 };
 
 // Base shared styles for both journey and docs content
-const getBaseContentStyles = (theme: GrafanaTheme2) => ({
+const getBaseContentStyles = (theme: GrafanaTheme2): CSSObject => ({
   // Base container and layout
   padding: getGuideContentPadding(theme),
   overflow: 'auto',
@@ -90,7 +91,7 @@ const getBaseContentStyles = (theme: GrafanaTheme2) => ({
     marginTop: theme.spacing(2),
   },
 
-  '& h5, & h6': getTypographyVariant(theme, 'sm'),
+  '& h5, & h6': { ...getTypographyVariant(theme, 'sm') },
 
   '& p': {
     marginBottom: theme.spacing(2),
@@ -900,7 +901,7 @@ const getBaseContentStyles = (theme: GrafanaTheme2) => ({
 });
 
 // Journey-specific styles and overrides
-const getJourneySpecificStyles = (theme: GrafanaTheme2) => ({
+const getJourneySpecificStyles = (theme: GrafanaTheme2): CSSObject => ({
   // Journey-specific image handling with content-image class
   '& img.content-image': {
     maxWidth: '100%',
@@ -1359,7 +1360,7 @@ const getJourneySpecificStyles = (theme: GrafanaTheme2) => ({
 });
 
 // Docs-specific styles and overrides
-const getDocsSpecificStyles = (theme: GrafanaTheme2) => ({
+const getDocsSpecificStyles = (theme: GrafanaTheme2): CSSObject => ({
   // Docs uses generic img selector instead of img.content-image
   '& img': {
     maxWidth: '100%',
@@ -1439,7 +1440,7 @@ const getDocsSpecificStyles = (theme: GrafanaTheme2) => ({
 });
 
 // Shared utility/promotional styles (used by both)
-const getSharedUtilityStyles = (theme: GrafanaTheme2) => ({
+const getSharedUtilityStyles = (theme: GrafanaTheme2): CSSObject => ({
   // Card-based content grids
   '& .card-content-grid': {
     display: 'grid',
@@ -1717,17 +1718,15 @@ const getLessonContentStyles = (theme: GrafanaTheme2) => ({
   },
 });
 
-// Main export functions that combine base + specific styles
-export const journeyContentHtml = (theme: GrafanaTheme2) => css`
-  ${css(getBaseContentStyles(theme) as any)}
-  ${css(getJourneySpecificStyles(theme) as any)}
-  ${css(getSharedUtilityStyles(theme) as any)}
-  ${css(getLessonContentStyles(theme))}
-`;
+export const getContentHtmlClass = (theme: GrafanaTheme2, kind: 'journey' | 'docs') =>
+  css(
+    getBaseContentStyles(theme),
+    kind === 'journey' ? getJourneySpecificStyles(theme) : getDocsSpecificStyles(theme),
+    getSharedUtilityStyles(theme)
+  );
 
-export const docsContentHtml = (theme: GrafanaTheme2) => css`
-  ${css(getBaseContentStyles(theme) as any)}
-  ${css(getDocsSpecificStyles(theme) as any)}
-  ${css(getSharedUtilityStyles(theme) as any)}
-  ${css(getLessonContentStyles(theme))}
-`;
+export const journeyContentHtml = (theme: GrafanaTheme2) =>
+  `${getContentHtmlClass(theme, 'journey')} ${css(getLessonContentStyles(theme))}`;
+
+export const docsContentHtml = (theme: GrafanaTheme2) =>
+  `${getContentHtmlClass(theme, 'docs')} ${css(getLessonContentStyles(theme))}`;
