@@ -72,6 +72,7 @@ func TestCDNDefinitions_PicksTheDevCDNOnlyForAGrafanaDevHost(t *testing.T) {
 }
 
 func TestCDNDefinitions_ServesProdUntilAV2CallRecordsTheHost(t *testing.T) {
+	t.Setenv(config.AppURL, "")
 	host := &instanceHost{}
 	definitions, prod, dev := cdnPair(t, host)
 	if _, artBase, _ := definitions.Snapshot(context.Background()); artBase != definitions.prod.artBase || prod.fetches.Load() != 1 {
