@@ -305,6 +305,13 @@ func (r *Rule) validate(where string, registry *Registry) []error {
 		if r.unit == "" {
 			errs = append(errs, fmt.Errorf("%s: %s.%s declares no resource %q", where, r.Entity, r.Action, r.CountBy.resource))
 		}
+		for _, src := range action.Sources {
+			for _, id := range r.idFields {
+				if _, ok := src.Context[id]; !ok {
+					errs = append(errs, fmt.Errorf("%s: source %s does not map %q, an id field of resource %q", where, src.Interaction, id, r.unit))
+				}
+			}
+		}
 	}
 	return errs
 }
