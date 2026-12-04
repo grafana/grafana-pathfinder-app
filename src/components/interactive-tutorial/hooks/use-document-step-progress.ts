@@ -25,7 +25,7 @@ import { useEffect } from 'react';
 
 import { interactiveStepStorage } from '../../../lib/user-storage';
 import type { StepInfo } from '../../../types/component-props.types';
-import { getContentKey } from '../get-content-key';
+import { useGuideContentKeyResolver } from '../../../global-state/guide-content-key-context';
 import { getDocumentStepPosition, getTotalDocumentSteps } from '../../../global-state/section-registry';
 
 export interface UseDocumentStepProgressArgs {
@@ -44,6 +44,7 @@ export function useDocumentStepProgress({
   stepComponents,
   completedSteps,
 }: UseDocumentStepProgressArgs): void {
+  const getContentKey = useGuideContentKeyResolver();
   useEffect(() => {
     try {
       // `totalDocumentSteps` is a module-level mutable counter (not
@@ -82,5 +83,5 @@ export function useDocumentStepProgress({
     } catch {
       // no-op
     }
-  }, [currentlyExecutingStep, stepComponents, sectionId, completedSteps]);
+  }, [currentlyExecutingStep, stepComponents, sectionId, completedSteps, getContentKey]);
 }

@@ -423,6 +423,7 @@ const ALLOWED_OFF_GRAPH_REACHABLE_ENTRIES: readonly AllowedArchitectureEntry[] =
   ...[
     'lib/guide-translation/availability.ts',
     'lib/guide-translation/compile-locale.ts',
+    'lib/guide-translation/coverage.ts',
     'lib/guide-translation/locale-chain.ts',
     'lib/guide-translation/projection-table.ts',
     'lib/guide-translation/review.ts',

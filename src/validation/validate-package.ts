@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { readPackageSidecars } from '../cli/utils/package-io/sidecars';
+import type { TranslationCoverage } from '../lib/guide-translation/coverage';
 import { GuideStatsSummarySchema } from '../types/guide-stats.schema';
 import { ContentJsonSchema, ManifestJsonSchema } from '../types/package.schema';
 import { CURRENT_SCHEMA_VERSION } from '../types/json-guide.schema';
@@ -63,6 +64,12 @@ export interface PackageValidationResult {
   warnings: ValidationWarning[];
   messages: PackageValidationMessage[];
   contentResult: ValidationResult | null;
+  /**
+   * Per-locale translation coverage, set by `validate` after this module
+   * returns and only for a package with a readable sidecar. It never
+   * affects `isValid`.
+   */
+  translationCoverage?: TranslationCoverage[];
 }
 
 export interface PackageValidationOptions {

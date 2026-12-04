@@ -91,16 +91,22 @@ interface Layer {
   readonly source: RawRecord;
 }
 
-/** The reviewed entries a sidecar chain holds for one slot, most specific sidecar first. */
-async function reviewedLayers(
+/** Which entries may supply text: compiling takes reviewed entries only. */
+type EntryFilter = (entry: TranslationBlockEntry) => Promise<boolean>;
+
+const anyEntry: EntryFilter = async () => true;
+
+/** The accepted entries a sidecar chain holds for one slot, most specific sidecar first. */
+async function acceptedLayers(
   chain: readonly TranslationSidecar[],
-  pick: (sidecar: RawRecord) => RawRecord | undefined
+  pick: (sidecar: RawRecord) => RawRecord | undefined,
+  accepts: EntryFilter
 ): Promise<Layer[]> {
   const layers = await Promise.all(
     chain.map(async (sidecar): Promise<Layer[]> => {
       const source = pick(sidecar as unknown as RawRecord);
       const entry = source as TranslationBlockEntry | undefined;
-      return source && entry && (await isEntryReviewed(entry)) ? [{ entry, source }] : [];
+      return source && entry && (await accepts(entry)) ? [{ entry, source }] : [];
     })
   );
   return layers.flat();
@@ -116,16 +122,16 @@ function firstText(layers: readonly Layer[], read: (source: RawRecord) => string
   return undefined;
 }
 
-/** Tracks which units still render canonical text and which entries supplied rendered text. */
+/** Tracks which fields still render canonical text and which entries supplied rendered text. */
 interface Resolver {
   readonly resolve: (read: (source: RawRecord) => string | undefined) => string | undefined;
   readonly miss: () => undefined;
-  readonly complete: () => boolean;
+  readonly missingFields: () => number;
   readonly contributors: () => readonly TranslationBlockEntry[];
 }
 
 function createResolver(layers: readonly Layer[]): Resolver {
-  let complete = true;
+  let missing = 0;
   const contributors = new Set<TranslationBlockEntry>();
   return {
     resolve: (read) => {
@@ -134,27 +140,32 @@ function createResolver(layers: readonly Layer[]): Resolver {
         contributors.add(hit.entry);
         return hit.value;
       }
-      complete = false;
+      missing++;
       return undefined;
     },
     miss: () => {
-      complete = false;
+      missing++;
       return undefined;
     },
-    complete: () => complete,
+    missingFields: () => missing,
     contributors: () => [...contributors],
   };
 }
 
-interface BlockRecord {
+/** A translatable unit; `missingFields` counts its fields that still render canonical text. */
+interface UnitTally extends UnitResolution {
+  readonly missingFields: number;
+}
+
+interface BlockRecord extends UnitTally {
   readonly id: string | undefined;
   readonly source: JsonBlock;
-  readonly complete: boolean;
   readonly contributors: readonly TranslationBlockEntry[];
 }
 
 interface ProjectionContext {
   readonly chain: readonly TranslationSidecar[];
+  readonly accepts: EntryFilter;
   readonly records: BlockRecord[];
 }
 
@@ -183,7 +194,7 @@ async function projectOwnText(block: JsonBlock, row: ProjectionRow, context: Pro
   const layers =
     id === undefined
       ? []
-      : await reviewedLayers(context.chain, (sidecar) => ownRecord(ownRecord(sidecar, 'blocks'), id));
+      : await acceptedLayers(context.chain, (sidecar) => ownRecord(ownRecord(sidecar, 'blocks'), id), context.accepts);
   const resolver = createResolver(layers);
   let projected: RawRecord = { ...block };
 
@@ -207,7 +218,8 @@ async function projectOwnText(block: JsonBlock, row: ProjectionRow, context: Pro
   context.records.push({
     id,
     source: block,
-    complete: resolver.complete(),
+    complete: resolver.missingFields() === 0,
+    missingFields: resolver.missingFields(),
     contributors: resolver.contributors(),
   });
   return projected;
@@ -234,8 +246,7 @@ async function projectBlock(block: JsonBlock, context: ProjectionContext): Promi
   return projected;
 }
 
-interface MetadataResolution {
-  readonly complete: boolean;
+interface MetadataResolution extends UnitTally {
   readonly values: Readonly<Record<string, string>>;
 }
 
@@ -243,9 +254,10 @@ async function resolveMetadata(
   source: object,
   fields: readonly string[],
   chain: readonly TranslationSidecar[],
-  slot: 'guide' | 'manifest'
+  slot: 'guide' | 'manifest',
+  accepts: EntryFilter
 ): Promise<MetadataResolution> {
-  const resolver = createResolver(await reviewedLayers(chain, (sidecar) => ownRecord(sidecar, slot)));
+  const resolver = createResolver(await acceptedLayers(chain, (sidecar) => ownRecord(sidecar, slot), accepts));
   const values: Record<string, string> = {};
   for (const field of fields) {
     if (canonicalText(source, field) === undefined) {
@@ -256,7 +268,7 @@ async function resolveMetadata(
       values[field] = value;
     }
   }
-  return { complete: resolver.complete(), values };
+  return { complete: resolver.missingFields() === 0, missingFields: resolver.missingFields(), values };
 }
 
 interface LocaleResolution {
@@ -264,6 +276,7 @@ interface LocaleResolution {
   readonly title: string;
   readonly blocks: unknown;
   readonly records: readonly BlockRecord[];
+  readonly units: readonly UnitTally[];
 }
 
 function hasSidecar(sidecars: SidecarSet, locale: string): boolean {
@@ -282,25 +295,27 @@ async function resolveLocale(
   guideContent: ContentJson,
   manifest: CompileManifest,
   sidecars: SidecarSet,
-  locale: string
+  locale: string,
+  accepts: EntryFilter = isEntryReviewed
 ): Promise<LocaleResolution> {
   const content = asContent(guideContent);
   const chain = sidecarChain(sidecars, locale);
   const records: BlockRecord[] = [];
   const blocks = Array.isArray(content.blocks)
-    ? await projectBlocks(content.blocks, { chain, records })
+    ? await projectBlocks(content.blocks, { chain, accepts, records })
     : content.blocks;
 
   const titleSource = { title: content.title };
-  const guide = await resolveMetadata(titleSource, ['title'], chain, 'guide');
+  const guide = await resolveMetadata(titleSource, ['title'], chain, 'guide', accepts);
   const metadata = await resolveMetadata(
     isRecord(manifest) ? manifest : {},
     ['description', 'category'],
     chain,
-    'manifest'
+    'manifest',
+    accepts
   );
 
-  const units: UnitResolution[] = [guide, metadata, ...records];
+  const units: UnitTally[] = [guide, metadata, ...records];
   const ownSidecar = hasSidecar(sidecars, locale) ? (sidecars[locale] as TranslationSidecar) : undefined;
   const latched = ownSidecar?._available === true;
 
@@ -309,6 +324,7 @@ async function resolveLocale(
     title: guide.values.title ?? content.title,
     blocks,
     records,
+    units,
   };
 }
 
@@ -358,6 +374,37 @@ export async function availableLocales(
     .filter(({ available }) => available)
     .map(({ locale }) => locale)
     .sort();
+}
+
+export interface LocaleUnitCount {
+  /** The translatable units availability counts: the `guide` entry, the `manifest` entry and each table block. */
+  readonly units: number;
+  /** Units whose every translatable field resolved to translated text. */
+  readonly complete: number;
+  /** Translatable fields, steps included, that resolved to no translated text. */
+  readonly missingFields: number;
+}
+
+/**
+ * Count one locale's translatable units after per-field layering. With
+ * `reviewed`, only reviewed entries supply text, as when compiling, so
+ * `complete === units` is the derived availability rule (§6.7). With `all`,
+ * every entry supplies text, reviewed or not.
+ */
+export async function countLocaleUnits(
+  content: ContentJson,
+  manifest: CompileManifest,
+  sidecars: SidecarSet,
+  locale: string,
+  entries: 'reviewed' | 'all'
+): Promise<LocaleUnitCount> {
+  const accepts = entries === 'all' ? anyEntry : isEntryReviewed;
+  const { units } = await resolveLocale(content, manifest, sidecars, locale, accepts);
+  return {
+    units: units.length,
+    complete: units.filter((unit) => unit.complete).length,
+    missingFields: units.reduce((sum, unit) => sum + unit.missingFields, 0),
+  };
 }
 
 /**

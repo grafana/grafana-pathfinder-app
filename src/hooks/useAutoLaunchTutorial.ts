@@ -4,6 +4,7 @@ import type { ReaderPosition } from '../types/cross-tab.types';
 // learning-journey rule live in one place instead of drifting across copies.
 
 import { useEffect } from 'react';
+import { reportAuthoringGuideOpened } from '../lib/authoring-guide-analytics';
 
 import { coerceLaunchSource, type LaunchSource } from '../recovery';
 import { shouldOpenAsLearningJourney } from '../utils/pathfinder-search-params';
@@ -80,6 +81,7 @@ export function useAutoLaunchTutorial(panel: AutoLaunchPanel, options?: UseAutoL
         panel.openDocsPage(url, title, { source: typedSource });
       }
 
+      reportAuthoringGuideOpened(url, 'direct_link');
       onLaunched?.(detail, openedAsLearningJourney);
     };
 

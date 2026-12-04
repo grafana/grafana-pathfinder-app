@@ -32,7 +32,8 @@ import {
 } from '../../integrations/coda/useCodaAvailability.hook';
 import { STEP_STATES, type StepStateValue } from './step-states';
 import type { ProgressReason } from '../../global-state/progress-events';
-import { markStepCompleted, resetStep, useStepCompletion } from '../../global-state/completion-store';
+import { useStepCompletion } from '../../global-state/completion-store';
+import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import { getTrackedStepRootAttributes } from './tracked-step-root-attributes';
 import { toAnalyticsValue } from '../../lib/analytics-values';
 
@@ -169,6 +170,7 @@ export const TerminalConnectStep = forwardRef<
       [stepId, renderedStepId, stepIndex, totalSteps, sectionId, sectionTitle]
     );
 
+    const { markStepCompleted, resetStep } = useScopedCompletionStore();
     const { completed: storedCompleted } = useStepCompletion(renderedStepId, sectionId);
     const isStandalone = !onStepComplete;
     const isCompleted = storedCompleted;
@@ -196,7 +198,7 @@ export const TerminalConnectStep = forwardRef<
         }
         onComplete?.();
       },
-      [isCompleted, onStepComplete, onComplete, renderedStepId, sectionId, isStandalone]
+      [isCompleted, isStandalone, onStepComplete, renderedStepId, onComplete, markStepCompleted, sectionId]
     );
     const markComplete = useCallback(() => completeStep('manual'), [completeStep]);
 
@@ -262,7 +264,7 @@ export const TerminalConnectStep = forwardRef<
       if (isStandalone) {
         resetStep(renderedStepId, sectionId);
       }
-    }, [isStandalone, renderedStepId, sectionId]);
+    }, [isStandalone, renderedStepId, resetStep, sectionId]);
 
     // The section owns store resets so preceding completions survive a later step's redo.
     useEffect(() => {

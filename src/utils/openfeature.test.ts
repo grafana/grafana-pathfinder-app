@@ -167,6 +167,19 @@ describe('openfeature', () => {
       });
     });
 
+    it('keeps the authoring lesson off by default without adding analytics tracking', () => {
+      jest.isolateModules(() => {
+        jest.doMock('@openfeature/web-sdk', () => createMockOpenFeature());
+        jest.doMock('@openfeature/react-sdk', () => createMockReactSdk());
+        const { pathfinderFeatureFlags } = require('./openfeature');
+        expect(pathfinderFeatureFlags['pathfinder.authoring-guide']).toEqual({
+          valueType: 'boolean',
+          values: [true, false],
+          defaultValue: false,
+        });
+      });
+    });
+
     it('pathfinder.guide-translations must default to false so translated guides ship dark', () => {
       jest.isolateModules(() => {
         const mockOF = createMockOpenFeature();

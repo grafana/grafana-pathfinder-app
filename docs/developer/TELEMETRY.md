@@ -63,6 +63,24 @@ The completion observer logs `Cloud token workflow remains unavailable on its ex
 
 The log carries only the fixed `workflow: cloud_access_policy_token` and `reason: form_contract_unavailable` fields. It includes no guide identifiers, URLs, selectors, form content, or credentials. This is a possible contract-drift signal, not proof: leaving the token form closed on the expected page can also trigger it. An absent success marker in a recognized form remains an ordinary incomplete result and does not trigger this warning.
 
+## Authoring lesson engagement
+
+`pathfinder_authoring_guide_opened` reports an accepted launch of the bundled authoring lesson. It uses `reportAppInteraction` and the existing telemetry controls. It does not prove that the lesson finished rendering.
+
+The event has three feature-specific properties:
+
+- `guide_id`: `create-your-first-guide`.
+- `guide_source`: `bundled`.
+- `source`: `empty_editor`, `recommender`, or `direct_link`.
+
+The companion reports once per open session. Repeated launch clicks while it remains open do not add events. URL-driven reader launches report through the shared auto-launch listener or the full-screen URL fallback, not both. Reader restoration, editor Preview, ordinary guides, and a disabled lesson do not add this event. The event does not include URL parameters, titles, guide content, selectors, or recorded values.
+
+Lesson progress and completion use the existing `pathfinder_guide_progress` and `pathfinder_guide_completed` events. Filter those events by the same `guide_source` and `guide_id`. Progress milestones still require `pathfinder.progress-analytics`. The lesson does not enable that flag or add a second completion reporter.
+
+Legacy step-event block metadata still uses the ambient guide index. For companion steps, `block_position` is not reliable and can be absent. Do not use this field to measure lesson progress. Use the guide progress and completion events instead.
+
+Draft saves, publishing, and return authoring usage remain outside this instrumentation.
+
 ## Guide progress events
 
 `pathfinder.progress-analytics` defaults to false, including when MTFF is unreachable.

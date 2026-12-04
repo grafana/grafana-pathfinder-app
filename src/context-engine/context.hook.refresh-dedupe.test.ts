@@ -1,6 +1,13 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ContextData } from '../types/context.types';
 
+let mockAuthoringGuideEnabled = false;
+jest.mock('../utils/openfeature', () => ({
+  getFeatureFlagValue: (_flag: string, fallback: boolean) => fallback,
+  useBooleanFlag: (flag: string, fallback: boolean) =>
+    flag === 'pathfinder.authoring-guide' ? mockAuthoringGuideEnabled : fallback,
+}));
+
 const mockGetContextData = jest.fn();
 const mockFetchRecommendations = jest.fn();
 jest.mock('./context.service', () => ({
@@ -78,6 +85,7 @@ beforeEach(() => {
   contextListeners.clear();
   detectedDatasource = null;
   mockPluginConfig = {};
+  mockAuthoringGuideEnabled = false;
   mockResolved = true;
   mockPublicDemo = false;
   mockGetContextData.mockResolvedValue(context());
@@ -86,6 +94,28 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.useRealTimers();
+});
+
+it('filters cached authoring recommendations immediately and refreshes when the flag changes', async () => {
+  const lesson = { title: 'Authoring lesson', url: 'bundled:create-your-first-guide', type: 'interactive' };
+  const ordinary = { title: 'Other guide', url: 'bundled:welcome-to-grafana', type: 'interactive' };
+  mockFetchRecommendations.mockResolvedValue({
+    ...recommendationsResult(),
+    recommendations: [lesson, ordinary],
+    featuredRecommendations: [lesson],
+  });
+  const { result, rerender } = await renderSettled();
+  expect(result.current.contextData.recommendations).toEqual([ordinary]);
+  expect(result.current.contextData.featuredRecommendations).toEqual([]);
+  mockAuthoringGuideEnabled = true;
+  rerender();
+  await settle();
+  expect(result.current.contextData.recommendations).toEqual([lesson, ordinary]);
+  expect(mockFetchRecommendations).toHaveBeenCalledTimes(2);
+  mockAuthoringGuideEnabled = false;
+  rerender();
+  expect(result.current.contextData.recommendations).toEqual([ordinary]);
+  expect(result.current.contextData.featuredRecommendations).toEqual([]);
 });
 
 it('does not start personalized recommendations from unresolved Play defaults', async () => {

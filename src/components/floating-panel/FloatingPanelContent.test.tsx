@@ -116,9 +116,10 @@ jest.mock('../../global-state/active-guide-index', () => ({
   getGuideIndexEvictionRevision: () => 0,
 }));
 
-jest.mock('../../global-state/guide-content-key', () => ({
-  resolveGuideContentKey: (url: string | undefined) => url ?? 'default',
-}));
+jest.mock('../../global-state/guide-content-key', () => {
+  const resolve = (url: string | undefined) => url ?? 'default';
+  return { resolveGuideContentKey: resolve, useResolvedGuideContentKey: () => resolve };
+});
 
 jest.mock('@grafana/ui', () => ({
   useStyles2: (getStyles: unknown) => (getStyles === journeyContentHtml ? 'journey-prose' : {}),
@@ -247,6 +248,17 @@ describe('FloatingPanelContent guide language slots', () => {
 });
 
 describe('FloatingPanelContent content key publication', () => {
+  it('does not publish a companion key over the primary reader', () => {
+    render(
+      <FloatingPanelContent
+        content={content()}
+        activeTab={activeTab()}
+        model={panelModel()}
+        publishContentKey={false}
+      />
+    );
+    expect(usePublishSurfaceContentKey).toHaveBeenLastCalledWith(undefined);
+  });
   it("publishes the active tab's currentUrl", () => {
     render(<FloatingPanelContent content={content()} activeTab={activeTab()} model={panelModel()} />);
 

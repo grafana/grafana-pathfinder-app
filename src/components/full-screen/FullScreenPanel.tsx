@@ -27,6 +27,7 @@ import { panelModeManager } from '../../global-state/panel-mode';
 import { sidebarState } from '../../global-state/sidebar';
 import { getConfigWithDefaults, PLUGIN_BASE_URL, ROUTES } from '../../constants';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
+import { reportAuthoringGuideOpened } from '../../lib/authoring-guide-analytics';
 import { reportPathfinderSurface } from '../../lib/telemetry/surface';
 import { REQUEST_FULLSCREEN_GUIDE_EVENT, REQUEST_SIDEBAR_HANDOFF_EVENT } from '../../lib/event-names';
 import { logger } from '../../lib/logging';
@@ -228,6 +229,7 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
     } else {
       panel.openDocsPage(docsPage.url, docsPage.title, { source: 'url_param' });
     }
+    reportAuthoringGuideOpened(docsPage.url, 'direct_link');
   }, [restorationDone, panel, restoreLesson]);
 
   // Flip the in-flight flag synchronously so the empty-state fallback doesn't
