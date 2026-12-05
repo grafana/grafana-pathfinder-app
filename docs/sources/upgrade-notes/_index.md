@@ -3,12 +3,22 @@ title: Upgrade notes
 menuTitle: Upgrade notes
 description: Review changes that affect learners and administrators when upgrading Interactive learning, including completion tracking, organization controls, and sandbox migration.
 weight: 60
-review_date: 2026-09-30
+review_date: 2026-11-30
 ---
 
 # Upgrade notes
 
 This section contains the headline changes for each Interactive learning release, including breaking changes and migration steps. For the full per-release detail, see the project [CHANGELOG](https://github.com/grafana/grafana-pathfinder-app/blob/main/CHANGELOG.md).
+
+## Version 3.0: Existing guides and progress
+
+Interactive learning now uses the Grafana App SDK to load and save custom guides, assignments, completion records, and organization settings. It uses the same stored records and checks your permissions when you open or change them.
+
+**Learners and guide authors:** Continue where you left off. You can reopen an assigned guide or edit a saved draft as before. You don't need to reset your progress, copy your guides, or publish them again.
+
+**Grafana Cloud administrators:** Grafana rolls out the service for your stack. After the upgrade, open a previously saved guide and reload the plugin configuration page to check your organization's settings. If existing content fails to load, report the affected stack, plugin version, and action to Grafana Cloud support before recreating any content.
+
+**Self-managed administrators:** The plugin still supports Grafana 13.1 and later. Server-backed features such as sharing custom guides and reading assignments require the host to register the plugin's App SDK routes and provide storage. Without registration, you can still open bundled guides and use the public recommendations feed when recommendations are enabled. Self-managed instances without SDK registration continue to use Grafana plugin settings for configuration.
 
 ## Version 2.19: Organization controls and learning tracks
 
