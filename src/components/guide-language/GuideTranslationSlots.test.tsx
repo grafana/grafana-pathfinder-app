@@ -105,7 +105,7 @@ describe('TranslationNoticeSlot', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'View in English' }));
 
-      expect(getGuideLanguageState().override).toEqual({ language: 'en', guideKey: GUIDE_URL });
+      expect(getGuideLanguageState().override).toEqual({ language: 'en', guideKey: GUIDE_URL, fromLink: false });
       expect(mockSetItem).not.toHaveBeenCalled();
       expect(store.get(StorageKeys.GUIDE_LANGUAGE)).toBe('ja');
     });
