@@ -627,8 +627,8 @@ and `src/lib/telemetry/experiments.ts`.
 
 **Behavior**:
 
-- **`true`**: the guide language is the reader's saved preference, otherwise Grafana's UI locale, and `applyOneShotOverride` applies a one-open language. A `?guideLang=` link hint applies a one-open language to the guide the link opens.
-- **`false`**: `useGuideLanguage()` reports `enabled: false`, `effective` is always the guide's canonical language, `override` is `null`, `applyOneShotOverride` does nothing, a `?guideLang=` link hint is removed from the URL without effect, and the saved preference is never read from user storage. The slots in the panel chrome render nothing either way until a later change fills them.
+- **`true`**: the guide language is the reader's saved preference, otherwise Grafana's UI locale, and `applyOneShotOverride` applies a one-open language. A `?guideLang=` link hint applies a one-open language to the guide the link opens. The translation notice shows when the open guide's `translation` annotation lists stale or fallback blocks.
+- **`false`**: `useGuideLanguage()` reports `enabled: false`, `effective` is always the guide's canonical language, `override` is `null`, `applyOneShotOverride` does nothing, a `?guideLang=` link hint is removed from the URL without effect, and the saved preference is never read from user storage. The language picker slot in the panel chrome renders nothing either way until a later change fills it. The translation notice renders nothing.
 
 The flag is read once per page load, so a flip takes effect on the next reload.
 

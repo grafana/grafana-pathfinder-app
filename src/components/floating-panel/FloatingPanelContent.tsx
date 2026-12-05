@@ -12,6 +12,7 @@ import { GuideProgressBar } from '../guide-progress';
 import { GuideReaderToolbar } from '../docs-panel/components/GuideReaderToolbar';
 import { ReturnToMyLearning } from '../docs-panel/components/ReturnToMyLearning';
 import { GuideLanguageSlot, TranslationNoticeSlot } from '../guide-language';
+import { readTranslationAnnotation } from '../guide-language/translation-annotation';
 import { usePublishSurfaceContentKey } from '../../hooks';
 import { InteractiveLearningBanner } from '../InteractiveLearningBanner';
 import { journeyContentHtml, docsContentHtml } from '../../styles/content-html.styles';
@@ -226,7 +227,11 @@ function FloatingPanelContentInner({
             guideTitle={activeTab?.title}
           />
           <GuideLanguageSlot guideUrl={activeTab?.baseUrl || activeTab?.currentUrl} guideTitle={activeTab?.title} />
-          <TranslationNoticeSlot guideUrl={activeTab?.baseUrl || activeTab?.currentUrl} guideTitle={activeTab?.title} />
+          <TranslationNoticeSlot
+            guideUrl={activeTab?.baseUrl || activeTab?.currentUrl}
+            guideTitle={activeTab?.title}
+            translation={readTranslationAnnotation(content)}
+          />
           {pendingAlignment && onAlignmentConfirm && onAlignmentCancel && (
             <div style={showCourseOverview ? undefined : { padding: 16 }}>
               <AlignmentPrompt
