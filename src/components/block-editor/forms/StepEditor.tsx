@@ -39,6 +39,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { INTERACTIVE_ACTIONS, POPOUT_TARGET_MODES, TARGET_STATE_OPTIONS, parseAuthoredTargetState } from '../constants';
+import { stopRowDragKeys } from '../dnd-helpers';
 import { isGuidedActionType } from '../../../types/interactive-actions.types';
 import { useActionRecorder } from '../../../utils/devtools';
 import { suggestDefaultRequirements, mergeRequirements } from './requirements-suggester';
@@ -1010,15 +1011,12 @@ export function StepEditor({
                         </div>
                       </div>
 
-                      {/* Actions - stop propagation to prevent drag when clicking buttons.
-                          dnd-kit's KeyboardSensor claims Space and Enter with
-                          preventDefault(), so a keydown reaching the row would cancel
-                          these buttons' activation. */}
+                      {/* Actions - stop propagation to prevent drag when clicking buttons */}
                       <div
                         className={styles.stepActions}
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => e.stopPropagation()}
-                        onKeyDown={(e) => e.stopPropagation()}
+                        onKeyDown={stopRowDragKeys}
                       >
                         <IconButton
                           name="edit"

@@ -7,7 +7,7 @@ import { BlockItem } from './BlockItem';
 import { NestedBlockItem } from './NestedBlockItem';
 import { SortableBlock } from './dnd-helpers';
 import type { EditorBlock, JsonBlock } from './types';
-import { pressEnter, sortableRow, stubRowScrollIntoView } from '../../test-utils/sortable-row-keyboard';
+import { pressEnter, pressSpace, sortableRow, stubRowScrollIntoView } from '../../test-utils/sortable-row-keyboard';
 
 const nestedBlock: JsonBlock = { type: 'markdown', content: 'Hello' };
 const block: EditorBlock = { id: 'block-1', block: nestedBlock };
@@ -25,23 +25,23 @@ function SortableHost({ children }: { children: React.ReactNode }) {
   );
 }
 
+function renderBlock(handlers: { onEdit?: () => void; onDuplicate?: () => void } = {}) {
+  render(
+    <SortableHost>
+      <BlockItem
+        block={block}
+        index={0}
+        totalBlocks={1}
+        onEdit={handlers.onEdit ?? jest.fn()}
+        onDelete={jest.fn()}
+        onDuplicate={handlers.onDuplicate ?? jest.fn()}
+      />
+    </SortableHost>
+  );
+}
+
 describe('BlockItem block action keyboard activation', () => {
   stubRowScrollIntoView();
-
-  function renderBlock(handlers: { onEdit?: () => void; onDuplicate?: () => void } = {}) {
-    render(
-      <SortableHost>
-        <BlockItem
-          block={block}
-          index={0}
-          totalBlocks={1}
-          onEdit={handlers.onEdit ?? jest.fn()}
-          onDelete={jest.fn()}
-          onDuplicate={handlers.onDuplicate ?? jest.fn()}
-        />
-      </SortableHost>
-    );
-  }
 
   it('edits a block when Enter lands on its edit button', () => {
     const onEdit = jest.fn();
@@ -115,5 +115,52 @@ describe('NestedBlockItem block action keyboard activation', () => {
     const row = sortableRow(screen.getByRole('button', { name: 'Edit block' }));
 
     expect(fireEvent.keyDown(row, { key, code })).toBe(false);
+  });
+});
+
+describe('row action keydown narrowing', () => {
+  stubRowScrollIntoView();
+
+  function keysReachingDocument(fire: (button: HTMLElement) => void): string[] {
+    const seen: string[] = [];
+    const listener = (event: KeyboardEvent) => seen.push(event.key);
+    document.addEventListener('keydown', listener);
+    try {
+      fire(screen.getByRole('button', { name: 'Edit block' }));
+    } finally {
+      document.removeEventListener('keydown', listener);
+    }
+    return seen;
+  }
+
+  it('lets shortcut keys through to document listeners', () => {
+    renderBlock();
+
+    const seen = keysReachingDocument((button) => {
+      fireEvent.keyDown(button, { key: 'w', code: 'KeyW', ctrlKey: true });
+      fireEvent.keyDown(button, { key: 'ArrowRight', code: 'ArrowRight', altKey: true });
+    });
+
+    expect(seen).toEqual(['w', 'ArrowRight']);
+  });
+
+  it('keeps the drag keys away from document listeners', () => {
+    renderBlock();
+
+    const seen = keysReachingDocument((button) => {
+      fireEvent.keyDown(button, { key: 'Enter', code: 'Enter' });
+      fireEvent.keyDown(button, { key: ' ', code: 'Space' });
+    });
+
+    expect(seen).toEqual([]);
+  });
+
+  it('duplicates a block when Space lands on its duplicate button', () => {
+    const onDuplicate = jest.fn();
+    renderBlock({ onDuplicate });
+
+    expect(pressSpace(screen.getByRole('button', { name: 'Duplicate block' }))).toBe(true);
+
+    expect(onDuplicate).toHaveBeenCalledTimes(1);
   });
 });

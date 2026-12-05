@@ -38,6 +38,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { BLOCK_TYPE_METADATA, INTERACTIVE_ACTIONS } from '../constants';
+import { stopRowDragKeys } from '../dnd-helpers';
 import { COMMON_REQUIREMENTS } from '../../../constants/interactive-config';
 import { assertExhaustive } from '../../../lib/assert-exhaustive';
 import type { BlockType, JsonBlock, JsonInteractiveAction, BlockFormProps } from '../types';
@@ -906,10 +907,7 @@ export function BranchBlocksEditor({
                               </div>
                             )}
                           </div>
-                          {/* dnd-kit's KeyboardSensor claims Space and Enter with
-                              preventDefault(), so a keydown reaching the row would
-                              cancel these buttons' activation. */}
-                          <div className={styles.blockActions} onKeyDown={(e) => e.stopPropagation()}>
+                          <div className={styles.blockActions} onKeyDown={stopRowDragKeys}>
                             {!isEditing ? (
                               <>
                                 <IconButton

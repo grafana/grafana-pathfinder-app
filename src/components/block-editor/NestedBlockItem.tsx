@@ -12,6 +12,7 @@ import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { LintBadge } from './LintBadge';
 import { getNestedBlockItemStyles } from './BlockList.styles';
 import { BLOCK_TYPE_METADATA } from './constants';
+import { stopRowDragKeys } from './dnd-helpers';
 import type { BlockType, JsonBlock } from './types';
 
 export interface NestedBlockItemProps {
@@ -155,14 +156,12 @@ export function NestedBlockItem({
 
       {/* Actions */}
       {/* draggable={false} prevents drag from starting when clicking this area */}
-      {/* dnd-kit's KeyboardSensor claims Space and Enter with preventDefault(),
-          so a keydown reaching the row would cancel these buttons' activation. */}
       <div
         className={styles.actions}
         draggable={false}
         onMouseDown={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
+        onKeyDown={stopRowDragKeys}
       >
         {/* Secondary actions — hidden by default, revealed on row hover
             or keyboard focus. Edit stays anchored to the right edge.
