@@ -70,6 +70,7 @@ jest.mock('../../hooks', () => ({
   usePublishSurfaceContentKey: jest.fn(),
   useDocumentStepProgressFromEvents: () => undefined,
   usePathfinderPluginConfig: () => ({ config: {} }),
+  useGuideLanguage: () => ({ enabled: false, applyOneShotOverride: jest.fn() }),
 }));
 
 jest.mock('../docs-panel/link-handler.hook', () => ({

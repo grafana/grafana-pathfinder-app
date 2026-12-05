@@ -22,33 +22,33 @@ export function GuideLanguageSlot(_props: GuideTranslationSlotProps): null {
 }
 
 export function TranslationNoticeSlot({ guideUrl, translation }: GuideTranslationSlotProps) {
+  // Held for every guide so "View in English" outlives the notice, which goes away once the canonical copy loads.
+  const { enabled, applyOneShotOverride } = useGuideLanguage({
+    canonicalLanguage: translation?.canonicalLanguage,
+    guideKey: guideUrl,
+  });
   const hasStale = (translation?.staleBlockIds.length ?? 0) > 0;
   const hasFallback = (translation?.fallbackBlockIds.length ?? 0) > 0;
-  if (!translation || (!hasStale && !hasFallback)) {
+  if (!enabled || !translation || (!hasStale && !hasFallback)) {
     return null;
   }
   return (
-    <TranslationNotice guideUrl={guideUrl} translation={translation} hasStale={hasStale} hasFallback={hasFallback} />
+    <TranslationNotice
+      hasStale={hasStale}
+      hasFallback={hasFallback}
+      onViewInEnglish={() => applyOneShotOverride(translation.canonicalLanguage, guideUrl)}
+    />
   );
 }
 
 interface TranslationNoticeProps {
-  guideUrl?: string;
-  translation: GuideTranslationAnnotation;
   hasStale: boolean;
   hasFallback: boolean;
+  onViewInEnglish: () => void;
 }
 
-function TranslationNotice({ guideUrl, translation, hasStale, hasFallback }: TranslationNoticeProps) {
+function TranslationNotice({ hasStale, hasFallback, onViewInEnglish }: TranslationNoticeProps) {
   const styles = useStyles2(getStyles);
-  const { enabled, applyOneShotOverride } = useGuideLanguage({
-    canonicalLanguage: translation.canonicalLanguage,
-    guideKey: guideUrl,
-  });
-
-  if (!enabled) {
-    return null;
-  }
 
   return (
     <div className={styles.container} data-testid={testIds.translationNotice.container}>
@@ -68,7 +68,7 @@ function TranslationNotice({ guideUrl, translation, hasStale, hasFallback }: Tra
           size="sm"
           variant="secondary"
           data-testid={testIds.translationNotice.viewInEnglishButton}
-          onClick={() => applyOneShotOverride(translation.canonicalLanguage, guideUrl)}
+          onClick={onViewInEnglish}
         >
           {t('translationNotice.viewInEnglish', 'View in English')}
         </Button>

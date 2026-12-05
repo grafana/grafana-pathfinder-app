@@ -110,6 +110,19 @@ describe('TranslationNoticeSlot', () => {
       expect(store.get(StorageKeys.GUIDE_LANGUAGE)).toBe('ja');
     });
 
+    it('keeps the override after the notice goes away because the guide has no annotation', async () => {
+      const { rerender } = render(
+        <TranslationNoticeSlot guideUrl={GUIDE_URL} translation={annotation({ staleBlockIds: ['a'] })} />
+      );
+      await act(async () => {});
+      fireEvent.click(screen.getByRole('button', { name: 'View in English' }));
+
+      rerender(<TranslationNoticeSlot guideUrl={GUIDE_URL} />);
+      await act(async () => {});
+
+      expect(getGuideLanguageState().override).toEqual({ language: 'en', guideKey: GUIDE_URL, fromLink: false });
+    });
+
     it('lets the next guide follow the saved preference again', async () => {
       render(<TranslationNoticeSlot guideUrl={GUIDE_URL} translation={annotation({ staleBlockIds: ['a'] })} />);
       await act(async () => {});
