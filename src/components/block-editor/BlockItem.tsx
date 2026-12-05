@@ -225,12 +225,15 @@ export function BlockItem({
       {/* `onPointerDown` stop is required — `@dnd-kit` listens on pointer
           events (separate from mouse events), so the existing
           `onMouseDown` stop alone wasn't preventing the SortableBlock
-          drag listener from arming when an action button was clicked. */}
+          drag listener from arming when an action button was clicked.
+          The KeyboardSensor claims Space and Enter with preventDefault(),
+          so a keydown reaching the row would cancel these buttons' activation. */}
       <div
         className={styles.actions}
         draggable={false}
         onMouseDown={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
       >
         {/* Secondary actions — hidden by default, revealed on row hover or
             keyboard focus via the parent container's data-attribute

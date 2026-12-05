@@ -906,7 +906,10 @@ export function BranchBlocksEditor({
                               </div>
                             )}
                           </div>
-                          <div className={styles.blockActions}>
+                          {/* dnd-kit's KeyboardSensor claims Space and Enter with
+                              preventDefault(), so a keydown reaching the row would
+                              cancel these buttons' activation. */}
+                          <div className={styles.blockActions} onKeyDown={(e) => e.stopPropagation()}>
                             {!isEditing ? (
                               <>
                                 <IconButton

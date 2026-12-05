@@ -155,11 +155,14 @@ export function NestedBlockItem({
 
       {/* Actions */}
       {/* draggable={false} prevents drag from starting when clicking this area */}
+      {/* dnd-kit's KeyboardSensor claims Space and Enter with preventDefault(),
+          so a keydown reaching the row would cancel these buttons' activation. */}
       <div
         className={styles.actions}
         draggable={false}
         onMouseDown={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
       >
         {/* Secondary actions — hidden by default, revealed on row hover
             or keyboard focus. Edit stays anchored to the right edge.

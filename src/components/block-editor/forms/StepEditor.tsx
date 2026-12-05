@@ -1010,11 +1010,15 @@ export function StepEditor({
                         </div>
                       </div>
 
-                      {/* Actions - stop propagation to prevent drag when clicking buttons */}
+                      {/* Actions - stop propagation to prevent drag when clicking buttons.
+                          dnd-kit's KeyboardSensor claims Space and Enter with
+                          preventDefault(), so a keydown reaching the row would cancel
+                          these buttons' activation. */}
                       <div
                         className={styles.stepActions}
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => e.stopPropagation()}
                       >
                         <IconButton
                           name="edit"
