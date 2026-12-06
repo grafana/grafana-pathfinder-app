@@ -2,7 +2,7 @@
   "version": 1,
   "groups": [
     {
-      "locales": ["ja-JP", "pl-PL", "pt-PT"],
+      "locales": ["pl-PL", "pt-PT"],
       "violations": [
         "missing-key:common.retry",
         "missing-key:coverPage.foundationsTab",
@@ -48,13 +48,13 @@
       "tracking": "#2412"
     },
     {
-      "locales": ["ja-JP", "pl-PL", "pt-PT"],
+      "locales": ["pl-PL", "pt-PT"],
       "violations": ["missing-key:guideVersionNotice.body", "missing-key:guideVersionNotice.title"],
       "reason": "Existing catalog drift before translation parity enforcement.",
       "tracking": "#2412"
     },
     {
-      "locales": ["ja-JP", "pl-PL", "pt-PT"],
+      "locales": ["pl-PL", "pt-PT"],
       "violations": [
         "missing-key:coverPage.earnsBadge",
         "missing-key:coverPage.estimatedMinutes_other",
