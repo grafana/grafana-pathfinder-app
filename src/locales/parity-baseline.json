@@ -2,7 +2,7 @@
   "version": 1,
   "groups": [
     {
-      "locales": ["pl-PL", "pt-PT"],
+      "locales": ["pt-PT"],
       "violations": [
         "missing-key:common.retry",
         "missing-key:coverPage.foundationsTab",
@@ -42,19 +42,19 @@
       "tracking": "#2412"
     },
     {
-      "locales": ["pl-PL", "pt-PT"],
+      "locales": ["pt-PT"],
       "violations": ["missing-key:myLearning.dueDayCount_one"],
       "reason": "Existing catalog drift before translation parity enforcement.",
       "tracking": "#2412"
     },
     {
-      "locales": ["pl-PL", "pt-PT"],
+      "locales": ["pt-PT"],
       "violations": ["missing-key:guideVersionNotice.body", "missing-key:guideVersionNotice.title"],
       "reason": "Existing catalog drift before translation parity enforcement.",
       "tracking": "#2412"
     },
     {
-      "locales": ["pl-PL", "pt-PT"],
+      "locales": ["pt-PT"],
       "violations": [
         "missing-key:coverPage.earnsBadge",
         "missing-key:coverPage.estimatedMinutes_other",
@@ -113,7 +113,7 @@
       "tracking": "#2412"
     },
     {
-      "locales": ["pl-PL", "pt-PT"],
+      "locales": ["pt-PT"],
       "violations": [
         "missing-key:coverPage.estimatedMinutes_one",
         "missing-key:coverPage.moduleCount_one",
@@ -126,13 +126,13 @@
       "tracking": "#2412"
     },
     {
-      "locales": ["pl-PL", "pt-PT"],
+      "locales": ["pt-PT"],
       "violations": ["missing-key:myLearning.dueDayCount_many", "missing-key:sidebarHub.dueInDays_many"],
       "reason": "Existing catalog drift before translation parity enforcement.",
       "tracking": "#2412"
     },
     {
-      "locales": ["pl-PL", "pt-PT"],
+      "locales": ["pt-PT"],
       "violations": [
         "missing-key:coverPage.estimatedMinutes_many",
         "missing-key:coverPage.moduleCount_many",
@@ -140,21 +140,6 @@
         "missing-key:coverPage.totalMinutes_many",
         "missing-key:docsPanel.milestoneEstimatedMinutes_many",
         "missing-key:myLearning.discoverMoreMilestones_many"
-      ],
-      "reason": "Existing catalog drift before translation parity enforcement.",
-      "tracking": "#2412"
-    },
-    {
-      "locales": ["pl-PL"],
-      "violations": [
-        "missing-key:coverPage.estimatedMinutes_few",
-        "missing-key:coverPage.moduleCount_few",
-        "missing-key:coverPage.totalHours_few",
-        "missing-key:coverPage.totalMinutes_few",
-        "missing-key:docsPanel.milestoneEstimatedMinutes_few",
-        "missing-key:myLearning.discoverMoreMilestones_few",
-        "missing-key:myLearning.dueDayCount_few",
-        "missing-key:sidebarHub.dueInDays_few"
       ],
       "reason": "Existing catalog drift before translation parity enforcement.",
       "tracking": "#2412"
