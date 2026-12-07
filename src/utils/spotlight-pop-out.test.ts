@@ -444,6 +444,93 @@ describe('cohort pop-outs', () => {
     expect(mockAttemptAutoOpen).toHaveBeenCalledTimes(1);
   });
 
+  describe('with two cohort spotlights', () => {
+    const twoSpotlights = {
+      popOuts: [],
+      cohortPopOuts: [
+        { id: '/alerting/list', paths: ['/alerting/list'], version: 1 },
+        { id: '/dashboards', paths: ['/dashboards'], version: 1 },
+      ],
+    };
+    const checkedIds = () => checkCalls().map(([, init]) => JSON.parse(String((init as RequestInit).body)).id);
+
+    // Answers each spotlight's check from `answers`; a missing entry fails with a 503.
+    function respondPerSpotlight(answers: Record<string, boolean>) {
+      global.fetch = jest.fn().mockImplementation(async (url: unknown, init?: RequestInit) => {
+        if (!isCheck(url)) {
+          return { ok: true, status: 200, json: async () => twoSpotlights };
+        }
+        const { id } = JSON.parse(String(init?.body));
+        return id in answers
+          ? { ok: true, status: 200, json: async () => ({ open: answers[id] }) }
+          : { ok: false, status: 503, json: async () => ({}) };
+      });
+    }
+
+    it('checks the next spotlight straight after a no on the first', async () => {
+      respondPerSpotlight({ '/alerting/list': false, '/dashboards': true });
+      stop = startSpotlightPopOut(pluginConfig);
+      await settle();
+      expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
+
+      mockPath = '/dashboards';
+      mockLocationChanged();
+      await settle();
+
+      expect(checkedIds()).toEqual(['/alerting/list', '/dashboards']);
+      expect(mockAttemptAutoOpen).toHaveBeenCalledTimes(1);
+    });
+
+    it('checks the next spotlight straight after a failure on the first, which keeps its own backoff', async () => {
+      jest.useFakeTimers();
+      respondPerSpotlight({ '/dashboards': true });
+      stop = startSpotlightPopOut(pluginConfig);
+      await settle();
+
+      mockPath = '/dashboards';
+      mockLocationChanged();
+      await settle();
+      expect(checkedIds()).toEqual(['/alerting/list', '/dashboards']);
+      expect(mockAttemptAutoOpen).toHaveBeenCalledTimes(1);
+
+      mockPath = '/alerting/list';
+      mockLocationChanged();
+      await settle();
+      expect(checkedIds()).toEqual(['/alerting/list', '/dashboards']);
+
+      jest.advanceTimersByTime(30_001);
+      mockLocationChanged();
+      await settle();
+      expect(checkedIds()).toEqual(['/alerting/list', '/dashboards', '/alerting/list']);
+    });
+
+    it('checks the spotlight the user moved to while the first check was in flight', async () => {
+      let answerFirst: (value: unknown) => void = () => {};
+      global.fetch = jest.fn().mockImplementation(async (url: unknown, init?: RequestInit) => {
+        if (!isCheck(url)) {
+          return { ok: true, status: 200, json: async () => twoSpotlights };
+        }
+        if (JSON.parse(String(init?.body)).id === '/alerting/list') {
+          return new Promise((resolve) => (answerFirst = resolve));
+        }
+        return { ok: true, status: 200, json: async () => ({ open: true }) };
+      });
+      stop = startSpotlightPopOut(pluginConfig);
+      await settle();
+
+      mockPath = '/dashboards';
+      mockLocationChanged();
+      await settle();
+      expect(checkedIds()).toEqual(['/alerting/list']);
+
+      answerFirst({ ok: false, status: 503, json: async () => ({}) });
+      await settle();
+
+      expect(checkedIds()).toEqual(['/alerting/list', '/dashboards']);
+      expect(mockAttemptAutoOpen).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it.each([
     ['away from the page', () => (mockPath = '/explore')],
     ['the version was already seen', () => localStorage.setItem(markerKey, '1')],

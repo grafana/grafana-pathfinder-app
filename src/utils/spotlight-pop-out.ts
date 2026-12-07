@@ -98,7 +98,8 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
   const hostname = window.location.hostname;
   const decisions = new Map<string, boolean>();
   let pendingCheck: AbortController | undefined;
-  let checkRetryAfter = 0;
+  // Backoff after a failed check only, per spotlight version, so one page never silences another.
+  const checkRetryAfter = new Map<string, number>();
   let stopped = false;
   let popOuts: SpotlightPopOut[] = [];
   let fetchedAt: number | undefined;
@@ -139,7 +140,8 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
 
   // Identity is sent only here: on a cohort pop-out page this browser has not seen yet.
   const askRecommender = (popOut: SpotlightPopOut) => {
-    if (pendingCheck || Date.now() < checkRetryAfter) {
+    const key = decisionKey(popOut);
+    if (pendingCheck || Date.now() < (checkRetryAfter.get(key) ?? 0)) {
       return;
     }
     const controller = new AbortController();
@@ -153,12 +155,13 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
         if (stopped) {
           return;
         }
-        checkRetryAfter = Date.now() + CHECK_RETRY_MS;
         if (open === undefined) {
+          checkRetryAfter.set(key, Date.now() + CHECK_RETRY_MS);
           logger.warn('[Pathfinder] Could not check the audience of a spotlight pop-out');
-          return;
+        } else {
+          decisions.set(key, open);
         }
-        decisions.set(decisionKey(popOut), open);
+        // The user may have moved to another spotlight while this one was being checked.
         check();
       });
   };
