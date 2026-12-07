@@ -132,7 +132,7 @@ describe('runAddBlock', () => {
       const warning = result.warnings?.find((w) => w.code === 'INPUT_NORMALIZED');
       expect(warning).toBeDefined();
       expect(warning?.path).toBe('src');
-      expect(warning?.message).toContain('https://www.youtube.com/embed/dQw4w9WgXcQ');
+      expect(warning?.to).toBe('https://www.youtube.com/embed/dQw4w9WgXcQ');
       const content = readContent(dir);
       const block = content.blocks[0] as { src?: string };
       expect(block.src).toBe('https://www.youtube.com/embed/dQw4w9WgXcQ');
