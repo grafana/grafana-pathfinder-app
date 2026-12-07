@@ -95,6 +95,7 @@ import { openAuthoringGuide } from '../../global-state/companion-guide';
 import { isAuthoringGuideAvailable } from '../../utils/authoring-guide-enablement';
 import { contentFileName } from '../../lib/guide-content-file';
 import { cancelCatalogActivation } from '../../global-state/package-browser';
+import { consumeSpotlightHubFocus } from '../../global-state/spotlight-pop-out';
 import { shouldOpenAsLearningJourney } from '../../utils/pathfinder-search-params';
 import { testIds } from '../../constants/testIds';
 
@@ -302,6 +303,9 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     let restoredTabs = await restoreTabsFromStorage(tabStorage, { isDevMode });
     restoredTabs = [...restoredTabs.filter((tab) => tab.type !== 'browse'), createBrowseTab()];
     let activeTabId = await restoreActiveTabFromStorage(tabStorage, restoredTabs);
+    if (consumeSpotlightHubFocus()) {
+      activeTabId = RECOMMENDATIONS_TAB_ID;
+    }
 
     const pruned = this.pruneUnauthorizedGatedTabs(restoredTabs, activeTabId);
     restoredTabs = pruned.tabs;

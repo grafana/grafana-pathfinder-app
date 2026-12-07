@@ -76,6 +76,7 @@ __pathfinderExperiment.clearExposures(); // clears the analytics dedup markers s
 __pathfinderExperiment.bannerVariant(); // interactive-learning banner arm, or 'not-enrolled' if no panel has opened yet
 __pathfinderExperiment.autoOpenGuide(); // { variant, shown }: the auto-open guide arm ('not-enrolled' before activation) and the legacy or current-identity guides this browser was offered
 __pathfinderExperiment.clearAutoOpenGuideMarkers(); // forget which guides were offered, so a reload offers them again
+__pathfinderExperiment.clearSpotlightPopOutMarkers(); // forget which spotlight pop-outs this browser saw (not an experiment; see context-engine.md)
 ```
 
 `bannerVariant` and `autoOpenGuide` are functions rather than properties because both experiments enroll after boot. Calling them never enrolls you; they only read what enrollment already resolved.

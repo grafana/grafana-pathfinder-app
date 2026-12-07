@@ -21,16 +21,13 @@ import {
   subscribeToOnboardingExploringIntent,
 } from '../../../global-state/onboarding-exploring-intent';
 import { startSavedIntentBridge } from './saved-intent-bridge';
-import { kioskState } from '../../../global-state/kiosk';
 import { sidebarState } from '../../../global-state/sidebar';
 import { reportAppInteraction, UserInteraction } from '../../../lib/analytics';
 import { logger } from '../../../lib/logging';
-import { isExtensionSidebarInUse } from '../../../lib/storage/extension-sidebar';
 import { createPathfinderExperiments } from '../../../lib/telemetry/experiments';
-import { isPathfinderOpen } from '../../../lib/telemetry/surface';
+import { canPopOutSidebar as canPopOut } from '../../can-pop-out';
 import { findDocPage } from '../../find-doc-page';
 import { getFeatureFlagClient, warnExperimentRejection } from '../../openfeature';
-import { parsePathfinderDeepLink } from '../../pathfinder-search-params';
 import { attemptAutoOpen, getCurrentPath } from '../../sidebar-auto-open';
 import { notifyEnrollment } from '../enrollment-notifier';
 import { installAutoLaunchOnMount } from './auto-launch';
@@ -89,19 +86,6 @@ function findOffer(
     (experience) => eligible(experience) && matchesExperience(experience, path) && !alreadyShown(experience.guide)
   );
   return index === -1 ? null : { index, guide: targeting.experiences[index]!.guide };
-}
-
-function canPopOut(): boolean {
-  const params = parsePathfinderDeepLink(window.location.search);
-  return (
-    document.visibilityState === 'visible' &&
-    !isPathfinderOpen() &&
-    !isExtensionSidebarInUse() &&
-    !kioskState.getSnapshot() &&
-    !params.doc &&
-    !params.controller &&
-    !params.pathfinderKiosk
-  );
 }
 
 export async function startAutoOpenGuideExperiment(): Promise<() => void> {
