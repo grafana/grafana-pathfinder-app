@@ -345,6 +345,71 @@ export async function fetchRawHtml(url: string, options: ContentFetchOptions): P
     redirect: 'follow' as RequestRedirect,
   };
 
+  const { htmlUrl } = getContentUrls(url);
+  if (
+    classifyDocsUrl(url).family === 'learn' &&
+    !isJsonContentUrl(url) &&
+    htmlUrl !== url &&
+    isTrustedFinalUrl(htmlUrl) &&
+    enforceHttps(htmlUrl)
+  ) {
+    try {
+      const response = await fetchGuideResource(
+        htmlUrl,
+        { ...baseFetchOptions, signal: AbortSignal.timeout(timeout) },
+        options.loadContext
+      );
+      const finalUrl = response.url || htmlUrl;
+      if (!isTrustedFinalUrl(finalUrl) || !enforceHttps(finalUrl)) {
+        return {
+          html: null,
+          error: {
+            message: 'Redirect target is not trusted',
+            errorType: 'other',
+            diagnostic: { source: guideSource(url), stage: 'fetch', reason: 'blocked-url' },
+          },
+        };
+      }
+      if (response.ok) {
+        const html = await response.text();
+        if (html && html.trim()) {
+          return { html, finalUrl, isNativeJson: false };
+        }
+        return {
+          html: null,
+          error: {
+            message: 'Content is empty',
+            errorType: 'other',
+            diagnostic: { source: guideSource(url), stage: 'decode', reason: 'empty-content' },
+          },
+        };
+      }
+      if (response.status !== 404) {
+        return {
+          html: null,
+          error: {
+            message: `HTTP ${response.status}: ${response.statusText}`,
+            errorType: response.status >= 500 ? 'server-error' : 'other',
+            statusCode: response.status,
+            diagnostic: { source: guideSource(url), stage: 'fetch', reason: 'http-error', statusCode: response.status },
+          },
+        };
+      }
+    } catch (error) {
+      const diagnostic = diagnoseGuideError(error, guideSource(url));
+      if (diagnostic.reason !== 'network-error') {
+        return {
+          html: null,
+          error: {
+            message: error instanceof Error ? error.message : 'Unknown error',
+            errorType: diagnostic.reason === 'timeout' ? 'timeout' : 'other',
+            diagnostic,
+          },
+        };
+      }
+    }
+  }
+
   let lastError: FetchError | undefined;
 
   try {
