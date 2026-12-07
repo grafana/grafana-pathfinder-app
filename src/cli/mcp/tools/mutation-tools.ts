@@ -404,13 +404,12 @@ function operationsRunner(
         if (!batch) {
           return outcome;
         }
-        const target = [opts.id, opts.parent].find(
-          (value): value is string => typeof value === 'string' && failedIds.has(value)
-        );
-        const cause = NOT_FOUND_CODES.has(outcome.code) && target !== undefined ? failedIds.get(target) : undefined;
+        const needed = operation.startsWith('add-') ? opts.parent : opts.id;
+        const cause =
+          NOT_FOUND_CODES.has(outcome.code) && typeof needed === 'string' ? failedIds.get(needed) : undefined;
         failures.push({ index, operation, outcome, ...(cause === undefined ? {} : { dependsOn: cause }) });
         if (operation.startsWith('add-') && typeof opts.id === 'string') {
-          failedIds.set(opts.id, failedIds.get(opts.id) ?? cause ?? index);
+          failedIds.set(opts.id, index);
         }
         continue;
       }

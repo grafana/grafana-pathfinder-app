@@ -199,6 +199,27 @@ describe('pathfinder_manage_block batch', () => {
       ]);
     });
 
+    it('points dependsOn at the operation that declared the missing id along a chain', async () => {
+      const result = await batch([
+        add({ type: 'section', id: 'a', bogus: 1 }),
+        add({ type: 'section', id: 'b', parent: 'a' }),
+        { operation: 'add-step', opts: { parent: 'b', action: 'highlight', reftarget: '[data-testid="x"]' } },
+      ]);
+      expect(result.data.errors.map((e: Payload) => [e.index, e.code, e.dependsOn])).toEqual([
+        [0, 'UNSUPPORTED_PARAMETER', undefined],
+        [1, 'CONTAINER_NOT_FOUND', 0],
+        [2, 'CONTAINER_NOT_FOUND', 1],
+      ]);
+    });
+
+    it('does not mark a retry that reuses a failed id but fails on a missing parent as dependent', async () => {
+      const result = await batch([md('a', { parent: 'ghost' }), md('a', { parent: 'elsewhere' })]);
+      expect(result.data.errors.map((e: Payload) => [e.index, e.code, e.dependsOn])).toEqual([
+        [0, 'CONTAINER_NOT_FOUND', undefined],
+        [1, 'CONTAINER_NOT_FOUND', undefined],
+      ]);
+    });
+
     it('does not mark edits or removes that name the same missing id as dependent', async () => {
       const edits = await batch([
         { operation: 'edit-block', opts: { id: 'nope', content: 'x' } },
