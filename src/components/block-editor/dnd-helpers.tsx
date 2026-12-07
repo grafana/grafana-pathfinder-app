@@ -139,6 +139,14 @@ export function SortableBlock({
   );
 }
 
+// dnd-kit's KeyboardSensor starts a drag on these codes and calls preventDefault(), cancelling button activation.
+export function stopRowDragKeys(event: React.KeyboardEvent): void {
+  const { code } = event.nativeEvent;
+  if (code === 'Space' || code === 'Enter') {
+    event.stopPropagation();
+  }
+}
+
 /**
  * Drop indicator component
  */
