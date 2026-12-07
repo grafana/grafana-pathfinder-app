@@ -27,6 +27,7 @@ export interface HeaderKebabProps {
   onOpenGuideLibrary: () => void;
   onOpenGuideDetails: () => void;
   onOpenImport: () => void;
+  onOpenImportMarkdown: () => void;
   onCopy: () => void;
   onDownload: () => void;
   onOpenGitHubPR: () => void;
@@ -54,6 +55,7 @@ export function HeaderKebab({
   onOpenGuideLibrary,
   onOpenGuideDetails,
   onOpenImport,
+  onOpenImportMarkdown,
   onCopy,
   onDownload,
   onOpenGitHubPR,
@@ -149,6 +151,12 @@ export function HeaderKebab({
       )}
       <Menu.Divider />
       <Menu.Item label="Import" icon="upload" onClick={onOpenImport} />
+      <Menu.Item
+        label="Import markdown"
+        icon="file-alt"
+        onClick={onOpenImportMarkdown}
+        testId={testIds.blockEditor.importMarkdownMenuItem}
+      />
       <Menu.Divider />
       <Menu.Item label="Copy JSON" icon="copy" onClick={onCopy} testId={testIds.blockEditor.copyJsonButton} />
       <Menu.Item label="Download JSON" icon="download-alt" onClick={onDownload} />

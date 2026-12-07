@@ -875,6 +875,7 @@ function BlockEditorInner({
         onOpenGuideLibrary={handleOpenGuideLibrary}
         onOpenGuideDetails={() => modals.open('guideDetails')}
         onOpenImport={() => modals.open('import')}
+        onOpenImportMarkdown={() => modals.open('importMarkdown')}
         onCopy={guideOps.handleCopy}
         onDownload={guideOps.handleDownload}
         onOpenGitHubPR={() => modals.open('githubPr')}
@@ -964,6 +965,7 @@ function BlockEditorInner({
         hasBlocks={hasBlocks}
         onNewGuideConfirm={guideOps.handleNewGuide}
         onImportGuide={guideOps.handleImportGuide}
+        onImportMarkdown={editor.appendBlocks}
         authorName={guideDetails.details.authorName ?? defaultAuthorName}
         team={guideDetails.details.team ?? (typeof storedTeam === 'string' ? storedTeam : '')}
         authorPlaceholder={defaultAuthorName}

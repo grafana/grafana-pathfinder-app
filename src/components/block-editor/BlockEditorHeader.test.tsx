@@ -40,6 +40,7 @@ const baseProps = {
   onOpenGuideLibrary: jest.fn(),
   onOpenGuideDetails: jest.fn(),
   onOpenImport: jest.fn(),
+  onOpenImportMarkdown: jest.fn(),
   onCopy: jest.fn(),
   onDownload: jest.fn(),
   onOpenGitHubPR: jest.fn(),
@@ -187,6 +188,16 @@ describe('BlockEditorHeader: Guide details menu item', () => {
     render(<BlockEditorHeader {...baseProps} isBackendAvailable={false} />);
     openMoreActions();
     expect(screen.queryByTestId(testIds.blockEditor.guideDetailsButton)).not.toBeInTheDocument();
+  });
+});
+
+describe('BlockEditorHeader: Import markdown menu item', () => {
+  it('opens the markdown import modal from the kebab', () => {
+    const onOpenImportMarkdown = jest.fn();
+    render(<BlockEditorHeader {...baseProps} onOpenImportMarkdown={onOpenImportMarkdown} />);
+    fireEvent.click(screen.getByTestId(testIds.blockEditor.moreActionsButton));
+    fireEvent.click(screen.getByTestId(testIds.blockEditor.importMarkdownMenuItem));
+    expect(onOpenImportMarkdown).toHaveBeenCalledTimes(1);
   });
 });
 

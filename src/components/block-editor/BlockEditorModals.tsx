@@ -4,6 +4,7 @@
  * Container for modal dialogs in the block editor:
  * - ConfirmModal (new guide)
  * - ImportGuideModal
+ * - ImportMarkdownModal
  * - GitHubPRModal
  * - GuideDetailsModal
  * - BlockEditorTour
@@ -15,10 +16,11 @@
 import React from 'react';
 import { ConfirmModal } from '@grafana/ui';
 import { ImportGuideModal } from './ImportGuideModal';
+import { ImportMarkdownModal } from './ImportMarkdownModal';
 import { GitHubPRModal } from './GitHubPRModal';
 import { GuideDetailsModal } from './GuideDetailsModal';
 import { BlockEditorTour } from './BlockEditorTour';
-import type { JsonGuide } from './types';
+import type { JsonBlock, JsonGuide } from './types';
 import type { ModalName } from './hooks/useModalManager';
 import type { GuideDetails } from './utils/derive-manifest';
 
@@ -40,6 +42,7 @@ export interface BlockEditorModalsProps {
 
   /** Import handlers */
   onImportGuide: (guide: JsonGuide) => void;
+  onImportMarkdown: (blocks: JsonBlock[]) => void;
 
   /** Guide details (author and team) */
   authorName: string;
@@ -56,6 +59,7 @@ export function BlockEditorModals({
   hasBlocks,
   onNewGuideConfirm,
   onImportGuide,
+  onImportMarkdown,
   authorName,
   team,
   authorPlaceholder,
@@ -78,6 +82,12 @@ export function BlockEditorModals({
         onImport={onImportGuide}
         onClose={() => closeModal('import')}
         hasUnsavedChanges={isDirty || hasBlocks}
+      />
+
+      <ImportMarkdownModal
+        isOpen={isModalOpen('importMarkdown')}
+        onImport={onImportMarkdown}
+        onClose={() => closeModal('importMarkdown')}
       />
 
       <GitHubPRModal isOpen={isModalOpen('githubPr')} guide={guide} onClose={() => closeModal('githubPr')} />
