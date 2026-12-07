@@ -134,9 +134,17 @@ On self-managed Grafana, turn on these experimental feature toggles in the Grafa
 enable = appplugins.loadAppManifest,appplugins.registerAPIServer,grafana.useRouterMiddleware
 ```
 
+For Docker and Kubernetes deployments, set the equivalent environment variable on the Grafana container instead, then restart the container. In a Helm chart, add it to the container's environment values (`env`). Grafana builds the name from the configuration section and key, so `[feature_toggles]` and `enable` become `GF_FEATURE_TOGGLES_ENABLE`:
+
+```bash
+GF_FEATURE_TOGGLES_ENABLE=appplugins.loadAppManifest,appplugins.registerAPIServer,grafana.useRouterMiddleware
+```
+
 All three toggles are experimental and off by default in Grafana. The plugin ships its own app manifest, so you don't need to provision any other resource.
 
 Without these toggles, guide storage is unavailable. Authors keep their browser working copy and can transfer guide JSON between instances.
+
+If **Save** and **Publish** don't appear in the block editor on self-managed Grafana, guide storage isn't on. Check the Grafana version, check that all three toggles are set, and check that you restarted Grafana after setting them.
 
 ## Kiosk mode
 
