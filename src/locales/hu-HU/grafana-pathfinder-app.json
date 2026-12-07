@@ -76,7 +76,14 @@
     "showMoreTabs_other": "{{count}} további fül megjelenítése",
     "switchToTab": "Váltás a következőre: {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "changeLayout": "Elrendezés módosítása",
+    "floating": "Lebegő",
+    "layoutBottom": "Lent",
+    "layoutLeft": "Balra",
+    "layoutMenu": "Útmutató elrendezése",
+    "layoutRight": "Jobbra",
+    "popOutFailed": "Az útmutatót nem sikerült új ablakban megnyitni"
   },
   "feedbackButton": {
     "ariaLabel": "Visszajelzés küldése erről a pluginról",

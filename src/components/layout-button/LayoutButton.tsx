@@ -1,33 +1,36 @@
 import React from 'react';
-import { css } from '@emotion/css';
+import { css, cx } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
 import { Tooltip, useStyles2 } from '@grafana/ui';
 import type { LayoutGlyphProps } from './glyphs';
 
-export interface LayoutButtonProps {
+export interface LayoutButtonProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label'> {
   /** Accessible name; it also shows as the tooltip. */
   label: string;
   /** The layout glyph, such as `PanelsTopLeftIcon` to change layout or `PanelFloatingIcon` to float. */
   icon: React.ComponentType<LayoutGlyphProps>;
-  onClick: () => void;
   'data-testid'?: string;
 }
 
 /**
  * The button that moves the guide to another layout (docked, floating). It shows one of the Grafana Assistant's
- * layout glyphs, so the two panels' window controls read the same, drawn like the IconButtons beside it.
+ * layout glyphs, so the two panels' window controls read the same, drawn like the IconButtons beside it. It forwards
+ * its ref and other props to the button, so a `Dropdown` can open a menu from it.
  */
-export function LayoutButton({ label, icon: GlyphIcon, onClick, 'data-testid': testId }: LayoutButtonProps) {
+export const LayoutButton = React.forwardRef<HTMLButtonElement, LayoutButtonProps>(function LayoutButton(
+  { label, icon: GlyphIcon, className, ...buttonProps },
+  ref
+) {
   const styles = useStyles2(getStyles);
   return (
     // Tooltip apart from the button, which would otherwise make the tooltip its accessible name.
-    <Tooltip content={label}>
-      <button type="button" className={styles.button} onClick={onClick} aria-label={label} data-testid={testId}>
+    <Tooltip ref={ref} content={label}>
+      <button type="button" {...buttonProps} className={cx(styles.button, className)} aria-label={label}>
         <GlyphIcon />
       </button>
     </Tooltip>
   );
-}
+});
 
 const getStyles = (theme: GrafanaTheme2) => ({
   // Mirrors @grafana/ui's IconButton, which only renders Grafana's own icons.

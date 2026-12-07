@@ -49,7 +49,7 @@ const baseProps = {
   redoLabel: null,
 };
 
-describe('BlockEditorHeader: pop out / dock (in the more-actions kebab)', () => {
+describe('BlockEditorHeader: floating / dock (in the more-actions kebab)', () => {
   let getModeSpy: jest.SpyInstance<PanelMode, []>;
 
   beforeEach(() => {
@@ -63,11 +63,11 @@ describe('BlockEditorHeader: pop out / dock (in the more-actions kebab)', () => 
   const openKebab = () => fireEvent.click(screen.getByTestId(testIds.blockEditor.moreActionsButton));
   const popOutItem = () => screen.getByTestId('pathfinder-block-editor-toggle-popout');
 
-  it('shows "Pop out" in the kebab when the panel is in sidebar mode', () => {
+  it('shows "Floating" in the kebab when the panel is in sidebar mode', () => {
     getModeSpy.mockReturnValue('sidebar');
     render(<BlockEditorHeader {...baseProps} />);
     openKebab();
-    expect(popOutItem()).toHaveTextContent('Pop out');
+    expect(popOutItem()).toHaveTextContent('Floating');
   });
 
   it("dispatches 'pathfinder-request-pop-out' when the kebab item is clicked from sidebar mode", () => {
@@ -112,7 +112,7 @@ describe('BlockEditorHeader: pop out / dock (in the more-actions kebab)', () => 
     render(<BlockEditorHeader {...baseProps} />);
     openKebab();
 
-    expect(popOutItem()).toHaveTextContent('Pop out');
+    expect(popOutItem()).toHaveTextContent('Floating');
 
     act(() => {
       document.dispatchEvent(new CustomEvent('pathfinder-panel-mode-change', { detail: { mode: 'floating' } }));

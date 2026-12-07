@@ -232,6 +232,24 @@ export const getTabStyles = (theme: GrafanaTheme2) => ({
     containerType: 'inline-size',
     zIndex: theme.zIndex.dropdown,
   }),
+  // Core's drag handle for the sidebar: the whole bar, under its tabs and buttons. The bar is a stacking context, so
+  // -1 puts it over the bar's own background and under everything in it, the overflow dropdown included.
+  tabBarDragArea: css({
+    position: 'absolute',
+    inset: 0,
+    zIndex: -1,
+    touchAction: 'none',
+    userSelect: 'none',
+    '&:focus-visible': {
+      outline: `2px solid ${theme.colors.primary.main}`,
+      outlineOffset: -2,
+    },
+  }),
+  // Lets a drag start in the empty space after the tabs; the tabs themselves keep the pointer.
+  tabListOverDragArea: css({
+    pointerEvents: 'none',
+    '& > *': { pointerEvents: 'auto' },
+  }),
   tabList: css({
     label: 'combined-journey-tab-list',
     display: 'flex',
@@ -612,7 +630,7 @@ export const getContentStyles = (theme: GrafanaTheme2) => ({
     justifyContent: 'space-between',
     alignItems: 'center',
     // Become a container so `secondaryActionButton`'s `@container` query
-    // can collapse Reset / Pop out / Full screen down to icon-only when
+    // can collapse Reset / Floating / Full screen down to icon-only when
     // the row gets too narrow to fit all three labels (e.g. a narrow
     // sidebar). Sized by inline-axis (width); height stays auto.
     containerType: 'inline-size',

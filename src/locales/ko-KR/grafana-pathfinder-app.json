@@ -101,7 +101,14 @@
     "showMoreTabs_other": "탭 {{count}}개 더 보기",
     "switchToTab": "{{title}}(으)로 전환",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "changeLayout": "레이아웃 변경",
+    "floating": "플로팅",
+    "layoutBottom": "아래쪽",
+    "layoutLeft": "왼쪽",
+    "layoutMenu": "가이드 레이아웃",
+    "layoutRight": "오른쪽",
+    "popOutFailed": "새 창에서 가이드를 열 수 없습니다"
   },
   "feedbackButton": {
     "ariaLabel": "이 플러그인에 대한 피드백 보내기",

@@ -3,7 +3,7 @@ import { sidebarState } from '../../../global-state/sidebar';
 import { guideLaunchStore } from '../../../global-state/guide-launch';
 import { linkInterceptionState } from '../../../global-state/link-interception';
 import { panelModeManager, type PendingGuide } from '../../../global-state/panel-mode';
-import { isExtensionSidebarOwnedByOther } from '../../../lib/storage/extension-sidebar';
+import { isExtensionSidebarBlockedByOther } from '../../../lib/extension-sidebar-placement';
 import {
   AUTO_OPEN_DOCS_EVENT,
   REQUEST_FLOATING_GUIDE_EVENT,
@@ -17,7 +17,6 @@ import {
 } from '../../../constants';
 import { reportAppInteraction, UserInteraction } from '../../../lib/analytics';
 import { buildFullScreenRouteUrl } from '../../../utils/pathfinder-search-params';
-import pluginJson from '../../../plugin.json';
 import { getPathfinderSurface } from '../../../lib/telemetry/surface';
 import { guideSource } from '../../../lib/guide-diagnostics';
 import bundledRepository from '../../../bundled-interactives/repository.json';
@@ -74,7 +73,7 @@ function pendingGuideFrom(launch: PreparedGuideLaunch): PendingGuide {
 }
 
 function openBesideGrafana(launch: PreparedGuideLaunch): void {
-  if (isExtensionSidebarOwnedByOther(pluginJson.id) || panelModeManager.getMode() === 'floating') {
+  if (isExtensionSidebarBlockedByOther() || panelModeManager.getMode() === 'floating') {
     reportSurfaceChoice('floating', launch);
     panelModeManager.setPendingGuide(pendingGuideFrom(launch));
     panelModeManager.setModeTransient('floating');
@@ -148,7 +147,7 @@ export function openGuideInSidebar(
     panelModeManager.getMode() === 'sidebar' &&
     getPathfinderSurface() === 'sidebar' &&
     sidebarState.getIsSidebarMounted() &&
-    !isExtensionSidebarOwnedByOther(pluginJson.id);
+    !isExtensionSidebarBlockedByOther();
   const launchKey = guideLaunchStore.stage({
     url: launch.url,
     preparedContent: launch.preparedContent,

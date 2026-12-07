@@ -1,4 +1,4 @@
-import { AppPlugin, type AppRootProps, PluginExtensionPoints } from '@grafana/data';
+import { AppPlugin, type AppRootProps, PluginExtensionPoints, useRestrictedGrafanaApis } from '@grafana/data';
 import { config } from '@grafana/runtime';
 import React, { useEffect } from 'react';
 import { closeEchoSubscriptions, installEchoSubscriptions } from './lib/achievement-echo';
@@ -8,6 +8,8 @@ import { logger } from './lib/logging';
 import { retryChunkImport } from './lib/retry-chunk-import';
 import { isPlayPublicCatalogHost } from './lib/play-public-catalog';
 import { createTranslatedComponent } from './components/App/TranslatedComponent';
+import { FloatingPathfinderLoading } from './components/floating-pathfinder/FloatingPathfinderLoading';
+import { PathfinderSkeleton } from './components/PathfinderSkeleton';
 import { ensurePluginTranslations } from './lib/plugin-translations';
 import pluginJson from './plugin.json';
 import { initializeConfiguredSurfaces } from './utils/configured-bootstrap';
@@ -20,6 +22,7 @@ import { PANEL_MODE_CHANGE_EVENT } from './lib/event-names';
 import { linkInterceptionState } from './global-state/link-interception';
 import { sidebarState } from 'global-state/sidebar';
 import { panelModeManager } from './global-state/panel-mode';
+import { setExtensionSidebarApi } from './lib/extension-sidebar-placement';
 import { suggestionState } from './global-state/suggestion';
 import { handlePathfinderDeepLink, installDeepLinkNavListener } from './utils/pathfinder-deep-link-loader';
 import { parseControllerPairingHash, parsePathfinderDeepLink } from './utils/pathfinder-search-params';
@@ -162,7 +165,14 @@ const LazyApp = createTranslatedComponent(() => import('./components/App/App'));
 const LazyPathfinderDisabled = createTranslatedComponent(async () => ({
   default: (await import('./components/App/PathfinderDisabled')).PathfinderDisabled,
 }));
-const LazyContextPanel = createTranslatedComponent(() => import('./components/App/ContextPanel'));
+// The sidebar loads in a skeleton of itself, docked or floating, as the Assistant does; floating, a failed load
+// shows its retry in the floating window too.
+const LazyContextPanel = createTranslatedComponent(() => import('./components/App/ContextPanel'), {
+  fallback: ({ presentation }) =>
+    presentation === 'floating' ? <FloatingPathfinderLoading /> : <PathfinderSkeleton reason="suspense" />,
+  errorFrame: ({ presentation }, alert) =>
+    presentation === 'floating' ? <FloatingPathfinderLoading error={alert} /> : alert,
+});
 const LazyAppConfig = createTranslatedComponent(() => import('./components/AppConfig/AppConfig'));
 const LazyTermsAndConditions = createTranslatedComponent(() => import('./components/AppConfig/TermsAndConditions'));
 const LazyInteractiveFeatures = createTranslatedComponent(() => import('./components/AppConfig/InteractiveFeatures'));
@@ -172,6 +182,10 @@ const LazyGuideReaderOverlay = createTranslatedComponent(async () => ({
 const LazyFloatingPanelManager = createTranslatedComponent(async () => ({
   default: (await import('./components/floating-panel/FloatingPanelManager')).FloatingPanelManager,
 }));
+
+// Older cores ship no hook; the module-level answer above covers them.
+const useRestrictedApis: () => { extensionSidebar?: unknown } | undefined =
+  typeof useRestrictedGrafanaApis === 'function' ? useRestrictedGrafanaApis : () => undefined;
 
 const App = (props: AppRootProps) => (pathfinderEnabled ? <LazyApp {...props} /> : <LazyPathfinderDisabled />);
 
@@ -192,6 +206,12 @@ const plugin = new AppPlugin<{}>()
     body: LazyInteractiveFeatures,
     id: 'interactive-features',
   });
+
+// Core's placement API docks Pathfinder on any edge, beside another plugin's sidebar. Core answers once, after the
+// module loads; older cores have no `onRestrictedApis`, and Pathfinder then docks on the right as before.
+if (typeof plugin.onRestrictedApis === 'function') {
+  plugin.onRestrictedApis((apis) => setExtensionSidebarApi(apis.extensionSidebar));
+}
 
 plugin.init = function () {
   if (!pathfinderEnabled) {
@@ -392,7 +412,16 @@ if (pathfinderEnabled) {
     targets: `grafana/extension-sidebar/v0-alpha`,
     title: SIDEBAR_COMPONENT_TITLE,
     description: 'Opens Interactive learning',
-    component: function ContextSidebar() {
+    component: function ContextSidebar(props: { extensionSidebarPresentation?: unknown }) {
+      // The sidebar renders inside core's provider, so it hands over the API too, in case the load-time answer came
+      // before core had it.
+      const extensionSidebarApi = useRestrictedApis()?.extensionSidebar;
+      useEffect(() => {
+        if (extensionSidebarApi) {
+          setExtensionSidebarApi(extensionSidebarApi);
+        }
+      }, [extensionSidebarApi]);
+
       // Process queued docs links when sidebar mounts
       useEffect(() => {
         sidebarState.setIsSidebarMounted(true);
@@ -424,7 +453,10 @@ if (pathfinderEnabled) {
         return () => sidebarState.closeSidebar();
       }, []);
 
-      return <LazyContextPanel />;
+      // Core says whether it floats the sidebar; older cores pass nothing, which is docked.
+      return (
+        <LazyContextPanel presentation={props.extensionSidebarPresentation === 'floating' ? 'floating' : 'docked'} />
+      );
     },
   });
 

@@ -35,6 +35,40 @@ it('shows a loader while waiting and shares the load between simultaneous mounts
   expect(load).toHaveBeenCalledTimes(1);
 });
 
+it("shows the caller's fallback for these props while it loads, and the usual loader otherwise", async () => {
+  let finish!: (value: { default: React.ComponentType<{ floating: boolean }> }) => void;
+  const load = jest.fn(
+    () => new Promise<{ default: React.ComponentType<{ floating: boolean }> }>((resolve) => (finish = resolve))
+  );
+  const View = createTranslatedComponent(load, {
+    fallback: ({ floating }) => (floating ? <div role="status">Floating window loading</div> : undefined),
+  });
+  render(
+    <>
+      <View floating />
+      <View floating={false} />
+    </>
+  );
+  expect(screen.getByRole('status')).toHaveTextContent('Floating window loading');
+  expect(screen.getAllByText('Loading interactive learning')).toHaveLength(1);
+  await act(async () => finish({ default: () => <div>Ready</div> }));
+  expect(screen.getAllByText('Ready')).toHaveLength(2);
+});
+
+it("draws the caller's frame around the retry alert for these props", async () => {
+  const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const View = createTranslatedComponent<{ floating: boolean }>(() => Promise.reject(new Error('chunk failed')), {
+      errorFrame: ({ floating }, alert) => (floating ? <section aria-label="Floating window">{alert}</section> : alert),
+    });
+    render(<View floating />);
+    const frame = await screen.findByRole('region', { name: 'Floating window' });
+    expect(frame).toHaveTextContent('Unable to load interactive learning');
+  } finally {
+    consoleError.mockRestore();
+  }
+});
+
 it('offers a working retry after a rejected lazy load', async () => {
   const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
   try {

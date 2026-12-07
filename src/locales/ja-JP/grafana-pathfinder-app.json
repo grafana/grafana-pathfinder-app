@@ -76,7 +76,14 @@
     "showMoreTabs_other": "さらに {{count}} 個のタブを表示",
     "switchToTab": "{{title}} に切り替え",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "changeLayout": "レイアウトを変更",
+    "floating": "フローティング",
+    "layoutBottom": "下",
+    "layoutLeft": "左",
+    "layoutMenu": "ガイドのレイアウト",
+    "layoutRight": "右",
+    "popOutFailed": "新しいウィンドウでガイドを開けませんでした"
   },
   "feedbackButton": {
     "ariaLabel": "このプラグインについてフィードバックを送る",

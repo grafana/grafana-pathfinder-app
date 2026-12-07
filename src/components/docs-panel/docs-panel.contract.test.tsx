@@ -179,6 +179,7 @@ const SOURCE_CONTRACT: Array<{ file: string; references: string[] }> = [
       'testIds.docsPanel.myLearningTab',
       'testIds.docsPanel.headerPopOutButton',
       'testIds.docsPanel.headerFullScreenButton',
+      'testIds.docsPanel.headerLayoutMenuButton',
     ],
   },
   { file: 'components/LoadingIndicator.tsx', references: ['testIds.docsPanel.loadingState'] },
@@ -187,7 +188,7 @@ const SOURCE_CONTRACT: Array<{ file: string; references: string[] }> = [
     references: ['testIds.docsPanel.errorState', 'testIds.docsPanel.retryButton'],
   },
   {
-    // Pop out / Full screen buttons were extracted from `docs-panel.tsx` to
+    // Floating / Full screen buttons were extracted from `docs-panel.tsx` to
     // de-duplicate two near-identical inline blocks. The test ids stay stable;
     // their owning file moved. LearningJourneyMilestoneToolbar.tsx's kebab
     // menu also renders these same test ids for the same actions — the

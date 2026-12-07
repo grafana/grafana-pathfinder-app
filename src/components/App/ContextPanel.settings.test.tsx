@@ -7,6 +7,8 @@ import MemoizedContextPanel from './ContextPanel';
 
 jest.mock('../../hooks', () => ({
   usePathfinderPluginConfig: jest.fn(),
+  // The floating surface around the sidebar reads step progress while core floats it.
+  useStepProgressFromEvents: jest.fn(() => undefined),
 }));
 jest.mock('../OpenFeatureProvider', () => ({
   PathfinderFeatureProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -40,14 +42,23 @@ it('mounts Play browsing before settings resolve without publishing a resolved c
   mockPublicDemo = true;
   render(<MemoizedContextPanel />);
   expect(construct).toHaveBeenCalledTimes(1);
-  expect(screen.queryByText('Loading interactive learning settings')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('pathfinder-skeleton-settings')).not.toBeInTheDocument();
   expect(hook()).toMatchObject({ isResolved: false });
+});
+
+it("keeps the floating window's loading skeleton while settings load in core's floating sidebar", () => {
+  render(<MemoizedContextPanel presentation="floating" />);
+
+  expect(screen.queryByTestId('pathfinder-skeleton-settings')).not.toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('Loading interactive learning');
+  expect(screen.getByTestId('floating-pathfinder-loading-header')).toBeInTheDocument();
 });
 
 it('waits for authoritative settings and preserves the scene and open content on later hydration', () => {
   const { rerender } = render(<MemoizedContextPanel />);
   expect(construct).not.toHaveBeenCalled();
-  expect(screen.getByText('Loading interactive learning settings')).toBeInTheDocument();
+  // Docked, the sidebar's own skeleton while settings load.
+  expect(screen.getByTestId('pathfinder-skeleton-settings')).toHaveTextContent('Loading interactive learning');
 
   const first = getConfigWithDefaults({ enableLiveSessions: true });
   hook.mockReturnValue({ config: first, isResolved: true });

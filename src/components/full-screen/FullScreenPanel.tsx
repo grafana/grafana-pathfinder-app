@@ -6,7 +6,9 @@ import {
   type SceneComponentProps,
   type SceneObjectState,
 } from '@grafana/scenes';
-import { getAppEvents, locationService } from '@grafana/runtime';
+import { locationService } from '@grafana/runtime';
+import { getExtensionSidebarAPI } from '../../lib/floating-pathfinder/extensionSidebarApi';
+import { canFloatInCore } from '../../lib/floating-pathfinder/useLayoutMenuAvailable';
 import { useStyles2 } from '@grafana/ui';
 import { t } from '@grafana/i18n';
 
@@ -38,7 +40,10 @@ import {
   shouldOpenAsLearningJourney,
 } from '../../utils/pathfinder-search-params';
 import pluginJson from '../../plugin.json';
-import { isExtensionSidebarOwnedByOther } from '../../lib/storage/extension-sidebar';
+import {
+  closePathfinderExtensionSidebar,
+  isExtensionSidebarBlockedByOther,
+} from '../../lib/extension-sidebar-placement';
 import { getCourseTitle } from '../../integrations/assistant-integration/course-context';
 import { FullScreenLayout } from './FullScreenLayout';
 import { ReaderAssistant } from '../reader-assistant/ReaderAssistant';
@@ -101,8 +106,8 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
     reportPathfinderSurface('fullscreen');
     if (panelModeManager.getMode() !== 'fullscreen') {
       panelModeManager.setModeTransient('fullscreen');
-    } else if (!isExtensionSidebarOwnedByOther(pluginJson.id)) {
-      getAppEvents().publish({ type: 'close-extension-sidebar', payload: {} });
+    } else if (!isExtensionSidebarBlockedByOther()) {
+      closePathfinderExtensionSidebar();
     }
   }, []);
 
@@ -331,7 +336,7 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
       // Computed before reporting (not just before the mode branch below) so
       // the analytics destination matches where this actually lands — the
       // extension-sidebar ownership check can redirect to floating.
-      const destination = isExtensionSidebarOwnedByOther(pluginJson.id) ? 'floating' : 'sidebar';
+      const destination = isExtensionSidebarBlockedByOther() ? 'floating' : 'sidebar';
       reportAppInteraction(UserInteraction.FullScreenExit, {
         destination,
         guide_url: (isCurrentEditorTab ? undefined : currentTab?.currentUrl || currentTab?.baseUrl) || '',
@@ -385,6 +390,13 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
    * `FloatingPanelManager.handleSwitchToFullScreen`).
    */
   const handleSwitchToFloating = useCallback(async () => {
+    // Where core can float the sidebar, the guide floats there, as the Assistant does: back to the sidebar, which core
+    // opens floating.
+    if (canFloatInCore()) {
+      getExtensionSidebarAPI()?.setPresentation('floating');
+      await handleExitToSidebar('manual_exit');
+      return;
+    }
     if (isEditorTab) {
       reportAppInteraction(UserInteraction.FullScreenExit, {
         destination: 'floating',
@@ -426,7 +438,16 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
     await saveTabs;
     panelModeManager.setModePersisted('floating');
     locationService.push(PLUGIN_BASE_URL);
-  }, [isEditorTab, guideUrl, title, activeTab?.id, activeTab?.type, activeTab?.packageInfo, panel]);
+  }, [
+    isEditorTab,
+    guideUrl,
+    title,
+    activeTab?.id,
+    activeTab?.type,
+    activeTab?.packageInfo,
+    panel,
+    handleExitToSidebar,
+  ]);
 
   const handleManualExit = useCallback(() => {
     void handleExitToSidebar('manual_exit');
@@ -656,7 +677,7 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
       // Show the pop-out button for both guides AND the editor — the editor
       // is poppable to floating via the same event/handler, and hiding the
       // button would create an inconsistency with the BlockEditor toolbar's
-      // own "Pop out" button which dispatches the equivalent event.
+      // own "Floating" control which dispatches the equivalent event.
       onGoFloating={hasActiveGuide || isEditorTab ? handleSwitchToFloating : undefined}
       subHeader={readerToolbar}
       assistant={

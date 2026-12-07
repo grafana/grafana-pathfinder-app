@@ -100,6 +100,8 @@ async function boot(
     '@grafana/runtime': { config: { bootData: { user: { authenticatedBy } } } },
     '@grafana/ui': { LoadingPlaceholder: () => null },
     './components/App/TranslatedComponent': { createTranslatedComponent },
+    './components/floating-pathfinder/FloatingPathfinderLoading': { FloatingPathfinderLoading: () => null },
+    './components/PathfinderSkeleton': { PathfinderSkeleton: () => null },
     './lib/plugin-translations': {
       ensurePluginTranslations: effects.ensurePluginTranslations,
       loadTranslatedModule: async (load: () => Promise<unknown>) => {
@@ -135,6 +137,7 @@ async function boot(
     './global-state/link-interception': { linkInterceptionState: effects },
     'global-state/sidebar': { sidebarState: effects },
     './global-state/panel-mode': { panelModeManager: { getMode: () => panelMode } },
+    './lib/extension-sidebar-placement': { setExtensionSidebarApi: jest.fn() },
     './global-state/suggestion': { suggestionState: effects },
     './utils/pathfinder-deep-link-loader': effects,
     './utils/pathfinder-search-params': {

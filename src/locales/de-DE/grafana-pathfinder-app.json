@@ -76,7 +76,14 @@
     "showMoreTabs_other": "{{count}} weitere Tabs anzeigen",
     "switchToTab": "Zu {{title}} wechseln",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "changeLayout": "Layout ändern",
+    "floating": "Schwebend",
+    "layoutBottom": "Unten",
+    "layoutLeft": "Links",
+    "layoutMenu": "Layout der Anleitung",
+    "layoutRight": "Rechts",
+    "popOutFailed": "Die Anleitung konnte nicht in einem neuen Fenster geöffnet werden"
   },
   "feedbackButton": {
     "ariaLabel": "Feedback zu diesem Plugin geben",

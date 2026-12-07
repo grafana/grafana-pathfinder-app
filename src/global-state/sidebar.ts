@@ -1,7 +1,7 @@
 import { getAppEvents } from '@grafana/runtime';
-import { BusEventBase, BusEventWithPayload } from '@grafana/data';
+import { BusEventWithPayload } from '@grafana/data';
 import { reportAppInteraction, UserInteraction } from '../lib/analytics';
-import { clearExtensionSidebarDocked } from '../lib/storage/extension-sidebar';
+import { clearPathfinderExtensionSidebarDocked } from '../lib/storage/extension-sidebar';
 import { reportPathfinderSurface, reportPathfinderSurfaceClosed } from '../lib/telemetry/surface';
 import pluginJson from '../plugin.json';
 import { panelModeManager } from './panel-mode';
@@ -17,7 +17,8 @@ export class OpenExtensionSidebarEvent extends BusEventWithPayload<OpenExtension
   static type = 'open-extension-sidebar';
 }
 
-export class CloseExtensionSidebarEvent extends BusEventBase {
+/** Names the plugin to close, so a core that docks two plugins at once closes only that one. */
+export class CloseExtensionSidebarEvent extends BusEventWithPayload<{ pluginId: string }> {
   static type = 'close-extension-sidebar';
 }
 
@@ -155,8 +156,8 @@ class GlobalSidebarState {
   }
 
   public requestCloseSidebar(): void {
-    getAppEvents().publish(new CloseExtensionSidebarEvent());
-    clearExtensionSidebarDocked();
+    getAppEvents().publish(new CloseExtensionSidebarEvent({ pluginId: pluginJson.id }));
+    clearPathfinderExtensionSidebarDocked();
   }
 
   // Only clears the mounted flag while the sidebar is still the active mode: during a

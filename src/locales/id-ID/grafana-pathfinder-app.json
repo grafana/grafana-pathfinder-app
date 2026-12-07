@@ -96,7 +96,14 @@
     "showMoreTabs_other": "Tampilkan {{count}} tab lagi",
     "switchToTab": "Beralih ke {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "changeLayout": "Ubah tata letak",
+    "floating": "Mengambang",
+    "layoutBottom": "Bawah",
+    "layoutLeft": "Kiri",
+    "layoutMenu": "Tata letak panduan",
+    "layoutRight": "Kanan",
+    "popOutFailed": "Tidak dapat membuka panduan di jendela baru"
   },
   "feedbackButton": {
     "ariaLabel": "Berikan umpan balik tentang plugin ini",

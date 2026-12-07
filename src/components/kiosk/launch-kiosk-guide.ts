@@ -3,11 +3,13 @@ import type { PreparedGuideLaunch } from '../docs-panel/utils/prepare-guide-laun
 import { guideLaunchStore } from '../../global-state/guide-launch';
 import { sidebarState } from '../../global-state/sidebar';
 import { linkInterceptionState } from '../../global-state/link-interception';
-import { isExtensionSidebarOwnedByOther } from '../../lib/storage/extension-sidebar';
-import pluginJson from '../../plugin.json';
+import {
+  closePathfinderExtensionSidebar,
+  isExtensionSidebarBlockedByOther,
+} from '../../lib/extension-sidebar-placement';
 import { AUTO_OPEN_DOCS_EVENT, REQUEST_FLOATING_GUIDE_EVENT } from '../../lib/event-names';
 import { panelModeManager } from '../../global-state/panel-mode';
-import { config, getAppEvents, locationService } from '@grafana/runtime';
+import { config, locationService } from '@grafana/runtime';
 import { PATHFINDER_PARAMS, stripPathfinderParams } from '../../utils/pathfinder-search-params';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
 import { toAnalyticsValue } from '../../lib/analytics-values';
@@ -84,8 +86,8 @@ export function launchKioskGuide(
     }
     reportKioskInteraction(mode, blockIndex, { component: 'guide_links', action: 'open_product', ruleId: rule.id });
     onLaunch?.();
-    if (sidebarState.getIsSidebarMounted() && !isExtensionSidebarOwnedByOther(pluginJson.id)) {
-      getAppEvents().publish({ type: 'close-extension-sidebar', payload: {} });
+    if (sidebarState.getIsSidebarMounted() && !isExtensionSidebarBlockedByOther()) {
+      closePathfinderExtensionSidebar();
     }
     panelModeManager.setModeTransient('sidebar');
     locationService.push(`${destination.pathname}${destination.search}${destination.hash}`);
@@ -140,7 +142,7 @@ export function launchKioskGuide(
     holdPanelSessionForHandoff();
     window.__pathfinderKioskSessionId = sessionId;
     window.__pathfinderKioskName = kioskName;
-    if (prepared && (panelModeManager.getMode() === 'floating' || isExtensionSidebarOwnedByOther(pluginJson.id))) {
+    if (prepared && (panelModeManager.getMode() === 'floating' || isExtensionSidebarBlockedByOther())) {
       panelModeManager.setPendingGuide({
         url: prepared.url,
         title: prepared.title,

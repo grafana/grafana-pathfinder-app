@@ -80,7 +80,14 @@
     "showMoreTabs_other": "Mostrar {{count}} separadores a mais",
     "switchToTab": "Mudar para {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "changeLayout": "Alterar esquema",
+    "floating": "Flutuante",
+    "layoutBottom": "Em baixo",
+    "layoutLeft": "Esquerda",
+    "layoutMenu": "Esquema do guia",
+    "layoutRight": "Direita",
+    "popOutFailed": "Não foi possível abrir o guia numa nova janela"
   },
   "feedbackButton": {
     "ariaLabel": "Dar feedback sobre este plugin",

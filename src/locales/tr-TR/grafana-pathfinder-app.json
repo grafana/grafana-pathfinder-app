@@ -93,7 +93,14 @@
     "showMoreTabs_other": "{{count}} sekme daha göster",
     "switchToTab": "{{title}} sekmesine geç",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "changeLayout": "Düzeni değiştir",
+    "floating": "Kayan",
+    "layoutBottom": "Alt",
+    "layoutLeft": "Sol",
+    "layoutMenu": "Kılavuz düzeni",
+    "layoutRight": "Sağ",
+    "popOutFailed": "Kılavuz yeni pencerede açılamadı"
   },
   "feedbackButton": {
     "ariaLabel": "Bu eklenti hakkında geri bildirim ver",

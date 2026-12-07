@@ -133,8 +133,8 @@ export function HeaderKebab({
       {/* Full screen is hidden when already fullscreen (the FullScreenLayout
           back-arrow handles the inverse). */}
       <Menu.Item
-        label={panelMode === 'sidebar' ? 'Pop out' : 'Dock'}
-        ariaLabel={panelMode === 'sidebar' ? 'Pop out editor' : 'Dock editor'}
+        label={panelMode === 'sidebar' ? 'Floating' : 'Dock'}
+        ariaLabel={panelMode === 'sidebar' ? 'Floating editor' : 'Dock editor'}
         icon={panelMode === 'sidebar' ? undefined : 'corner-down-right-alt'}
         className={panelMode === 'sidebar' ? floatingMenuItemIcon : undefined}
         onClick={handleTogglePanelMode}

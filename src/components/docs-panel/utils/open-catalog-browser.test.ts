@@ -108,7 +108,10 @@ it.each(['', '/grafana'])('navigates the controller document to My learning unde
     expect(window.location.hash).toBe('#my-learning');
     expect(locationService.push).not.toHaveBeenCalled();
     expect(panelModeManager.setModeTransient).toHaveBeenCalledWith('sidebar');
-    expect(getAppEvents().publish).toHaveBeenCalledWith({ type: 'close-extension-sidebar', payload: {} });
+    expect(getAppEvents().publish).toHaveBeenCalledWith({
+      type: 'close-extension-sidebar',
+      payload: { pluginId: 'grafana-pathfinder-app' },
+    });
     expect(getCatalogActivation('org-a:1:2')).toBeNull();
   } finally {
     urlSpy.mockRestore();
@@ -122,6 +125,9 @@ it.each(['sidebar', 'floating', 'fullscreen'] as const)('opens the actual My lea
   openLearningHome({ source: 'content_completion_panel' });
   expect(locationService.push).toHaveBeenCalledWith('/a/grafana-pathfinder-app');
   expect(panelModeManager.setModeTransient).toHaveBeenCalledWith('sidebar');
-  expect(getAppEvents().publish).toHaveBeenCalledWith({ type: 'close-extension-sidebar', payload: {} });
+  expect(getAppEvents().publish).toHaveBeenCalledWith({
+    type: 'close-extension-sidebar',
+    payload: { pluginId: 'grafana-pathfinder-app' },
+  });
   expect(getCatalogActivation('org-a:1:2')).toBeNull();
 });

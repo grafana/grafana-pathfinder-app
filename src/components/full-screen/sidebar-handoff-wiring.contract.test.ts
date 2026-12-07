@@ -95,7 +95,7 @@ describe('full-screen sidebar-handoff and relaunch listener wiring', () => {
     expect(fnBody).toContain("document.addEventListener('pathfinder-panel-mounted', onMounted, { once: true })");
   });
 
-  it('reports the FullScreenExit destination that isExtensionSidebarOwnedByOther actually chose (regression guard)', () => {
+  it('reports the FullScreenExit destination that isExtensionSidebarBlockedByOther actually chose (regression guard)', () => {
     // The exit-analytics destination used to be hardcoded to 'sidebar' before
     // the ownership check ran, so a floating fallback still reported
     // destination: 'sidebar' — wrong telemetry, not just a missed accommodation.
@@ -103,9 +103,7 @@ describe('full-screen sidebar-handoff and relaunch listener wiring', () => {
       /const handleExitToSidebar = useCallback\(\s*async[\s\S]*?\n {4}\},\s*\[panel\]\s*\);/
     )?.[0];
     expect(exitBlock).toBeDefined();
-    expect(exitBlock).toMatch(
-      /const destination = isExtensionSidebarOwnedByOther\(pluginJson\.id\) \? 'floating' : 'sidebar';/
-    );
+    expect(exitBlock).toMatch(/const destination = isExtensionSidebarBlockedByOther\(\) \? 'floating' : 'sidebar';/);
     // The reportAppInteraction call must come after that computation and use
     // the computed variable, not a literal.
     const destinationDeclIndex = exitBlock!.indexOf('const destination =');

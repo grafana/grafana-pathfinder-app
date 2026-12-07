@@ -52,8 +52,8 @@ export function ReaderActionsMenu({
       {showPanelModeActions && (onOpenController || onOpen || onReset) && <Menu.Divider />}
       {showPanelModeActions && (
         <Menu.Item
-          label={panelMode === 'sidebar' ? t('docsPanel.popOut', 'Pop out') : t('docsPanel.dock', 'Dock')}
-          ariaLabel={panelMode === 'sidebar' ? 'Pop out to floating panel' : 'Dock guide'}
+          label={panelMode === 'sidebar' ? t('docsPanel.floating', 'Floating') : t('docsPanel.dock', 'Dock')}
+          ariaLabel={panelMode === 'sidebar' ? t('docsPanel.floating', 'Floating') : 'Dock guide'}
           icon={panelMode === 'sidebar' ? undefined : 'corner-down-right-alt'}
           className={panelMode === 'sidebar' ? floatingMenuItemIcon : undefined}
           onClick={handleTogglePanelMode}

@@ -6,7 +6,7 @@ import { copyTextToClipboard } from '../../lib/clipboard';
 import { testIds } from '../../constants/testIds';
 import type { ReaderPosition } from '../../types/cross-tab.types';
 import { buildPathfinderShareUrl } from '../../utils/pathfinder-search-params';
-import { LayoutButton, PanelFloatingIcon } from '../layout-button';
+import { LayoutButton, LayoutMenuButton, PanelFloatingIcon } from '../layout-button';
 import { getFullScreenStyles } from './full-screen.styles';
 
 export interface FullScreenLayoutProps {
@@ -161,14 +161,22 @@ export function FullScreenLayout({
                 data-testid={testIds.fullScreenMode.copyLinkButton}
               />
             )}
-            {onGoFloating && hasActiveGuide && (
-              <LayoutButton
-                label="Pop out to floating panel"
-                icon={PanelFloatingIcon}
-                onClick={onGoFloating}
-                data-testid={testIds.fullScreenMode.goFloatingButton}
-              />
-            )}
+            <LayoutMenuButton
+              mode="fullscreen"
+              canFloat={Boolean(onGoFloating) && hasActiveGuide}
+              data-testid={testIds.fullScreenMode.layoutMenuButton}
+              fallback={
+                onGoFloating &&
+                hasActiveGuide && (
+                  <LayoutButton
+                    label={t('docsPanel.floating', 'Floating')}
+                    icon={PanelFloatingIcon}
+                    onClick={onGoFloating}
+                    data-testid={testIds.fullScreenMode.goFloatingButton}
+                  />
+                )
+              }
+            />
             {assistant}
           </div>
         </div>

@@ -107,7 +107,14 @@
     "showMoreTabs_other": "Mostrar {{count}} abas a mais",
     "switchToTab": "Alternar para {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Configurações do menu de ajuda clássico"
+    "classicHelpMenuSettings": "Configurações do menu de ajuda clássico",
+    "changeLayout": "Alterar layout",
+    "floating": "Flutuante",
+    "layoutBottom": "Inferior",
+    "layoutLeft": "Esquerda",
+    "layoutMenu": "Layout do guia",
+    "layoutRight": "Direita",
+    "popOutFailed": "Não foi possível abrir o guia em uma nova janela"
   },
   "guideProgress": {
     "label": "Progresso: {{percent}}% completo",

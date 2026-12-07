@@ -21,13 +21,22 @@ afterEach(() => {
 
 it('clears persisted docking after requesting close so reload cannot restore the panel', () => {
   mockPublish.mockImplementation(() => {
-    localStorage.setItem(EXTENSION_SIDEBAR_DOCKED_KEY, 'docked');
+    localStorage.setItem(EXTENSION_SIDEBAR_DOCKED_KEY, JSON.stringify({ pluginId: 'grafana-pathfinder-app' }));
   });
   localStorage.setItem('unrelated', 'keep');
   sidebarState.requestCloseSidebar();
-  expect(mockPublish).toHaveBeenCalledWith(expect.objectContaining({ type: 'close-extension-sidebar' }));
+  expect(mockPublish).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'close-extension-sidebar', payload: { pluginId: 'grafana-pathfinder-app' } })
+  );
   expect(localStorage.getItem(EXTENSION_SIDEBAR_DOCKED_KEY)).toBeNull();
   expect(localStorage.getItem('unrelated')).toBe('keep');
+});
+
+it('keeps another plugin docked beside Pathfinder restorable after closing Pathfinder', () => {
+  const assistant = JSON.stringify({ pluginId: 'grafana-assistant-app' });
+  localStorage.setItem(EXTENSION_SIDEBAR_DOCKED_KEY, assistant);
+  sidebarState.requestCloseSidebar();
+  expect(localStorage.getItem(EXTENSION_SIDEBAR_DOCKED_KEY)).toBe(assistant);
 });
 
 it('still requests close when storage is unavailable', () => {

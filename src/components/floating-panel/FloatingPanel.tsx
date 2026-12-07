@@ -6,7 +6,7 @@ import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
 import { copyTextToClipboard } from '../../lib/clipboard';
 import { buildPathfinderShareUrl } from '../../utils/pathfinder-search-params';
 import { startModalWatch, stopModalWatch } from '../../interactive-engine';
-import { LayoutButton, PanelsTopLeftIcon } from '../layout-button';
+import { LayoutButton, LayoutMenuButton, PanelsTopLeftIcon } from '../layout-button';
 import { getFloatingPanelStyles } from './floating-panel.styles';
 import { useDragResize } from './useDragResize';
 import { useDodgeSession } from './useDodgeSession';
@@ -170,7 +170,14 @@ export function FloatingPanel({
             )}
             {/* As in the floating Assistant, the window's own controls follow a divider after the guide's actions. */}
             {guideUrl && <div className={styles.separator} />}
-            <LayoutButton label="Dock to sidebar" icon={PanelsTopLeftIcon} onClick={handleSwitchToSidebar} />
+            <LayoutMenuButton
+              mode="floating"
+              canFloat
+              onDock={handleSwitchToSidebar}
+              fallback={
+                <LayoutButton label="Dock to sidebar" icon={PanelsTopLeftIcon} onClick={handleSwitchToSidebar} />
+              }
+            />
             {onSwitchToFullScreen && (
               <IconButton
                 name="expand-arrows"

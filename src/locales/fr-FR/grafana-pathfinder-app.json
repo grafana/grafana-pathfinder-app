@@ -110,7 +110,14 @@
     "showMoreTabs_many": "Afficher {{count}} onglets de plus",
     "showMoreTabs_one": "Afficher {{count}} onglet de plus",
     "showMoreTabs_other": "Afficher {{count}} onglets de plus",
-    "switchToTab": "Basculer vers {{title}}"
+    "switchToTab": "Basculer vers {{title}}",
+    "changeLayout": "Changer la disposition",
+    "floating": "Flottant",
+    "layoutBottom": "En bas",
+    "layoutLeft": "À gauche",
+    "layoutMenu": "Disposition du guide",
+    "layoutRight": "À droite",
+    "popOutFailed": "Impossible d'ouvrir le guide dans une nouvelle fenêtre"
   },
   "guideProgress": {
     "label": "",

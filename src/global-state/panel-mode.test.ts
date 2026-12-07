@@ -12,6 +12,14 @@ import { EXTENSION_SIDEBAR_DOCKED_KEY } from '../lib/storage/extension-sidebar';
 import pluginJson from '../plugin.json';
 import { REQUEST_SIDEBAR_HANDOFF_EVENT } from '../lib/event-names';
 import { getPanelSessionId, getPathfinderSurface, reportPathfinderSurface } from '../lib/telemetry/surface';
+import { setExtensionSidebarApi } from '../lib/extension-sidebar-placement';
+
+/** Core's placement members, as a core with `grafana.extensionSidebarPlacements` hands them over. */
+const placementApi = () => ({
+  getPlacement: () => 'right',
+  setPlacement: jest.fn(),
+  subscribeToPlacement: () => () => {},
+});
 
 const publishMock = jest.fn();
 
@@ -87,6 +95,20 @@ describe('panelModeManager', () => {
           dock(pluginJson.id);
           panelModeManager.setMode(mode);
           expect(closePublished()).toBe(true);
+        });
+
+        describe('on a core that docks two plugins at once', () => {
+          beforeEach(() => setExtensionSidebarApi(placementApi()));
+          afterEach(() => setExtensionSidebarApi(undefined));
+
+          it('closes only Pathfinder’s sidebar, even beside another plugin’s', () => {
+            dock('grafana-assistant-app');
+            panelModeManager.setMode(mode);
+            expect(publishMock).toHaveBeenCalledWith({
+              type: 'close-extension-sidebar',
+              payload: { pluginId: pluginJson.id },
+            });
+          });
         });
       });
     });

@@ -2,6 +2,9 @@ jest.mock('../../../utils/openfeature', () => ({ useBooleanFlag: jest.fn(() => t
 
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { setExtensionSidebarApi } from '../../../lib/extension-sidebar-placement';
+import { fakeExtensionSidebarApi } from '../../../test-utils/fake-extension-sidebar-api';
+import { setSidebarPresentation } from '../../../lib/floating-pathfinder/floatingPathfinderStore';
 import { DocsPanelTabBar, type DocsPanelTabBarProps } from './DocsPanelTabBar';
 import { testIds } from '../../../constants/testIds';
 import { publishEditorChromeStatus, resetEditorChromeStatus } from '../../block-editor/editor-chrome-status';
@@ -38,6 +41,8 @@ jest.mock('../../../lib/analytics', () => ({
 
 jest.mock('../../../lib/storage/extension-sidebar', () => ({
   clearExtensionSidebarDocked: jest.fn(),
+  clearPathfinderExtensionSidebarDocked: jest.fn(),
+  isExtensionSidebarOwnedByOther: jest.fn(() => false),
 }));
 
 jest.mock('../../../docs-retrieval', () => ({
@@ -107,6 +112,61 @@ describe('DocsPanelTabBar', () => {
     render(<DocsPanelTabBar {...makeProps()} />);
     expect(screen.queryByRole('button', { name: 'Browse' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Recommendations' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  describe("core's drag handle", () => {
+    const HANDLE = '[data-extension-floating-drag-handle]';
+    afterEach(() => {
+      setExtensionSidebarApi(undefined);
+      setSidebarPresentation('docked');
+    });
+
+    it('is absent on an older core', () => {
+      const { container } = render(<DocsPanelTabBar {...makeProps()} />);
+      expect(container.querySelector(HANDLE)).toBeNull();
+    });
+
+    it('is an empty area of the bar of its own, so no tab or button is inside it', () => {
+      setExtensionSidebarApi(fakeExtensionSidebarApi().api);
+      const { container } = render(<DocsPanelTabBar {...makeProps()} />);
+
+      const handle = container.querySelector(HANDLE);
+      expect(handle?.parentElement).toBe(screen.getByTestId(testIds.docsPanel.tabBar));
+      expect(handle?.childElementCount).toBe(0);
+      for (const button of screen.getAllByRole('button')) {
+        expect(button.closest(HANDLE)).toBeNull();
+      }
+    });
+
+    it('leaves header buttons their clicks, which core would otherwise capture to the handle', () => {
+      setExtensionSidebarApi(fakeExtensionSidebarApi().api);
+      render(<DocsPanelTabBar {...makeProps()} />);
+      // As core's drag does: capture the pointer to the handle under the press, if any.
+      const captured: Element[] = [];
+      const capture = (event: Event) => {
+        const handle = (event.target as Element).closest(HANDLE);
+        if (handle) {
+          captured.push(handle);
+        }
+      };
+      document.addEventListener('pointerdown', capture, true);
+
+      const myLearning = screen.getByRole('button', { name: 'My learning' });
+      fireEvent.pointerDown(myLearning);
+      fireEvent.click(myLearning);
+      document.removeEventListener('pointerdown', capture, true);
+
+      expect(captured).toEqual([]);
+      expect(jest.requireMock('@grafana/runtime').locationService.push).toHaveBeenCalled();
+    });
+
+    it('is a keyboard control while floating, which core moves with the arrow keys', () => {
+      setExtensionSidebarApi(fakeExtensionSidebarApi().api);
+      setSidebarPresentation('floating');
+      render(<DocsPanelTabBar {...makeProps()} />);
+
+      expect(screen.getByRole('button', { name: 'Move guide' })).toHaveAttribute('data-extension-floating-drag-handle');
+    });
   });
 
   it('navigates to the My Learning page when the "My learning" button is clicked', () => {
