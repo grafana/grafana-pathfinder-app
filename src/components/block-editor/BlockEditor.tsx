@@ -955,6 +955,7 @@ function BlockEditorInner({
   const previewProgress = useGuidePreviewProgress(previewProgressKey);
 
   // The rocker fires both onChange and onClick for one press, so the ref dedupes the report.
+  // It advances only on an accepted switch: leaving JSON mode with invalid JSON is refused.
   const reportedViewModeRef = useRef(state.viewMode);
   useEffect(() => {
     reportedViewModeRef.current = state.viewMode;
@@ -962,11 +963,10 @@ function BlockEditorInner({
   const { handleViewModeChange } = jsonMode;
   const handleSetViewMode = useCallback(
     (mode: ViewMode) => {
-      if (mode !== reportedViewModeRef.current) {
+      if (handleViewModeChange(mode) && mode !== reportedViewModeRef.current) {
         reportedViewModeRef.current = mode;
         reportGuideAction('set_view_mode', { viewMode: mode });
       }
-      handleViewModeChange(mode);
     },
     [handleViewModeChange]
   );

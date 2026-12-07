@@ -4,6 +4,12 @@ jest.mock('../../lib/analytics', () => ({
   reportAppInteraction: jest.fn(),
 }));
 
+jest.mock('./BlockJsonEditor', () => ({
+  BlockJsonEditor: ({ jsonText, onJsonChange }: { jsonText: string; onJsonChange: (json: string) => void }) => (
+    <textarea aria-label="Guide JSON" value={jsonText} onChange={(event) => onJsonChange(event.target.value)} />
+  ),
+}));
+
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 
@@ -57,5 +63,29 @@ describe('BlockEditor analytics', () => {
     expect(viewModeReports).toEqual([
       [UserInteraction.BlockEditorGuideAction, { action: 'set_view_mode', view_mode: 'json' }],
     ]);
+  });
+
+  it('does not report a view mode switch that invalid JSON refused, and reports it once the JSON is fixed', () => {
+    render(<BlockEditor />);
+    fireEvent.click(screen.getByTestId(testIds.blockEditor.loadTemplateButton));
+    const press = (name: string) => fireEvent.click(screen.getAllByRole('radio', { name })[0]!);
+    const reportedModes = () =>
+      report.mock.calls
+        .filter(([, properties]) => properties?.action === 'set_view_mode')
+        .map(([, properties]) => properties?.view_mode);
+
+    press('JSON');
+    const textarea = () => screen.getByLabelText('Guide JSON') as HTMLTextAreaElement;
+    const validJson = textarea().value;
+    fireEvent.change(textarea(), { target: { value: '{ not json' } });
+    press('Edit');
+    press('Edit');
+
+    expect(reportedModes()).toEqual(['json']);
+
+    fireEvent.change(textarea(), { target: { value: validJson } });
+    press('Edit');
+
+    expect(reportedModes()).toEqual(['json', 'edit']);
   });
 });

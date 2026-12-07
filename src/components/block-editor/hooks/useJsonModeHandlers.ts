@@ -75,8 +75,8 @@ export interface UseJsonModeHandlersReturn {
   canUndo: boolean;
 
   // Handlers
-  /** Handle view mode changes (edit/preview/json) */
-  handleViewModeChange: (mode: ViewMode) => void;
+  /** Handle view mode changes (edit/preview/json). Returns false when the mode is unchanged or the switch was refused. */
+  handleViewModeChange: (mode: ViewMode) => boolean;
   /** Handle JSON text changes */
   handleJsonChange: (json: string) => void;
   /** Revert JSON to original state */
@@ -141,17 +141,17 @@ export function useJsonModeHandlers(options: UseJsonModeHandlersOptions): UseJso
 
   // Exit JSON mode - validate and apply changes
   const handleExitJsonMode = useCallback(
-    (targetMode: 'edit' | 'preview') => {
+    (targetMode: 'edit' | 'preview'): boolean => {
       if (!jsonModeState) {
         editor.setViewMode(targetMode);
-        return;
+        return true;
       }
 
       const result = validateJsonAgainstSnapshot(jsonModeState.json, jsonModeState.originalJson);
       if (!result.isValid) {
         setJsonValidationErrors(result.errors);
         setIsJsonValid(false);
-        return; // Block switch - inline errors visible
+        return false; // Block switch - inline errors visible
       }
 
       // Regenerate all block IDs (per DT3 - don't pass originalBlockIds)
@@ -163,6 +163,7 @@ export function useJsonModeHandlers(options: UseJsonModeHandlersOptions): UseJso
       setJsonValidationErrors([]);
       setIsJsonValid(true);
       editor.setViewMode(targetMode);
+      return true;
     },
     [editor, jsonModeState]
   );
@@ -208,19 +209,21 @@ export function useJsonModeHandlers(options: UseJsonModeHandlersOptions): UseJso
 
   // Handle view mode changes - coordinate enter/exit
   const handleViewModeChange = useCallback(
-    (newMode: ViewMode) => {
+    (newMode: ViewMode): boolean => {
       const currentMode = editor.state.viewMode;
       if (currentMode === newMode) {
-        return;
+        return false;
       }
 
       if (currentMode === 'json' && newMode !== 'json') {
-        handleExitJsonMode(newMode);
-      } else if (currentMode !== 'json' && newMode === 'json') {
+        return handleExitJsonMode(newMode);
+      }
+      if (currentMode !== 'json' && newMode === 'json') {
         handleEnterJsonMode();
       } else {
         editor.setViewMode(newMode);
       }
+      return true;
     },
     [editor, handleEnterJsonMode, handleExitJsonMode]
   );
