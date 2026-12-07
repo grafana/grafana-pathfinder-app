@@ -19,7 +19,6 @@ import {
   PathfinderPluginConfig,
   DEFAULT_RECOMMENDER_TIMEOUT,
   ONLINE_PACKAGES_BOOT_BUDGET_MS,
-  ALLOWED_RECOMMENDER_DOMAINS,
 } from '../constants';
 import {
   fetchContent,
@@ -40,10 +39,9 @@ import {
   recordRecommenderRequest,
   type RecommenderOutcome,
 } from '../lib/telemetry';
-import { isDevModeEnabledGlobal } from '../utils/dev-mode';
 import { stripContentFile } from '../lib/guide-content-file';
 import { isCurrentUserEditor } from '../lib/author-role';
-import { sanitizeTextForDisplay, parseUrlSafely, sanitizeForLogging } from '../security';
+import { sanitizeTextForDisplay, sanitizeForLogging } from '../security';
 import {
   ContextData,
   DataSource,
@@ -60,6 +58,7 @@ import {
   type OnlinePackageEntry,
   type PackageMatchExpr,
 } from '../lib/package-recommendations-client';
+import { isAllowedRecommenderUrl } from '../utils/recommender-url';
 import { getAutoOpenGuideFeatured } from '../utils/experiments/auto-open-guide/featured';
 import { completionsForRecommend, reportCompletionsAttachment } from './recommend-completions-attachment';
 
@@ -260,44 +259,6 @@ export class ContextService {
     };
   }
 
-  /**
-   * SECURITY: Validate recommender service URL
-   * Ensures the URL is HTTPS and from an approved domain to prevent MITM attacks
-   * In dev mode: Allows HTTP and bypasses domain allowlist for local testing
-   */
-  private static validateRecommenderUrl(url: string): boolean {
-    const parsedUrl = parseUrlSafely(url);
-
-    if (!parsedUrl) {
-      logger.error('Invalid recommender service URL');
-      return false;
-    }
-
-    // Dev mode: Allow any HTTP/HTTPS URL for local testing
-    if (isDevModeEnabledGlobal()) {
-      console.log('Dev mode enabled: Allowing recommender URL', url);
-      return true;
-    }
-
-    // Production: Require HTTPS
-    if (parsedUrl.protocol !== 'https:') {
-      logger.error('Recommender service URL must use HTTPS (dev mode disabled)');
-      return false;
-    }
-
-    // Production: Check if domain is in allowlist (exact match only, no subdomains)
-    const isAllowedDomain = ALLOWED_RECOMMENDER_DOMAINS.some((domain) => {
-      return parsedUrl.hostname === domain;
-    });
-
-    if (!isAllowedDomain) {
-      logger.error('Recommender service domain not in allowlist');
-      return false;
-    }
-
-    return true;
-  }
-
   private static async getExternalRecommendations(
     contextData: ContextData,
     pluginConfig: PathfinderPluginConfig,
@@ -332,7 +293,7 @@ export class ContextService {
     try {
       const configWithDefaults = getConfigWithDefaults(pluginConfig);
 
-      if (!this.validateRecommenderUrl(configWithDefaults.recommenderServiceUrl)) {
+      if (!isAllowedRecommenderUrl(configWithDefaults.recommenderServiceUrl)) {
         return fail('other', 'Recommender service URL failed security validation');
       }
 
