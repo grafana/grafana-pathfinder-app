@@ -85,15 +85,15 @@ Draft saves, publishing, and return authoring usage remain outside this instrume
 
 A spotlight pop-out opens the sidebar without a click, so its events answer three questions: did it open, for which spotlight, and what did the user do next.
 
-| Event                                 | Fires when                                                         | Properties                                                                                    |
-| ------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `pathfinder_docs_panel_interaction`   | The sidebar mounts after a pop-out                                 | `action: 'auto_open'`, `source: 'spotlight_pop_out'`                                          |
-| `pathfinder_spotlight_pop_out_opened` | Straight after, once per pop-out, when the browser marks it seen   | `spotlight_path` (the spotlight's primary page path), `pop_out_version` (its `popOutVersion`) |
-| `pathfinder_open_resource_click`      | The user starts a spotlight guide from the hub (existing behavior) | `interaction_location: 'hub_featured_card'`                                                   |
+| Event                                 | Fires when                                                         | Properties                                                                                                                                                       |
+| ------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pathfinder_docs_panel_interaction`   | The sidebar mounts after a pop-out                                 | `action: 'auto_open'`, `source: 'spotlight_pop_out'`                                                                                                             |
+| `pathfinder_spotlight_pop_out_opened` | Straight after, once per pop-out, when the browser marks it seen   | `spotlight_path` (the spotlight's primary page path), `pop_out_version` (its `popOutVersion`), `cohort_restricted` (true when the spotlight has `popOutCohorts`) |
+| `pathfinder_open_resource_click`      | The user starts a spotlight guide from the hub (existing behavior) | `interaction_location: 'hub_featured_card'`                                                                                                                      |
 
 All three carry the same `pathfinder_session_id`, so join on it to measure pop-out to guide start. `spotlight_path` is a Grafana page path from the published spotlight file, never a user's URL, query string or dashboard UID. Count unique browsers per `spotlight_path` and `pop_out_version` to see the reach of a re-open after the version was raised.
 
-A pop-out that could not open reports nothing to analytics. Two logger warnings reach Faro instead: `Could not load spotlight pop-outs` when the index request fails, and `Spotlight pop-out did not open the sidebar` when the open was requested but the sidebar did not mount within 10 seconds. No event fires for users who were not eligible (sidebar already open, kiosk, hidden tab), so there is no impression count for "would have popped out".
+A pop-out that could not open reports nothing to analytics. Three logger warnings reach Faro instead: `Could not load spotlight pop-outs` when the index request fails, `Could not read cohorts for a spotlight pop-out` when a cohort pop-out's membership lookup fails, and `Spotlight pop-out did not open the sidebar` when the open was requested but the sidebar did not mount within 10 seconds. A user who is simply outside a pop-out's cohorts reports nothing. The cohort names a user belongs to are never sent to analytics. No event fires for users who were not eligible (sidebar already open, kiosk, hidden tab), so there is no impression count for "would have popped out".
 
 The recommender counts index requests under `endpoint="spotlight_pop_outs"` in its request metrics.
 

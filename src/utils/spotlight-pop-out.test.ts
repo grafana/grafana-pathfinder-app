@@ -1,4 +1,4 @@
-const mockUser = { isSignedIn: true };
+const mockUser: { isSignedIn: boolean; email?: string } = { isSignedIn: true, email: 'person@example.com' };
 let mockPath = '/alerting/list';
 let mockLocationChanged: () => void = () => {};
 let mockCanPopOut = true;
@@ -38,6 +38,7 @@ jest.mock('../global-state/sidebar', () => ({
 const mockWarn = jest.fn();
 const mockReportAppInteraction = jest.fn();
 jest.mock('../lib/logging', () => ({ logger: { error: jest.fn(), warn: (...args: unknown[]) => mockWarn(...args) } }));
+jest.mock('../lib/hash.util', () => ({ hashString: jest.fn(async () => 'a'.repeat(64)) }));
 jest.mock('../lib/analytics', () => ({
   reportAppInteraction: (...args: unknown[]) => mockReportAppInteraction(...args),
   UserInteraction: { SpotlightPopOutOpened: 'spotlight_pop_out_opened' },
@@ -59,7 +60,7 @@ function respondWith(body: unknown, ok = true) {
 }
 
 const settle = async () => {
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 12; i++) {
     await Promise.resolve();
   }
 };
@@ -75,6 +76,7 @@ beforeEach(() => {
   localStorage.clear();
   consumeSpotlightHubFocus();
   mockUser.isSignedIn = true;
+  mockUser.email = 'person@example.com';
   mockPath = '/alerting/list';
   mockCanPopOut = true;
   mockDevMode = false;
@@ -88,6 +90,23 @@ afterEach(() => {
 });
 
 describe('parseSpotlightPopOuts', () => {
+  it('reads cohort pop-outs only with a usable audience', () => {
+    expect(
+      parseSpotlightPopOuts({
+        popOuts: [{ id: '/open', paths: ['/open'], version: 1, cohorts: ['ignored'] }],
+        cohortPopOuts: [
+          { id: '/a', paths: ['/a'], version: 1, cohorts: ['new-user', 7, ''] },
+          { id: '/b', paths: ['/b'], version: 1 },
+          { id: '/c', paths: ['/c'], version: 1, cohorts: [] },
+          { id: '/d', paths: ['/d'], version: 1, cohorts: 'new-user' },
+        ],
+      })
+    ).toEqual([
+      { id: '/open', paths: ['/open'], version: 1 },
+      { id: '/a', paths: ['/a'], version: 1, cohorts: ['new-user'] },
+    ]);
+  });
+
   it('keeps well-formed entries and drops the rest', () => {
     expect(
       parseSpotlightPopOuts({
@@ -153,6 +172,7 @@ describe('startSpotlightPopOut', () => {
     expect(mockReportAppInteraction).toHaveBeenCalledWith('spotlight_pop_out_opened', {
       spotlight_path: '/alerting/list',
       pop_out_version: 1,
+      cohort_restricted: false,
     });
 
     mountSidebar();
@@ -345,6 +365,106 @@ describe('startSpotlightPopOut', () => {
     mockPath = '/alerting/list';
     mockLocationChanged();
 
+    expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
+  });
+});
+
+describe('cohort pop-outs', () => {
+  const cohortIndex = {
+    popOuts: [],
+    cohortPopOuts: [{ id: '/alerting/list', paths: ['/alerting/list'], version: 1, cohorts: ['new-user', 'k8s'] }],
+  };
+
+  // Answers the index GET and the cohort POST from one fetch mock.
+  function respond(cohorts: unknown, ok = true) {
+    global.fetch = jest
+      .fn()
+      .mockImplementation(async (url: unknown) =>
+        String(url).endsWith('/api/v1/cohorts')
+          ? { ok, status: ok ? 200 : 503, json: async () => cohorts }
+          : { ok: true, status: 200, json: async () => cohortIndex }
+      );
+  }
+  const cohortCalls = () =>
+    jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/api/v1/cohorts'));
+
+  it('opens for a member of one listed cohort', async () => {
+    respond({ cohorts: ['k8s', 'other'] });
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+
+    expect(cohortCalls()).toHaveLength(1);
+    expect(String(cohortCalls()[0]![0])).toBe('https://recommender.grafana.com/api/v1/cohorts');
+    expect(cohortCalls()[0]![1]).toEqual(
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ email_hash: 'a'.repeat(64) }) })
+    );
+    expect(runOpen()).toBe(true);
+    mountSidebar();
+    expect(localStorage.getItem(markerKey)).toBe('1');
+    expect(mockReportAppInteraction).toHaveBeenCalledWith('spotlight_pop_out_opened', {
+      spotlight_path: '/alerting/list',
+      pop_out_version: 1,
+      cohort_restricted: true,
+    });
+  });
+
+  it('stays closed for a user outside the cohorts, without retrying', async () => {
+    respond({ cohorts: ['other'] });
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+    mockLocationChanged();
+    await settle();
+
+    expect(cohortCalls()).toHaveLength(1);
+    expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
+    expect(localStorage.getItem(markerKey)).toBeNull();
+  });
+
+  it.each([
+    ['the lookup fails', {}, false],
+    ['the answer is malformed', { cohorts: 'new-user' }, true],
+  ])('stays closed when %s, then retries after a delay', async (_name, body, ok) => {
+    jest.useFakeTimers();
+    respond(body, ok);
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+
+    expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
+    expect(mockWarn).toHaveBeenCalledWith('[Pathfinder] Could not read cohorts for a spotlight pop-out');
+
+    respond({ cohorts: ['new-user'] });
+    mockLocationChanged();
+    await settle();
+    expect(cohortCalls()).toHaveLength(0);
+
+    jest.advanceTimersByTime(30_001);
+    mockLocationChanged();
+    await settle();
+    expect(cohortCalls()).toHaveLength(1);
+    expect(mockAttemptAutoOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays closed and sends nothing when the user has no email', async () => {
+    mockUser.email = '';
+    respond({ cohorts: ['new-user'] });
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+
+    expect(cohortCalls()).toHaveLength(0);
+    expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['away from the page', () => (mockPath = '/explore')],
+    ['the version was already seen', () => localStorage.setItem(markerKey, '1')],
+    ['the sidebar cannot pop out', () => (mockCanPopOut = false)],
+  ])('does not look up cohorts when %s', async (_name, arrange) => {
+    arrange();
+    respond({ cohorts: ['new-user'] });
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+
+    expect(cohortCalls()).toHaveLength(0);
     expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
   });
 });

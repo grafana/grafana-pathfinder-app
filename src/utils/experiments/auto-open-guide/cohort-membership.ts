@@ -2,10 +2,10 @@ import { config } from '@grafana/runtime';
 
 import { ALLOWED_RECOMMENDER_DOMAINS, getConfigWithDefaults } from '../../../constants';
 import { getOnboardingIntentContextKey } from '../../../global-state/onboarding-exploring-intent';
-import { hashString } from '../../../lib/hash.util';
 import { isExperimentTelemetryAvailable } from '../../../lib/telemetry/experiments';
 import { isGrafanaCloud } from '../../../lib/telemetry/filtering';
 import pluginJson from '../../../plugin.json';
+import { lookupCohorts } from '../../cohort-lookup';
 import { resolveDevModeOptIn } from '../../dev-mode';
 import { resolveTenantSettings } from '../../resolve-tenant-settings';
 
@@ -55,32 +55,7 @@ export function createCohortMembershipReader(onChange: () => void) {
       ) {
         return;
       }
-      const emailHash = await hashString(email);
-      if (!isCurrent() || signal.aborted) {
-        return;
-      }
-      const endpoint = new URL('api/v1/cohorts', `${base.origin}${base.pathname.replace(/\/$/, '')}/`);
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email_hash: emailHash }),
-        credentials: 'omit',
-        cache: 'no-store',
-        redirect: 'error',
-        signal,
-      });
-      if (!response.ok) {
-        return;
-      }
-      const payload: unknown = await response.json();
-      if (!payload || typeof payload !== 'object' || !('cohorts' in payload)) {
-        return;
-      }
-      const { cohorts } = payload;
-      if (!Array.isArray(cohorts) || !cohorts.every((cohort) => typeof cohort === 'string')) {
-        return;
-      }
-      return new Set(cohorts);
+      return lookupCohorts(base, email, signal, isCurrent);
     };
 
     const aborted = new Promise<undefined>((resolve) =>

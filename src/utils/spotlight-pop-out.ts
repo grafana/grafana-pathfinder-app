@@ -7,6 +7,7 @@ import { logger } from '../lib/logging';
 import { requestSpotlightHubFocus } from '../global-state/spotlight-pop-out';
 import { markSpotlightPopOutSeen, readSpotlightPopOutSeen } from '../lib/storage/spotlight-pop-out';
 import { canPopOutSidebar } from './can-pop-out';
+import { lookupCohorts } from './cohort-lookup';
 import { attemptAutoOpen, getCurrentPath } from './sidebar-auto-open';
 import { isAllowedRecommenderUrl } from './recommender-url';
 
@@ -14,28 +15,45 @@ export interface SpotlightPopOut {
   id: string;
   paths: string[];
   version: number;
+  // Present only on cohort pop-outs: open for members of at least one.
+  cohorts?: string[];
 }
 
 const REFRESH_MS = 15 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 5000;
 const MAX_POP_OUTS = 500;
 const MOUNT_TIMEOUT_MS = 10_000;
+const COHORT_RETRY_MS = 30_000;
+const MAX_COHORTS = 20;
 
 const isPath = (value: unknown): value is string =>
   typeof value === 'string' && value.startsWith('/') && value.length <= 2048;
 
-export function parseSpotlightPopOuts(value: unknown): SpotlightPopOut[] {
-  const popOuts = (value as { popOuts?: unknown } | null)?.popOuts;
-  if (!Array.isArray(popOuts)) {
+const isCohort = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= 100;
+
+function parseEntries(entries: unknown, restricted: boolean): SpotlightPopOut[] {
+  if (!Array.isArray(entries)) {
     return [];
   }
-  return popOuts.slice(0, MAX_POP_OUTS).flatMap((entry) => {
-    const { id, paths, version } = (entry ?? {}) as Record<string, unknown>;
+  return entries.slice(0, MAX_POP_OUTS).flatMap((entry) => {
+    const { id, paths, version, cohorts } = (entry ?? {}) as Record<string, unknown>;
     if (!isPath(id) || !Array.isArray(paths) || !Number.isInteger(version) || (version as number) < 1) {
       return [];
     }
-    return [{ id, paths: paths.filter(isPath).slice(0, 12), version: version as number }];
+    const popOut = { id, paths: paths.filter(isPath).slice(0, 12), version: version as number };
+    if (!restricted) {
+      return [popOut];
+    }
+    // A cohort pop-out without a readable audience is dropped, never opened for everyone.
+    const audience = Array.isArray(cohorts) ? cohorts.filter(isCohort).slice(0, MAX_COHORTS) : [];
+    return audience.length > 0 ? [{ ...popOut, cohorts: audience }] : [];
   });
+}
+
+export function parseSpotlightPopOuts(value: unknown): SpotlightPopOut[] {
+  const index = (value ?? {}) as { popOuts?: unknown; cohortPopOuts?: unknown };
+  return [...parseEntries(index.popOuts, false), ...parseEntries(index.cohortPopOuts, true)];
 }
 
 export function findSpotlightPopOut(popOuts: SpotlightPopOut[], path: string): SpotlightPopOut | undefined {
@@ -64,6 +82,10 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
     return () => {};
   }
   const hostname = window.location.hostname;
+  const email = config.bootData.user.email;
+  let memberships: ReadonlySet<string> | undefined;
+  let cohortLookup: AbortController | undefined;
+  let cohortRetryAfter = 0;
   let stopped = false;
   let popOuts: SpotlightPopOut[] = [];
   let fetchedAt: number | undefined;
@@ -81,6 +103,7 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
         reportAppInteraction(UserInteraction.SpotlightPopOutOpened, {
           spotlight_path: popOut.id,
           pop_out_version: popOut.version,
+          cohort_restricted: popOut.cohorts !== undefined,
         });
       }
     };
@@ -98,6 +121,31 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
 
   const onPopOutPage = (popOut: SpotlightPopOut) =>
     !stopped && findSpotlightPopOut(popOuts, getCurrentPath())?.id === popOut.id && canPopOutSidebar();
+
+  // Identity is sent only here: on a cohort pop-out page this browser has not seen yet.
+  const loadMemberships = () => {
+    if (!email || cohortLookup || Date.now() < cohortRetryAfter) {
+      return;
+    }
+    const controller = new AbortController();
+    cohortLookup = controller;
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    lookupCohorts(new URL(baseUrl), email, controller.signal)
+      .catch(() => undefined)
+      .then((result) => {
+        clearTimeout(timer);
+        cohortLookup = undefined;
+        if (stopped) {
+          return;
+        }
+        memberships = result;
+        cohortRetryAfter = Date.now() + COHORT_RETRY_MS;
+        if (!result) {
+          logger.warn('[Pathfinder] Could not read cohorts for a spotlight pop-out');
+        }
+        check();
+      });
+  };
 
   const check = () => {
     if (stopped || loading) {
@@ -126,6 +174,16 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
     if (!popOut || readSpotlightPopOutSeen(hostname, popOut.id) >= popOut.version || !canPopOutSidebar()) {
       return;
     }
+    if (popOut.cohorts) {
+      if (!memberships) {
+        loadMemberships();
+        return;
+      }
+      const member = memberships;
+      if (!popOut.cohorts.some((cohort) => member.has(cohort))) {
+        return;
+      }
+    }
     cancelOpen();
     cancelOpen = attemptAutoOpen(200, () => {
       if (!onPopOutPage(popOut)) {
@@ -153,6 +211,7 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
     stopped = true;
     cancelOpen();
     cancelMountWait();
+    cohortLookup?.abort();
     unlisten();
     document.removeEventListener('visibilitychange', check);
   };
