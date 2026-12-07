@@ -61,6 +61,22 @@ function getStyles(theme: GrafanaTheme2) {
       '& > svg:first-of-type': { color: accent },
       '&:hover': { background: colorManipulator.alpha(accent, 0.32) },
     },
+    // Mirrors Grafana's active ToolbarButton, so Learn reads as toggled alongside Help.
+    '&[aria-expanded="true"]': {
+      color: theme.colors.text.primary,
+      background: theme.colors.secondary.main,
+      borderColor: theme.colors.border.weak,
+      '&::before': {
+        content: '""',
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: 0,
+        height: 2,
+        borderRadius: theme.shape.radius.default,
+        backgroundImage: theme.colors.gradients.brandHorizontal,
+      },
+    },
     '&:focus-visible': { outline: `2px solid ${theme.colors.primary.main}`, outlineOffset: 1 },
     '& [data-sparkle]': {
       display: 'none',
@@ -106,6 +122,12 @@ export function showLearnButton(
       const value = String(attention);
       if (button.dataset.attention !== value) {
         button.dataset.attention = value;
+      }
+    },
+    setActive: (active) => {
+      const value = String(active);
+      if (button.getAttribute('aria-expanded') !== value) {
+        button.setAttribute('aria-expanded', value);
       }
     },
     remove: () => {

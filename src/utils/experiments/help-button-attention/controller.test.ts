@@ -83,6 +83,9 @@ function setup(variant: Variant = 'learn', { enrolled = false, attentionDismisse
       setAttention: (attention) => {
         element.dataset.attention = String(attention);
       },
+      setActive: (active) => {
+        element.setAttribute('aria-expanded', String(active));
+      },
       remove: () => element.remove(),
     };
   });
@@ -335,6 +338,22 @@ it('removes the hint immediately when another route opens Pathfinder', async () 
   runtime.setOpen(true);
   expect(runtime.removeTooltip).toHaveBeenCalledTimes(1);
   expect(runtime.reportClick).not.toHaveBeenCalled();
+});
+
+it('marks Learn as toggled while Help reports the panel open', async () => {
+  const help = addButton();
+  setup('learn');
+  await frame();
+  await frame();
+  expect(learnButton()?.getAttribute('aria-expanded')).toBe('false');
+  help.setAttribute('aria-expanded', 'true');
+  await frame();
+  await frame();
+  expect(learnButton()?.getAttribute('aria-expanded')).toBe('true');
+  help.setAttribute('aria-expanded', 'false');
+  await frame();
+  await frame();
+  expect(learnButton()?.getAttribute('aria-expanded')).toBe('false');
 });
 
 it('removes the Learn button on stop', async () => {

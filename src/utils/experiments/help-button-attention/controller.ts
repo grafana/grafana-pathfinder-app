@@ -5,6 +5,7 @@ export type HelpToolbarTarget = 'help' | 'learn';
 export interface LearnButton {
   element: HTMLButtonElement;
   setAttention: (attention: boolean) => void;
+  setActive: (active: boolean) => void;
   remove: () => void;
 }
 
@@ -178,6 +179,7 @@ export function observeHelpButton(options: Options): () => void {
       }
       const attention = !options.isAttentionDismissed();
       learn.setAttention(attention);
+      learn.setActive(button.getAttribute('aria-expanded') === 'true');
       if (state.variant === 'learn_hint' && attention && !options.isTooltipDismissed() && !removeTooltip) {
         removeTooltip = options.showTooltip(
           learn.element,

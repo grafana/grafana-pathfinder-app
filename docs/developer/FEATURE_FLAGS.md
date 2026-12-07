@@ -567,7 +567,8 @@ Enrollment also re-stamps the Faro session `experiments` attribute, because `ini
 
 Object flag, default `{ "variant": "excluded" }`. `control` leaves the toolbar unchanged.
 `learn` inserts a separate **Learn** button (lightbulb and label; Grafana's theme-aware orange while it
-seeks attention, then styled like a neutral toolbar button)
+seeks attention, then styled like a neutral toolbar button, with Grafana's active highlight and
+underline and `aria-expanded="true"` while the panel is open)
 immediately before the unchanged question-mark Help button; it opens the interactive learning panel
 with open source `help_button_learn`. Until its attention ends, the Learn button shows three small
 twinkling sparkles (static for reduced motion, hidden in forced colors). `learn_hint` adds the
