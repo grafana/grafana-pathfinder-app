@@ -24,6 +24,14 @@ describe('ImportMarkdownModal', () => {
     expect(importButton()).toBeDisabled();
   });
 
+  it('says why nothing imports when the text is only front matter', () => {
+    renderModal();
+
+    typeMarkdown('---\ntitle: x\n---\n');
+    expect(importButton()).toBeDisabled();
+    expect(screen.getByText('Only front matter was found, and front matter is not imported.')).toBeInTheDocument();
+  });
+
   it('imports clean CommonMark straight away, one block per heading', () => {
     const { onImport, onClose } = renderModal();
 

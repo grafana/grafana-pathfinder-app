@@ -40,7 +40,9 @@ const ISSUE_MESSAGES: Record<MarkdownImportIssueKind, string> = {
 
 const ISSUE_ORDER = Object.keys(ISSUE_MESSAGES) as MarkdownImportIssueKind[];
 
-const FRONTMATTER = /^(---|\+\+\+)[ \t]*\n[\s\S]*?\n\1[ \t]*(?:\n|$)/;
+// `---` is also a thematic break, so the block only counts as front matter when
+// its first line is a YAML `key:` or TOML `key =` entry.
+const FRONTMATTER = /^(---|\+\+\+)[ \t]*\n[ \t]*[\w"'-][\w"' .-]*[ \t]*[:=][\s\S]*?\n\1[ \t]*(?:\n|$)/;
 const SHORTCODE = /\{\{[<%][\s\S]*?[%>]\}\}/;
 const FOOTNOTE = /\[\^[^\]\s]+\]/;
 
@@ -75,12 +77,14 @@ function splitAtHeadings(tokens: LexToken[]): string[] {
       current.push(token);
     }
   }
+  // Keep leading spaces: they can be an indented code block.
   return chunks
     .map((chunk) =>
       chunk
         .map((t) => t.raw)
         .join('')
-        .trim()
+        .replace(/^(?:[ \t]*\n)+/, '')
+        .trimEnd()
     )
     .filter((content) => content.length > 0);
 }

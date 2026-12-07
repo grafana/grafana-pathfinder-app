@@ -112,9 +112,11 @@ export function ImportMarkdownModal({ isOpen, onImport, onClose }: ImportMarkdow
               data-testid={testIds.blockEditor.importMarkdownInput}
             />
             <div className={styles.hint}>
-              {blockCount === 0
-                ? 'Each heading starts a new markdown block. Blocks are added after your existing content.'
-                : `${blockCount} markdown block${blockCount === 1 ? '' : 's'} will be added after your existing content.`}
+              {blockCount > 0
+                ? `${blockCount} markdown block${blockCount === 1 ? '' : 's'} will be added after your existing content.`
+                : result.issues.some((issue) => issue.kind === 'frontmatter')
+                  ? 'Only front matter was found, and front matter is not imported.'
+                  : 'Each heading starts a new markdown block. Blocks are added after your existing content.'}
             </div>
             {fileError && <Alert title={fileError} severity="error" />}
             <input

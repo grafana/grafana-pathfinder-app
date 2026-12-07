@@ -47,6 +47,18 @@ describe('convertMarkdownToBlocks', () => {
     expect(convertMarkdownToBlocks('---\n\nText').issues).toEqual([]);
   });
 
+  it('keeps a section between two thematic breaks', () => {
+    const result = convertMarkdownToBlocks('---\nIntro text\n---\n\nMore');
+    expect(result.issues).toEqual([]);
+    expect(result.blocks.map((block) => block.content).join('\n')).toContain('Intro text');
+  });
+
+  it('keeps the indent of an indented code block at the start of a block', () => {
+    expect(convertMarkdownToBlocks('\n\n    code line\n\nText').blocks).toEqual([
+      { type: 'markdown', content: '    code line\n\nText' },
+    ]);
+  });
+
   it('reports block and inline HTML', () => {
     expect(kinds('<div class="x">hi</div>')).toEqual(['html']);
     expect(kinds('Press <kbd>Enter</kbd> now.')).toEqual(['html']);
