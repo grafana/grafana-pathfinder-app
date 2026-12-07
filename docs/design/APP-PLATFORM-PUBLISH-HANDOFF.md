@@ -208,7 +208,7 @@ The default should be `draft` unless the user explicitly asks to publish. Client
 
 ## Validation requirements
 
-The MCP service must validate before returning `status: "ready"`. If validation fails, it should return `status: "invalid"` and omit the App Platform write payload or mark it unusable.
+The MCP service must validate before returning `status: "ready"`. If validation fails, it should return `status: "invalid"` and omit the App Platform write payload or mark it unusable. While quality hints are open, a session-mode call returns `status: "review"` (nothing saved) until each hint is fixed or listed in `keep`.
 
 The Grafana-authorized client may also validate defensively before writing, but the MCP service is the primary authoring validation boundary.
 

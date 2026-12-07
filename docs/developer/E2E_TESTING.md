@@ -217,7 +217,7 @@ Connection steps allow 240 seconds for provisioning. Command steps allow 270 sec
 
 Missing Coda or insufficient permissions produce unmet prerequisites. Mandatory steps fail and stop the guide under the existing result contract. Optional command steps can skip only through an available product Skip control, with explicit completion afterward.
 
-Connection steps with `credentials: [{ "tool": "gcx" }]` fail as unmet prerequisites in this first implementation. The runner does not mint credentials, paste tokens, or click Continue without gcx. Challenge blocks remain unsupported.
+Connection steps with legacy `credentials: [{ "tool": "gcx" }]` metadata run like any other connection step: the product ignores the field, and the step completes on connect. Challenge blocks remain unsupported.
 
 Run the browser fixtures without Coda or Grafana authentication:
 
@@ -844,6 +844,8 @@ Per-chain service-account isolation mirrors how `--clean` resets the local docke
 
 Pool-manager stack routing is used when pool manager config is present for any cloud dependency chain that is classified as `possibly_mutating`, `mutating`, or `unknown`, or whose target host has no matching `--cloud-instance-admin-token`. Read-only chains with a matching admin token keep using the faster shared-stack service-account path; read-only chains without one route through the pool manager rather than being skipped.
 
+The E2E side-effect classifier treats guided highlight steps as clicks. A Save target is `mutating`; an ambiguous target is `possibly_mutating`. Highlights outside guided blocks remain `readonly`.
+
 ### Mutations on named testing stacks
 
 Named targets remain readonly by default. An admin token is authentication, not mutation authorization. For a dedicated testing stack only, pass both exact-host bindings:
@@ -880,7 +882,7 @@ Pool-backed run behavior:
 
 - A configured but unreachable pool manager fails the run during setup with a pool-manager request error. The runner does not silently fall back to a shared cloud stack for unsafe chains.
 - `--cloud-stack-max-wait-seconds` is sent to the manager as the maximum lease wait budget. If the budget expires, the manager should return an error such as `no_capacity` or a timeout-specific code; the affected chain is reported as failed.
-- Each successful lease is retired with `POST /v1/leases/{leaseId}/retire` during teardown. If the runner crashes before teardown, the pool manager recovers the orphaned lease through its TTL-based expiry, currently one hour.
+- Each successful lease is retired with `POST /v1/leases/{leaseId}/retire` during teardown. The retire request includes `sideEffectLevel` for the full resolved guide chain only if every guide passed. A non-passing outcome or missing guide classification counts as `unknown`, not `readonly`. The lease request does not include this classification. If the runner crashes before teardown, the pool manager recovers the orphaned lease through its TTL-based expiry, currently one hour.
 - When pool capacity is exhausted, CI should treat the result as infrastructure capacity exhaustion, not content drift. Operators should increase hot-pool capacity, free stuck leases, or retry after capacity recovers.
 
 ### Known gaps and follow-up

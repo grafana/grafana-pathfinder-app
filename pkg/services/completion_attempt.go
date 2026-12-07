@@ -78,6 +78,9 @@ func MergeAttemptUpdate(stored *StoredCompletionRecord, incoming CompletionRecor
 	spec["pathId"] = incoming.PathID
 	spec["userLogin"] = incoming.UserLogin
 	spec["userDisplayName"] = incoming.UserDisplayName
+	if incoming.UserEmailHash != "" {
+		spec["userEmailHash"] = incoming.UserEmailHash
+	}
 	spec["platform"] = incoming.Platform
 	if incoming.CompletionPercent >= 100 {
 		spec["completedAt"] = incoming.CompletedAt

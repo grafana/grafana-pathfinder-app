@@ -5,7 +5,7 @@ description: Orchestrate the pre-release flow for grafana-pathfinder-app — bum
 
 # Release prep
 
-Pre-release orchestrator. Handles the safe, reversible parts of cutting a release (version bump, changelog, validation) and stops short of the irreversible step (tag push) so the user reviews everything before the GitHub release workflow fires.
+Pre-release orchestrator. Handles the safe, reversible parts of cutting a release (version bump, changelog, validation) and stops short of the irreversible step (tag push) so the user reviews everything before the tag fixes which commit the version is built from.
 
 This skill pairs with `.cursor/skills/changelog/SKILL.md`, which drafts the actual CHANGELOG entry. `release-prep` is the wrapper that runs `changelog` plus the surrounding validation.
 
@@ -182,13 +182,13 @@ When the `changelog` skill is invoked from `release-prep`, override its Phase 3 
 
    To cut the release, run:
 
-     git tag -a v<version> -m "Release v<version>"
+     git tag -a v<version> <merge commit> -m "Release v<version>"
      git push origin v<version>
 
-   The `release.yml` workflow triggers on `v*` tag push and creates the GitHub release.
+   Then dispatch Plugins - CD once, with the tag in "Use workflow from" and environment=prod.
    ```
 
-   The release-prep commit must already be merged before tagging, so the tag points at an upstream-known SHA. Then push the tag. Confirm this order with the user if they're unfamiliar.
+   The release-prep commit must already be merged before tagging, and the tag must name that merge commit, not whatever `main` points at later. Pushing the tag runs nothing; the single tag dispatch is the only build of the version. Confirm this order with the user if they're unfamiliar.
 
 ## Reuses
 
@@ -200,7 +200,7 @@ When the `changelog` skill is invoked from `release-prep`, override its Phase 3 
 ## Integration
 
 - Invoked manually by the maintainer before each release.
-- Pairs with `release.yml` GitHub workflow (which fires on `v*` tag push) — the skill ends where the workflow begins.
+- Pairs with the `publish.yml` workflow, which only builds a bare version from its `v*` tag and refuses to build a tag twice — the skill ends where that dispatch begins.
 - Pairs with `/changelog` — release-prep calls it as a sub-step.
 
 ## Abort conditions
@@ -273,8 +273,8 @@ Ready to release v2.11.0.
 
 To cut the release after the release-prep PR is merged, run:
 
-  git tag -a v2.11.0 -m "Release v2.11.0"
+  git tag -a v2.11.0 <merge commit> -m "Release v2.11.0"
   git push origin v2.11.0
 
-The `release.yml` workflow triggers on `v*` tag push and creates the GitHub release.
+Then dispatch Plugins - CD once, with the tag in "Use workflow from" and environment=prod.
 ```

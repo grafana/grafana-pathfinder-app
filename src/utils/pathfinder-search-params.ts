@@ -1,4 +1,5 @@
 import type { ControllerPairingLaunch } from '../lib/pairing-manager';
+import { parseBcp47Tag } from '../lib/guide-language';
 import { parseKioskName } from '../lib/kiosk-attribution';
 
 /**
@@ -25,6 +26,8 @@ import { parseKioskName } from '../lib/kiosk-attribution';
 export const PATHFINDER_PARAMS = [
   'doc',
   'type',
+  'readerLesson',
+  'readerTrack',
   'source',
   'page',
   'kiosk_session',
@@ -35,6 +38,7 @@ export const PATHFINDER_PARAMS = [
   'controllerTrack',
   'pathfinderKiosk',
   'kioskRulesUrl',
+  'guideLang',
 ] as const;
 export type PathfinderParam = (typeof PATHFINDER_PARAMS)[number];
 
@@ -71,6 +75,8 @@ export interface DeepLinkParams {
   doc?: string;
   /** Tab kind override (`?type=`). Strict whitelist; unknowns drop to undefined. */
   type?: PathfinderDeepLinkType;
+  readerLesson?: string;
+  readerTrack?: string;
   /** Free-form analytics attribution from `?source=`. */
   source?: string;
   /** Pre-doc redirect target from `?page=`. */
@@ -85,10 +91,22 @@ export interface DeepLinkParams {
   controllerTrack?: string;
   pathfinderKiosk?: boolean;
   kioskRulesUrl?: string;
+  /** Canonical BCP 47 tag from `?guideLang=`, the one-open language hint. Invalid or overlong values drop to undefined. */
+  guideLang?: string;
 }
 
 const ALLOWED_TYPES: ReadonlySet<PathfinderDeepLinkType> = new Set(['learning-journey', 'docs', 'interactive']);
 const ALLOWED_PANEL_MODES: ReadonlySet<PathfinderDeepLinkPanelMode> = new Set(['sidebar', 'floating', 'fullscreen']);
+
+// BCP 47 asks for tags up to at least 35 characters, and parseBcp47Tag allows any number of variants.
+const MAX_GUIDE_LANG_LENGTH = 35;
+
+function parseGuideLangHint(raw: string | null): string | undefined {
+  if (raw === null || raw.length > MAX_GUIDE_LANG_LENGTH) {
+    return undefined;
+  }
+  return parseBcp47Tag(raw) ?? undefined;
+}
 
 export function parsePathfinderDeepLink(search: string): DeepLinkParams {
   const params = new URLSearchParams(search);
@@ -103,6 +121,8 @@ export function parsePathfinderDeepLink(search: string): DeepLinkParams {
   return {
     doc: params.get('doc') ?? undefined,
     type,
+    readerLesson: params.get('readerLesson') || undefined,
+    readerTrack: params.get('readerTrack') || undefined,
     source: params.get('source') ?? undefined,
     page: params.get('page') ?? undefined,
     kioskSession: params.get('kiosk_session') ?? undefined,
@@ -113,6 +133,7 @@ export function parsePathfinderDeepLink(search: string): DeepLinkParams {
     controllerTrack: params.get('controllerTrack') || undefined,
     pathfinderKiosk: params.get('pathfinderKiosk') === '1',
     kioskRulesUrl: params.get('kioskRulesUrl')?.trim() || undefined,
+    guideLang: parseGuideLangHint(params.get('guideLang')),
   };
 }
 
@@ -163,6 +184,8 @@ export interface ShareLinkOpts {
    * milestone toolbar even when `findDocPage`'s URL classification can't tell.
    */
   guideType?: 'learning-journey' | 'docs';
+  lessonUrl?: string;
+  trackId?: string;
   /** Surface to request via `?panelMode=`. Omit to leave the param off. */
   panelMode?: PathfinderDeepLinkPanelMode;
   /** Analytics attribution via `?source=`. Omit to leave the param off. */
@@ -184,6 +207,16 @@ export interface ShareLinkOpts {
 export function buildPathfinderShareUrl(opts: ShareLinkOpts): string {
   const url = opts.base ? new URL(opts.base.toString()) : new URL(window.location.href);
   url.searchParams.set('doc', opts.doc);
+  if (opts.lessonUrl) {
+    url.searchParams.set('readerLesson', opts.lessonUrl);
+  } else {
+    url.searchParams.delete('readerLesson');
+  }
+  if (opts.lessonUrl && opts.trackId) {
+    url.searchParams.set('readerTrack', opts.trackId);
+  } else {
+    url.searchParams.delete('readerTrack');
+  }
   if (opts.panelMode) {
     url.searchParams.set('panelMode', opts.panelMode);
   }

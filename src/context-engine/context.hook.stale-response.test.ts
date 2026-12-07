@@ -1,3 +1,5 @@
+jest.mock('@openfeature/react-sdk', () => require('../test-utils/openfeature-mock').createReactSdkMock());
+
 import { act, renderHook } from '@testing-library/react';
 import type { ContextData, Recommendation } from '../types/context.types';
 

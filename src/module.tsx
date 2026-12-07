@@ -6,6 +6,7 @@ import { reportAppInteraction, UserInteraction } from './lib/analytics';
 import { toAnalyticsValue } from './lib/analytics-values';
 import { logger } from './lib/logging';
 import { retryChunkImport } from './lib/retry-chunk-import';
+import { isPlayPublicCatalogHost } from './lib/play-public-catalog';
 import { createTranslatedComponent } from './components/App/TranslatedComponent';
 import { ensurePluginTranslations } from './lib/plugin-translations';
 import pluginJson from './plugin.json';
@@ -15,7 +16,7 @@ import { initializeConfiguredSurfaces } from './utils/configured-bootstrap';
 // guide index), which would land in module.js. createCompositeResolver is
 // deferred behind a dynamic import below for the same reason.
 import { setPackageResolverFactory } from './docs-retrieval/content-fetcher/package-resolver-registry';
-import { PANEL_MODE_CHANGE_EVENT } from './lib/event-names';
+import { PANEL_MODE_CHANGE_EVENT, COMPANION_GUIDE_CHANGE_EVENT } from './lib/event-names';
 import { linkInterceptionState } from './global-state/link-interception';
 import { sidebarState } from 'global-state/sidebar';
 import { panelModeManager } from './global-state/panel-mode';
@@ -227,6 +228,9 @@ plugin.init = function () {
   }
 
   setPackageResolverFactory(async () => {
+    if (isPlayPublicCatalogHost() && !window.__pathfinderPluginConfig) {
+      return (await import('./package-engine/composite-resolver')).createPublicCatalogResolver();
+    }
     const config = await waitForPathfinderPluginConfig();
     return (await import('./package-engine/composite-resolver')).createCompositeResolver(config);
   });
@@ -335,6 +339,11 @@ plugin.init = function () {
           featureFlagEnabled: getAutoOpenFeatureFlag(),
           pluginConfig: config,
         });
+        retryChunkImport(() => import('./utils/spotlight-pop-out'))
+          .then(({ startSpotlightPopOut }) => {
+            window.addEventListener('pagehide', startSpotlightPopOut(config), { once: true });
+          })
+          .catch((error: unknown) => logger.exception(error, { source: 'Spotlight pop-out init' }));
       },
     }
   ).catch((error) => logger.error('[Pathfinder] Failed to initialize configured surfaces', { error }));
@@ -373,6 +382,12 @@ plugin.init = function () {
   if (panelModeManager.getMode() === 'floating') {
     mountFloatingPanel();
   }
+
+  document.addEventListener(COMPANION_GUIDE_CHANGE_EVENT, ((event: CustomEvent<{ open: boolean }>) => {
+    if (event.detail.open) {
+      mountFloatingPanel();
+    }
+  }) as EventListener);
 
   document.addEventListener(PANEL_MODE_CHANGE_EVENT, ((e: CustomEvent<{ mode: string }>) => {
     if (e.detail.mode === 'floating') {

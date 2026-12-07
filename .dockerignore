@@ -1,6 +1,7 @@
 # Dockerfile.cli only needs the CLI source tree and the bits it imports
 # from src/types, src/validation, src/lib/guide-stats, src/lib/guide-translation,
-# src/lib/hash.util.ts and src/lib/guide-version.ts.
+# src/lib/hash.util.ts, src/lib/guide-version.ts, src/lib/dom/selector-detector.ts,
+# src/lib/guide-language.ts and src/lib/guide-content-file.ts.
 # Everything else bloats the build context and triggers cache busts on
 # unrelated changes.
 
@@ -37,6 +38,9 @@ src/lib
 !src/lib/guide-version.ts
 !src/lib/guide-translation
 !src/lib/hash.util.ts
+!src/lib/dom/selector-detector.ts
+!src/lib/guide-language.ts
+!src/lib/guide-content-file.ts
 src/locales
 src/img
 src/test-utils
@@ -62,6 +66,6 @@ webpack.config.ts
 
 # Keep:
 # - package.json, package-lock.json, tsconfig.cli.json
-# - src/cli, src/types, src/validation, src/lib/assert-exhaustive.ts, src/lib/guide-stats, src/lib/guide-translation, src/lib/hash.util.ts, src/lib/guide-version.ts
+# - src/cli, src/types, src/validation, src/lib/assert-exhaustive.ts, src/lib/guide-stats, src/lib/guide-translation, src/lib/hash.util.ts, src/lib/guide-version.ts, src/lib/dom/selector-detector.ts, src/lib/guide-language.ts, src/lib/guide-content-file.ts
 # - scripts/cli-build-utils.js, scripts/docker-entrypoint.sh
 # - Dockerfile.cli

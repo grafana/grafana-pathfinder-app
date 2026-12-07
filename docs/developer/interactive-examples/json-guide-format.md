@@ -203,7 +203,7 @@ A single interactive step with "Show me" and "Do it" buttons.
 | Field             | Type     | Required | Default             | Description                                                        |
 | ----------------- | -------- | -------- | ------------------- | ------------------------------------------------------------------ |
 | `action`          | string   | ✅       | —                   | Action type (see below)                                            |
-| `reftarget`       | string   | ✅\*     | —                   | CSS selector or button text (\*optional for `noop` actions)        |
+| `reftarget`       | string   | ✅\*     | —                   | Selector, or button text (English only) (\*optional for `noop`)    |
 | `content`         | string   | ✅       | —                   | Markdown description shown to user                                 |
 | `targetvalue`     | string   | ❌       | —                   | Value for `formfill` actions (supports regex, see below)           |
 | `targetstate`     | string   | ❌       | —                   | Desired end state for a toggle target (see below)                  |
@@ -226,12 +226,14 @@ A single interactive step with "Show me" and "Do it" buttons.
 | Action      | Description                    | `reftarget`             | `targetvalue`                          | `targetstate` |
 | ----------- | ------------------------------ | ----------------------- | -------------------------------------- | ------------- |
 | `highlight` | Highlight an element           | CSS selector            | —                                      | ✅            |
-| `button`    | Click a button                 | Button text or selector | —                                      | ✅            |
+| `button`    | Click a button                 | Selector or button text | —                                      | ✅            |
 | `formfill`  | Enter text in input            | CSS selector            | Text to enter                          | —             |
 | `navigate`  | Navigate to URL                | URL path                | —                                      | —             |
 | `hover`     | Hover over element             | CSS selector            | —                                      | —             |
 | `noop`      | Informational step (no action) | Optional                | —                                      | —             |
 | `popout`    | Dock or undock the docs panel  | —                       | `"floating"` or `"sidebar"` (required) | —             |
+
+**Choosing a `reftarget`:** prefer a `grafana:` selector path, then a `data-testid`, then a structural or ARIA `role` selector. Button text, `:contains()` and `:text()` match only the English Grafana UI, so they break for anyone who runs Grafana in another language. They still work in an English-only guide, but a guide that ships a translation must not use them ([I18N.md §7.1](../../design/I18N.md#71-translation-sidecar-i18nlocalejson)). See [selectors-reference.md](./selectors-reference.md#selector-strategy) for the full order.
 
 **Toggle targets — `targetstate`:**
 
@@ -1069,29 +1071,11 @@ A button that provisions a sandbox VM (via Coda) and opens a terminal panel insi
 | `vmTemplate`  | string | `""` (→ `vm-aws`)   | VM template to provision                                  |
 | `vmApp`       | string | `""`                | App name for `vm-aws-sample-app`                          |
 | `vmScenario`  | string | `""`                | Scenario ID for `vm-aws-alloy-scenario` (may contain `/`) |
-| `credentials` | array  | omitted             | Also install a Grafana credential for the `gcx` CLI       |
+| `credentials` | array  | omitted             | Legacy; accepted for backward compatibility and ignored   |
 
-Inside a section the block gates on sequential position (`isEligibleForChecking`), which is a behavior change: a published guide with a `terminal-connect` step after any other step now shows "Complete previous step" where it previously offered the connect button unconditionally. The gate hides the whole action area, including the `gcx` controls below. The block takes no `requirements` or `skippable`, so position is its only gate and a blocked step offers no skip: the learner has to complete the step before it.
+Inside a section the block gates on sequential position (`isEligibleForChecking`), which is a behavior change: a published guide with a `terminal-connect` step after any other step now shows "Complete previous step" where it previously offered the connect button unconditionally. The block takes no `requirements` or `skippable`, so position is its only gate and a blocked step offers no skip: the learner has to complete the step before it.
 
-With `credentials: [{ "tool": "gcx" }]` the step also gives the VM a credential, so the `gcx` CLI that ships in every sandbox
-image can talk to this Grafana as the learner:
-
-```json
-{
-  "type": "terminal-connect",
-  "content": "Connect a sandbox and set up `gcx`:",
-  "buttonText": "Connect and set up gcx",
-  "vmTemplate": "vm-aws",
-  "credentials": [{ "tool": "gcx" }]
-}
-```
-
-Minting the token needs `serviceaccounts:create`, which is an admin permission by default while sandbox
-sessions are open to editors — so the step offers a pasted service account token as well, and that is the
-path most learners take. A refusal never blocks the guide: the terminal is connected either way, so the
-step offers "Continue without gcx" and later `is-terminal-active` steps still run.
-
-> Backend saves require the credentials schema in [grafana-pathfinder-backend#92](https://github.com/grafana/grafana-pathfinder-backend/pull/92). Deploy it before releasing the frontend. Replace the old `gcx: true` flag in bundled or local guides with the list shown above. Only the tool name belongs in guide JSON; never include a token.
+Published guides may still carry `credentials: [{ "tool": "gcx" }]` from the retired gcx setup. The schema still accepts the field, and the block editor preserves it on save, but nothing reads it: the step renders as an ordinary `terminal-connect` step and completes when the terminal connects. It installs no credential and offers no token prompt. Leave it out of new guides.
 
 See [`CODA.md`](../CODA.md) for the full VM template catalog and lifecycle details.
 
@@ -1307,7 +1291,7 @@ does — see [Actions a guided step accepts](#actions-a-guided-step-accepts).
 | Field             | Type     | Required | Default             | Description                                                                                                                            |
 | ----------------- | -------- | -------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `action`          | string   | ✅       | —                   | Action type: `highlight`, `button`, `formfill`, `navigate`, `hover`, `noop`, `popout`. `guided` blocks exclude `navigate` and `popout` |
-| `reftarget`       | string   | ✅\*     | —                   | CSS selector or button text (\*optional for `noop`)                                                                                    |
+| `reftarget`       | string   | ✅\*     | —                   | Selector, or button text (English only) (\*optional for `noop`)                                                                        |
 | `targetvalue`     | string   | ❌       | —                   | Value for `formfill` actions (supports regex patterns)                                                                                 |
 | `requirements`    | string[] | ❌       | —                   | Requirements for this specific step                                                                                                    |
 | `tooltip`         | string   | ❌       | —                   | Tooltip shown during multistep execution                                                                                               |

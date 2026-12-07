@@ -23,6 +23,11 @@
  * `resolveReadOnlyInput`. On a successful finalize the server deletes the
  * session — the token is single-use through here. A failed delete logs but
  * does not fail the response: the sliding session TTL is the safety net.
+ *
+ * While quality hints are open, a session-mode call returns `status: "review"`
+ * with the undecided hints and leaves the session in place. A hint is decided
+ * by fixing it or by a `keep` entry with a reason; kept decisions are echoed
+ * back as `keptHints` on the ready response and never enter the guide.
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -33,6 +38,20 @@ import { withManifestAuthor } from '../../utils/manifest-author';
 import { runValidate } from '../../commands/validate';
 import { renderMachineJson } from '../../utils/output';
 import { placeholderSelectorWarnings } from '../../utils/warnings';
+import { getVerifiedSelectors } from '../../utils/step-index/cache';
+import {
+  expandKeptHints,
+  hintKey,
+  KeptHintSchema,
+  MAX_KEEPS,
+  mergeKeptHints,
+  validKeptHints,
+  withFingerprint,
+  withoutFingerprint,
+  type IgnoredKeep,
+  type KeptHint,
+} from '../lib/kept-hints';
+import { currentQualityHints, KindSchema, type GuideKind, type QualityHints } from '../lib/quality-hints';
 import { projectManifestForCrd } from '../lib/crd-manifest';
 import { PLUGIN_VIEWER_BASE } from '../lib/constants';
 import { tokenLogPrefix } from '../lib/session-token';
@@ -41,7 +60,7 @@ import { stripAuthorNotes } from '../../../types/author-notes';
 import type { JsonBlock, JsonGuide } from '../../../types/json-guide.types';
 import type { AuthoringSessionStore } from '../lib/session-store';
 import { readOnly } from './annotations';
-import { resolveReadOnlyInput } from './read-input';
+import { ignoredParams, resolveReadOnlyInput } from './read-input';
 import { textResult, withToolErrorEnvelope, type ToolResult } from './result';
 import { ArtifactInputBase, SessionTokenBase } from './two-mode-input';
 
@@ -49,6 +68,8 @@ const APP_PLATFORM_API_VERSION = 'pathfinderbackend.ext.grafana.app/v1alpha1';
 const APP_PLATFORM_KIND = 'InteractiveGuide';
 const APP_PLATFORM_RESOURCE = 'interactiveguides';
 const NAMESPACE_PLACEHOLDER = '{namespace}';
+const REVIEW_MESSAGE =
+  'Quality hints are open. Fix each listed hint with pathfinder_manage_block, or pass `keep: [{ code, blockId, reason }]` for each one you deliberately keep (`blockId` is required for a hint that shows one and omitted for one that shows none), then call pathfinder_finalize_for_app_platform again. Calling again without either returns this review. Nothing was saved and the session is still open.';
 
 const ArtifactSchema = ArtifactInputBase.describe(
   'STATELESS MODE. Pass an in-flight artifact directly. Pass EITHER `artifact` OR `sessionToken`, not both.'
@@ -67,7 +88,7 @@ export function registerFinalizeTool(
     'pathfinder_finalize_for_app_platform',
     {
       description:
-        'Use this tool when the user wants to publish a finished Pathfinder guide to Grafana. Validates the artifact, then returns the App Platform write payload (resource, path templates, viewer link) and a localExport fallback. The MCP does not perform the write — the controlling agent (e.g. Grafana Assistant) does. Pass `artifact` for stateless mode or `sessionToken` for session mode; the session is deleted on a successful finalize.',
+        'Use this tool when the user wants to publish a finished Pathfinder guide to Grafana. Validates the artifact, then returns the App Platform write payload (resource, path templates, viewer link) and a localExport fallback. The MCP does not perform the write — the controlling agent (e.g. Grafana Assistant) does. Pass `artifact` for stateless mode or `sessionToken` for session mode; the session is deleted on a successful finalize. In session mode, open `qualityHints` return `status: "review"` with nothing saved until each is fixed or listed in `keep` with a reason. Session mode checks the kind declared at pathfinder_create_package; `kind` applies only to stateless mode. Hints never fail validation or an edit, but session-mode finalize needs each open hint fixed or listed in `keep: [{ code, blockId, reason }]`; each `keep` names the `blockId` the hint shows (omit it only for a guide-wide hint with none), so one reason covers every instance of that code in that block; a `keep` that matches no open hint, or that omits a `blockId` the hint has, is not applied and comes back in `ignoredKeep` (with a `message` naming the blockIds to pass).',
       annotations: readOnly('Finalize Pathfinder artifact'),
       inputSchema: {
         artifact: ArtifactSchema,
@@ -78,11 +99,28 @@ export function registerFinalizeTool(
           .describe(
             'Resource status. Defaults to draft; clients should only set published after explicit user confirmation.'
           ),
+        kind: KindSchema,
+        keep: z
+          .array(KeptHintSchema)
+          .max(MAX_KEEPS)
+          .optional()
+          .describe(
+            'SESSION MODE only. Hints you deliberately keep, each with the hint `code`, its `blockId` as shown on the hint (required for a block hint, omit it only for a guide hint) and a short `reason`.'
+          ),
       },
     },
-    async ({ artifact, sessionToken, status }) =>
+    async ({ artifact, sessionToken, status, kind, keep }) =>
       withToolErrorEnvelope(typeof sessionToken === 'string' ? sessionToken : undefined, 'finalize', () =>
-        finalizeImpl({ artifact, sessionToken, status, sessionStore, mcpSessionId, identityFromEnvironment })
+        finalizeImpl({
+          artifact,
+          sessionToken,
+          status,
+          kind,
+          keep,
+          sessionStore,
+          mcpSessionId,
+          identityFromEnvironment,
+        })
       )
   );
 }
@@ -91,16 +129,24 @@ async function finalizeImpl(args: {
   artifact?: { content: Record<string, unknown>; manifest?: Record<string, unknown> };
   sessionToken?: string;
   status: 'draft' | 'published';
+  kind?: GuideKind;
+  keep?: KeptHint[];
   sessionStore: AuthoringSessionStore;
   mcpSessionId: string | undefined;
   identityFromEnvironment?: boolean;
 }): Promise<ToolResult> {
-  const { artifact, sessionToken, status, sessionStore, mcpSessionId, identityFromEnvironment } = args;
+  const { artifact, sessionToken, status, kind, keep, sessionStore, mcpSessionId, identityFromEnvironment } = args;
   const resolved = await resolveReadOnlyInput(sessionStore, { artifact, sessionToken }, mcpSessionId);
   if (!resolved.ok) {
     return resolved.response;
   }
   const content = resolved.content;
+
+  // Prune before validation can return, so a finalize that sees an edit always drops the keeps it voided.
+  const validKept = validKeptHints(content, resolved.sessionKeptHints);
+  if (resolved.sessionToken !== undefined && validKept.length !== (resolved.sessionKeptHints?.length ?? 0)) {
+    await sessionStore.recordKeptHints(resolved.sessionToken, validKept);
+  }
 
   const validation = runValidate({
     content,
@@ -121,6 +167,49 @@ async function finalizeImpl(args: {
       }),
       true
     );
+  }
+
+  const qualityHints = currentQualityHints(
+    content,
+    resolved.sessionToken ? resolved.sessionKind : kind,
+    getVerifiedSelectors(),
+    resolved.sessionToken !== undefined
+  );
+
+  let keptHints: KeptHint[] = [];
+  let ignoredKeep: IgnoredKeep[] = [];
+  if (resolved.sessionToken !== undefined && !qualityHints && keep?.length) {
+    ignoredKeep = expandKeptHints({ guide: [], blocks: [] }, keep).ignored;
+  }
+  if (resolved.sessionToken !== undefined && qualityHints) {
+    const openHints = [...qualityHints.guide, ...qualityHints.blocks];
+    const open = new Set(openHints.map(hintKey));
+    const expanded = expandKeptHints(qualityHints, keep ?? []);
+    ignoredKeep = expanded.ignored;
+    // A keep holds only while the block it judged is unchanged; an edited block must be re-asserted.
+    const stored = mergeKeptHints(
+      validKept,
+      expanded.decisions.map((decision) => withFingerprint(content, decision))
+    );
+    const decisions = stored.filter((kept) => open.has(hintKey(kept)));
+    const decided = new Set(decisions.map(hintKey));
+    if (decided.size < open.size) {
+      await sessionStore.recordKeptHints(resolved.sessionToken, stored);
+      const undecided: QualityHints = {
+        guide: qualityHints.guide.filter((hint) => !decided.has(hintKey(hint))),
+        blocks: qualityHints.blocks.filter((hint) => !decided.has(hintKey(hint))),
+      };
+      return textResult(
+        renderMachineJson({
+          status: 'review',
+          message: REVIEW_MESSAGE,
+          qualityHints: undecided,
+          ...ignoredParams({ sessionToken: resolved.sessionToken, kind }),
+          ...(ignoredKeep.length > 0 ? { ignoredKeep } : {}),
+        })
+      );
+    }
+    keptHints = decisions.map(withoutFingerprint);
   }
 
   // Filled after validation, so missing metadata can never make a guide invalid.
@@ -162,6 +251,10 @@ async function finalizeImpl(args: {
       errors: [],
       warnings: placeholderSelectorWarnings(content.blocks),
     },
+    ...(qualityHints && resolved.sessionToken === undefined ? { qualityHints } : {}),
+    ...(keptHints.length > 0 ? { keptHints } : {}),
+    ...ignoredParams({ sessionToken: resolved.sessionToken, kind, keep }),
+    ...(ignoredKeep.length > 0 ? { ignoredKeep } : {}),
     appPlatform: {
       apiVersion: APP_PLATFORM_API_VERSION,
       kind: APP_PLATFORM_KIND,

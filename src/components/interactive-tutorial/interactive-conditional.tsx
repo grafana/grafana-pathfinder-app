@@ -32,7 +32,6 @@ import { isValidRequirement } from '../../types/requirements.types';
 import { InteractiveSection } from './interactive-section';
 import { subscribeProgressEvent } from '../../global-state/progress-events';
 import { logger } from '../../lib/logging';
-import { shouldNumberSectionChild } from './section-numbering';
 
 export interface InteractiveConditionalProps {
   id?: string;
@@ -50,18 +49,6 @@ export interface InteractiveConditionalProps {
 
 function conditionsKeyNeedsDomWatch(conditionsKey: string): boolean {
   return conditionsKey.includes('exists-reftarget');
-}
-
-function markPlainNumberingChild(child: React.ReactNode): React.ReactNode {
-  if (
-    !React.isValidElement<{ className?: string }>(child) ||
-    (typeof child.type !== 'string' && shouldNumberSectionChild(child))
-  ) {
-    return child;
-  }
-
-  const className = [child.props.className, 'section-numbering-plain'].filter(Boolean).join(' ');
-  return React.cloneElement(child, { className });
 }
 
 function hasRenderableNode(node: React.ReactNode): boolean {
@@ -633,8 +620,6 @@ export function InteractiveConditional({
     );
   }
 
-  const alignedChildren = renderedChildren.map(markPlainNumberingChild);
-
   return (
     <div
       ref={conditionalWrapperRef}
@@ -646,7 +631,7 @@ export function InteractiveConditional({
       data-section-numbering-retained={isRetainedNumberingState ? 'true' : undefined}
     >
       <ConditionalExecutionContext.Provider value={reportExecution}>
-        {alignedChildren}
+        {renderedChildren}
       </ConditionalExecutionContext.Provider>
     </div>
   );

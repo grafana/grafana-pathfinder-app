@@ -181,7 +181,7 @@ The split is mechanical; the exit criterion above belongs to P1b.
   - `pathfinder_create_package`, `pathfinder_manage_block`, `pathfinder_manage_guide`.
   - `pathfinder_inspect`, `pathfinder_validate`.
   - `pathfinder_finalize_for_app_platform` — returns the handoff structure defined in [`APP-PLATFORM-PUBLISH-HANDOFF.md`](./APP-PLATFORM-PUBLISH-HANDOFF.md), including the `localExport` fallback.
-- `pathfinder_manage_block` and `pathfinder_manage_guide` are intentionally permissive — the CLI-named operation and opaque opts are forwarded; the CLI command function is the sole content validator.
+- `pathfinder_manage_block` and `pathfinder_manage_guide` are intentionally permissive — each CLI-named operation (an `operations` list for `manage_block`) and its opaque opts are forwarded; the CLI command function is the sole content validator.
 - CLI-backed parameters for create, tree/guide mutations, inspect, and schema are carried in opaque `opts` bags discovered through `pathfinder_help`; transport and MCP-only orchestration remain top-level.
 - Failure-mode coverage: validation failure, finalization failure, schema mismatch, transport-level failures (stdio pipe closed, HTTP 5xx).
 - Documentation pass for the new tools (developer docs + agent context update in `AGENTS.md`).

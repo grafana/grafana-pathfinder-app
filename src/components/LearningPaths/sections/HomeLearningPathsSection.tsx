@@ -87,6 +87,7 @@ export function HomeLearningPathsSection({
         path={entry.path}
         guides={entry.guides}
         progress={entry.percent}
+        completion={entry.completion}
         isCompleted={false}
         assignment={entry.assignment}
         onContinue={() => onView(entry)}

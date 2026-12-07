@@ -342,9 +342,12 @@ Remove a block by ID. Validates the package after removal.
 ```
 pathfinder-cli remove-block <dir> <id>
   --cascade                           Also remove all child blocks (required for non-empty containers)
+  --prune-translations                Also delete the removed blocks' entries from every i18n/<tag>.json
 ```
 
 Without `--cascade`, the command fails if the block is a container with children. This prevents accidental loss of content authored inside a container.
+
+In a package with translation sidecars, a successful removal lists the sidecar entries it orphaned (`i18n/ja.json: blocks.setup`, and `blocks.<id>.steps.<step>` for steps), including those of cascaded children. `--prune-translations` deletes them. Without it the sidecars are not touched. The MCP `pathfinder_manage_block` tool does not expose the flag.
 
 **Output on success (leaf block):**
 
@@ -417,6 +420,8 @@ Added markdown block (id: markdown-1) to section "intro" in my-guide/
   Position: blocks[0].blocks[0]
   Package valid: yes
 ```
+
+In a guide that ships a translation sidecar (`i18n/*.json`), `add-block` and `add-step` use the `stamp-ids` rule instead ([CLI_TOOLS.md](../developer/CLI_TOOLS.md#stamp-ids-command)): a new block whose type is in the projection table gets the smallest free `<type>-<n>`, a new step gets `<block-id>-step-<k>`, and every other id-less translatable block and step in the guide is stamped in the same write. The output reports the new id. Stamping an untouched step resets its saved progress once.
 
 Auto-assigned IDs are durable — they survive across CLI sessions, MCP reconnects, and conversation restarts. Any future `edit-block` or `remove-block` call can use them without re-inspection. The guide file is the source of truth; there is no separate ID mapping to maintain or lose.
 

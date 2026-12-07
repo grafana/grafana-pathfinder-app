@@ -4,6 +4,7 @@ import { resolveWithRetry } from '../../lib/dom/selector-retry';
 import { usePathfinderPluginConfig } from '../../hooks';
 import React, {
   useState,
+  useId,
   useCallback,
   useMemo,
   useEffect,
@@ -13,7 +14,7 @@ import React, {
   useContext,
   useSyncExternalStore,
 } from 'react';
-import { Button } from '@grafana/ui';
+import { Button, Icon } from '@grafana/ui';
 
 import { useInteractiveElements, outcomeFromLoopExit, type LoopExitReason } from '../../interactive-engine';
 import { useStepChecker, stripTabLocalRequirements } from '../../requirements-manager';
@@ -73,6 +74,12 @@ export const STEP_TYPE_LOOKUP: ReadonlyMap<React.ComponentType<any>, StepTypeSch
   [DatasourceCheckStep, DATASOURCE_CHECK_STEP_SCHEMA],
 ]);
 
+/** True when a progress-cleared event covers the whole guide at `ownKey` (not one section). */
+function isGuideWideClear(event: Event, ownKey: string): boolean {
+  const { contentKey, sectionId } = (event as CustomEvent<{ contentKey?: string; sectionId?: string }>).detail ?? {};
+  return sectionId === undefined && (!contentKey || contentKey === '*' || contentKey.replace(/\/+$/, '') === ownKey);
+}
+
 /** Resolve the schema for a child element, or `undefined` if the child
  *  is not a tracked step type (markdown / media / wrapper). */
 function isInlineConditional(child: React.ReactNode): boolean {
@@ -107,7 +114,7 @@ import type { InteractiveSectionProps, RecoveryHint, StepInfo } from '../../type
 import type { InteractiveElementData } from '../../types/interactive.types';
 import { isInteractiveActionType } from '../../lib/interactive-action';
 import { testIds } from '../../constants/testIds';
-import { getContentKey } from './get-content-key';
+import { useGuideContentKeyResolver } from '../../global-state/guide-content-key-context';
 import { GuideContentKeyContext } from './guide-content-key-context';
 import { GuideAnalyticsIdentityContext } from './guide-analytics-identity-context';
 import { reportSectionRecoveryEvent } from './hooks/section-recovery-analytics';
@@ -127,17 +134,11 @@ import { useSectionRecovery, type SectionRecoveryEvent } from './hooks/use-secti
 import { deriveSectionRecoveryPlan, type SectionRecoveryPlan } from '../../recovery/section-recovery-plan';
 import { isSectionRecoveryEnabled } from '../../utils/section-recovery-enablement';
 import { useSectionScroll } from './hooks/use-section-scroll';
+import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import {
-  evictSectionCache,
-  markStepCompleted,
-  markStepsCompleted,
-  reconcileSection,
   refreshAndNotifyGuideProgress,
   refreshGuidePercentageOnLoad,
   sectionHasChangeCompletion,
-  resetSection as resetSectionStore,
-  getSectionSkippedSteps,
-  resetSteps,
   useSectionCompletion,
 } from '../../global-state/completion-store';
 import { dispatchProgress, type ProgressOrigin } from '../../global-state/progress-events';
@@ -258,13 +259,14 @@ export function InteractiveSection({
   // Content key resolved via shared utility to ensure persist/restore consistency
 
   const resolveOwnerContentKey = useContext(GuideContentKeyContext);
+  const getContentKey = useGuideContentKeyResolver();
 
   // Detect if we're in preview mode (block editor preview)
   // Preview mode uses a special URL pattern: block-editor://preview/{guide-id}
   const isPreviewMode = useMemo(() => {
     const contentKey = resolveOwnerContentKey?.() ?? getContentKey();
     return contentKey.indexOf('devtools') > -1 || contentKey.startsWith('block-editor://preview/');
-  }, [resolveOwnerContentKey]);
+  }, [getContentKey, resolveOwnerContentKey]);
 
   // Use ref for cancellation to avoid closure issues
   const isCancelledRef = useRef(false);
@@ -315,11 +317,11 @@ export function InteractiveSection({
     if (setGuideSectionVisibility(contentKey, sectionId, progressVisibility)) {
       refreshAndNotifyGuideProgress(contentKey);
     }
-  }, [resolveOwnerContentKey, sectionId, whenRequirementsUnmet, progressVisibility]);
+  }, [resolveOwnerContentKey, sectionId, whenRequirementsUnmet, progressVisibility, getContentKey]);
   useEffect(() => {
     const contentKey = resolveOwnerContentKey?.() ?? getContentKey();
     return () => forgetGuideSectionVisibility(contentKey, sectionId);
-  }, [resolveOwnerContentKey, sectionId]);
+  }, [getContentKey, resolveOwnerContentKey, sectionId]);
 
   // Create cancellation handler
   const handleSectionCancel = useCallback(() => {
@@ -466,6 +468,15 @@ export function InteractiveSection({
   // Authoritative completion set for this section — live snapshot from
   // the canonical store. `currentStepIndex` is the cursor derivation
   // (first non-completed step in `stepComponents` order).
+  const {
+    evictSectionCache,
+    markStepCompleted,
+    markStepsCompleted,
+    reconcileSection,
+    resetSection: resetSectionStore,
+    getSectionSkippedSteps,
+    resetSteps,
+  } = useScopedCompletionStore();
   const completedSteps = useSectionCompletion(sectionId);
 
   // Roster reconciliation (MF-2): drop any stored step IDs that no
@@ -483,7 +494,7 @@ export function InteractiveSection({
       return;
     }
     reconcileSection(sectionId, roster);
-  }, [isPreviewMode, sectionId, stepComponents, activeChildren.conditional]);
+  }, [isPreviewMode, sectionId, stepComponents, activeChildren.conditional, reconcileSection]);
 
   // Preview-mode sandbox (#842 Bug 3): the store's in-memory cache is
   // module-scope and would otherwise survive an unmount/remount cycle
@@ -498,7 +509,7 @@ export function InteractiveSection({
     return () => {
       evictSectionCache(sectionId);
     };
-  }, [isPreviewMode, sectionId]);
+  }, [evictSectionCache, isPreviewMode, sectionId]);
   const currentStepIndex = useMemo(
     () =>
       computeCursor(
@@ -513,6 +524,9 @@ export function InteractiveSection({
   // Calculate base completion (steps completed) - needed for completion logic
   // Noop steps are always considered complete (they're informational only)
   const nonNoopSteps = stepComponents.filter((s) => s.targetAction !== 'noop');
+
+  const sectionBodyId = useId();
+  const sectionTitleId = useId();
 
   // Swap "Interactive section" → "Steps" when the title is the default
   // fallback and no child step is interactive. Author-set titles pass through.
@@ -544,23 +558,17 @@ export function InteractiveSection({
     return () => {
       active = false;
     };
-  }, [sectionId, hasSectionObjectives, isPreviewMode, resetTrigger]);
+  }, [sectionId, hasSectionObjectives, isPreviewMode, resetTrigger, getContentKey]);
   useEffect(() => {
     const handleCleared = (event: Event) => {
-      const { contentKey, sectionId: clearedSection } =
-        (event as CustomEvent<{ contentKey?: string; sectionId?: string }>).detail ?? {};
-      const ownKey = (resolveOwnerContentKey?.() ?? getContentKey()).replace(/\/+$/, '');
-      if (
-        clearedSection === undefined &&
-        (!contentKey || contentKey === '*' || contentKey.replace(/\/+$/, '') === ownKey)
-      ) {
+      if (isGuideWideClear(event, (resolveOwnerContentKey?.() ?? getContentKey()).replace(/\/+$/, ''))) {
         setObservedObjectives(false);
         setRestoredObjectives(false);
       }
     };
     window.addEventListener(StorageEvents.InteractiveProgressCleared, handleCleared);
     return () => window.removeEventListener(StorageEvents.InteractiveProgressCleared, handleCleared);
-  }, [resolveOwnerContentKey]);
+  }, [getContentKey, resolveOwnerContentKey]);
   const objectiveId = JSON.stringify([getContentKey(), sectionId, 'section-objectives']);
   const objectiveRegistration = {
     id: objectiveId,
@@ -677,7 +685,10 @@ export function InteractiveSection({
   // understands why steps appear inactive — useful when they've scrolled past
   // the top alignment banner.
   const isAlignmentPaused = useIsAlignmentPaused();
-  const skippedSteps = useMemo(() => getSectionSkippedSteps(sectionId, completedSteps), [sectionId, completedSteps]);
+  const skippedSteps = useMemo(
+    () => getSectionSkippedSteps(sectionId, completedSteps),
+    [getSectionSkippedSteps, sectionId, completedSteps]
+  );
   const reached = previousSectionsDone || isRunning || [...completedSteps].some((stepId) => !skippedSteps.has(stepId));
   const recoveryPlan = useMemo(
     () =>
@@ -734,7 +745,7 @@ export function InteractiveSection({
         markStepsCompleted(allStepIds, sectionId, 'objectives', objectivesOrigin);
       }
     }
-  }, [isCompletedByObjectives, stepComponents, sectionId, completedSteps, objectivesOrigin]);
+  }, [isCompletedByObjectives, stepComponents, sectionId, completedSteps, objectivesOrigin, markStepsCompleted]);
 
   const { config: pluginConfig } = usePathfinderPluginConfig();
 
@@ -749,6 +760,18 @@ export function InteractiveSection({
     autoCollapse,
     disableAutoCollapse: pluginConfig.disableAutoCollapse,
   });
+
+  // A guide reset leaves this section mounted, so drop the ack and collapse state held in memory.
+  useEffect(() => {
+    const handleCleared = (event: Event) => {
+      if (isGuideWideClear(event, (resolveOwnerContentKey?.() ?? getContentKey()).replace(/\/+$/, ''))) {
+        dispatch({ type: 'CLEAR_ACK' });
+        resetCollapse();
+      }
+    };
+    window.addEventListener(StorageEvents.InteractiveProgressCleared, handleCleared);
+    return () => window.removeEventListener(StorageEvents.InteractiveProgressCleared, handleCleared);
+  }, [getContentKey, resolveOwnerContentKey, resetCollapse]);
 
   // Track if we've emitted the guide-level completion event for this section
   const hasEmittedGuideCompletionRef = useRef(false);
@@ -768,7 +791,7 @@ export function InteractiveSection({
         sectionDoneStorage.clear(getContentKey(), sectionId);
       }
     }
-  }, [isCompleted, isPreviewMode, sectionId, restoredObjectives]);
+  }, [isCompleted, isPreviewMode, sectionId, restoredObjectives, getContentKey]);
 
   // Trigger reactive checks when section completion status changes.
   // The `gateAnalysis.isAllPassive` branch lets sections with zero
@@ -833,6 +856,7 @@ export function InteractiveSection({
     gateAnalysis.isAllPassive,
     resolveOwnerContentKey,
     hasSectionObjectives,
+    getContentKey,
   ]);
 
   // PRE-COMPUTE eligibility for ALL steps once (React best practice)
@@ -888,7 +912,7 @@ export function InteractiveSection({
         setCurrentlyExecutingStep(null);
       }
     },
-    [completedSteps, onComplete, sectionId, stepComponents]
+    [completedSteps, markStepCompleted, onComplete, sectionId, stepComponents]
   );
 
   /**
@@ -926,7 +950,7 @@ export function InteractiveSection({
       setRestoredObjectives(false);
       setResetTrigger((prev) => prev + 1);
     },
-    [clearStepAcknowledgement, currentlyExecutingStep, sectionId, stepComponents]
+    [clearStepAcknowledgement, currentlyExecutingStep, resetSteps, sectionId, stepComponents]
   );
 
   // Execute a single step (shared between individual and sequence execution)
@@ -1443,22 +1467,25 @@ export function InteractiveSection({
     disabled,
     isRunning,
     stepComponents,
-    sectionId,
-    executeStep,
-    executeInteractiveAction,
-    handleStepComplete,
-    completionCoordinator,
-    startSectionBlocking,
-    stopSectionBlocking,
-    title,
-    handleSectionCancel,
+    beginProgrammaticScroll,
     currentStepIndex,
     controllerRequirements,
     hasRecoveryPlan,
     checkRecovery,
+    sectionId,
+    title,
+    startSectionBlocking,
+    handleSectionCancel,
+    resetSectionStore,
     checkRequirementsFromData,
+    handleStepComplete,
+    stopSectionBlocking,
+    completionCoordinator,
     scrollToStep,
-    beginProgrammaticScroll,
+    getContentKey,
+    executeStep,
+    executeInteractiveAction,
+    markStepCompleted,
     endProgrammaticScroll,
   ]);
 
@@ -1466,8 +1493,10 @@ export function InteractiveSection({
    * Handle complete section reset
    * Clears all completion state and resets all steps to initial state
    */
+  const resetDisabled =
+    disabled || isRunning || currentlyExecutingStep !== null || recovery.restoring || isCompletedByObjectives;
   const handleResetSection = useCallback(() => {
-    if (disabled || isRunning) {
+    if (resetDisabled) {
       return;
     }
 
@@ -1539,7 +1568,16 @@ export function InteractiveSection({
         }, 100);
       }, 200);
     });
-  }, [disabled, isRunning, stepComponents, resetCollapse, clearAckAndCollapseStorage, sectionId, isPreviewMode]);
+  }, [
+    resetDisabled,
+    stepComponents,
+    resetCollapse,
+    clearAckAndCollapseStorage,
+    sectionId,
+    isPreviewMode,
+    resetSectionStore,
+    getContentKey,
+  ]);
 
   /**
    * Mark the section as acknowledged (issue #842).
@@ -1683,6 +1721,7 @@ export function InteractiveSection({
   // Computed once per render so the catch-all action button's `title`
   // and label IIFEs share a single result instead of recomputing.
   const resumeInfo = getResumeInfo();
+  const waitingForSectionObjectives = stepsCompleted && gatesOnObjectives && !isCompletedByObjectives;
 
   useEffect(() => {
     if (!requirementsHideContent) {
@@ -1699,6 +1738,21 @@ export function InteractiveSection({
   if (requirementsHideContent && whenRequirementsUnmet === 'hide') {
     return null;
   }
+
+  const canToggleSection = !requirementsHideContent && (isCollapsed || isCompleted || isPreviewMode);
+  const SectionHeader = canToggleSection ? 'button' : 'div';
+  const headerToggleProps = canToggleSection
+    ? {
+        type: 'button' as const,
+        onClick: toggleCollapse,
+        ...(displayTitle.trim()
+          ? { 'aria-labelledby': sectionTitleId }
+          : { 'aria-label': isCollapsed ? 'Expand section' : 'Collapse section' }),
+        'aria-expanded': !isCollapsed,
+        'aria-controls': sectionBodyId,
+        'data-testid': testIds.interactive.sectionToggle(sectionId),
+      }
+    : undefined;
 
   return (
     <div
@@ -1718,35 +1772,33 @@ export function InteractiveSection({
         }
       }}
     >
-      <div className={`interactive-section-header${isCollapsed ? ' collapsed' : ''}`}>
-        {/* Show collapse toggle when completed OR when in preview mode (for guide authors) */}
-        {!requirementsHideContent && (isCompleted || isPreviewMode) && (
-          <button
-            className="interactive-section-toggle-button"
-            onClick={toggleCollapse}
-            type="button"
-            title={isCollapsed ? 'Expand section' : 'Collapse section'}
-            aria-label={isCollapsed ? 'Expand section' : 'Collapse section'}
-            data-testid={testIds.interactive.sectionToggle(sectionId)}
-          >
-            <span className="interactive-section-toggle-icon">{isCollapsed ? '▶' : '▼'}</span>
-          </button>
-        )}
-        <div className="interactive-section-title-container">
-          <span className="interactive-section-title">{displayTitle}</span>
-          {isCompleted && <span className="interactive-section-checkmark">✓</span>}
-        </div>
+      <SectionHeader
+        className={
+          canToggleSection ? 'interactive-section-header journey-collapse-trigger' : 'interactive-section-header'
+        }
+        {...headerToggleProps}
+      >
+        <span className="interactive-section-title-container">
+          <span id={sectionTitleId} className="interactive-section-title">
+            {displayTitle}
+          </span>
+          {!requirementsHideContent && !isCollapsed && description && (
+            <span className="interactive-section-description">{description}</span>
+          )}
+        </span>
+        {isCompleted && <Icon name="check" className="interactive-section-checkmark" aria-hidden />}
         {hints && (
           <span className="interactive-section-hint" title={hints}>
-            ⓘ
+            <Icon name="info-circle" aria-hidden />
           </span>
         )}
-      </div>
+        {canToggleSection && (
+          <Icon name={isCollapsed ? 'angle-down' : 'angle-up'} className="journey-collapse-icon" aria-hidden />
+        )}
+      </SectionHeader>
 
       {!requirementsHideContent && (
-        <>
-          {!isCollapsed && description && <div className="interactive-section-description">{description}</div>}
-
+        <div className="interactive-section-body" id={sectionBodyId} hidden={isCollapsed}>
           {/* Section requirements status banner */}
           {!isCollapsed && requirements && !sectionRequirementsStatus.passed && (
             <div
@@ -1754,21 +1806,23 @@ export function InteractiveSection({
               data-testid={testIds.interactive.sectionRequirementsBanner(sectionId)}
             >
               <div className="interactive-section-requirements-content">
-                <span className="interactive-section-requirements-icon">🔒</span>
+                <span className="interactive-notice-icon" aria-hidden="true">
+                  <Icon name="lock" size="md" />
+                </span>
                 <span className="interactive-section-requirements-message">
                   {sectionRequirementsStatus.explanation || 'Requirements not yet met'}
                 </span>
               </div>
               {sectionRequirementsStatus.canFix && (
                 <div className="interactive-step-requirement-buttons">
-                  <button
-                    type="button"
-                    className="interactive-requirement-retry-btn"
+                  <Button
+                    size="sm"
+                    variant="secondary"
                     data-testid={testIds.interactive.requirementFixButton(sectionId)}
                     onClick={fixSectionRequirements}
                   >
                     Fix this
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
@@ -1776,6 +1830,9 @@ export function InteractiveSection({
 
           {!isCollapsed && recovery.paused && (
             <div className="interactive-section-recovery">
+              <span className="interactive-notice-icon" aria-hidden="true">
+                <Icon name="info-circle" size="md" />
+              </span>
               <span role="status" className="interactive-section-recovery-label">
                 {recovery.restoring ? 'Restoring…' : 'Let’s get you back on track'}
               </span>
@@ -1796,6 +1853,9 @@ export function InteractiveSection({
           steps are inactive. */}
           {!isCollapsed && isAlignmentPaused && alignmentStartingLocation && (
             <div className="interactive-section-alignment-banner" data-testid={testIds.alignmentPrompt.sectionHint}>
+              <span className="interactive-notice-icon" aria-hidden="true">
+                <Icon name="info-circle" size="md" />
+              </span>
               <span className="interactive-section-alignment-message">
                 Steps are paused.{' '}
                 <button
@@ -1815,26 +1875,14 @@ export function InteractiveSection({
             </div>
           )}
 
-          <ol className="interactive-section-content" hidden={isCollapsed}>
+          <ol className="interactive-section-content">
             <SectionBranchContext.Provider value={branchContext}>
               {wrapSectionChildrenForNumbering(enhancedChildren)}
             </SectionBranchContext.Provider>
           </ol>
 
-          <div className={`interactive-section-actions${isCollapsed ? ' collapsed' : ''}`}>
-            {isCollapsed ? (
-              <Button
-                onClick={handleResetSection}
-                disabled={disabled || isRunning || isCompletedByObjectives}
-                size="sm"
-                variant="secondary"
-                className="interactive-section-reset-button"
-                data-testid={testIds.interactive.resetSectionButton(sectionId)}
-                title="Reset section and clear all step completion"
-              >
-                Reset Section
-              </Button>
-            ) : isRunning ? (
+          <div className="interactive-section-actions">
+            {isRunning ? (
               /* Running state - show progress bar and status */
               <div className="interactive-guided-executing">
                 <div className="interactive-guided-step-indicator">
@@ -1872,82 +1920,75 @@ export function InteractiveSection({
                   Cancel
                 </Button>
               </div>
-            ) : stepsCompleted && gatesOnObjectives && !isCompletedByObjectives ? (
+            ) : waitingForSectionObjectives ? (
               <CompletionWaitingStatus
                 id={sectionId}
                 unmet={completionCoordinator?.unmet(objectiveId)}
                 onCheck={() => completionCoordinator?.retry(objectiveId)}
               />
-            ) : sectionKind === 'awaiting-ack' ? (
-              /* Acknowledgement gate (issue #842) — surfaces only when every
-             interactive step is done (or the section is 100% passive) AND
-             the user hasn't yet clicked Mark. */
+            ) : null}
+            <div className="interactive-section-buttons">
               <Button
-                onClick={handleMarkSectionComplete}
-                disabled={disabled}
+                onClick={handleResetSection}
+                disabled={resetDisabled}
                 size="md"
-                variant="primary"
-                className="interactive-section-do-button"
-                data-testid={testIds.interactive.markSectionCompleteButton(sectionId)}
-                title="Mark section as complete and continue"
+                variant="secondary"
+                className="interactive-section-reset-button"
+                data-testid={testIds.interactive.resetSectionButton(sectionId)}
+                title="Reset section and clear all step completion"
               >
-                Mark section as complete
+                Reset section
               </Button>
-            ) : (
-              // Catch-all action button. The disabled clause's
-              // `stepComponents.length === 0` guard only applies to the Do-
-              // Section path — an all-passive section has zero interactive
-              // children but reaches `done(ack)` via the Mark gate and must
-              // still be Reset-able afterwards.
-              <Button
-                onClick={stepsCompleted && !isCompletedByObjectives ? handleResetSection : handleDoSection}
-                disabled={
-                  disabled ||
-                  !sectionReady ||
-                  isCompletedByObjectives ||
-                  (!(stepsCompleted && !isCompletedByObjectives) && stepComponents.length === 0)
-                }
-                size="md"
-                variant={isCompleted ? 'secondary' : 'primary'}
-                className="interactive-section-do-button"
-                data-testid={
-                  stepsCompleted && !isCompletedByObjectives
-                    ? testIds.interactive.resetSectionButton(sectionId)
-                    : testIds.interactive.doSectionButton(sectionId)
-                }
-                title={(() => {
-                  if (isCompletedByObjectives) {
-                    return 'Already done!';
-                  }
-                  if (stepsCompleted && !isCompletedByObjectives) {
-                    return 'Reset section and clear all step completion to allow manual re-interaction';
-                  }
-                  if (resumeInfo.isResume) {
-                    const stepWord = resumeInfo.remainingSteps === 1 ? 'step' : 'steps';
-                    return `Resume from step ${resumeInfo.nextStepIndex + 1}, ${resumeInfo.remainingSteps} ${stepWord} remaining`;
-                  }
-                  return (
-                    hints ||
-                    `Run through all ${nonNoopSteps.length} ${nonNoopSteps.length === 1 ? 'step' : 'steps'} in sequence`
-                  );
-                })()}
-              >
-                {(() => {
-                  if (isCompletedByObjectives) {
-                    return 'Already done!';
-                  }
-                  if (stepsCompleted && !isCompletedByObjectives) {
-                    return 'Reset section';
-                  }
-                  if (resumeInfo.isResume) {
-                    return `▶ Resume (${resumeInfo.remainingSteps} ${resumeInfo.remainingSteps === 1 ? 'step' : 'steps'})`;
-                  }
-                  return `▶ Do Section (${nonNoopSteps.length} ${nonNoopSteps.length === 1 ? 'step' : 'steps'})`;
-                })()}
-              </Button>
-            )}
+              {!isRunning &&
+                !waitingForSectionObjectives &&
+                (sectionKind === 'awaiting-ack' ? (
+                  <Button
+                    onClick={handleMarkSectionComplete}
+                    disabled={disabled}
+                    size="md"
+                    variant="primary"
+                    className="interactive-section-do-button"
+                    data-testid={testIds.interactive.markSectionCompleteButton(sectionId)}
+                    title="Mark section as complete and continue"
+                  >
+                    Mark section as complete
+                  </Button>
+                ) : !stepsCompleted || isCompletedByObjectives ? (
+                  <Button
+                    onClick={handleDoSection}
+                    disabled={disabled || !sectionReady || isCompletedByObjectives || stepComponents.length === 0}
+                    size="md"
+                    variant={isCompleted ? 'secondary' : 'primary'}
+                    className="interactive-section-do-button"
+                    data-testid={testIds.interactive.doSectionButton(sectionId)}
+                    title={(() => {
+                      if (isCompletedByObjectives) {
+                        return 'Already done!';
+                      }
+                      if (resumeInfo.isResume) {
+                        const stepWord = resumeInfo.remainingSteps === 1 ? 'step' : 'steps';
+                        return `Resume from step ${resumeInfo.nextStepIndex + 1}, ${resumeInfo.remainingSteps} ${stepWord} remaining`;
+                      }
+                      return (
+                        hints ||
+                        `Run through all ${nonNoopSteps.length} ${nonNoopSteps.length === 1 ? 'step' : 'steps'} in sequence`
+                      );
+                    })()}
+                  >
+                    {(() => {
+                      if (isCompletedByObjectives) {
+                        return 'Already done!';
+                      }
+                      if (resumeInfo.isResume) {
+                        return `▶ Resume (${resumeInfo.remainingSteps} ${resumeInfo.remainingSteps === 1 ? 'step' : 'steps'})`;
+                      }
+                      return `▶ Do Section (${nonNoopSteps.length} ${nonNoopSteps.length === 1 ? 'step' : 'steps'})`;
+                    })()}
+                  </Button>
+                ) : null)}
+            </div>
           </div>
-        </>
+        </div>
       )}
     </div>
   );

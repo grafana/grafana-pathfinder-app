@@ -16,7 +16,9 @@ import { logger } from '../lib/logging';
 import { panelModeManager } from '../global-state/panel-mode';
 import { sidebarState } from '../global-state/sidebar';
 import { autoLaunchChannel } from '../global-state/auto-launch';
+import { setGuideLanguageOverride } from '../global-state/guide-language';
 import { validateRedirectPath } from '../security/url-validator';
+import { isGuideTranslationsEnabled } from './guide-translations-enablement';
 import { hasAnyPathfinderParam, parsePathfinderDeepLink, stripPathfinderParams } from './pathfinder-search-params';
 
 export interface DeepLinkHandlerDeps {
@@ -105,9 +107,18 @@ export function handlePathfinderDeepLink(deps: DeepLinkHandlerDeps): boolean {
       if (typeParam) {
         fullScreenParams.set('type', typeParam);
       }
+      if (deepLink.readerLesson) {
+        fullScreenParams.set('readerLesson', deepLink.readerLesson);
+        if (deepLink.readerTrack) {
+          fullScreenParams.set('readerTrack', deepLink.readerTrack);
+        }
+      }
       target += `?${fullScreenParams.toString()}`;
     }
     locationService.replace(target);
+    if (docsParam && deepLink.readerLesson) {
+      return true;
+    }
   }
 
   const docOpenSource = kioskSessionParam ? 'kiosk_session' : sourceParam || 'url_param';
@@ -122,6 +133,8 @@ export function handlePathfinderDeepLink(deps: DeepLinkHandlerDeps): boolean {
     pageParam,
     typeParam,
     docOpenSource,
+    // FullScreenPanel opens the doc itself and skips this launch, so its override would wait for the next guide.
+    guideLang: panelModeParam === 'fullscreen' ? undefined : deepLink.guideLang,
   };
 
   import('./find-doc-page')
@@ -163,13 +176,16 @@ export function handlePathfinderDeepLink(deps: DeepLinkHandlerDeps): boolean {
         deps.attemptAutoOpen(needsRedirect ? 500 : 200);
       }
 
-      installAutoLaunchOnMount({
-        url: docsPage.url,
-        title: docsPage.title,
-        // ?type= wins over URL-based classification (package URLs misclassify as 'interactive').
-        type: ctx.typeParam === 'learning-journey' ? 'learning-journey' : docsPage.type,
-        source: ctx.docOpenSource,
-      });
+      installAutoLaunchOnMount(
+        {
+          url: docsPage.url,
+          title: docsPage.title,
+          // ?type= wins over URL-based classification (package URLs misclassify as 'interactive').
+          type: ctx.typeParam === 'learning-journey' ? 'learning-journey' : docsPage.type,
+          source: ctx.docOpenSource,
+        },
+        ctx.guideLang
+      );
     })
     .catch((err) => {
       lastProcessedSearch = null;
@@ -186,7 +202,10 @@ export function handlePathfinderDeepLink(deps: DeepLinkHandlerDeps): boolean {
 
 /** Register a location listener that re-runs the handler on every SPA navigation. */
 /** Emit the auto-launch onto `autoLaunchChannel` once whichever panel surface mounts first. */
-function installAutoLaunchOnMount(detail: { url: string; title: string; type: string; source: string }): void {
+function installAutoLaunchOnMount(
+  detail: { url: string; title: string; type: string; source: string },
+  guideLang: string | undefined
+): void {
   let autoLaunched = false;
   const dispatch = () => {
     if (autoLaunched) {
@@ -203,6 +222,10 @@ function installAutoLaunchOnMount(detail: { url: string; title: string; type: st
       // latches, so a stale value would replay on a later manual open.
       if (!sidebarState.getIsSidebarMounted()) {
         return;
+      }
+      // Set only when the guide is about to open: an override bound to the next guide must not outlive a skipped launch.
+      if (guideLang !== undefined && isGuideTranslationsEnabled()) {
+        setGuideLanguageOverride(guideLang, null, { fromLink: true });
       }
       autoLaunchChannel.emit(detail);
     }, 500);

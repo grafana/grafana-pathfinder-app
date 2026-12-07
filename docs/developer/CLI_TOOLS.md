@@ -78,6 +78,7 @@ node dist/cli/cli/index.js validate [options] [files...]
 - `--bundled`: Validate all bundled guides located in `src/bundled-interactives/`. Discovery works in two modes: subdirectories containing `content.json` are validated as package guides (e.g. `first-dashboard/content.json`); flat JSON files at the root level are also loaded as legacy guides (excluding `index.json` and `repository.json`). The `static-links/` subdirectory is always skipped. The path is resolved relative to the current working directory, so when run in another repository it will look for `src/bundled-interactives/` in that repository's directory structure.
 - `--stdin`: Read a single JSON guide from stdin instead of files. Mutually exclusive with `--bundled`, `--package`, `--packages`, and file arguments.
 - `--strict`: Treat warnings as errors. The command will exit with a non-zero status code if any warnings are found.
+- `--allow-stale-translations`: Report stale translations in package sidecars (`sidecar_stale_translation`) as non-blocking warnings instead of errors. It changes no other finding, and `--strict` does not turn these warnings back into errors. Only `--package` and `--packages` read sidecars, so the option has no effect in other modes.
 - `--format <format>`: Output format. Options are `text` (default) or `json`.
 - `--package <dir>`: Validate a single package directory (expects `content.json` and optionally `manifest.json`).
 - `--packages <dir>`: Validate a tree of package directories recursively.
@@ -208,21 +209,32 @@ A package that ships `i18n/*.json` translation sidecars ([`docs/design/I18N.md`]
 Findings are routed by severity:
 
 - **Error** findings go to `errors`, with their `remediation` line when the check sets one, and fail validation.
-- **Warning** findings go to `messages` with `severity: 'warn'` and a `remediation` line, never to `warnings`. `--strict` promotes `warnings` to errors, and stale or orphaned translations must never fail a build.
+- **Warning** findings go to `messages` with `severity: 'warn'` and a `remediation` line, never to `warnings`. `--strict` promotes `warnings` to errors, and orphaned translations must never fail a build. A stale translation is an error by default and becomes a warning here with `--allow-stale-translations`.
 
-| Check                     | Codes                                                                                                                                                             | Severity          | Status                                                                          |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------- |
-| `language-tag`            | `sidecar_filename_invalid`, `sidecar_language_invalid`, `sidecar_language_filename_mismatch`, `sidecar_language_is_canonical`, `sidecar_unicode_format_character` | error and warning | pending, [#2392](https://github.com/grafana/grafana-pathfinder-app/issues/2392) |
-| `manifest-block-fields`   | `sidecar_manifest_block_field`                                                                                                                                    | error             | shipped                                                                         |
-| `projection-conformance`  | `sidecar_structural_field`, `sidecar_field_not_translatable`, `sidecar_block_type_not_translatable`, `sidecar_steps_not_allowed`, `sidecar_reserved_field`        | error             | pending, [#2389](https://github.com/grafana/grafana-pathfinder-app/issues/2389) |
-| `orphan-key`              | `sidecar_orphan_key`, `sidecar_orphan_step`                                                                                                                       | warning           | shipped                                                                         |
-| `source-hash`             | `sidecar_missing_source_hash`, `sidecar_stale_translation`                                                                                                        | error and warning | pending, [#2388](https://github.com/grafana/grafana-pathfinder-app/issues/2388) |
-| `translatable-ids`        | `translatable_block_missing_id`, `translatable_step_missing_id`, `duplicate_block_id`, `duplicate_step_id`                                                        | error             | pending, [#2391](https://github.com/grafana/grafana-pathfinder-app/issues/2391) |
-| `text-dependent-selector` | `text_dependent_selector`                                                                                                                                         | error             | pending, [#2390](https://github.com/grafana/grafana-pathfinder-app/issues/2390) |
+| Check                     | Codes                                                                                                                                                             | Severity          | Status  |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | ------- |
+| `language-tag`            | `sidecar_filename_invalid`, `sidecar_language_invalid`, `sidecar_language_filename_mismatch`, `sidecar_language_is_canonical`, `sidecar_unicode_format_character` | error and warning | shipped |
+| `manifest-block-fields`   | `sidecar_manifest_block_field`                                                                                                                                    | error             | shipped |
+| `projection-conformance`  | `sidecar_structural_field`, `sidecar_field_not_translatable`, `sidecar_block_type_not_translatable`, `sidecar_steps_not_allowed`, `sidecar_reserved_field`        | error             | shipped |
+| `orphan-key`              | `sidecar_orphan_key`, `sidecar_orphan_step`                                                                                                                       | warning           | shipped |
+| `source-hash`             | `sidecar_missing_source_hash`, `sidecar_stale_translation`                                                                                                        | error and warning | shipped |
+| `translatable-ids`        | `translatable_block_missing_id`, `translatable_step_missing_id`, `duplicate_block_id`, `duplicate_step_id`                                                        | error             | shipped |
+| `text-dependent-selector` | `text_dependent_selector`                                                                                                                                         | error             | shipped |
 
 A pending check is registered and returns no findings until its issue lands. Its codes are already in the union, so filling it means editing its file under `src/validation/sidecar/checks/` and its test, and flipping its status row in this table.
 
 `manifest-block-fields` rejects any key in a sidecar's `manifest` block other than `description`, `category`, `reviewed`, `_sourceHash` and the tooling fields declared on `TranslationManifestEntrySchema`. Structural manifest fields such as `milestones`, `targeting` or `author` are named as such in the message.
+
+### Translation coverage report
+
+For a package with a readable sidecar, `--package` and `--packages` print one line per locale under the package's line:
+
+```
+✅ first-dashboard (first-dashboard)
+  ja: 42/51 translated, 40 reviewed, 3 stale, available: no
+```
+
+The counts are translatable units, the ones availability counts: the `guide` entry, the `manifest` block and each translatable block with its steps. `translated` and `reviewed` count units whose every field has a translation, or a reviewed one, after per-field layering. `stale` counts the compiled `staleBlockIds`. `available` is `yes`, `no`, or `yes (kept by _available)` when only the latch keeps the guide offered. With `--format json` the result carries the same data as `translationCoverage`, with `available` as `yes`, `no` or `latched` and the count of untranslated fields as `missingFields`. The report is computed by `summarizeTranslationCoverage` (`src/lib/guide-translation/coverage.ts`). It never changes the result or the exit code, and a package with no sidecar prints as before.
 
 ## GitHub Actions integration
 
@@ -520,6 +532,8 @@ Blocks are visited depth-first in document order, including the children of `sec
 - A block whose type is in the projection table (`src/lib/guide-translation/projection-table.ts`) and has no `id` gets `<type>-<n>`, where `n` is the smallest positive integer that makes the id unused in the guide.
 - A step of a `multistep` or `guided` block without an `id` gets `<block-id>-step-<k>`, where `k` is the smallest positive integer that makes the id unused.
 - Block types outside the table (`quiz`, `callout`, and the rest) are not touched.
+
+In a package that ships a sidecar, `add-block` and `add-step` apply the same rule to the whole guide after their edit, so a new translatable block or step never lands without an id. Blocks of other types keep their read-time ids. An id-less translatable block can't anchor their `--after`, `--before` or `--parent` there until it is stamped, though `inspect` shows it an id. Run `stamp-ids` first. The MCP `add_block` and `add_step` tools don't see the sidecar and keep the read-time rule.
 
 Ids are not random and not time-based, so the same input always gives the same output, and a second run on the output stamps nothing and does not write. Unlike the ids `readPackage` mints for the other commands (highest number plus one, blocks of every type), these fill the smallest free number. Stamped ids replace the step keys the runtime derives today, so stamping a guide that readers already started resets their saved step progress once.
 

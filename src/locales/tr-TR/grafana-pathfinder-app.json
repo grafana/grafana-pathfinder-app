@@ -17,6 +17,19 @@
       "unavailable": ""
     }
   },
+  "appConfig": {
+    "beta": "Beta",
+    "pathfinderEnabled": "Enable interactive learning",
+    "pathfinderEnabledDescription": "Changes apply when users reload Grafana and their settings load successfully. If settings cannot be read, interactive learning stays available.",
+    "pathfinderPreview": "Interactive learning",
+    "pathfinderPreviewDescription": "Interactive learning brings contextual help and interactive guides into Grafana.",
+    "pathfinderRemotelyDisabled": "Interactive learning is disabled remotely",
+    "pathfinderRemotelyDisabledDescription": "The remote switch currently prevents interactive learning from running. Your saved preference will apply when interactive learning is enabled remotely again.",
+    "pathfinderRevertDescription": "Turn this off to use Grafana’s classic Help menu after users reload. Your learning progress is kept."
+  },
+  "common": {
+    "retry": ""
+  },
   "contextPanel": {
     "categoryDocsPage": "Dokümantasyon sayfası",
     "categoryInteractiveGuide": "Etkileşimli kılavuz",
@@ -38,30 +51,37 @@
     "viewDocumentation": "Belgeleri Görüntüle"
   },
   "coverPage": {
-    "tableOfContents": "Bu yolda",
-    "getStarted": "Başlayın",
-    "resume": "Devam et",
     "earnsBadge": "{{badge}} rozeti kazandırır",
-    "moduleCount_one": "{{count}} modül",
-    "moduleCount_other": "{{count}} modül",
     "estimatedMinutes_one": "{{count}} dk",
     "estimatedMinutes_other": "{{count}} dk",
-    "totalMinutes_one": "{{count}} dk",
-    "totalMinutes_other": "{{count}} dk",
+    "foundationsTab": "",
+    "getStarted": "Başlayın",
+    "locked": "Kilitli",
+    "moduleCount_one": "{{count}} modül",
+    "moduleCount_other": "{{count}} modül",
+    "resume": "Devam et",
+    "tableOfContents": "Bu yolda",
     "totalHours_one": "~{{count}} sa",
     "totalHours_other": "~{{count}} sa",
-    "upNext": "Sırada",
-    "locked": "Kilitli"
+    "totalMinutes_one": "{{count}} dk",
+    "totalMinutes_other": "{{count}} dk",
+    "upNext": "Sırada"
   },
   "docsPanel": {
+    "beta": "Beta",
+    "classicHelpMenuSettings": "Classic Help menu settings",
     "closeSidebar": "Kenar çubuğunu kapat",
     "closeTab": "{{title}} kapat",
+    "copyLinkToGuide": "",
     "dock": "Sabitle",
     "documentation": "Belgeler",
     "fullScreen": "Tam ekran",
     "giveFeedback": "Geri bildirim ver",
     "interactiveJourney": "Etkileşimli yolculuk",
     "learningJourney": "Öğrenme yolu",
+    "learningPathNavigation": "Öğrenme yolu gezinmesi",
+    "linkCopied": "",
+    "linkCopyFailed": "",
     "loading": "Yükleniyor...",
     "menuAriaLabel": "Daha fazla seçenek",
     "menuTooltip": "Daha fazla seçenek",
@@ -83,6 +103,7 @@
     "previousMilestone": "Önceki kilometre taşı",
     "previousMilestoneTooltip": "Önceki kilometre taşı (Alt + ←)",
     "recommendations": "Öneriler",
+    "refreshGuideErrorTitle": "",
     "resetGuide": "Kılavuzu sıfırla",
     "resetGuideErrorMessage": "Kılavuz ilerlemesi sıfırlanamadı. Lütfen tekrar deneyin veya sayfayı yenileyin.",
     "resetGuideErrorTitle": "Sıfırlama başarısız",
@@ -90,14 +111,25 @@
     "settings": "Ayarlar",
     "showMoreTabs_one": "{{count}} sekme daha göster",
     "showMoreTabs_other": "{{count}} sekme daha göster",
-    "switchToTab": "{{title}} sekmesine geç",
-    "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "switchToTab": "{{title}} sekmesine geç"
   },
   "feedbackButton": {
     "ariaLabel": "Bu eklenti hakkında geri bildirim ver",
     "text": "Geri bildirim ver",
     "title": "Bu eklenti hakkında geri bildirim ver"
+  },
+  "guideProgress": {
+    "label": "",
+    "percentComplete": ""
+  },
+  "guideVersionNotice": {
+    "body": "",
+    "title": ""
+  },
+  "helpButtonHint": {
+    "dismiss": "Öğrenme ipucunu kapat",
+    "learn": "Öğren",
+    "message": "Etkileşimli öğrenimi deneyin"
   },
   "helpFooter": {
     "buttons": {
@@ -126,13 +158,25 @@
     "body": "Etkileşimli kılavuzlar, Grafana'yı adım adım öğrenmenize yardımcı olur. \"Göster\" kullanılacak denetimi vurgular, \"Yap\" ise adımı sizin yerinize gerçekleştirir.",
     "title": "Yaparak öğrenin"
   },
+  "learnJourney": {
+    "diagramSource": "",
+    "sectionFallbackTitle": "",
+    "stepFallbackTitle": ""
+  },
   "markComplete": {
     "completed": "Tamamlandı",
     "guideButton": "Tamamlandı olarak işaretle",
-    "milestoneButton": "Tamamlandı olarak işaretle ve devam et",
-    "percentComplete": "{{percent}}% tamamlandı"
+    "milestoneButton": "Tamamlandı olarak işaretle ve devam et"
   },
   "myLearning": {
+    "assignedBadge": "",
+    "assignedBy": "",
+    "assignedTrack": "",
+    "assignmentResetBody": "",
+    "assignmentResetCancel": "",
+    "assignmentResetConfirm": "",
+    "assignmentResetTitle": "",
+    "assignmentsLoadError": "",
     "badges": "Rozetler",
     "badgesDescription": "Yolları tamamlayarak ve serilerinizi koruyarak rozet kazanın",
     "badgesEarned": "Kazanılan rozetler",
@@ -149,6 +193,12 @@
     "discoverMoreMilestones_other": "{{count}} kilometre taşı",
     "discoverMoreOpening": "Açılıyor…",
     "discoverMoreStart": "Başla",
+    "dueDayCount_one": "",
+    "dueDayCount_other": "",
+    "dueDetail": "",
+    "dueLeft": "",
+    "dueOverdue": "",
+    "dueRelativeToday": "",
     "expand": "Genişlet",
     "fundamentals": "Temel bilgiler",
     "guidesCompleted": "Tamamlanan kılavuzlar",
@@ -156,6 +206,7 @@
     "launchErrorTitle": "Kılavuz açılamadı",
     "learningAltitude": "Öğrenme seviyesi",
     "learningPaths": "Öğrenme yolları",
+    "loadingAssignments": "",
     "loadingGuides": "Kılavuzlar yükleniyor...",
     "myCourses": "Yollarım",
     "myCoursesDescription": "Keşfedilecek ve devam edilecek yollar",
@@ -165,7 +216,21 @@
     "privatePathsDescription": "Kuruluşunuz için yayınlanan yollar",
     "resetPathErrorMessage": "Bu yolun ilerlemesinin bir kısmı temizlenemedi. Sayfayı yeniden yükleyip tekrar deneyin.",
     "resetPathErrorTitle": "Sıfırlama tamamlanamadı",
-    "subtitle": "İlerlemenizi takip edin, rozet kazanın ve Grafana'da uzmanlaşın"
+    "subtitle": "İlerlemenizi takip edin, rozet kazanın ve Grafana'da uzmanlaşın",
+    "summaryBadges": "",
+    "summaryGuides": "",
+    "summaryOneBadge": "",
+    "summaryOneGuide": "",
+    "summaryOnePath": "",
+    "summaryPaths": "",
+    "welcome": "",
+    "welcomeName": "",
+    "yourBadges": ""
+  },
+  "pathfinder": {
+    "disabled": "Interactive learning is disabled",
+    "disabledDescription": "Interactive learning is turned off for this organization.",
+    "openSettings": "Open interactive learning settings"
   },
   "sidebarHub": {
     "actionLabel": "",
@@ -184,27 +249,8 @@
     "showAll": "",
     "start": "",
     "subtitle": "",
+    "track": "",
     "welcomeBack": "",
     "welcomeBackName": ""
-  },
-  "appConfig": {
-    "beta": "Beta",
-    "pathfinderEnabled": "Enable interactive learning",
-    "pathfinderEnabledDescription": "Changes apply when users reload Grafana and their settings load successfully. If settings cannot be read, interactive learning stays available.",
-    "pathfinderPreview": "Interactive learning",
-    "pathfinderPreviewDescription": "Interactive learning brings contextual help and interactive guides into Grafana.",
-    "pathfinderRemotelyDisabled": "Interactive learning is disabled remotely",
-    "pathfinderRemotelyDisabledDescription": "The remote switch currently prevents interactive learning from running. Your saved preference will apply when interactive learning is enabled remotely again.",
-    "pathfinderRevertDescription": "Turn this off to use Grafana’s classic Help menu after users reload. Your learning progress is kept."
-  },
-  "pathfinder": {
-    "disabled": "Interactive learning is disabled",
-    "disabledDescription": "Interactive learning is turned off for this organization.",
-    "openSettings": "Open interactive learning settings"
-  },
-  "helpButtonHint": {
-    "message": "Etkileşimli öğrenimi deneyin",
-    "dismiss": "Öğrenme ipucunu kapat",
-    "learn": "Öğren"
   }
 }

@@ -7,6 +7,8 @@
  */
 
 import type { ContentJson, ManifestJson } from '../../../types/package.types';
+import type { StoredKeptHint } from '../lib/kept-hints';
+import type { GuideKind } from '../lib/quality-hints';
 import { enforceMcpSessionPin } from '../lib/session-pin';
 import { normalizeSessionToken } from '../lib/session-token';
 import { type AuthoringSessionStore } from '../lib/session-store';
@@ -25,6 +27,10 @@ export type ReadInputResolution =
        * the first such caller in the next stack layer.
        */
       sessionToken: string | undefined;
+      /** Session mode only: the kind declared at creation. */
+      sessionKind?: GuideKind;
+      /** Session mode only: hints already kept with a reason. */
+      sessionKeptHints?: StoredKeptHint[];
     }
   | {
       ok: false;
@@ -58,6 +64,21 @@ export async function resolveAndPinToken(
   return { ok: true, token };
 }
 
+/** Inputs a call accepted but could not use, so a caller that sends them is told rather than ignored. */
+export function ignoredParams(inputs: { sessionToken?: string; kind?: string; keep?: unknown[] }) {
+  const ignored: Array<{ param: string; reason: string }> = [];
+  if (inputs.sessionToken !== undefined && inputs.kind !== undefined) {
+    ignored.push({ param: 'kind', reason: 'session mode reads the kind declared at pathfinder_create_package' });
+  }
+  if (inputs.sessionToken === undefined && inputs.keep?.length) {
+    ignored.push({
+      param: 'keep',
+      reason: 'keep applies to session mode only; stateless finalize never gates on hints',
+    });
+  }
+  return ignored.length > 0 ? { ignoredParams: ignored } : {};
+}
+
 export async function resolveReadOnlyInput(
   store: AuthoringSessionStore,
   inputs: {
@@ -86,6 +107,8 @@ export async function resolveReadOnlyInput(
       manifest: loaded.artifact.manifest,
       manifestAuthored: loaded.artifact.manifest !== undefined,
       sessionToken: token,
+      sessionKind: loaded.kind,
+      sessionKeptHints: loaded.keptHints,
     };
   }
   const a = classified.artifact;

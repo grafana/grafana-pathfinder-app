@@ -91,12 +91,6 @@ jest.mock('../../interactive-engine', () => ({
   })),
 }));
 
-jest.mock('../../integrations/coda/coda-api', () => ({
-  ...jest.requireActual('../../integrations/coda/coda-api'),
-  provisionGcx: jest.fn(),
-  canMintGrafanaToken: () => false,
-}));
-
 jest.mock('../../lib/datasource/run-data-check-query', () => ({
   runDataCheckQuery: jest.fn().mockResolvedValue({ ok: true, hasData: true, seriesCount: 1, rowCount: 3 }),
 }));
@@ -155,7 +149,7 @@ const BLOCKS: Record<CompletableBlockType, BlockCase> = {
     indexBlock: { type: 'quiz' },
     mount: () => <InteractiveQuiz stepId={STEP_ID} question="Pick one" choices={QUIZ_CHOICES} shuffle={false} />,
     complete: async () => {
-      fireEvent.click(await screen.findByRole('button', { name: 'Right answer' }));
+      fireEvent.click(await screen.findByRole('radio', { name: 'Right answer' }));
       fireEvent.click(screen.getByRole('button', { name: /check answer/i }));
     },
   },

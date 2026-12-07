@@ -68,6 +68,7 @@
     "fullScreen": "Tela cheia",
     "giveFeedback": "Enviar feedback",
     "interactiveJourney": "Jornada interativa",
+    "learningPathNavigation": "Navegação pela trilha de aprendizagem",
     "linkCopied": "Link copiado para a área de transferência",
     "linkCopyFailed": "Não foi possível copiar o link",
     "learningJourney": "Jornada de aprendizado",
@@ -119,6 +120,11 @@
   "interactiveLearningBanner": {
     "body": "Os guias interativos mostram o Grafana passo a passo. \"Show me\" destaca o controle a ser usado e \"Do it\" executa o passo para você.",
     "title": "Aprenda fazendo"
+  },
+  "learnJourney": {
+    "diagramSource": "",
+    "sectionFallbackTitle": "",
+    "stepFallbackTitle": ""
   },
   "markComplete": {
     "completed": "Concluído",

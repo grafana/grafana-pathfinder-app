@@ -254,7 +254,7 @@ test.describe('restricted Markdown prerequisites', () => {
     await expectSecurePopup(page, cover, 'Open path docs', `${DESTINATION_ORIGIN}/path`);
     expect(await queuedCompletionCount(page)).toBe(0);
 
-    await page.getByTestId(testIds.docsPanel.nextMilestoneButton).click();
+    await page.getByTestId(testIds.learningPaths.tableOfContentsCta).click();
     const memberStep = page.locator('[data-test-step-kind]').first();
     await expect(memberStep).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('heading', { level: 1, name: memberFixture.title })).toHaveCount(1);

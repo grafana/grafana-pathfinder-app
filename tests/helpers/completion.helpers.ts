@@ -263,27 +263,19 @@ async function armPathfinderStorageReset(page: Page): Promise<void> {
   });
 }
 
-/**
- * Persist a single tab and make it active, so the next load restores it.
- *
- * Tab restore is a live launch shape, and the shape that matters here is a
- * persisted tab carrying no `packageInfo`: the content then loads through the
- * plain fetch path with no resolved manifest, which is how a bundled guide
- * comes to be identified by its content key alone.
- */
-export async function seedRestoredTab(
-  page: Page,
-  tab: { id: string; title: string; baseUrl: string; currentUrl?: string; type: string }
-): Promise<void> {
+type RestoredTab = { id: string; title: string; baseUrl: string; currentUrl?: string; type: string };
+
+export async function seedRestoredTabs(page: Page, active: RestoredTab, ...others: RestoredTab[]): Promise<void> {
   await page.evaluate(
-    ({ tabsKey, activeKey, persisted }) => {
-      localStorage.setItem(tabsKey, JSON.stringify([persisted]));
-      localStorage.setItem(activeKey, JSON.stringify(persisted.id));
+    ({ tabsKey, activeKey, tabs, activeId }) => {
+      localStorage.setItem(tabsKey, JSON.stringify(tabs));
+      localStorage.setItem(activeKey, JSON.stringify(activeId));
     },
     {
       tabsKey: StorageKeys.TABS,
       activeKey: StorageKeys.ACTIVE_TAB,
-      persisted: { ...tab, currentUrl: tab.currentUrl ?? tab.baseUrl },
+      tabs: [active, ...others].map((tab) => ({ ...tab, currentUrl: tab.currentUrl ?? tab.baseUrl })),
+      activeId: active.id,
     }
   );
 }
@@ -312,6 +304,39 @@ export async function openDocsPanel(page: Page): Promise<void> {
   await container.waitFor({ state: 'visible', timeout: 15_000 });
 }
 
+async function stubPluginUserStorage(page: Page): Promise<void> {
+  const store = new Map<string, string>();
+  await page.route('**/apis/userstorage.grafana.app/**/user-storage/**', async (route) => {
+    const request = route.request();
+    const key = new URL(request.url()).pathname;
+    if (request.method() === 'GET') {
+      const value = store.get(key);
+      if (value === undefined) {
+        await route.fulfill({
+          status: 404,
+          contentType: 'application/json',
+          body: JSON.stringify({ status: 404, message: 'Not Found' }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: value,
+      });
+      return;
+    }
+    if (request.method() === 'DELETE') {
+      store.delete(key);
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+      return;
+    }
+    const body = request.postData() ?? JSON.stringify({ spec: { data: {} } });
+    store.set(key, body);
+    await route.fulfill({ status: 200, contentType: 'application/json', body });
+  });
+}
+
 /**
  * Arm every stub and the one-shot storage reset, ready for the case's own
  * first navigation. Navigates nothing itself.
@@ -325,6 +350,7 @@ export async function primeCompletionSession(
   options: { writeStatus?: number } = {}
 ): Promise<WriteRouteRecorder> {
   await armPathfinderStorageReset(page);
+  await stubPluginUserStorage(page);
   const recorder = await stubCompletionWriteRoute(page, options.writeStatus);
   await stubPackageCatalogue(page);
   return recorder;
@@ -369,15 +395,10 @@ export async function pathPercentage(page: Page): Promise<number> {
   return Number(raw);
 }
 
-/** Retains the footer readiness gate for callers that interact with Mark complete next. */
-export async function footerPercentage(page: Page): Promise<number> {
+/** Read saved guide completion once the reader has hydrated its stored progress. */
+export async function storedGuidePercentage(page: Page, contentUrl: string): Promise<number> {
   await waitForFooterHydrated(page);
-  const text = await page.getByTestId(testIds.guideProgress.percentage).first().innerText();
-  const match = /(\d+)%/.exec(text);
-  if (!match) {
-    throw new Error(`Guide progress bar reported no percentage: ${JSON.stringify(text)}`);
-  }
-  return Number(match[1]);
+  return (await readStoredProgress(page)).interactiveCompletion[contentUrl] ?? 0;
 }
 
 /** Wait until Mark complete can act on the stored mark. */

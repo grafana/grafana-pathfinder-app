@@ -48,6 +48,11 @@ type FeatureFlag =
  * Naming convention: prefix with component name (e.g., pathfinder.feature-name)
  */
 const pathfinderFeatureFlags = {
+  'pathfinder.authoring-guide': {
+    valueType: 'boolean',
+    values: [true, false],
+    defaultValue: false,
+  },
   'pathfinder.package-browser': {
     valueType: 'boolean',
     values: [true, false],
@@ -62,7 +67,7 @@ const pathfinderFeatureFlags = {
   },
   'pathfinder.help-button-nudge-experiment': {
     valueType: 'object',
-    values: ['excluded', 'control', 'learn', 'learn_hint'].map((variant) => ({ variant })),
+    values: ['excluded', 'control', 'treatment'].map((variant) => ({ variant })),
     defaultValue: { variant: 'excluded' },
   },
   /**
@@ -214,6 +219,18 @@ const pathfinderFeatureFlags = {
     values: [true, false],
     defaultValue: false,
     trackingKey: 'guide_translations',
+  },
+  /**
+   * Opens Grafana Learn journey, section and step URLs as learning journeys
+   * (cover, ordered table of contents, milestone navigation). Off keeps every
+   * Learn URL a flat document. Stays off until the manual launch pass (#2598)
+   * is done.
+   */
+  'pathfinder.learn-journey-mode': {
+    valueType: 'boolean',
+    values: [true, false],
+    defaultValue: false,
+    trackingKey: 'learn_journey_mode',
   },
   /**
    * Kill switch for the `guide_progress` and `guide_completed` analytics

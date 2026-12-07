@@ -156,7 +156,13 @@ it('rolls up curated members and chooses the first incomplete member to resume',
   jest.mocked(learningProgressStorage.get).mockResolvedValue({ ...emptyProgress, completedGuides: ['first'] });
   jest.mocked(interactiveCompletionStorage.getAll).mockResolvedValue({ 'bundled:second/content.json': 50 });
   const { result } = renderHook(() => useCatalogProgress(items, 'scope'));
-  await waitFor(() => expect(result.current.get('curated:starter')).toEqual({ percent: 50, nextId: 'second' }));
+  await waitFor(() =>
+    expect(result.current.get('curated:starter')).toEqual({
+      percent: 50,
+      nextId: 'second',
+      completion: { completed: 1, total: 3 },
+    })
+  );
 });
 
 it('clears the old scope immediately and discards its late storage response', async () => {
@@ -194,7 +200,13 @@ it('recalculates a catalogue path from its members and refreshes it when guide p
   jest.mocked(journeyCompletionStorage.getAll).mockResolvedValue({ 'bundled:path/content.json': 33 });
   jest.mocked(interactiveCompletionStorage.getAll).mockResolvedValue({ 'bundled:first/content.json': 100 });
   const { result } = renderHook(() => useCatalogProgress(items, 'scope'));
-  await waitFor(() => expect(result.current.get('path')).toEqual({ percent: 50, nextId: 'second' }));
+  await waitFor(() =>
+    expect(result.current.get('path')).toEqual({
+      percent: 50,
+      nextId: 'second',
+      completion: { completed: 1, total: 2 },
+    })
+  );
 
   jest.mocked(interactiveCompletionStorage.getAll).mockResolvedValue({
     'bundled:first/content.json': 100,
@@ -203,7 +215,13 @@ it('recalculates a catalogue path from its members and refreshes it when guide p
   act(() =>
     dispatchProgress({ kind: 'guide', contentKey: 'bundled:second/content.json', percentage: 50, hasProgress: true })
   );
-  await waitFor(() => expect(result.current.get('path')).toEqual({ percent: 75, nextId: 'second' }));
+  await waitFor(() =>
+    expect(result.current.get('path')).toEqual({
+      percent: 75,
+      nextId: 'second',
+      completion: { completed: 1, total: 2 },
+    })
+  );
   expect(journeyCompletionStorage.set).not.toHaveBeenCalled();
 });
 
@@ -219,7 +237,13 @@ it('includes legacy milestone completions in the catalogue path percentage befor
   ];
   jest.mocked(milestoneCompletionStorage.getCompletedSync).mockReturnValue(new Set(['first']));
   const { result } = renderHook(() => useCatalogProgress(items, 'scope'));
-  await waitFor(() => expect(result.current.get('path')).toEqual({ percent: 50, nextId: 'second' }));
+  await waitFor(() =>
+    expect(result.current.get('path')).toEqual({
+      percent: 50,
+      nextId: 'second',
+      completion: { completed: 1, total: 2 },
+    })
+  );
   expect(milestoneCompletionStorage.getCompletedSync).toHaveBeenCalledWith(items[0]!.url, [
     items[1]!.url,
     items[2]!.url,

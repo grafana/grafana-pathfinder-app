@@ -29,7 +29,7 @@ parent migration PR is the code rollback point.
 OSS installations without SDK registration retain plugin `jsonData` settings reads
 and writes. They did not previously support App Platform backend features. The plugin
 needs Grafana 13.3.0 or later; the verified runtime for the new backend features
-is OSS 13.3.0 with the flags above. `grafanaDependency` in `src/plugin.json` is still `>=13.1.0-0`. Self-hosted Grafana before 13.3 has no `appplugins.loadAppManifest` toggle, so such a host does not normally advertise both registration flags. If SDK health still returns 404 there, discovery keeps plugin JSON settings available until it succeeds. An outage, an unknown host version, or a Cloud namespace keeps SDK storage authoritative. Registered SDK failures never fall back to JSON
+is OSS 13.3.0 with the flags above. `grafanaDependency` in `src/plugin.json` is `>=13.3.0-0`. Self-hosted Grafana before 13.3 has no `appplugins.loadAppManifest` toggle, so such a host does not normally advertise both registration flags. If SDK health still returns 404 there, discovery keeps plugin JSON settings available until it succeeds. An outage, an unknown host version, or a Cloud namespace keeps SDK storage authoritative. Registered SDK failures never fall back to JSON
 writes. A settings resource already read remains authoritative.
 
 `grafana.useRouterMiddleware` is a server-only feature toggle (`Generate{Go: true}`
@@ -242,6 +242,8 @@ and production rollout remain deferred.
 The SDK also serves `backend/api/v1/achievements/events` (POST),
 `backend/api/v1/achievements/my` (GET), and
 `backend/api/v1/achievements/definitions` (GET). The SDK owns these routes and their persistence; the legacy adapter is removed.
+
+`definitions` reads the catalogue and badge art from the dev CDN (`https://interactive-learning.grafana-dev.net/`) when the app URL of the last v2 plugin call has a `*.grafana-dev.net` hostname, and from the prod CDN (`https://interactive-learning.grafana.net/`) otherwise, including before any v2 call has recorded a host. The art base in the response comes from the same CDN as the catalogue (`pkg/publiccontent/instance_host.go`, `achievements_definitions.go`).
 
 Only authenticated user principals can submit or read achievements. SDK writes
 stamp the caller and namespace from verified authentication and use delegated

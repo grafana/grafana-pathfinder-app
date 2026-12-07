@@ -1,22 +1,52 @@
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
+import { PLUGIN_BASE_URL, ROUTES } from '../../constants';
+import { EXTENSION_SIDEBAR_DOCKED_KEY } from '../../lib/storage/extension-sidebar';
+import pluginJson from '../../plugin.json';
+
+const mockPublish = jest.fn();
+const mockSetPageState = jest.fn();
 
 jest.mock('@grafana/runtime', () => ({
   config: { bootData: { user: {} } },
   usePluginUserStorage: jest.fn(),
-  getAppEvents: () => ({ publish: jest.fn() }),
-  locationService: { push: jest.fn(), getHistory: () => ({ listen: () => () => undefined }) },
+  getAppEvents: () => ({ publish: mockPublish }),
+  locationService: {
+    push: jest.fn(),
+    getLocation: () => window.location,
+    getHistory: () => ({ listen: () => () => undefined }),
+  },
 }));
 
-jest.mock('@grafana/scenes', () => ({ SceneObjectBase: class {} }));
+jest.mock('@grafana/scenes', () => ({
+  SceneObjectBase: class {},
+  SceneAppPage: class {
+    constructor(readonly state: { url: string }) {}
+  },
+  sceneGraph: { getAncestor: () => ({ setState: mockSetPageState }) },
+}));
 
 jest.mock('@grafana/ui', () => ({
   useStyles2: () => ({}),
-  useTheme2: () => ({}),
+  useTheme2: () => ({ typography: { body: {}, bodySmall: {} } }),
   IconButton: () => null,
+  Text: ({
+    element: Element = 'p',
+    variant,
+    children,
+  }: {
+    element?: 'p' | 'h1';
+    variant?: string;
+    children: React.ReactNode;
+  }) => <Element data-variant={variant}>{children}</Element>,
 }));
 
-const mockTab = {
+const mockOpenDocsPage = jest.fn();
+const mockOpenLearningJourney = jest.fn();
+jest.mock('../../lib/authoring-guide-analytics', () => ({ reportAuthoringGuideOpened: jest.fn() }));
+jest.mock('../../utils/find-doc-page', () => ({ findDocPage: jest.fn() }));
+
+let mockTab = {
   id: 'tab-1',
   title: 'My guide',
   type: 'docs',
@@ -26,7 +56,7 @@ const mockTab = {
     url: 'https://example.com/remote-guide/content.json',
     type: 'docs',
     content: '',
-    metadata: { title: 'Remote guide' },
+    metadata: { title: 'Remote guide', trackMemberBaseUrl: undefined as string | undefined },
     lastFetched: '',
   },
 };
@@ -34,6 +64,8 @@ const mockTab = {
 jest.mock('../docs-panel/docs-panel', () => ({
   CombinedLearningJourneyPanel: class {
     state = { tabs: [mockTab], activeTabId: mockTab.id };
+    openDocsPage = mockOpenDocsPage;
+    openLearningJourney = mockOpenLearningJourney;
     useState() {
       return this.state;
     }
@@ -70,27 +102,35 @@ jest.mock('../docs-panel/link-handler.hook', () => ({ useLinkClickHandler: jest.
 jest.mock('../../hooks', () => ({
   useGuideProgressState: () => ({ hasInteractiveProgress: false, progressKey: null }),
   useAutoLaunchTutorial: jest.fn(),
-  useStepProgressFromEvents: () => undefined,
   usePublishSurfaceContentKey: jest.fn(),
 }));
 jest.mock('../../utils/experiments/interactive-learning-banner', () => ({
   enrollInteractiveLearningBannerExperiment: jest.fn(),
 }));
 jest.mock('../../global-state/panel-mode', () => ({
-  panelModeManager: { getMode: () => 'fullscreen', setModeTransient: jest.fn() },
+  panelModeManager: { getMode: () => 'fullscreen', getPriorPath: () => null, setModeTransient: jest.fn() },
 }));
 jest.mock('../../global-state/sidebar', () => ({ sidebarState: { setIsSidebarMounted: jest.fn() } }));
 jest.mock('../../lib/analytics', () => ({ reportAppInteraction: jest.fn(), UserInteraction: {} }));
 jest.mock('../../lib/telemetry/surface', () => ({ reportPathfinderSurface: jest.fn() }));
-jest.mock('../../lib/storage/extension-sidebar', () => ({ isExtensionSidebarOwnedByOther: () => false }));
 
 jest.mock('../../docs-retrieval', () => ({
-  resolveActiveMilestoneSequence: () => undefined,
+  resolveActiveMilestoneSequence: jest.requireActual('../../docs-retrieval/active-milestone-sequence')
+    .resolveActiveMilestoneSequence,
+  resolveActiveMilestoneToolbarContext: jest.requireActual('../../docs-retrieval/active-milestone-sequence')
+    .resolveActiveMilestoneToolbarContext,
   isJourneyCoverPage: () => false,
 }));
-jest.mock('../content-renderer/content-renderer', () => ({ ContentRenderer: () => null }));
+jest.mock('../content-renderer/content-renderer', () => ({
+  ContentRenderer: ({ showGeneratedTitle }: { showGeneratedTitle?: boolean }) => (
+    <div data-testid="guide-content" data-show-generated-title={showGeneratedTitle} />
+  ),
+}));
+jest.mock('../reader-assistant/ReaderAssistant', () => ({ ReaderAssistant: () => <button>Ask Assistant</button> }));
 jest.mock('../InteractiveLearningBanner', () => ({ InteractiveLearningBanner: () => null }));
-jest.mock('../guide-progress', () => ({ GuideProgressBar: () => null }));
+jest.mock('../guide-progress', () => ({
+  GuideProgressBar: ({ inToolbar }: { inToolbar?: boolean }) => <div role="progressbar" data-in-toolbar={inToolbar} />,
+}));
 
 jest.mock('../guide-language', () => ({
   GuideLanguageSlot: ({ guideUrl }: { guideUrl?: string }) => (
@@ -102,14 +142,108 @@ jest.mock('../guide-language', () => ({
 }));
 
 import { FullScreenPanel } from './FullScreenPanel';
+import { findDocPage } from '../../utils/find-doc-page';
+import { reportAuthoringGuideOpened } from '../../lib/authoring-guide-analytics';
+
+it('reports a full-screen direct lesson launch once even in StrictMode', async () => {
+  jest.clearAllMocks();
+  const previousUrl = window.location.href;
+  const url = 'bundled:create-your-first-guide/content.json';
+  jest.mocked(findDocPage).mockReturnValue({ url, title: 'Lesson', type: 'interactive' });
+  window.history.replaceState(null, '', `/?doc=${encodeURIComponent(url)}`);
+  try {
+    const Renderer = FullScreenPanel.Component as unknown as React.ComponentType<{ model: unknown }>;
+    render(
+      <React.StrictMode>
+        <Renderer model={{}} />
+      </React.StrictMode>
+    );
+    await act(async () => {});
+    expect(mockOpenDocsPage).toHaveBeenCalledTimes(1);
+    expect(reportAuthoringGuideOpened).toHaveBeenCalledTimes(1);
+    expect(reportAuthoringGuideOpened).toHaveBeenCalledWith(url, 'direct_link');
+  } finally {
+    window.history.replaceState(null, '', previousUrl);
+  }
+});
+
+const Renderer = FullScreenPanel.Component as unknown as React.ComponentType<{ model: unknown }>;
 
 describe('FullScreenPanel guide language slots', () => {
   it('mounts both slots for the active guide', async () => {
-    const Renderer = FullScreenPanel.Component as unknown as React.ComponentType<{ model: unknown }>;
     render(<Renderer model={{}} />);
     await act(async () => {});
 
     expect(screen.getByTestId('guide-language-slot')).toHaveAttribute('data-guide-url', mockTab.baseUrl);
     expect(screen.getByTestId('translation-notice-slot')).toHaveAttribute('data-guide-url', mockTab.baseUrl);
+    expect(screen.getByRole('heading', { level: 1, name: 'Remote guide' })).toHaveAttribute('data-variant', 'body');
+    expect(screen.queryByText(mockTab.title)).not.toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('data-in-toolbar', 'true');
+    expect(screen.getByTestId('guide-content')).toHaveAttribute('data-show-generated-title', 'false');
+    expect(screen.getByRole('button', { name: 'Ask Assistant' })).toBeInTheDocument();
+  });
+});
+
+it('uses the full-screen path toolbar for the native lesson title', async () => {
+  const originalTab = mockTab;
+  const content = {
+    ...mockTab.content,
+    type: 'learning-journey',
+    isNativeJson: true,
+    metadata: {
+      ...mockTab.content.metadata,
+      learningJourney: {
+        baseUrl: 'https://example.com/course',
+        currentMilestone: 1,
+        milestones: [{ number: 1, title: 'Remote guide', url: mockTab.content.url, isActive: true }],
+      },
+    },
+  };
+  mockTab = { ...mockTab, type: 'learning-journey', content };
+
+  try {
+    render(<Renderer model={{}} />);
+    await act(async () => {});
+    expect(screen.getByTestId('guide-content')).toHaveAttribute('data-show-generated-title', 'false');
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  } finally {
+    mockTab = originalTab;
+  }
+});
+
+describe('FullScreenPanel course breadcrumb', () => {
+  it('links to the course overview without copying lesson URL state', async () => {
+    const originalUrl = window.location.href;
+    const courseUrl = 'https://example.com/course';
+    const overviewUrl = `${PLUGIN_BASE_URL}/${ROUTES.FullScreen}?doc=${encodeURIComponent(courseUrl)}&type=learning-journey`;
+    mockTab.content.metadata.trackMemberBaseUrl = courseUrl;
+    window.history.replaceState(null, '', `${overviewUrl}&source=lesson#lesson-section`);
+
+    try {
+      render(<Renderer model={{}} />);
+      await act(async () => {});
+
+      const [pageState] = mockSetPageState.mock.lastCall!;
+      expect(pageState.getParentPage().state.url).toBe(overviewUrl);
+    } finally {
+      mockTab.content.metadata.trackMemberBaseUrl = undefined;
+      window.history.replaceState(null, '', originalUrl);
+    }
+  });
+});
+
+describe('FullScreenPanel docked sidebar on mount', () => {
+  beforeEach(() => mockPublish.mockClear());
+  afterEach(() => localStorage.removeItem(EXTENSION_SIDEBAR_DOCKED_KEY));
+
+  it.each([
+    { id: 'grafana-assistant-app', close: false },
+    { id: pluginJson.id, close: true },
+  ])('closes the dock owned by $id: $close', async ({ id, close }) => {
+    localStorage.setItem(EXTENSION_SIDEBAR_DOCKED_KEY, JSON.stringify({ pluginId: id }));
+    render(<Renderer model={{}} />);
+    await act(async () => {});
+
+    expect(mockPublish.mock.calls.some(([event]) => event.type === 'close-extension-sidebar')).toBe(close);
   });
 });

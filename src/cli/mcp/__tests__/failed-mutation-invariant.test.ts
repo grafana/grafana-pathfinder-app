@@ -20,6 +20,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { InMemorySessionStore } from '../lib/session-store';
+import { useStepIndexFixture } from '../../../test-utils/mcp-step-index';
 import { buildServer } from '../server';
 
 interface ToolPayload {
@@ -74,13 +75,14 @@ async function snapshot(store: InMemorySessionStore, token: string): Promise<str
 }
 
 describe('P7 failed-mutation invariant — session store unchanged on CLI runner error', () => {
+  useStepIndexFixture();
   let h: Awaited<ReturnType<typeof newHarness>>;
   let token: string;
   let initialSnapshot: string;
 
   beforeEach(async () => {
     h = await newHarness();
-    const created = await h.call('pathfinder_create_package', { opts: { title: 'Invariant Test' } });
+    const created = await h.call('pathfinder_create_package', { kind: 'reference', opts: { title: 'Invariant Test' } });
     if (!created.sessionToken) {
       throw new Error('create returned no token');
     }
@@ -94,10 +96,9 @@ describe('P7 failed-mutation invariant — session store unchanged on CLI runner
 
   it('pathfinder_manage_block — add-block: unknown block type leaves the store untouched', async () => {
     const r = await h.call('pathfinder_manage_block', {
-      operation: 'add-block',
       sessionToken: token,
       // Empty fields fails the per-type Zod validation in the CLI.
-      opts: { type: 'markdown' },
+      operations: [{ operation: 'add-block', opts: { type: 'markdown' } }],
     });
     expect(r.status).toBe('error');
     expect(r.code).toBe('SCHEMA_VALIDATION');
@@ -106,9 +107,8 @@ describe('P7 failed-mutation invariant — session store unchanged on CLI runner
 
   it('pathfinder_manage_block — edit-block: targeting a nonexistent block leaves the store untouched', async () => {
     const r = await h.call('pathfinder_manage_block', {
-      operation: 'edit-block',
+      operations: [{ operation: 'edit-block', opts: { id: 'does-not-exist', content: 'updated' } }],
       sessionToken: token,
-      opts: { id: 'does-not-exist', content: 'updated' },
     });
     expect(r.status).toBe('error');
     expect(await snapshot(h.store, token)).toBe(initialSnapshot);
@@ -116,9 +116,8 @@ describe('P7 failed-mutation invariant — session store unchanged on CLI runner
 
   it('pathfinder_manage_block — remove-block: targeting a nonexistent block leaves the store untouched', async () => {
     const r = await h.call('pathfinder_manage_block', {
-      operation: 'remove-block',
+      operations: [{ operation: 'remove-block', opts: { id: 'does-not-exist' } }],
       sessionToken: token,
-      opts: { id: 'does-not-exist' },
     });
     expect(r.status).toBe('error');
     expect(await snapshot(h.store, token)).toBe(initialSnapshot);
@@ -127,18 +126,16 @@ describe('P7 failed-mutation invariant — session store unchanged on CLI runner
   it('pathfinder_manage_block — add-step: targeting a non-multistep block leaves the store untouched', async () => {
     // Add a markdown block to provide a non-multistep target.
     const added = await h.call('pathfinder_manage_block', {
-      operation: 'add-block',
+      operations: [{ operation: 'add-block', opts: { type: 'markdown', id: 'md-1', content: 'hello' } }],
       sessionToken: token,
-      opts: { type: 'markdown', id: 'md-1', content: 'hello' },
     });
     expect(added.status).toBe('ok');
     const afterAdd = await snapshot(h.store, token);
 
     // add-step against a markdown parent must fail.
     const r = await h.call('pathfinder_manage_block', {
-      operation: 'add-step',
+      operations: [{ operation: 'add-step', opts: { parent: 'md-1', title: 'should-fail', instruction: 'wont-land' } }],
       sessionToken: token,
-      opts: { parent: 'md-1', title: 'should-fail', instruction: 'wont-land' },
     });
     expect(r.status).toBe('error');
     expect(await snapshot(h.store, token)).toBe(afterAdd);
@@ -147,9 +144,8 @@ describe('P7 failed-mutation invariant — session store unchanged on CLI runner
   it('pathfinder_manage_block — add-block + edit-block: a successful mutation followed by a failed one leaves the store at the successful generation', async () => {
     // Land a real change so the generation moves past the seed.
     const ok = await h.call('pathfinder_manage_block', {
-      operation: 'add-block',
+      operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'this lands' } }],
       sessionToken: token,
-      opts: { type: 'markdown', content: 'this lands' },
     });
     expect(ok.status).toBe('ok');
     expect(ok.generation).toBe(2);
@@ -157,9 +153,8 @@ describe('P7 failed-mutation invariant — session store unchanged on CLI runner
 
     // Try a failing edit.
     const fail = await h.call('pathfinder_manage_block', {
-      operation: 'edit-block',
+      operations: [{ operation: 'edit-block', opts: { id: 'never-existed', content: 'will not land' } }],
       sessionToken: token,
-      opts: { id: 'never-existed', content: 'will not land' },
     });
     expect(fail.status).toBe('error');
 
@@ -172,9 +167,8 @@ describe('P7 failed-mutation invariant — session store unchanged on CLI runner
   it('pathfinder_manage_block — edit-block: many sequential failures do not silently drift the generation', async () => {
     for (let i = 0; i < 5; i++) {
       const r = await h.call('pathfinder_manage_block', {
-        operation: 'edit-block',
+        operations: [{ operation: 'edit-block', opts: { id: `phantom-${i}`, content: 'x' } }],
         sessionToken: token,
-        opts: { id: `phantom-${i}`, content: 'x' },
       });
       expect(r.status).toBe('error');
     }

@@ -26,6 +26,8 @@ jest.mock('../../utils/openfeature', () => ({ useBooleanFlag: () => true }));
 jest.mock('../../docs-retrieval', () => ({
   resolveActiveMilestoneSequence: jest.requireActual('../../docs-retrieval/active-milestone-sequence')
     .resolveActiveMilestoneSequence,
+  resolveActiveMilestoneToolbarContext: jest.requireActual('../../docs-retrieval/active-milestone-sequence')
+    .resolveActiveMilestoneToolbarContext,
   useGuideResponsesOptional: () => null,
   isJourneyCoverPage: (content: RawContent) =>
     content.type === 'learning-journey' && content.metadata.learningJourney?.currentMilestone === 0,
@@ -38,13 +40,33 @@ jest.mock('../docs-panel/components', () => ({
 }));
 jest.mock('../InteractiveLearningBanner', () => ({ InteractiveLearningBanner: () => null }));
 jest.mock('../content-renderer/content-renderer', () => ({
-  ContentRenderer: ({ content }: { content: RawContent }) => {
+  ContentRenderer: ({ content, showGeneratedTitle }: { content: RawContent; showGeneratedTitle?: boolean }) => {
     React.useLayoutEffect(() => {
       window.__DocsPluginContentKey = content.url;
     }, [content.url]);
-    return <MarkCompleteFooter context="guide" contentUrl={content.url} />;
+    return (
+      <div data-testid="guide-content" data-show-generated-title={showGeneratedTitle}>
+        <MarkCompleteFooter context="guide" contentUrl={content.url} />
+      </div>
+    );
   },
 }));
+
+jest.mock('../../hooks/usePathfinderPluginConfig', () => ({
+  usePathfinderPluginConfig: () => ({ config: {} }),
+}));
+
+const originalResizeObserver = global.ResizeObserver;
+beforeAll(() => {
+  global.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+afterAll(() => {
+  global.ResizeObserver = originalResizeObserver;
+});
 
 const guideUrl = 'https://example.com/sticky-guide';
 const docsUrl = 'https://example.com/reference';
@@ -53,8 +75,8 @@ function publish(key: string) {
   publishGuideIndex({
     contentKey: key,
     index: computeGuideBlockIndex([
-      { type: 'markdown', id: 'first' },
-      { type: 'markdown', id: 'second' },
+      { type: 'quiz', id: 'first' },
+      { type: 'quiz', id: 'second' },
     ]),
     denominatorSource: 'live-pre-inlining',
   });
@@ -64,7 +86,7 @@ function surface(url: string, mode: 'floating' | 'fullscreen') {
   return (
     <FloatingPanelContent
       content={{ url, type: 'single-doc', metadata: { title: 'Guide' }, content: '', lastFetched: '' }}
-      activeTab={{ id: 'floating-tab', currentUrl: url, baseUrl: url } as any}
+      activeTab={{ id: 'floating-tab', title: 'Guide', type: 'docs', currentUrl: url, baseUrl: url } as any}
       model={{ canNavigateNext: () => false } as any}
       surface={mode}
     />
@@ -91,12 +113,70 @@ it.each(['floating', 'fullscreen'] as const)(
   }
 );
 
-it.each(['floating', 'fullscreen'] as const)('preserves the embedded %s milestone toolbar offset', async (mode) => {
+it('keeps one sticky guide toolbar with its guide completion percentage in the popout', async () => {
   setActiveTabUrl(guideUrl);
   publish(guideUrl);
-  render(React.cloneElement(surface(guideUrl, mode), { progressKey: guideUrl, onResetGuide: jest.fn() }));
+  await interactiveStepStorage.setCompleted(guideUrl, 'standalone', new Set(['first']));
+  render(React.cloneElement(surface(guideUrl, 'floating'), { progressKey: guideUrl, onResetGuide: jest.fn() }));
+  expect(screen.getByRole('heading', { name: 'Guide' })).toBeInTheDocument();
   const progress = await screen.findByRole('progressbar');
-  expect(progress.parentElement).toHaveStyle({ position: 'sticky', top: '-8px' });
+  expect(progress.parentElement?.parentElement).toHaveStyle({ position: 'sticky', top: '-8px' });
+
+  act(() => {
+    window.dispatchEvent(new CustomEvent('pathfinder-step-progress', { detail: { completedCount: 1, totalSteps: 5 } }));
+  });
+  expect(screen.getAllByRole('progressbar')).toHaveLength(1);
+  expect(progress).toHaveAccessibleName('Guide progress: 50% complete');
+  expect(progress.querySelector('[style*="width"]')).toHaveStyle({ width: '50%' });
+});
+
+it('hides guide progress when the full-screen header supplies path progress', async () => {
+  setActiveTabUrl(guideUrl);
+  publish(guideUrl);
+  const guide = surface(guideUrl, 'fullscreen');
+  const { rerender } = render(guide);
+  expect(await screen.findByRole('progressbar')).toBeInTheDocument();
+
+  rerender(React.cloneElement(guide, { showGuideProgress: false }));
+
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+});
+
+it('uses the floating path toolbar for the lesson title and progress', async () => {
+  setActiveTabUrl(guideUrl);
+  publish(guideUrl);
+  const milestone = { number: 1, title: 'Lesson', url: guideUrl, isActive: true };
+  const content: RawContent = {
+    url: guideUrl,
+    type: 'learning-journey',
+    isNativeJson: true,
+    metadata: {
+      title: 'Lesson',
+      learningJourney: {
+        baseUrl: 'backend-guide:path',
+        currentMilestone: 1,
+        totalMilestones: 1,
+        milestones: [milestone],
+      },
+    },
+    content: '',
+    lastFetched: '',
+  };
+  const standalone = surface(guideUrl, 'floating');
+  const view = render(standalone);
+  expect(await screen.findByRole('progressbar')).toBeInTheDocument();
+
+  view.rerender(
+    React.cloneElement(standalone, {
+      content,
+      activeTab: { ...standalone.props.activeTab, type: 'learning-journey', content },
+      progressKey: guideUrl,
+      onResetGuide: jest.fn(),
+    })
+  );
+
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  expect(screen.getByTestId('guide-content')).toHaveAttribute('data-show-generated-title', 'false');
 });
 
 it.each(['floating', 'fullscreen'] as const)(

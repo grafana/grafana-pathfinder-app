@@ -1,6 +1,13 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ContextData } from '../types/context.types';
 
+let mockAuthoringGuideEnabled = false;
+jest.mock('../utils/openfeature', () => ({
+  getFeatureFlagValue: (_flag: string, fallback: boolean) => fallback,
+  useBooleanFlag: (flag: string, fallback: boolean) =>
+    flag === 'pathfinder.authoring-guide' ? mockAuthoringGuideEnabled : fallback,
+}));
+
 const mockGetContextData = jest.fn();
 const mockFetchRecommendations = jest.fn();
 jest.mock('./context.service', () => ({
@@ -10,8 +17,11 @@ jest.mock('./context.service', () => ({
   },
 }));
 let mockPluginConfig: object = {};
+let mockResolved = true;
+let mockPublicDemo = false;
+jest.mock('../lib/play-public-catalog', () => ({ isPlayPublicCatalogHost: () => mockPublicDemo }));
 jest.mock('../hooks', () => ({
-  usePathfinderPluginConfig: () => ({ config: mockPluginConfig }),
+  usePathfinderPluginConfig: () => ({ config: mockPluginConfig, isResolved: mockResolved }),
 }));
 jest.mock('@grafana/runtime', () => ({
   locationService: {
@@ -75,12 +85,53 @@ beforeEach(() => {
   contextListeners.clear();
   detectedDatasource = null;
   mockPluginConfig = {};
+  mockAuthoringGuideEnabled = false;
+  mockResolved = true;
+  mockPublicDemo = false;
   mockGetContextData.mockResolvedValue(context());
   mockFetchRecommendations.mockResolvedValue(recommendationsResult());
 });
 
 afterEach(() => {
   jest.useRealTimers();
+});
+
+it('filters cached authoring recommendations immediately and refreshes when the flag changes', async () => {
+  const lesson = { title: 'Authoring lesson', url: 'bundled:create-your-first-guide', type: 'interactive' };
+  const ordinary = { title: 'Other guide', url: 'bundled:welcome-to-grafana', type: 'interactive' };
+  mockFetchRecommendations.mockResolvedValue({
+    ...recommendationsResult(),
+    recommendations: [lesson, ordinary],
+    featuredRecommendations: [lesson],
+  });
+  const { result, rerender } = await renderSettled();
+  expect(result.current.contextData.recommendations).toEqual([ordinary]);
+  expect(result.current.contextData.featuredRecommendations).toEqual([]);
+  mockAuthoringGuideEnabled = true;
+  rerender();
+  await settle();
+  expect(result.current.contextData.recommendations).toEqual([lesson, ordinary]);
+  expect(mockFetchRecommendations).toHaveBeenCalledTimes(2);
+  mockAuthoringGuideEnabled = false;
+  rerender();
+  expect(result.current.contextData.recommendations).toEqual([ordinary]);
+  expect(result.current.contextData.featuredRecommendations).toEqual([]);
+});
+
+it('does not start personalized recommendations from unresolved Play defaults', async () => {
+  mockPublicDemo = true;
+  mockResolved = false;
+  mockPluginConfig = { acceptedTermsAndConditions: true };
+  const view = renderHook(() => useContextPanel());
+  await settle();
+  expect(mockFetchRecommendations).not.toHaveBeenCalled();
+  act(() => view.result.current.refreshRecommendations());
+  expect(mockFetchRecommendations).not.toHaveBeenCalled();
+  mockResolved = true;
+  view.rerender();
+  await settle();
+  expect(mockFetchRecommendations).toHaveBeenCalledTimes(1);
+  view.unmount();
 });
 
 it('does not refresh when repeated query events report the datasource it already knows', async () => {
