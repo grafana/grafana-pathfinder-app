@@ -331,16 +331,6 @@ const ALLOWED_ORPHANED_MODULES_ENTRIES: readonly AllowedArchitectureEntry[] = [
     tracking: '#1923',
   },
   {
-    violation: 'components/block-editor/forms/index.ts',
-    reason: 'Barrel with no importer — BlockFormModal.tsx deep-imports every form file directly.',
-    tracking: '#1923',
-  },
-  {
-    violation: 'components/block-editor/hooks/index.ts',
-    reason: 'Barrel with no importer — BlockEditor.tsx deep-imports every hook file directly.',
-    tracking: '#1923',
-  },
-  {
     violation: 'components/block-editor/lint/types.ts',
     reason: 'Pure type module — every importer uses `import type`, so it has no edge in the value-only graph.',
     tracking: '#1923',
@@ -353,11 +343,6 @@ const ALLOWED_ORPHANED_MODULES_ENTRIES: readonly AllowedArchitectureEntry[] = [
   {
     violation: 'components/docs-panel/types.ts',
     reason: 'Pure type module — every importer uses `import type`, so it has no edge in the value-only graph.',
-    tracking: '#1923',
-  },
-  {
-    violation: 'lib/index.ts',
-    reason: 'Barrel with no importer — both re-exports (analytics, hash.util) are imported directly by consumers.',
     tracking: '#1923',
   },
   {
@@ -438,6 +423,7 @@ const ALLOWED_OFF_GRAPH_REACHABLE_ENTRIES: readonly AllowedArchitectureEntry[] =
   ...[
     'lib/guide-translation/availability.ts',
     'lib/guide-translation/compile-locale.ts',
+    'lib/guide-translation/coverage.ts',
     'lib/guide-translation/locale-chain.ts',
     'lib/guide-translation/projection-table.ts',
     'lib/guide-translation/review.ts',
@@ -580,9 +566,10 @@ describe('Tier map completeness', () => {
     if (unaccounted.length > 0) {
       throw new Error(
         `Unaccounted top-level directories: ${unaccounted.join(', ')}\n\n` +
-          `Every directory under src/ must appear in either TIER_MAP (with a tier number) ` +
-          `or EXCLUDED_TOP_LEVEL. Add the missing directories to the appropriate constant ` +
-          `in src/validation/import-graph.ts to ensure architectural boundary enforcement covers them.`
+          `Every directory under src/ must appear in either the tier map (with a tier number) ` +
+          `or EXCLUDED_TOP_LEVEL. Add tiered directories to src/validation/frontend-tiers.json ` +
+          `(which feeds TIER_MAP and the ESLint import-boundary rules) and excluded ones to ` +
+          `EXCLUDED_TOP_LEVEL in src/validation/import-graph.ts.`
       );
     }
   });
@@ -633,7 +620,7 @@ describe('Import graph: vertical tier enforcement', () => {
         `If this import is architecturally justified, add a structured entry to ` +
         `ALLOWED_VERTICAL_VIOLATION_ENTRIES with a substantive reason and accountability reference. ` +
         `Otherwise, restructure the import to respect the tier boundary. ` +
-        `See TIER_MAP in src/validation/import-graph.ts for the tier assignments.`
+        `See src/validation/frontend-tiers.json for the tier assignments.`
     );
   });
 });
@@ -1072,151 +1059,6 @@ function diffExcludedSets(label: string, docExcluded: Set<string>): string[] {
   return errors;
 }
 
-// ---------------------------------------------------------------------------
-// ESLint / TIER_MAP sync
-// ---------------------------------------------------------------------------
-//
-// eslint.config.mjs hand-mirrors TIER_MAP via const arrays for faster
-// editor-time feedback. Two sources of truth drift; these tests text-parse
-// the eslint config and assert it matches TIER_MAP.
-
-const ESLINT_CONFIG_PATH = path.join(REPO_ROOT, 'eslint.config.mjs');
-
-// Assumes flat string arrays — `[ 'a', 'b', ...OTHER ]`. Trailing `];` inside a
-// comment or a nested bracket would derail the non-greedy match.
-function parseConstantTokens(text: string, varName: string): string[] {
-  const blockRe = new RegExp(`const\\s+${varName}\\s*=\\s*\\[([\\s\\S]*?)\\];`);
-  const match = blockRe.exec(text);
-  if (!match) {
-    throw new Error(`Could not find \`const ${varName} = [...]\` in eslint.config.mjs.`);
-  }
-  const body = match[1]!;
-  const tokens: string[] = [];
-  const tokenRe = /(['"])([^'"]+)\1|\.\.\.(\w+)/g;
-  let tokenMatch: RegExpExecArray | null;
-  while ((tokenMatch = tokenRe.exec(body)) !== null) {
-    if (tokenMatch[2] !== undefined) {
-      tokens.push(tokenMatch[2]);
-    } else if (tokenMatch[3] !== undefined) {
-      tokens.push(`...${tokenMatch[3]}`);
-    }
-  }
-  return tokens;
-}
-
-function expandTokens(name: string, defs: Map<string, string[]>, seen = new Set<string>()): string[] {
-  if (seen.has(name)) {
-    throw new Error(`Circular reference detected expanding ${name} in eslint.config.mjs.`);
-  }
-  const tokens = defs.get(name);
-  if (!tokens) {
-    throw new Error(`Unknown constant referenced: ${name}.`);
-  }
-  const nextSeen = new Set(seen).add(name);
-  const expanded: string[] = [];
-  for (const token of tokens) {
-    if (token.startsWith('...')) {
-      expanded.push(...expandTokens(token.slice(3), defs, nextSeen));
-    } else {
-      expanded.push(token);
-    }
-  }
-  return expanded;
-}
-
-function tierDirs(predicate: (tier: number) => boolean): string[] {
-  return Object.entries(TIER_MAP)
-    .filter(([, tier]) => predicate(tier))
-    .map(([dir]) => dir);
-}
-
-function diffSets(label: string, expected: string[], actual: string[]): string[] {
-  const expectedSet = new Set(expected);
-  const actualSet = new Set(actual);
-  const errors: string[] = [];
-  for (const dir of expectedSet) {
-    if (!actualSet.has(dir)) {
-      errors.push(`${label}: TIER_MAP includes \`${dir}\` but eslint.config.mjs does not`);
-    }
-  }
-  for (const dir of actualSet) {
-    if (!expectedSet.has(dir)) {
-      errors.push(`${label}: eslint.config.mjs includes \`${dir}\` but TIER_MAP does not`);
-    }
-  }
-  return errors;
-}
-
-describe('ESLint config sync with TIER_MAP', () => {
-  it('TIER_2_ENGINES, TIER_1_PLUS, TIER_2_PLUS, TIER_3_PLUS, TIER_4 mirror TIER_MAP', () => {
-    const text = fs.readFileSync(ESLINT_CONFIG_PATH, 'utf8');
-    const names = ['TIER_2_ENGINES', 'TIER_1_PLUS', 'TIER_2_PLUS', 'TIER_3_PLUS', 'TIER_4'] as const;
-    const defs = new Map<string, string[]>();
-    for (const name of names) {
-      defs.set(name, parseConstantTokens(text, name));
-    }
-
-    const expectations: Array<[string, string[]]> = [
-      ['TIER_2_ENGINES', tierDirs((t) => t === 2)],
-      ['TIER_1_PLUS', tierDirs((t) => t >= 1)],
-      ['TIER_2_PLUS', tierDirs((t) => t >= 2)],
-      ['TIER_3_PLUS', tierDirs((t) => t >= 3)],
-      ['TIER_4', tierDirs((t) => t === 4)],
-    ];
-
-    const errors: string[] = [];
-    for (const [name, expected] of expectations) {
-      const actual = expandTokens(name, defs);
-      errors.push(...diffSets(name, expected, actual));
-    }
-
-    if (errors.length > 0) {
-      throw new Error(
-        `eslint.config.mjs tier constants are out of sync with TIER_MAP ` +
-          `(defined in src/validation/import-graph.ts):\n\n` +
-          errors.map((e) => `  - ${e}`).join('\n') +
-          `\n\nUpdate eslint.config.mjs to mirror TIER_MAP exactly, or update TIER_MAP if ` +
-          `the architecture intentionally changed. The architecture ratchet is the source of ` +
-          `truth; eslint provides faster editor-time feedback on the same boundaries.`
-      );
-    }
-  });
-
-  it('tierBoundaryConfig source-dir lists collectively cover every TIER_MAP directory', () => {
-    const text = fs.readFileSync(ESLINT_CONFIG_PATH, 'utf8');
-    // Capture the first argument array of each tierBoundaryConfig call.
-    // The TIER_2_ENGINES.map(...) call has `[engine]` (an identifier, no
-    // string literals), so it contributes nothing here — TIER_2_ENGINES
-    // sync is verified separately.
-    const callRe = /tierBoundaryConfig\(\s*\[([^\]]*)\]/g;
-    const directDirs = new Set<string>();
-    let callMatch: RegExpExecArray | null;
-    while ((callMatch = callRe.exec(text)) !== null) {
-      const body = callMatch[1]!;
-      const stringRe = /['"]([^'"]+)['"]/g;
-      let sm: RegExpExecArray | null;
-      while ((sm = stringRe.exec(body)) !== null) {
-        directDirs.add(sm[1]!);
-      }
-    }
-
-    // What we expect those calls to cover, in total: every TIER_MAP dir
-    // that isn't a Tier 2 engine (those are spread in via .map).
-    const expectedDirect = tierDirs((t) => t !== 2);
-    const errors = diffSets('tierBoundaryConfig source dirs', expectedDirect, [...directDirs]);
-
-    if (errors.length > 0) {
-      throw new Error(
-        `eslint.config.mjs tierBoundaryConfig calls do not cover every TIER_MAP directory:\n\n` +
-          errors.map((e) => `  - ${e}`).join('\n') +
-          `\n\nEach directory in TIER_MAP must be the source of a tierBoundaryConfig call at ` +
-          `its tier level (Tier 2 engines come from TIER_2_ENGINES.map). A missing entry means ` +
-          `files in that directory get no ESLint tier enforcement.`
-      );
-    }
-  });
-});
-
 describe('Tier documentation sync', () => {
   const docs: Array<[string, string]> = [
     ['AGENTS.md', path.join(REPO_ROOT, 'AGENTS.md')],
@@ -1232,10 +1074,10 @@ describe('Tier documentation sync', () => {
     if (errors.length > 0) {
       throw new Error(
         `Tier documentation in ${label} is out of sync with TIER_MAP / EXCLUDED_TOP_LEVEL ` +
-          `(both defined in src/validation/import-graph.ts):\n\n` +
+          `(src/validation/frontend-tiers.json and src/validation/import-graph.ts):\n\n` +
           errors.map((e) => `  - ${e}`).join('\n') +
           `\n\nUpdate the doc's "Frontend tier model" bullet list to match the code, ` +
-          `or update TIER_MAP if the architecture intentionally changed.`
+          `or update src/validation/frontend-tiers.json if the architecture intentionally changed.`
       );
     }
   });

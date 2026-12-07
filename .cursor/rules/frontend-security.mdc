@@ -15,7 +15,7 @@ These rules describe review intent. Repeatable syntax checks, including F5 DOM s
 
 ## F1 — Avoid untrusted SVGs
 
-Prefer static React icons/components. If SVG data comes from user input, remote content, uploads, or generated text, sanitize it with DOMPurify's SVG profile before rendering.
+Prefer static React icons/components. If SVG data comes from user input, remote content, uploads, or generated text, sanitize it with DOMPurify's SVG profile before rendering. `sanitizeDiagramSvg` is the repo's helper for generated diagram SVG.
 
 ## F2 — Use safe React data bindings
 

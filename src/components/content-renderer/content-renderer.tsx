@@ -8,10 +8,13 @@ import { GuideLoadTelemetryContext, GuideRenderBoundary } from './GuideRenderBou
 import { finishGuideLoad, pauseGuideLoad, resumeGuideLoad } from '../../lib/telemetry/guide-load';
 import { useIsAlignmentPaused } from '../../global-state/alignment-pending-context';
 import React, { useRef, useEffect, useLayoutEffect, useMemo, useState, useCallback, useSyncExternalStore } from 'react';
-import { css } from '@emotion/css';
+import { css, cx } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
-import { TabsBar, Tab, TabContent, Badge, Tooltip, LoadingPlaceholder, Button, useStyles2 } from '@grafana/ui';
+import { TabsBar, Tab, TabContent, Badge, Tooltip, LoadingPlaceholder, Button, Icon, useStyles2 } from '@grafana/ui';
 import { getSelectionStyles } from './content-renderer.styles';
+import { getMilestoneScrollKey, useMilestoneScroll } from './useMilestoneScroll';
+import { getContentHtmlClass, guideArticleHeadings } from '../../styles/content-html.styles';
+import { getTypographyVariant } from '../../styles/typography-compat';
 
 import { RawContent, ContentParseResult, GuideCountingSource, Milestone } from '../../types/content.types';
 import { logger } from '../../lib/logging';
@@ -30,9 +33,11 @@ import {
   VideoRenderer,
   YouTubeVideoRenderer,
   VimeoVideoRenderer,
+  MermaidDiagram,
   GuideResponseProvider,
   useGuideResponses,
   isJourneyCoverPage,
+  omitLearnCoverTitle,
   getCurrentMilestone,
   resolveSurfaceCompletionIdentity,
   recordGuideCompletionForSurface,
@@ -87,7 +92,8 @@ import { assertExhaustive } from '../../lib/assert-exhaustive';
 import { useGuideIdentityRegistration } from './useGuideIdentityRegistration';
 import { GuideContentKeyContext } from '../interactive-tutorial/guide-content-key-context';
 import { GuideAnalyticsIdentityContext } from '../interactive-tutorial/guide-analytics-identity-context';
-import { resolveGuideContentKey } from '../../global-state/guide-content-key';
+import { useResolvedGuideContentKey } from '../../global-state/guide-content-key';
+import { contentKeyForUrl } from '../../global-state/content-key';
 import {
   evictGuideIndex,
   getGuideIndex,
@@ -101,8 +107,17 @@ import { computeGuideBlockIndex } from '../../lib/guide-stats';
 import { createChoiceProgressModel } from '../../lib/guide-stats/choice-progress';
 import { selectCountingTree } from '../../lib/guide-counting-source';
 import { StorageEvents } from '../../lib/event-names';
-import { LearningPathTableOfContents } from '../LearningPaths/LearningPathTableOfContents';
+import {
+  LearningPathTableOfContents,
+  type LearningPathTableOfContentsProps,
+} from '../LearningPaths/LearningPathTableOfContents';
+import { LearningPathBadges } from '../LearningPaths/LearningPathBadges';
+import { LearningPathOverviewTabs } from '../LearningPaths/LearningPathOverviewTabs';
+import { getCourseCompletionBadges } from '../../learning-paths';
 import { Prerequisites } from '../Prerequisites';
+import { AUTHORING_GUIDE_FLAG } from '../../constants/authoring-guide';
+import { isAuthoringGuideReference } from '../../utils/authoring-guide-enablement';
+import { useBooleanFlag } from '../../utils/openfeature';
 import { MarkCompleteFooter } from '../mark-complete';
 import { getUserScope } from '../../lib/user-scope';
 import { t } from '@grafana/i18n';
@@ -182,7 +197,11 @@ function recordCompletion(
 }
 
 interface ContentRendererProps {
+  fullPageOverview?: boolean;
+  panelOverviewActions?: React.ReactNode;
+  showGeneratedTitle?: boolean;
   content: RawContent;
+  milestoneScrollReader?: string;
   onContentReady?: () => void;
   completion: ContentRendererCompletion;
   /**
@@ -203,9 +222,27 @@ interface ContentRendererProps {
   containerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
-// Memoize ContentRenderer to prevent re-renders when parent re-renders
-// but content prop hasn't changed
 export const ContentRenderer = React.memo(function ContentRenderer(props: ContentRendererProps) {
+  const input = props.completion.kind === 'tracked' ? props.completion.input : undefined;
+  const url = input?.currentUrl || input?.baseUrl || props.content.url;
+  const resolveKey = useCallback(() => contentKeyForUrl(url), [url]);
+  return (
+    <GuideContentKeyContext.Provider value={resolveKey}>
+      {isAuthoringGuideReference(props.content.url) ? (
+        <FlaggedAuthoringGuideRenderer {...props} />
+      ) : (
+        <ContentRendererWithLifecycle {...props} />
+      )}
+    </GuideContentKeyContext.Provider>
+  );
+});
+
+function FlaggedAuthoringGuideRenderer(props: ContentRendererProps) {
+  const enabled = useBooleanFlag(AUTHORING_GUIDE_FLAG, false);
+  return enabled ? <ContentRendererWithLifecycle {...props} /> : null;
+}
+
+const ContentRendererWithLifecycle = React.memo(function ContentRendererWithLifecycle(props: ContentRendererProps) {
   const context = props.content.loadContext;
   const paused = useIsAlignmentPaused();
   useGuideIdentityRegistration(props.content.url, props.completion.kind === 'tracked' ? props.completion.input : null);
@@ -232,7 +269,11 @@ const stripTrailingSlashes = (key: string): string => key.replace(/\/+$/, '');
 const COMPLETION_SETTLE_MS = 200;
 
 const ContentRendererInner = React.memo(function ContentRendererInner({
+  fullPageOverview = false,
+  panelOverviewActions,
+  showGeneratedTitle = true,
   content,
+  milestoneScrollReader,
   onContentReady,
   completion,
   onContinueToNextMilestone,
@@ -244,11 +285,15 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
   className,
   containerRef,
 }: ContentRendererProps) {
+  const resolveGuideContentKey = useResolvedGuideContentKey();
   const internalRef = useRef<HTMLDivElement>(null);
   const activeRef = containerRef || internalRef;
   const scope = getUserScope();
   const guideCompleteCalledRef = useRef(false);
-  const resolveOwnerContentKey = useCallback(() => resolveGuideContentKey(content.url), [content.url]);
+  const resolveOwnerContentKey = useCallback(
+    () => resolveGuideContentKey(content.url),
+    [content.url, resolveGuideContentKey]
+  );
 
   // Text selection tracking for assistant integration
   const selectionState = useTextSelection(activeRef);
@@ -288,7 +333,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
       const durationMs = measured && readyAt?.url === content.url ? Date.now() - readyAt.at : undefined;
       recordCompletion(completionRef.current, source ?? getGuideCompletionSource(contentKey), contentKey, durationMs);
     },
-    [content.url]
+    [content.url, resolveGuideContentKey]
   );
 
   const triggerGuideCompleteFromMark = useCallback(() => {
@@ -313,7 +358,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
           triggerGuideComplete(undefined, { measured: !takeLoadCompletionCrossing(key) });
         }
       }),
-    [content.url, triggerGuideComplete]
+    [content.url, resolveGuideContentKey, triggerGuideComplete]
   );
 
   // Reset tracking state when content changes (new guide = fresh start)
@@ -339,7 +384,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
     return () => {
       window.removeEventListener(StorageEvents.InteractiveProgressCleared, handleCleared);
     };
-  }, [content?.url]);
+  }, [content?.url, resolveGuideContentKey]);
 
   // Ref to track the current content URL - updated synchronously before effects run
   // This allows handlers to detect if they're stale (created for different content)
@@ -528,7 +573,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
         clearTimeout(debounceTimer);
       }
     };
-  }, [activeRef, content?.url, triggerGuideComplete]); // completion is read through a ref
+  }, [activeRef, content?.url, resolveGuideContentKey, triggerGuideComplete]); // completion is read through a ref
 
   // Expose current content key globally for interactive persistence.
   // MUST be useLayoutEffect so the global is set before children's useEffect
@@ -550,19 +595,6 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
     }
     return guideContent;
   }, [content]);
-
-  // Handle fragment scrolling after content renders
-  useEffect(() => {
-    if (content.hashFragment && activeRef.current) {
-      // Wait for content to fully render before scrolling
-      const timer = setTimeout(() => {
-        scrollToFragment(content.hashFragment!, activeRef.current!);
-      }, 100);
-      return () => clearTimeout(timer);
-    }
-    return undefined;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [processedContent, content.hashFragment]);
 
   const guideId = useMemo(() => getGuideResponseId(content.url, window.location.origin), [content.url]);
 
@@ -599,20 +631,29 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
       }
     }, COMPLETION_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [content.url, isCoverPage, triggerGuideComplete]);
+  }, [content.url, isCoverPage, resolveGuideContentKey, triggerGuideComplete]);
 
   const onContentReadyRef = useRef(onContentReady);
   useEffect(() => {
     onContentReadyRef.current = onContentReady;
   }, [onContentReady]);
   const [readyFor, setReadyFor] = useState<{ url: string; contentKey: string } | null>(null);
+  const contentReady = readyFor?.url === content.url;
+  const restorePendingScroll = useMilestoneScroll(
+    activeRef,
+    milestoneScrollReader,
+    getMilestoneScrollKey(content),
+    contentReady ? content.hashFragment : undefined,
+    scrollToFragment,
+    contentReady
+  );
   const handleContentReady = useCallback(() => {
     if (contentReadyAtRef.current?.url !== content.url) {
       contentReadyAtRef.current = { url: content.url, at: Date.now() };
     }
     setReadyFor({ url: content.url, contentKey: resolveGuideContentKey(content.url) });
     onContentReadyRef.current?.();
-  }, [content.url]);
+  }, [content.url, resolveGuideContentKey]);
   const handleEndViewed = useCallback(() => {
     const contentKey = resolveGuideContentKey(content.url);
     if (readyFor?.contentKey !== contentKey || !markGuideEndViewed(contentKey, isJsonGuideContent(content.content))) {
@@ -620,7 +661,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
     }
     triggerGuideComplete('objectives');
     return true;
-  }, [content.url, content.content, readyFor, triggerGuideComplete]);
+  }, [resolveGuideContentKey, content.url, content.content, readyFor?.contentKey, triggerGuideComplete]);
 
   const packageManifest = content.metadata.packageManifest;
   const prerequisites =
@@ -628,23 +669,35 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
       ? undefined
       : packageManifest?.prerequisites;
   const hasPrerequisites = Array.isArray(prerequisites) && prerequisites.length > 0;
-  const hasCoverContents = Boolean(isCoverPage && journey && journey.milestones.length > 0);
+  const organization = (content.metadata.repository ?? packageManifest?.repository) === 'app-platform';
+  const pathContents =
+    isCoverPage && journey?.milestones.length
+      ? {
+          fullPage: fullPageOverview,
+          panelActions: panelOverviewActions,
+          organization,
+          estimatedMinutes:
+            typeof packageManifest?.estimatedMinutes === 'number' ? packageManifest.estimatedMinutes : undefined,
+          category: typeof packageManifest?.category === 'string' ? packageManifest.category : undefined,
+          milestones: journey.milestones,
+          baseUrl: journey.baseUrl,
+          pathId,
+          title: content.metadata.title,
+          description: pathDescription,
+          tracks: journey.tracks,
+          onActiveTrackChange,
+          initialActiveTrackId,
+        }
+      : undefined;
+  const overview =
+    fullPageOverview && pathContents
+      ? { path: pathContents, prerequisites, hashFragment: content.hashFragment }
+      : undefined;
   const beforeContent =
-    hasPrerequisites || hasCoverContents ? (
+    !overview && (hasPrerequisites || pathContents) ? (
       <>
         <Prerequisites prerequisites={prerequisites} />
-        {hasCoverContents && journey && (
-          <LearningPathTableOfContents
-            milestones={journey.milestones}
-            baseUrl={journey.baseUrl}
-            pathId={pathId}
-            title={content.metadata.title}
-            description={pathDescription}
-            tracks={journey.tracks}
-            onActiveTrackChange={onActiveTrackChange}
-            initialActiveTrackId={initialActiveTrackId}
-          />
-        )}
+        {pathContents && <LearningPathTableOfContents {...pathContents} />}
       </>
     ) : null;
 
@@ -742,15 +795,18 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
                 countingSource={content.countingSource}
                 contentType={content.type}
                 baseUrl={content.url}
-                title={content.metadata.title}
+                title={showGeneratedTitle ? content.metadata.title : undefined}
                 isNativeJson={content.isNativeJson ?? false}
                 onContentReady={handleContentReady}
+                onLayoutReady={restorePendingScroll}
                 activeRef={activeRef}
                 className={className}
                 selectionState={selectionState}
                 documentContext={documentContext}
                 beforeContent={beforeContent}
-                coverTocSuppliesTitle={hasCoverContents}
+                isCoverPage={isCoverPage}
+                coverTocSuppliesTitle={Boolean(pathContents)}
+                overview={overview}
                 afterContent={afterContent}
                 fullScreenFallbackLocation={fullScreenFallbackLocation}
               />
@@ -762,6 +818,12 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
   );
 });
 
+interface LearningPathOverview {
+  path: LearningPathTableOfContentsProps;
+  prerequisites?: unknown;
+  hashFragment?: string;
+}
+
 /** Inner component that has access to GuideResponseContext for variable substitution */
 interface ContentWithVariablesProps {
   processedContent: string;
@@ -769,15 +831,18 @@ interface ContentWithVariablesProps {
   countingSource?: GuideCountingSource;
   contentType: 'learning-journey' | 'single-doc' | 'interactive';
   baseUrl: string;
-  title: string;
+  title?: string;
   isNativeJson: boolean;
   onContentReady?: () => void;
+  onLayoutReady: () => void;
   activeRef: React.RefObject<HTMLDivElement | null>;
   className?: string;
   selectionState: TextSelectionState;
   documentContext: ReturnType<typeof buildDocumentContext>;
   beforeContent?: React.ReactNode;
+  isCoverPage: boolean;
   coverTocSuppliesTitle: boolean;
+  overview?: LearningPathOverview;
   afterContent?: React.ReactNode;
   /** Resolved step/milestone/course location for the full-screen → sidebar handoff. See interactive.hook.ts. */
   fullScreenFallbackLocation?: string;
@@ -791,16 +856,20 @@ function ContentWithVariables({
   title,
   isNativeJson,
   onContentReady,
+  onLayoutReady,
   activeRef,
   className,
   selectionState,
   documentContext,
   beforeContent,
+  isCoverPage,
   coverTocSuppliesTitle,
+  overview,
   afterContent,
   fullScreenFallbackLocation,
 }: ContentWithVariablesProps) {
   const selectionStyle = useStyles2(getSelectionStyles);
+  const overviewArticleStyles = useStyles2(getOverviewArticleStyles);
   // Get responses for variable substitution - passed to renderer, NOT used for pre-parsing
   // This avoids breaking JSON structure when user values contain special characters
   const { responses, isLoading: responsesLoading } = useGuideResponses();
@@ -858,15 +927,27 @@ function ContentWithVariables({
     font-size: 28px;
     font-weight: 500;
     line-height: 1.3;
-    margin: 0 0 24px 0;
     padding: 0;
     color: inherit;
+
+    && {
+      margin: 0 0 ${isCoverPage ? 24 : 12}px;
+    }
   `;
+
+  const overviewArticleClassName = overview
+    ? cx(
+        contentType === 'learning-journey' ? overviewArticleStyles.journey : overviewArticleStyles.docs,
+        overview.path.panelActions !== undefined && overviewArticleStyles.panel
+      )
+    : undefined;
 
   return (
     <div
       ref={activeRef}
       data-guide-content-root="true"
+      data-guide-admonitions={contentType !== 'single-doc' || undefined}
+      data-journey-cover-page={isCoverPage || undefined}
       className={`${className} ${selectionStyle}`}
       data-pathfinder-content="true"
       onClick={handleContentClick}
@@ -886,9 +967,13 @@ function ContentWithVariables({
         contentType={contentType}
         baseUrl={baseUrl}
         onReady={onContentReady}
+        onLayoutReady={onLayoutReady}
         responses={responses}
         responsesLoading={responsesLoading}
         fullScreenFallbackLocation={fullScreenFallbackLocation}
+        coverTitleInHero={coverTocSuppliesTitle && Boolean(title)}
+        overviewArticleClassName={overviewArticleClassName}
+        overview={overview}
       />
       {afterContent}
       {selectionState.isValid && (
@@ -910,21 +995,62 @@ interface ContentProcessorProps {
   theme?: GrafanaTheme2;
   baseUrl: string;
   onReady?: () => void;
+  onLayoutReady: () => void;
   /** User responses for variable substitution at render time */
   responses: Record<string, unknown>;
   responsesLoading: boolean;
   /** Resolved step/milestone/course location for the full-screen → sidebar handoff. See interactive.hook.ts. */
   fullScreenFallbackLocation?: string;
+  /** The cover's table-of-contents hero already shows the title, so a Learn cover drops its own heading. */
+  coverTitleInHero?: boolean;
+  overviewArticleClassName?: string;
+  overview?: LearningPathOverview;
+}
+
+const overviewMediaElements = new Set(['img', 'audio', 'video', 'svg', 'iframe', 'canvas']);
+
+function hasOverviewBody(element: ParsedElement | string): boolean {
+  if (typeof element === 'string') {
+    return element.trim().length > 0;
+  }
+  return (
+    overviewMediaElements.has(element.type) || element.type.includes('-') || element.children.some(hasOverviewBody)
+  );
+}
+
+function getOverviewHeadingOffset(elements: Array<ParsedElement | string>): number {
+  let offset = 0;
+  for (const element of elements) {
+    if (typeof element === 'string') {
+      continue;
+    }
+    const headingOffset = element.type === 'h1' ? 2 : element.type === 'h2' ? 1 : 0;
+    offset = Math.max(offset, headingOffset, getOverviewHeadingOffset(element.children));
+  }
+  return offset;
+}
+
+function nestOverviewHeading(element: ParsedElement, offset: number): ParsedElement {
+  const match = /^h([1-6])$/.exec(element.type);
+  return {
+    ...element,
+    type: match ? `h${Math.min(6, Number(match[1]) + offset)}` : element.type,
+    children: element.children.map((child) => (typeof child === 'string' ? child : nestOverviewHeading(child, offset))),
+  };
 }
 
 function ContentProcessor({
   html,
   countingSource,
   baseUrl,
+  coverTitleInHero,
   responses,
   responsesLoading,
   fullScreenFallbackLocation,
+  overviewArticleClassName,
+  overview,
   onReady,
+  onLayoutReady,
 }: ContentProcessorProps) {
   const ref = useRef<HTMLDivElement>(null);
   const loadContext = React.useContext(GuideLoadTelemetryContext);
@@ -944,11 +1070,12 @@ function ContentProcessor({
   // Synchronous parse for first paint. Always derived from the inputs, so a
   // prop change is reflected immediately with no intermediate stale render.
   const baseParseResult: ContentParseResult = useMemo(() => {
-    if (isJsonGuideContent(html)) {
-      return parseJsonGuide(html, baseUrl);
+    const result = isJsonGuideContent(html) ? parseJsonGuide(html, baseUrl) : parseHTMLToComponents(html, baseUrl);
+    if (!coverTitleInHero || !result.data) {
+      return result;
     }
-    return parseHTMLToComponents(html, baseUrl);
-  }, [html, baseUrl]);
+    return { ...result, data: { ...result.data, elements: omitLearnCoverTitle(result.data.elements, baseUrl) } };
+  }, [html, baseUrl, coverTitleInHero]);
 
   // Raw parse of the tree as received — pre-inlining on a direct open,
   // already-expanded on the launch path (`prepare-guide-launch.ts`). Shared
@@ -1010,6 +1137,7 @@ function ContentProcessor({
   // "this render was caused by the eviction this same effect just made" —
   // without that distinction, evicting on every run would notify, which
   // re-renders, which re-runs the effect, forever.
+  const resolveGuideContentKey = useResolvedGuideContentKey();
   const lastPublishedPreviewGuideRef = useRef<{ contentKey: string; guide: JsonGuide } | null>(null);
 
   useEffect(() => {
@@ -1058,13 +1186,13 @@ function ContentProcessor({
     // evidence at all, so this never fills the capped percentage namespace
     // with zeros just from being opened.
     refreshGuidePercentageOnLoad(contentKey);
-  }, [rawGuide, countingGuide, baseUrl, guideIndexEvictionRevision]);
+  }, [rawGuide, countingGuide, baseUrl, guideIndexEvictionRevision, resolveGuideContentKey]);
 
   React.useLayoutEffect(() => {
     if (responsesLoading) {
       setGuideChoiceResponses(resolveGuideContentKey(baseUrl), undefined);
     }
-  }, [responsesLoading, baseUrl]);
+  }, [responsesLoading, baseUrl, resolveGuideContentKey]);
 
   useEffect(() => {
     const key = resolveGuideContentKey(baseUrl);
@@ -1072,7 +1200,7 @@ function ContentProcessor({
       setGuideChoiceResponses(key, responses);
       refreshAndNotifyGuideProgress(key, getGuideIndex(key)?.contentRevision ? 'load' : undefined);
     }
-  }, [responses, responsesLoading, baseUrl, rawGuide, guideIndexEvictionRevision]);
+  }, [responses, responsesLoading, baseUrl, rawGuide, guideIndexEvictionRevision, resolveGuideContentKey]);
 
   // The resolved overlay is keyed to the inputs it was computed from, so an
   // overlay from a previous guide never paints after html/baseUrl change.
@@ -1112,6 +1240,26 @@ function ContentProcessor({
   const currentSnippetOverlay = overlayMatchesCurrent ? snippetOverlay : null;
   const parseResult = currentSnippetOverlay?.result ?? baseParseResult;
   const isResolvingSnippets = guideWithSnippetRefs !== null && !overlayMatchesCurrent;
+
+  useLayoutEffect(() => {
+    const article = ref.current;
+    if (!article) {
+      return;
+    }
+
+    let previousLevel = 6;
+    for (const heading of article.querySelectorAll(guideArticleHeadings)) {
+      const level = Number(heading.tagName.slice(1));
+      heading.toggleAttribute('data-guide-subheading', level > previousLevel);
+      previousLevel = level;
+    }
+  }, [parseResult]);
+
+  useLayoutEffect(() => {
+    if (!isResolvingSnippets && !alignmentPaused && parseResult.isValid && parseResult.data?.elements.length) {
+      onLayoutReady();
+    }
+  }, [alignmentPaused, isResolvingSnippets, onLayoutReady, parseResult]);
 
   const readyReported = useRef<string | null>(null);
   useEffect(() => {
@@ -1216,20 +1364,64 @@ function ContentProcessor({
     return { standaloneGroupMap: groupMap, totalStandaloneSteps: standaloneCount };
   }, [parseResult]);
 
+  const hasOverviewContent = Boolean(
+    overviewArticleClassName && parseResult.isValid && parseResult.data?.elements.some(hasOverviewBody)
+  );
+  const hasBadges = overview && getCourseCompletionBadges(overview.path).length > 0;
+  const renderContent = (children: React.ReactNode) => {
+    const article = (
+      <div ref={ref} className={overviewArticleClassName} data-guide-article="true">
+        {hasOverviewContent && (
+          <h2 className="course-about-heading">{t('coverPage.aboutThisPath', 'About this path')}</h2>
+        )}
+        {children}
+        {hasBadges && <LearningPathBadges path={overview.path} nested={hasOverviewContent} />}
+      </div>
+    );
+
+    if (!overview) {
+      return article;
+    }
+    return (
+      <LearningPathTableOfContents
+        {...overview.path}
+        renderSections={(header, modules) => (
+          <>
+            {header}
+            <Prerequisites prerequisites={overview.prerequisites} />
+            <LearningPathOverviewTabs
+              key={overview.hashFragment}
+              modules={
+                hasOverviewContent ? (
+                  modules
+                ) : (
+                  <>
+                    {modules}
+                    {article}
+                  </>
+                )
+              }
+              details={hasOverviewContent ? article : null}
+              openDetails={Boolean(overview.hashFragment)}
+            />
+          </>
+        )}
+      />
+    );
+  };
+
   // Single decision point: either we have valid React components or we display errors
   if (!parseResult.isValid) {
     // Parser details can contain private guide content; only the typed outcome is reported.
-    return (
-      <div ref={ref}>
-        <ContentParsingError
-          errors={parseResult.errors}
-          warnings={parseResult.warnings}
-          fallbackHtml={html}
-          onRetry={() => {
-            window.location.reload();
-          }}
-        />
-      </div>
+    return renderContent(
+      <ContentParsingError
+        errors={parseResult.errors}
+        warnings={parseResult.warnings}
+        fallbackHtml={html}
+        onRetry={() => {
+          window.location.reload();
+        }}
+      />
     );
   }
 
@@ -1238,31 +1430,25 @@ function ContentProcessor({
 
   if (!parsedContent) {
     logger.error('[DocsPlugin] Parsing succeeded but no data returned');
-    return (
-      <div ref={ref}>
-        <ContentParsingError
-          errors={[
-            {
-              type: 'html_parsing',
-              message: 'Parsing succeeded but no content data was returned',
-              location: 'ContentProcessor',
-            },
-          ]}
-          warnings={parseResult.warnings}
-          fallbackHtml={html}
-        />
-      </div>
+    return renderContent(
+      <ContentParsingError
+        errors={[
+          {
+            type: 'html_parsing',
+            message: 'Parsing succeeded but no content data was returned',
+            location: 'ContentProcessor',
+          },
+        ]}
+        warnings={parseResult.warnings}
+        fallbackHtml={html}
+      />
     );
   }
 
   // A guide composed entirely of snippet refs has no renderable elements until
   // those refs resolve; show a loading state rather than the empty-content splash.
   if (parsedContent.elements.length === 0 && isResolvingSnippets) {
-    return (
-      <div ref={ref}>
-        <LoadingPlaceholder text="Loading snippets" />
-      </div>
-    );
+    return renderContent(<LoadingPlaceholder text="Loading snippets" />);
   }
 
   // Check for empty content where parsing succeeded but produced no renderable elements.
@@ -1294,47 +1480,43 @@ function ContentProcessor({
         (w) => !w.includes('Failed to parse') && !w.includes('Empty HTML block')
       );
 
-      return (
-        <div ref={ref}>
-          <ContentParsingError errors={promotedErrors} warnings={remainingWarnings} fallbackHtml={html} />
-        </div>
+      return renderContent(
+        <ContentParsingError errors={promotedErrors} warnings={remainingWarnings} fallbackHtml={html} />
       );
     }
 
-    return (
-      <div ref={ref}>
-        <ContentParsingError
-          errors={[
-            {
-              type: 'html_parsing',
-              message:
-                'Content was parsed successfully but produced no renderable elements. The content may be empty, contain only whitespace, or use an unsupported format.',
-              location: 'ContentProcessor',
-            },
-          ]}
-          warnings={parseResult.warnings}
-          fallbackHtml={html}
-        />
-      </div>
+    return renderContent(
+      <ContentParsingError
+        errors={[
+          {
+            type: 'html_parsing',
+            message:
+              'Content was parsed successfully but produced no renderable elements. The content may be empty, contain only whitespace, or use an unsupported format.',
+            location: 'ContentProcessor',
+          },
+        ]}
+        warnings={parseResult.warnings}
+        fallbackHtml={html}
+      />
     );
   }
 
-  return (
-    <div ref={ref}>
-      {parsedContent.elements.map((element, index) => {
-        // Look up standalone step position from precomputed document layout
-        const groupInfo = documentLayout.standaloneGroupMap.get(index);
-        const stepPosition = groupInfo ? getDocumentStepPosition(groupInfo.groupId, groupInfo.indexInGroup) : undefined;
-        return renderParsedElement(
-          element,
-          `element-${index}`,
-          baseUrl,
-          responses,
-          stepPosition,
-          fullScreenFallbackLocation
-        );
-      })}
-    </div>
+  const headingOffset = overviewArticleClassName ? getOverviewHeadingOffset(parsedContent.elements) : 0;
+
+  return renderContent(
+    parsedContent.elements.map((element, index) => {
+      // Look up standalone step position from precomputed document layout
+      const groupInfo = documentLayout.standaloneGroupMap.get(index);
+      const stepPosition = groupInfo ? getDocumentStepPosition(groupInfo.groupId, groupInfo.indexInGroup) : undefined;
+      return renderParsedElement(
+        headingOffset > 0 ? nestOverviewHeading(element, headingOffset) : element,
+        `element-${index}`,
+        baseUrl,
+        responses,
+        stepPosition,
+        fullScreenFallbackLocation
+      );
+    })
   );
 }
 
@@ -1529,6 +1711,25 @@ interface StandaloneGroupInfo {
 interface DocumentLayoutInfo {
   standaloneGroupMap: Map<number, StandaloneGroupInfo>;
   totalStandaloneSteps: number;
+}
+
+const guideAdmonitions = [
+  { className: 'admonition-tip', tone: 'success', icon: 'lightbulb-alt' },
+  { className: 'admonition-note', tone: 'info', icon: 'info-circle' },
+  { className: 'admonition-warning', tone: 'warning', icon: 'exclamation-triangle' },
+  { className: 'admonition-caution', tone: 'warning', icon: 'exclamation-triangle' },
+] as const;
+
+function getGuideAdmonition(element: ParsedElement) {
+  if (
+    element.type !== 'div' ||
+    typeof element.props.className !== 'string' ||
+    !element.children.some((child) => typeof child !== 'string' && child.type === 'blockquote')
+  ) {
+    return undefined;
+  }
+  const classes = element.props.className.split(/\s+/);
+  return guideAdmonitions.find(({ className }) => classes.includes(className));
 }
 
 function renderParsedElement(
@@ -1923,6 +2124,8 @@ function renderParsedElement(
           inline={element.props.inline}
         />
       );
+    case 'mermaid-diagram':
+      return <MermaidDiagram key={key} code={element.props.code} sourceUrl={element.props.sourceUrl} />;
     case 'collapsible':
       return (
         <CollapsibleBlock
@@ -2089,11 +2292,65 @@ function renderParsedElement(
           })
           .filter((child: React.ReactNode) => child !== null);
 
-        return React.createElement(
-          element.type,
-          { key, ...element.props },
-          ...(children && children.length > 0 ? children : [])
+        const admonition = getGuideAdmonition(element);
+        const icon = admonition && (
+          <span key="admonition-icon" className="guide-admonition-icon" aria-hidden="true">
+            <Icon name={admonition.icon} size="lg" />
+          </span>
         );
+        const rendered = React.createElement(
+          element.type,
+          { key, ...element.props, 'data-guide-admonition': admonition?.tone },
+          ...(icon ? [icon] : []),
+          ...(children ?? [])
+        );
+        if (element.type === 'table') {
+          return (
+            <div
+              key={key}
+              className="guide-table-scroll"
+              role="region"
+              tabIndex={0}
+              aria-label={t('contentRenderer.scrollableTable', 'Scrollable table')}
+            >
+              {rendered}
+            </div>
+          );
+        }
+        return rendered;
       }
   }
 }
+
+const getOverviewArticleStyles = (theme: GrafanaTheme2) => {
+  const layout = {
+    padding: 0,
+    overflow: 'visible',
+    flex: 'none',
+    '&:has(> .course-about-heading)': { marginTop: theme.spacing(1) },
+    '& h2, & h3, & h4, & h5, & h6': {
+      marginTop: theme.spacing(4),
+      marginBottom: theme.spacing(1),
+      '&:first-child': { marginTop: theme.spacing(4) },
+    },
+    '& h2.course-about-heading': {
+      fontSize: getTypographyVariant(theme, 'xl').fontSize,
+      margin: theme.spacing(0, 0, 1),
+    },
+    '& h3': { fontSize: getTypographyVariant(theme, 'lg').fontSize },
+    '& h4': { fontSize: getTypographyVariant(theme, 'md').fontSize },
+    '& .orange-outline-list .icon-heading h3': { margin: 0 },
+    '& p:has(+ :is(ul, ol))': { marginBottom: theme.spacing(1) },
+    '& :is(ul, ol) > li': {
+      marginBottom: theme.spacing(0.5),
+      '&:last-child, & > p:last-child': { marginBottom: 0 },
+    },
+  };
+  return {
+    journey: css(getContentHtmlClass(theme, 'journey'), layout),
+    docs: css(getContentHtmlClass(theme, 'docs'), layout),
+    panel: css({
+      '&& > :last-child, && > :is(.markdown-block, .html-block):last-child > :last-child': { marginBottom: 0 },
+    }),
+  };
+};

@@ -16,6 +16,9 @@ import { fetchEligibleCatalog } from '../lib/eligible-catalog-client';
 import { getRecommenderStackContext } from '../lib/recommender-context';
 import { fetchCustomGuideCatalogue } from '../lib/custom-guide-repository-client';
 import { getPathsData } from './paths-data';
+import { AUTHORING_GUIDE_FLAG } from '../constants/authoring-guide';
+import { isAuthoringGuideReference } from '../utils/authoring-guide-enablement';
+import { useBooleanFlag } from '../utils/openfeature';
 
 const ABSENT_ORGANIZATION_CAPABILITIES = new Set([
   'unsupported',
@@ -33,6 +36,7 @@ export function usePackageCatalog(
   } = {}
 ) {
   const { enabled = true, publicOnly = false, discovery } = options;
+  const authoringGuideEnabled = useBooleanFlag(AUTHORING_GUIDE_FLAG, false);
   const namespace = config.namespace || '';
   const scope = `${namespace}:${config.bootData?.user?.orgId ?? ''}:${config.bootData?.user?.id ?? ''}`;
   const isDiscovery = discovery !== undefined;
@@ -137,8 +141,9 @@ export function usePackageCatalog(
     const official = isDiscovery
       ? eligibleDiscoveryCatalog(local.bundled, currentPublic?.items ?? [], local.curated)
       : mergeCatalog(local.bundled, currentPublic?.items ?? [], local.curated);
-    return mergeCatalog(official, currentPrivate?.items ?? []);
-  }, [enabled, isDiscovery, local, currentPublic, currentPrivate]);
+    const merged = mergeCatalog(official, currentPrivate?.items ?? []);
+    return authoringGuideEnabled ? merged : merged.filter((item) => !isAuthoringGuideReference(item.url));
+  }, [enabled, isDiscovery, local, currentPublic, currentPrivate, authoringGuideEnabled]);
   return {
     scope,
     items,

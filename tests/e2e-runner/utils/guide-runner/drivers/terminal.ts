@@ -46,10 +46,7 @@ async function expandCompletedSection(page: Page, sectionId: string | undefined,
   if (!collapsed) {
     return false;
   }
-  await section
-    .getByTestId(testIds.interactive.sectionToggle(sectionId))
-    .and(section.getByRole('button', { name: 'Expand section', exact: true }))
-    .click({ timeout });
+  await section.getByTestId(testIds.interactive.sectionToggle(sectionId)).click({ timeout });
   return true;
 }
 

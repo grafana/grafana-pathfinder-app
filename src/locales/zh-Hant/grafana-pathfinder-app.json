@@ -63,6 +63,7 @@
     "giveFeedback": "提供回饋",
     "interactiveJourney": "互動之旅",
     "learningJourney": "學習之旅",
+    "learningPathNavigation": "學習路徑導覽",
     "linkCopied": "",
     "linkCopyFailed": "",
     "loading": "載入中...",
@@ -136,6 +137,11 @@
   "interactiveLearningBanner": {
     "body": "",
     "title": ""
+  },
+  "learnJourney": {
+    "diagramSource": "",
+    "sectionFallbackTitle": "",
+    "stepFallbackTitle": ""
   },
   "markComplete": {
     "completed": "",

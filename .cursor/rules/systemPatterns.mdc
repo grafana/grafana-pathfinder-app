@@ -62,7 +62,6 @@ This Grafana App Plugin integrates as a sidebar panel using **Grafana Scenes** f
 - `LearningPathCard` → Collapsible card with progress ring, expandable guide list
 - `BadgeUnlockedToast` → Celebratory modal with confetti, auto-dismiss with queue support
 - `ProgressRing` → SVG circular progress indicator with gradient stroke
-- `StreakIndicator` → Fire emoji with day count display
 
 **Badge Triggers**:
 - `guide-completed` → Any/specific guide completion
@@ -94,7 +93,7 @@ Imports flow **downward only** through these tiers. Cross-tier rules are enforce
 - **Tier 3 — Integrations**: `integrations/`. Optional integrations (assistant, coda, workshop). May import from Tiers 0–2.
 - **Tier 4 — UI**: `components/`, `pages/`. Compose engines and integrations into rendered surfaces.
 
-Excluded from tier analysis (not tiered): `test-utils/`, `cli/`, `bundled-interactives/`, `img/`, `locales/`. The canonical source is `TIER_MAP` in `src/validation/import-graph.ts`.
+Excluded from tier analysis (not tiered): `test-utils/`, `cli/`, `bundled-interactives/`, `img/`, `locales/`. The canonical source is `src/validation/frontend-tiers.json`, read by `TIER_MAP` in `src/validation/import-graph.ts` and by `eslint.config.mjs`.
 
 **Environment reachability** (orthogonal to tiers): `src/cli/` and `tests/` execute in plain Node (the pathfinder CLI; Playwright discovery of both the main suite and the e2e-runner — jest-managed `*.test.*` files are excluded), so everything they transitively import must load without browser globals — a browser-only import reachable from those roots crashes the e2e command with `ReferenceError: window is not defined` before any browser launches. `architecture.test.ts` enforces this by walking the value-import closure from `NODE_CONTEXT_ROOTS` and checking every external package against `NODE_SAFE_EXTERNALS` (type-only imports exempt; bundler-only assets like `.css` always fail). The fix pattern is an environment-neutral `*-core.ts` module plus a thin browser adapter — see `src/lib/dom/grafana-selector-core.ts` vs `grafana-selector.ts`. Adding a genuinely Node-safe package to `NODE_SAFE_EXTERNALS` is expected maintenance, not a violation; verify with `node -e "require('<pkg>')"` first.
 
@@ -112,7 +111,7 @@ Compact catalogue. For each subsystem: purpose, entry point (file an agent shoul
 **Tier 1 — support:**
 
 - `lib/` — Shared utilities. Sub-areas: `analytics.ts`, `user-storage.ts`, `dom/` (selector pipeline: detect → generate → validate → retry), `async-utils.ts`, `package-recommendations-client.ts`, `guide-stats/` (canonical block-count / completion-denominator computation, pure and Node-safe so `src/cli` and a future Go port inherit one rule; deliberately not re-exported from the `lib/` barrel, which pulls in browser-only code — see the `completion-denominator-authority` invariant in `docs/design/CONCERN_DETAILS.md`), `guide-counting-source.ts` (which of a payload's two trees the canonical index is counted from — the rendered one on a direct open, the preserved pre-inlining one on a prepared launch whose body is already snippet-expanded), `guide-version.ts` (manifest `minGrafanaVersion` floor vs the running Grafana, shared with the CLI's e2e preflight; warns only when the readable current version is below a readable floor), `bundled-package-files.ts` (reads `content.json` / `manifest.json` out of `src/bundled-interactives/`; Tier 1 because both `package-engine` and `docs-retrieval` need it and a lateral edge between them is a ratchet violation).
-- `security/` — URL allowlists, HTML / log sanitization. Entry: `security/index.ts`. Key: `parseUrlSafely`, `validateTutorialUrl`, `sanitizeDocumentationHTML`. See `.cursor/rules/frontend-security.mdc`.
+- `security/` — URL allowlists, HTML / SVG / log sanitization. Entry: `security/index.ts`. Key: `parseUrlSafely`, `validateTutorialUrl`, `sanitizeDocumentationHTML`, `sanitizeDiagramSvg`. See `.cursor/rules/frontend-security.mdc`.
 - `styles/` — Theme-aware CSS-in-JS factories (Emotion). One `*.styles.ts` per component.
 - `global-state/` — Cross-component stores (Zustand + React context). Files: `sidebar.ts`, `panel-mode.ts`, `link-interception.ts`, `alignment-pending-context.ts`.
 - `utils/` — Business logic and utilities. Files: `dev-mode.ts`, `openfeature.ts`, `timeout-manager.ts`, `variable-substitution.ts`, `experiments.ts`, `find-doc-page.ts`. See `docs/developer/utils/README.md`.
@@ -212,7 +211,9 @@ decide which tiers the user earns and what progress to record. Each tier carries
 lowest tier not held accrues. An event scores the highest `worth` among that tier's matching rules, once, and
 only for a unit the achievement has not counted toward any tier. Reaching the goal earns exactly that tier, and
 points do not carry over. A progress row holds the held tier ids, the achievement-wide unit ledger and the
-points toward the next tier. Definitions are not bundled with the plugin: they are published from
+points toward the next tier. A definition marked `grantOnly` has tiers with no goal and no rules: no event
+selects it, `/definitions` reports it unearnable, and a tier is held only through an award row an operator
+writes, which `/my` returns with no progress row. Definitions are not bundled with the plugin: they are published from
 grafana/interactive-tutorials, one file per catalog format version built from one source catalog, and each
 plugin build reads the version it was compiled for (`FormatVersion`, at
 `achievements/<FormatVersion>/definitions.json`). `LoadBundle` reads that file and skips with a reason any
@@ -220,8 +221,8 @@ entry this build cannot read. A registry action may list Echo `sources` (`source
 source-shaped event to its pair and copies the listed properties into context, and `/definitions` lists the
 sources the stack's Grafana version emits and marks an achievement unearnable when none of its pairs can be
 emitted there. `cmd/achievements-check` builds, validates and compares the file with the same
-loader; a published achievement may only gain tiers after its last one, and a published goal never goes
-down. The package does no I/O: storage and
+loader; a published achievement may only gain tiers after its last one, a published goal never goes
+down, and `grantOnly` never changes. The package does no I/O: storage and
 admission are interfaces for the App Platform store to implement, so it is tested on its own with
 golden tables and `testdata/bundle.json`.
 `pkg/services/achievement_store.go` is the App Platform `Store` adapter behind the SDK achievement routes in

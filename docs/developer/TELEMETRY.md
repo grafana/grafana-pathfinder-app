@@ -63,6 +63,40 @@ The completion observer logs `Cloud token workflow remains unavailable on its ex
 
 The log carries only the fixed `workflow: cloud_access_policy_token` and `reason: form_contract_unavailable` fields. It includes no guide identifiers, URLs, selectors, form content, or credentials. This is a possible contract-drift signal, not proof: leaving the token form closed on the expected page can also trigger it. An absent success marker in a recognized form remains an ordinary incomplete result and does not trigger this warning.
 
+## Authoring lesson engagement
+
+`pathfinder_authoring_guide_opened` reports an accepted launch of the bundled authoring lesson. It uses `reportAppInteraction` and the existing telemetry controls. It does not prove that the lesson finished rendering.
+
+The event has three feature-specific properties:
+
+- `guide_id`: `create-your-first-guide`.
+- `guide_source`: `bundled`.
+- `source`: `empty_editor`, `recommender`, or `direct_link`.
+
+The companion reports once per open session. Repeated launch clicks while it remains open do not add events. URL-driven reader launches report through the shared auto-launch listener or the full-screen URL fallback, not both. Reader restoration, editor Preview, ordinary guides, and a disabled lesson do not add this event. The event does not include URL parameters, titles, guide content, selectors, or recorded values.
+
+Lesson progress and completion use the existing `pathfinder_guide_progress` and `pathfinder_guide_completed` events. Filter those events by the same `guide_source` and `guide_id`. Progress milestones still require `pathfinder.progress-analytics`. The lesson does not enable that flag or add a second completion reporter.
+
+Legacy step-event block metadata still uses the ambient guide index. For companion steps, `block_position` is not reliable and can be absent. Do not use this field to measure lesson progress. Use the guide progress and completion events instead.
+
+Draft saves, publishing, and return authoring usage remain outside this instrumentation.
+
+## Spotlight pop-outs
+
+A spotlight pop-out opens the sidebar without a click, so its events answer three questions: did it open, for which spotlight, and what did the user do next.
+
+| Event                                 | Fires when                                                         | Properties                                                                                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pathfinder_docs_panel_interaction`   | The sidebar mounts after a pop-out                                 | `action: 'auto_open'`, `source: 'spotlight_pop_out'`                                                                                                       |
+| `pathfinder_spotlight_pop_out_opened` | Straight after, once per pop-out, when the browser marks it seen   | `spotlight_path` (the spotlight's primary page path), `pop_out_version` (its `popOutVersion`), `cohort_restricted` (true when the spotlight has `cohorts`) |
+| `pathfinder_open_resource_click`      | The user starts a spotlight guide from the hub (existing behavior) | `interaction_location: 'hub_featured_card'`                                                                                                                |
+
+All three carry the same `pathfinder_session_id`, so join on it to measure pop-out to guide start. `spotlight_path` is a Grafana page path from the published spotlight file, never a user's URL, query string or dashboard UID. Count unique browsers per `spotlight_path` and `pop_out_version` to see the reach of a re-open after the version was raised.
+
+A pop-out that could not open reports nothing to analytics. Three logger warnings reach Faro instead: `Could not load spotlight pop-outs` when the index request fails, `Could not check the audience of a spotlight pop-out` when the recommender's check for a cohort spotlight fails, and `Spotlight pop-out did not open the sidebar` when the open was requested but the sidebar did not mount within 10 seconds. A user who is outside a spotlight's cohorts reports nothing. The plugin never learns cohort names or memberships, so none are sent to analytics. No event fires for users who were not eligible (sidebar already open, kiosk, hidden tab), so there is no impression count for "would have popped out".
+
+The recommender counts index requests under `endpoint="spotlight_pop_outs"` in its request metrics.
+
 ## Guide progress events
 
 `pathfinder.progress-analytics` defaults to false, including when MTFF is unreachable.
@@ -454,9 +488,20 @@ The row sent when a reader accepts **Reset and continue** on an assignment is co
 
 `milestone_arrow_interaction_click` (from `milestone_progress_bar` and `bottom_navigation`) and `close_tab_click` on a learning-journey tab carry `completion_percentage`. Before v2.18.0 it was the navigation ordinal, `round(currentMilestone / totalMilestones * 100)`, which measured where the reader was rather than what they had done. From v2.18.0 (#1866) it is the mean of each unlocked milestone's stored percentage, floored and capped at 99 until every milestone is complete. Split any trend on this field at 2.18.0. Rows from `milestone_progress_bar` split again at v2.20.0 (#2033): from then the toolbar arrows average the sequence the reader is in, which is their active path track when they have one, and the toolbar also appears on guides that belong only to a track. From v2.18.0 through v2.19.x the toolbar arrows averaged the journey's own unlocked milestones. Bottom navigation and tab close still average the journey's own milestones.
 
+### Learn step links
+
+`pathfinder_open_extra_resource` uses `interaction_location=same_journey_step_link` when a Learn step link is routed into the active journey tab. Other content links, including Learn links that open a new journey tab, continue to use `interaction_location=content_link`. The event measures the click and routing decision, not a successful load. Before the release after v3.1.0 (#2517), both routes used `content_link`; split any trend on it there.
+
 ### Cover-page starts
 
 `start_learning_journey_click` from a path's cover page carries `interaction_location` `get_started_cta`, `resume_cta` or `module_row_click`, with the path's `content_url` and `total_milestones`. Before the release after v2.26.0, only the "Up next" row was clickable, so `module_row_click` meant "continued from the next incomplete milestone". From that release every published milestone row is clickable, so it also counts revisits of completed milestones and jumps ahead. A `module_row_click` from then on carries `row_state`, the row's state when it was clicked: `up_next` for the next incomplete milestone, `completed` for a revisit, `ahead` for a jump past "Up next". Rows before that release have no `row_state`; read them as `up_next`. Split any trend on it there.
+
+### Course overview exits
+
+**Back to learning** on the full-screen course overview emits `full_screen_exit`. Use `return_page` to group these exits by the page the reader returned to.
+
+- A return to Learn or Explore sends `reason=return_to_learning`, `return_page=learn` or `explore`, and `destination=none`.
+- A return to another Grafana page that restores the reader sends `reason=manual_exit`, `return_page=grafana`, and `destination=sidebar` or `floating`. A popout uses `floating`, including when another app owns the sidebar.
 
 ### Progress resets
 
@@ -469,7 +514,7 @@ The row sent when a reader accepts **Reset and continue** on an assignment is co
 | `assignment`  | A reader accepts **Reset and continue** on an assignment whose locally completed guides the assignment does not credit | `learning_path_assignment_reset_modal` | `guides_cleared`, the number of guides cleared                           |
 | `all`         | A reader confirms **Reset progress** in the My Learning footer                                                         | `my_learning_footer`                   | None                                                                     |
 
-Each reset reports once per action, never per member guide. An assignment reset clears only the guides the assignment does not credit, so it has its own scope and reports how many it cleared; a path restart and a full reset do not count what they clear. App Platform, CDN course, online-catalogue and assignment paths never send `path_id`, so a reset of one of those cannot be tied to its path. Rows from v2.20.1 and earlier have no `reset_scope`; every one of them is a per-guide reset, since nothing else reported. No mounted surface shows **Restart** today: the button appears only on a completed path card, My Learning renders every path card as incomplete, and `LearningPathsPanel`, which does pass real completion, is not mounted. Expect no `learning_path_card_restart` rows until a surface renders it.
+Each reset reports once per action, never per member guide. An assignment reset clears only the guides the assignment does not credit, so it has its own scope and reports how many it cleared; a path restart and a full reset do not count what they clear. App Platform, CDN course, online-catalogue and assignment paths never send `path_id`, so a reset of one of those cannot be tied to its path. Rows from v2.20.1 and earlier have no `reset_scope`; every one of them is a per-guide reset, since nothing else reported. No mounted surface shows **Restart** today: the button appears only on a completed path card, and My Learning renders every path card as incomplete. Expect no `learning_path_card_restart` rows until a surface renders it.
 
 ## Catalog interactions
 

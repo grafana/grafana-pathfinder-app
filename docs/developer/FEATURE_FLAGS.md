@@ -14,13 +14,31 @@ The plugin uses the [OpenFeature](https://openfeature.dev/) standard with the OF
 
 ## Current feature flags
 
+### `pathfinder.authoring-guide`
+
+**Type**: Boolean
+
+**Default**: `false`
+
+Controls only the bundled **Create your first guide** lesson. The flag gates the empty-editor button, home recommendation, Browse catalogue, direct links, content loading, and companion launch. Existing editor actions and other bundled guides remain available.
+
+Disabling the flag removes cached lesson recommendations and hides lesson content that a reader already loaded. It closes an open companion lesson without closing the editor or deleting its draft. Existing author-role checks still apply. This flag controls the lesson UI, not access to bundled static files.
+
+Production opt-in requires a public flag in both `flags/` and `flag-definitions.libsonnet` in `grafana/deployment_tools`. The remote default must also remain `false`. App-side registration does not create or enable that remote flag.
+
+For local tests, set `grafana.openfeature.pathfinder.authoring-guide` to `true` in local storage before loading Grafana. Remove the override and reload to restore the default.
+
+**Tracking key**: None. Authoring adoption analytics remain separate.
+
+---
+
 ### `pathfinder.package-browser`
 
 **Type**: Boolean
 
 **Default**: `true`
 
-Controls the sidebar Browse entry, Browse all links, and the content of the full-page `/browse` route. Set it to `false` to hide browsing during rollout; the route shows an unavailable message. Sidebar Browse offers starter content, topic shortcuts, and the full catalog. The `/browse` route renders Explore learning as a full page, with search and filters, and opens selected content in the side panel. Both views use existing package metadata and perform no prerequisite assessment.
+Controls the sidebar Browse entry, Browse all links, and the content of the full-page `/browse` route. Set it to `false` to hide browsing and show an unavailable message on the route. Sidebar Browse offers starter content, topic shortcuts, and the full catalog. The `/browse` route renders Explore learning as a full page with search and filters. Reading-only content opens full screen. Content that needs the live Grafana UI opens beside Grafana in the sidebar or popout. Both views use existing package metadata and perform no prerequisite assessment.
 
 **Tracking key**: `package_browser`
 
@@ -39,6 +57,29 @@ This is a stack-targeted rollout control, not an authorization boundary or a bac
 Production opt-in requires registration in both `flags/` and `flag-definitions.libsonnet` in `grafana/deployment_tools`, marked `Public()`, with the remote default also `false`. Enable only the chosen test stack's namespace, leave other stacks disabled, and reload. Set that target back to `false` and reload to remove the UI again. App-side registration here does not create or enable the remote flag. Deploy both frontend and backend before testing the real resource; a frontend-only development loader is insufficient. See [Learning insights](LEARNING_INSIGHTS.md) for the live smoke procedure.
 
 **Tracking key**: `learning_insights`
+
+---
+
+### `pathfinder.learn-journey-mode`
+
+**Type**: Boolean
+
+**Default**: `false`
+
+**Purpose**: Release gate for Grafana Learn journeys (`docs/design/GRAFANA_LEARN.md`). While it is off, every Learn URL under `/docs/learning-hub/` opens as a flat document, exactly as before the flag existed.
+
+**Behavior**:
+
+- **`true`**: a Learn journey URL opens a cover with an ordered table of contents grouped under its section or module headings. A step URL opens at its milestone, and a section or module URL opens at its first step. Links to Learn pages inside guides open as journey tabs. The resolver fetches the journey's `index.json` and each section's `index.json`, re-checks every permalink against the Grafana docs trust predicate, and keeps the result in memory for ten minutes. A failure is kept for thirty seconds. If one section index fails, the journey sets `hasUnavailableMilestones` and no journey completion is granted from the partial tree. If the journey index fails, or the page is not in the index, the page opens as a single document.
+- **`false`**: no Learn index is requested and the Learn home, journeys, sections and steps are single documents.
+
+The Learn home and `/docs/learning-hub/search/` stay single documents in both states.
+
+**Do not enable this flag in any environment until the manual launch pass ([#2598](https://github.com/grafana/grafana-pathfinder-app/issues/2598)) is done.**
+
+The flag is read each time a Learn URL is routed or fetched, so a flip applies to the next open. Readers go through `src/utils/learn-journey-mode.ts`. `src/validation/learn-journey-gate-off.test.ts` pins the flag-off behavior of every Learn reader to the behavior before the flag existed. Registering it in MTFF needs both a `flags/` file and a `Public()` entry in `flag-definitions.libsonnet` in `grafana/deployment_tools`, with the default kept `false`.
+
+**Tracking key**: `learn_journey_mode`
 
 ---
 
@@ -525,20 +566,29 @@ Enrollment also re-stamps the Faro session `experiments` attribute, because `ini
 ### `pathfinder.help-button-nudge-experiment`
 
 Object flag, default `{ "variant": "excluded" }`. `control` leaves the toolbar unchanged.
-`learn` inserts a separate **Learn** button (graduation cap and label, Grafana's theme-aware orange)
+`treatment` inserts a separate **Learn** button (lightbulb and label; Grafana's theme-aware orange while it
+seeks attention, then styled like a neutral toolbar button, with Grafana's active highlight and
+underline and `aria-expanded="true"` while the panel is open)
 immediately before the unchanged question-mark Help button; it opens the interactive learning panel
 with open source `help_button_learn`. Until its attention ends, the Learn button shows three small
-twinkling sparkles (static for reduced motion, hidden in forced colors). `learn_hint` adds the
-dismissible “Try interactive learning” hint below the Learn button.
+twinkling sparkles (static for reduced motion, hidden in forced colors) and the
+dismissible “Try interactive learning” hint sits below it.
 
 The Learn button stays for the rest of the tab session once the tab is enrolled, including while the
 panel is open and after a reload. Attention (sparkle and hint) ends for the tab on the first toolbar
 click or when any route opens Pathfinder. Closing the hint, or pressing Escape while focus is on the
 hint or its button, hides only the hint; the sparkle stays and a later toolbar click remains
-attributable. State is scoped by namespace and signed-in user.
+attributable. The hint floats over page controls, so it also expires for the tab after ten seconds
+(unless hovered or focused) or on the first pointer press outside the hint and Learn button; expiry
+is not a dismissal and emits no event. State is scoped by namespace and signed-in user.
 
 Enrollment happens only when the unique, visible question-mark Help button exposes
-`aria-expanded="false"` while Pathfinder is closed; a tab that opens Pathfinder first is not enrolled. Mobile Help dropdowns, hidden tabs, ambiguous matches, anonymous sessions,
+`aria-expanded="false"` while Pathfinder is closed; a tab that opens Pathfinder first is not enrolled. Viewports below
+Grafana's `sm` breakpoint are excluded by width, because the Help dropdown shown there carries
+`aria-expanded` too; an enrolled tab resized below it loses the Learn button until it widens again. A tab skipped for
+width emits `pathfinder_help_button_skipped_small_screen` once, RudderStack only, carrying the arm it
+would have had in `experiment_help_button_nudge`; it has no exposure or `exposure_id`, is not sent
+for `excluded`, and sizes the skipped population rather than joining the denominator. Help dropdowns, hidden tabs, ambiguous matches, anonymous sessions,
 missing namespaces, disabled analytics, and unavailable Pathfinder Faro instances do not enroll.
 The DOM adapter depends on Grafana's question-circle icon test ID, localized Help label (read from
 core's `grafana` namespace), and expanded-state contract, and inserts the Learn button as a sibling in
@@ -553,25 +603,24 @@ sessions are volatile, so a full reload can create a new session and exposure. D
 reloads within the same tab. Do not interpret exposure rows as unique people or allocation units.
 
 The primary outcome is `pathfinder_help_button_clicked_toolbar`, once per tab on the first toolbar
-click before Pathfinder opens any other way, in all three arms. `toolbar_target` says which button:
+click before Pathfinder opens any other way, in both arms. `toolbar_target` says which button:
 `help` or `learn` (control can only report `help`). Later Learn opens are visible as
 `docs_panel_interaction` opens with source `help_button_learn`. RudderStack properties include
 `experiment_help_button_nudge`, `exposure_id`, `event_id`, and `toolbar_target`; Faro receives the SDK's full assignment snapshot. The SDK owns this event's Faro mirror,
 so `reportAppInteraction` skips its normal mirror for this call. The closed-surface Faro gate admits
 only this experiment's exposure, click, and hint dismissal; it does not activate replay or general page telemetry.
 
-Remote provisioning is separate: create a public object flag with excluded/control/learn/learn_hint values,
-excluded outside the chosen population, and the intended three-arm split inside it. Assignment uses
+Remote provisioning is separate: create a public object flag with excluded/control/treatment values,
+excluded outside the chosen population, and the intended two-arm split inside it. Assignment uses
 the existing stack/org OpenFeature context, never client-side user bucketing. Verify the deployed
 bucketing field and allocation before declaring randomized inference. Keep the experiment's allocation
 stable after launch; changing variation weights or ordering can change assignment boundaries.
-The SDK accepts any caller-defined list of variation names; this integration declares these three.
-Analysis is performed independently of Odin's two-arm analysis model. Verify ingestion for all arms
+This integration declares two variation names, `control` and `treatment`. Verify ingestion for both arms
 before launch. Hint dismissal emits `pathfinder_help_button_dismissed_hint` with the same attribution
 properties as the click. A RudderStack dashboard needs staging models for these outcome events.
 
 Retirement removes the flag registry entry, `help-button-attention/`, its bootstrap call, the shared
-constants and dismissal key, the click event and mirror option (if unused elsewhere), the narrow
+constants and dismissal key, the click, hint-dismissal and small-screen events and mirror option (if unused elsewhere), the narrow
 Faro filter exception and getter, the closed-surface experiment note in `TELEMETRY.md`, these documentation
 sections, and the remote flag/experiment. If no other experiment uses it, also remove `@grafana-experiments/sdk`
 and `src/lib/telemetry/experiments.ts`.
@@ -586,8 +635,8 @@ and `src/lib/telemetry/experiments.ts`.
 
 **Behavior**:
 
-- **`true`**: the guide language is the reader's saved preference, otherwise Grafana's UI locale, and `applyOneShotOverride` applies a one-open language.
-- **`false`**: `useGuideLanguage()` reports `enabled: false`, `effective` is always the guide's canonical language, `override` is `null`, `applyOneShotOverride` does nothing, and the saved preference is never read from user storage. The slots in the panel chrome render nothing either way until a later change fills them.
+- **`true`**: the guide language is the reader's saved preference, otherwise Grafana's UI locale, and `applyOneShotOverride` applies a one-open language. A `?guideLang=` link hint applies a one-open language to the guide the link opens.
+- **`false`**: `useGuideLanguage()` reports `enabled: false`, `effective` is always the guide's canonical language, `override` is `null`, `applyOneShotOverride` does nothing, a `?guideLang=` link hint is removed from the URL without effect, and the saved preference is never read from user storage. The slots in the panel chrome render nothing either way until a later change fills them.
 
 The flag is read once per page load, so a flip takes effect on the next reload.
 

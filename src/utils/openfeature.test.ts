@@ -167,6 +167,19 @@ describe('openfeature', () => {
       });
     });
 
+    it('keeps the authoring lesson off by default without adding analytics tracking', () => {
+      jest.isolateModules(() => {
+        jest.doMock('@openfeature/web-sdk', () => createMockOpenFeature());
+        jest.doMock('@openfeature/react-sdk', () => createMockReactSdk());
+        const { pathfinderFeatureFlags } = require('./openfeature');
+        expect(pathfinderFeatureFlags['pathfinder.authoring-guide']).toEqual({
+          valueType: 'boolean',
+          values: [true, false],
+          defaultValue: false,
+        });
+      });
+    });
+
     it('pathfinder.guide-translations must default to false so translated guides ship dark', () => {
       jest.isolateModules(() => {
         const mockOF = createMockOpenFeature();
@@ -177,6 +190,19 @@ describe('openfeature', () => {
         const { pathfinderFeatureFlags } = require('./openfeature');
         expect(pathfinderFeatureFlags['pathfinder.guide-translations'].valueType).toBe('boolean');
         expect(pathfinderFeatureFlags['pathfinder.guide-translations'].defaultValue).toBe(false);
+      });
+    });
+
+    it('pathfinder.learn-journey-mode must default to false until the manual launch pass (#2598) is done', () => {
+      jest.isolateModules(() => {
+        const mockOF = createMockOpenFeature();
+        const mockReact = createMockReactSdk();
+        jest.doMock('@openfeature/web-sdk', () => mockOF);
+        jest.doMock('@openfeature/react-sdk', () => mockReact);
+
+        const { pathfinderFeatureFlags } = require('./openfeature');
+        expect(pathfinderFeatureFlags['pathfinder.learn-journey-mode'].valueType).toBe('boolean');
+        expect(pathfinderFeatureFlags['pathfinder.learn-journey-mode'].defaultValue).toBe(false);
       });
     });
 

@@ -39,6 +39,7 @@ export interface PackageFixture {
   type: 'guide' | 'path';
   title: string;
   description: string;
+  category?: string;
   /** Milestone package ids, for a `path`. */
   milestones?: string[];
   blocks: FixtureBlock[];
@@ -76,6 +77,15 @@ export const STANDALONE_GUIDE: PackageFixture = {
   title: 'E2E completion guide',
   description: 'Standalone guide fixture for the completion-tracking suite.',
   blocks: guideBlocks('Guide'),
+};
+
+export const SECTIONED_GUIDE: PackageFixture = {
+  id: 'e2e-sectioned-guide',
+  type: 'guide',
+  title: 'E2E sectioned guide',
+  description: 'Guide with interactive steps inside a section.',
+  category: 'dashboards',
+  blocks: [{ type: 'section', id: 'practice', title: 'Practice', blocks: guideBlocks('Sectioned guide') }],
 };
 
 /** Members of the four-milestone path cases 1 and 3 walk. */
@@ -166,6 +176,7 @@ export const APP_PLATFORM_REPOSITORY = 'app-platform';
 
 export const ALL_FIXTURES: PackageFixture[] = [
   STANDALONE_GUIDE,
+  SECTIONED_GUIDE,
   LONG_PROSE_GUIDE,
   PATH_FIXTURE,
   ...PATH_MILESTONES,
@@ -229,7 +240,7 @@ export function fixtureManifest(fixture: PackageFixture): Record<string, unknown
     type: fixture.type,
     ...(fixture.declaresRepository === false ? {} : { repository: FIXTURE_REPOSITORY }),
     description: fixture.description,
-    category: 'testing',
+    category: fixture.category ?? 'testing',
     startingLocation: '/',
     ...(fixture.milestones ? { milestones: fixture.milestones } : {}),
   };

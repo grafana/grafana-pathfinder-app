@@ -10,7 +10,7 @@
 export const CANONICAL_CONTENT_FILE = 'content.json';
 
 export interface ContentFileRef {
-  /** Everything before `/content[.<locale>].json`; `''` for a bare file name. */
+  /** Everything before `/content[.<locale>].json`; `''` for a bare file name or a root-relative path. */
   readonly base: string;
   /** The canonical BCP 47 tag of a localized file; absent for `content.json`. */
   readonly locale?: string;
@@ -78,9 +78,9 @@ export function isContentFileUrl(url: string): boolean {
   return parseContentFileUrl(url) !== undefined;
 }
 
-/** `ref` rebuilt with `fileName` in place of its content file. */
-function withFileName(ref: ContentFileRef, fileName: string): string {
-  return `${ref.base === '' ? '' : `${ref.base}/`}${fileName}${ref.query}`;
+function withFileName(url: string, ref: ContentFileRef, fileName: string): string {
+  const separator = url[ref.base.length] === '/' ? '/' : '';
+  return `${ref.base}${separator}${fileName}${ref.query}`;
 }
 
 /**
@@ -93,13 +93,13 @@ export function canonicalContentFileUrl(url: string): { url: string; locale?: st
   if (!ref?.locale) {
     return { url };
   }
-  return { url: withFileName(ref, CANONICAL_CONTENT_FILE), locale: ref.locale };
+  return { url: withFileName(url, ref, CANONICAL_CONTENT_FILE), locale: ref.locale };
 }
 
 /** A sibling of the content file (`manifest.json`, `unstyled.html`), or undefined when `url` names no content file. */
 export function contentFileSiblingUrl(url: string, fileName: string): string | undefined {
   const ref = parseContentFileUrl(url);
-  return ref && withFileName(ref, fileName);
+  return ref && withFileName(url, ref, fileName);
 }
 
 /**

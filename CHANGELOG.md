@@ -1,5 +1,92 @@
 # Changelog
 
+## 3.2.0
+
+### Added
+
+- **Clearer course overviews**: Browse course outlines and tracks, see completion progress and prerequisites, and ask Assistant a question with course context. (#2353)
+- **Consistent lesson readers**: Full-screen, sidebar, and pop-out readers keep progress and actions close to the lesson. Shared links preserve the active lesson, and compact Assistant buttons carry guide context. (#2526)
+- **Recommendations for new learners**: First visits lead with spotlight guides. Learning tiles appear after the first interactive action or for learners with existing completions. (#2560)
+- **Authoring companion lesson**: Follow “Create your first guide” beside the editor without replacing a draft. Entry points remain disabled until the authoring-guide feature flag is enabled. (#2509)
+- **Page spotlight pop-outs**: Configured page spotlights can open the recommendations sidebar once per browser and spotlight version. (#2664)
+- **Cohort-restricted pop-outs**: Restricted spotlights open only after the recommender confirms eligibility. Failed or unavailable checks leave the sidebar closed. (#2665)
+- **Help button experiment**: The learning nudge uses treatment and control groups, excludes phone-width tabs, and limits how long the hint covers page controls. (#2666)
+- **Navigation within a Learn journey**: Links to resolved steps in the current journey advance the active tab while keeping its progress. (#2634)
+- **Faster Learn page loading**: Readers request the unstyled page directly and fall back to the canonical page when needed. (#2633)
+- **Guide language links**: With translations enabled, a guideLang link hint selects a language for one guide opening without changing the saved preference. (#2614)
+- **Translation coverage reports**: Package validation reports translated, reviewed, stale, and available content for each locale without changing validation results. (#2613)
+- **Authoring quality hints**: MCP edits report actionable style and structure hints. Session finalization waits until each hint is fixed or explicitly retained with a reason. (#2482)
+- **Dev achievement catalogs**: Dev stacks select achievement definitions and badge art from the dev CDN after the instance hostname becomes available. (#2635)
+- **Cloud completion identity**: New completion writes can include a hash of the authenticated user's email so Analytics can connect completion activity to existing telemetry. Existing records need no migration. (#2608)
+
+### Fixed
+
+- **Public browsing on Play**: Public search and guides remain available on the two Play hosts while anonymous SDK settings reads are unavailable. Personalized recommendations retain their existing settings and consent requirements. (#2606)
+- **Spotlight headings**: Single and grouped page spotlights display their configured headings. (#2619)
+- **Assignment credit for published guides**: Published path members without individual manifests now count toward assignments and insights, matching learner progress. (#2616)
+- **Achievement source validation**: Catalog validation rejects counting rules whose sources cannot identify the resource being counted. (#2644)
+- **Root-relative guide URLs**: Rebuilding content and manifest URLs preserves a leading slash, along with query strings and fragments. (#2639)
+- **E2E side-effect classification**: Guided highlights count as clicks, and lease retirement reports side effects for the full guide chain. (#2628)
+- **Optional E2E startup workaround**: Disposable production pool tests can explicitly simulate SDK health and absent-settings reads when JWT authorization prevents startup. The workaround is disabled by default. (#2615)
+
+### Security
+
+- **Isolated Learn diagrams**: Mermaid diagrams on Grafana Learn pages render in an isolated frame with network access disabled, and the returned SVG is sanitized. Diagram source remains available when rendering fails. (#2601)
+- **Updated container base images**: Refreshed the Node image digests in the CA trust builds through a security dependency update. (#2603)
+
+### Chore
+
+- **One build per release**: Production releases build once from a matching version tag and roll frontend and backend versions through dev, ops, canary, and production in order. Branch builds carry commit-specific versions. (#2620)
+- **Removed inactive signing step**: Removed the unused CI signing step. (#2621)
+- **Published Coda client**: Sandbox terminals use client 1.14.0 for App SDK workspace discovery and reconnection. (#2561)
+- **Locale key parity**: Indonesian, Dutch, Swedish, Turkish, Russian, and Spanish catalogs match the English catalog's keys. Entries awaiting translation fall back to English. (#2609, #2623, #2624, #2626, #2629, #2630)
+- **Shared architecture map**: ESLint and architecture validation use the same frontend tier definitions. (#2642)
+- **Schema-derived guide fields**: Guide field validation derives its known fields from block schemas, with type checks for missing schema fields. (#2641)
+- **Lint suppression explanations**: Validation requires a non-empty explanation inside each suppression comment. (#2640)
+- **Resource-write namespace tests**: Regression coverage pins the namespace guard for resource-write request bodies. (#2625)
+
+## 3.1.0
+
+### Changed
+
+- Interactive learning now requires Grafana 13.3 or later. If you run Grafana 13.1 or 13.2, keep your current plugin version until you upgrade Grafana. (#2600)
+
+### Added
+
+- The Grafana Learn home page lists journeys in order. Journey covers show their metadata under a single title, and notes, warnings, cautions, and tips are easier to distinguish from quotations. (#2593)
+- When a guide includes translation files, the CLI assigns stable IDs to new translatable blocks and steps. Validation flags selectors that rely on English UI text, checks language tags, and reports hidden formatting characters in translations. (#2569, #2583, #2595)
+- Achievement authors can use `grantOnly` for badges earned elsewhere. An operator grants the tier directly. (#2502)
+
+### Chore
+
+- The French and Korean message catalogs now match the English catalog's keys. Entries awaiting translation fall back to English. (#2604, #2605)
+- Updated Grafana frontend dependencies and end-to-end test tooling, expanded translation validation tests, and stabilized the conditional completion test. (#2557, #2574, #2599)
+
+## 3.0.0
+
+### Changed
+
+- Interactive learning now uses the Grafana App SDK to read and save organization settings, custom guides, assignments, and completion records. The existing records and permissions carry forward. Learners can continue their guides, and authors can open and edit existing guides without exporting or importing them. (#2404, #2405, #2407)
+- Administrators who use server-backed features need working SDK routes on their Grafana instance. On self-managed instances without SDK registration, bundled guides, the public recommendations feed, and plugin configuration settings remain available. The minimum supported Grafana version remains 13.1. (#2405)
+- Guide highlights are easier to see against light and dark backgrounds and respect reduced-motion preferences. (#2573)
+
+### Added
+
+- Featured guides can appear together under a named heading in the sidebar. (#2483)
+- On stacks with achievements enabled, learners can see earned badges, tier changes, and progress in the learning hub. (#2330)
+- Guide authors can find verified steps and selectors through MCP. The CLI can assign stable block IDs, rename their references, and keep translation files in sync. Validation reports stale translations, orphaned keys, and unsupported fields. (#2481, #2486, #2493, #2510, #2519, #2556, #2562, #2570)
+
+### Fixed
+
+- The editor keeps your local draft when someone deletes the saved guide. Conditional workflows keep their completion state until reset, and the final instruction closes when you perform the last action. (#2508, #2366, #2495)
+- Concurrent browser tabs reconcile saved progress. Grafana Learn records a completed step within its own journey, and achievement retries retain earned tiers without counting the same event twice. (#2494, #2523, #2463)
+- Personal backend responses tell caches to keep them out of shared storage. (#2522)
+- Package validation and MCP finalization reject guides with no blocks, preventing empty guides from being published. Empty drafts and path or journey containers remain supported. (#2580)
+
+### Chore
+
+- Plugin releases submit frontend and SDK backend rollouts by default for dev, ops and production, including dev branch builds. The release form uses the selected workflow branch as the source and provides a frontend-only option, off by default, to skip backend deployment. Automatic ops and production backend updates require the corresponding deployment tools templates and trigger permissions. (#2585)
+
 ## 2.30.0
 
 ### Added

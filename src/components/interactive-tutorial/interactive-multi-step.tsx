@@ -1,8 +1,9 @@
+import { recordGuideAction } from '../../lib/guide-action-history';
 import { useObservedCompletion } from '../../global-state/observation/use-observed-completion';
 import { resolveWithRetry } from '../../lib/dom/selector-retry';
 import type { ConditionInput } from '../../types/requirements.types';
 import React, { useState, useCallback, forwardRef, useImperativeHandle, useEffect, useMemo, useRef } from 'react';
-import { Button } from '@grafana/ui';
+import { Button, Icon } from '@grafana/ui';
 import { getAppEvents } from '@grafana/runtime';
 
 import { useInteractiveElements } from '../../interactive-engine';
@@ -26,7 +27,8 @@ import { useAiFixEnabled } from '../../integrations/assistant-integration/use-ai
 import { STEP_STATES, type StepStateValue } from './step-states';
 import { AiFixButton } from './ai-fix-button';
 import { CompletionWaitingStatus } from './completion-waiting-status';
-import { resetStep, useStepCompletion } from '../../global-state/completion-store';
+import { useStepCompletion } from '../../global-state/completion-store';
+import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import { useInteractiveMode } from '../../global-state/interactive-mode-context';
 import { useControllerChannel } from '../../global-state/controller-channel';
 import { toCrossTabInternalAction } from '../../types/cross-tab.types';
@@ -224,6 +226,7 @@ export const InteractiveMultiStep = forwardRef<
     useReportExecuting(isExecuting || isCurrentlyExecuting, onExecutingChange);
 
     // Completion lives in the store.
+    const { resetStep } = useScopedCompletionStore();
     const { completed: storedCompleted, reason: storedReason } = useStepCompletion(renderedStepId, sectionId);
     const isStandalone = !notifyStepComplete;
     // `reason` flows into the unified `pathfinder:progress` event so
@@ -254,7 +257,7 @@ export const InteractiveMultiStep = forwardRef<
       if (isStandalone) {
         resetStep(renderedStepId, sectionId);
       }
-    }, [isStandalone, renderedStepId, sectionId]);
+    }, [isStandalone, renderedStepId, resetStep, sectionId]);
     const [currentActionIndex, setCurrentActionIndex] = useState(-1);
     const [failedStepIndex, setFailedStepIndex] = useState(-1); // Track which step failed for error display
     const [executionError, setExecutionError] = useState<string | null>(null);
@@ -632,6 +635,7 @@ export const InteractiveMultiStep = forwardRef<
       }
 
       // Track "Do it" button click analytics for multi-step
+      recordGuideAction();
       reportAppInteraction(
         UserInteraction.DoItButtonClick,
         buildInteractiveStepProperties(
@@ -947,7 +951,10 @@ export const InteractiveMultiStep = forwardRef<
             className="interactive-step-requirement-explanation"
             data-testid={testIds.interactive.requirementCheck(renderedStepId)}
           >
-            {checker.explanation}
+            <span className="interactive-notice-icon" aria-hidden="true">
+              <Icon name="lock" size="md" />
+            </span>
+            <span>{checker.explanation}</span>
           </div>
         )}
 
@@ -957,7 +964,9 @@ export const InteractiveMultiStep = forwardRef<
         {uiState === STEP_STATES.ERROR && executionError && (
           <div className="interactive-guided-error" data-testid={testIds.interactive.errorMessage(renderedStepId)}>
             <div className="interactive-guided-error-box">
-              <span className="interactive-guided-error-icon">!</span>
+              <span className="interactive-notice-icon" aria-hidden="true">
+                <Icon name="exclamation-triangle" size="md" />
+              </span>
               <div className="interactive-guided-error-content">
                 <span className="interactive-guided-error-title">Step {failedStepIndex + 1} failed</span>
                 <span className="interactive-guided-error-detail">{executionError}</span>
@@ -985,7 +994,6 @@ export const InteractiveMultiStep = forwardRef<
                 failedStepIndex >= 0 &&
                 /Element not found|requirements not met/i.test(executionError) && (
                   <AiFixButton
-                    className="interactive-guided-ai-fix-btn"
                     testId={testIds.interactive.requirementAiFixButton(renderedStepId)}
                     detail={{
                       stepId: stepId ?? renderedStepId,

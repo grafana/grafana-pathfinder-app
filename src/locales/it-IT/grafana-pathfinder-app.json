@@ -50,6 +50,7 @@
     "giveFeedback": "Lascia un feedback",
     "interactiveJourney": "Percorso interattivo",
     "learningJourney": "Percorso di Apprendimento",
+    "learningPathNavigation": "Navigazione del percorso di apprendimento",
     "loading": "Caricamento...",
     "menuAriaLabel": "Altre opzioni",
     "menuTooltip": "Altre opzioni",
@@ -112,6 +113,11 @@
   "interactiveLearningBanner": {
     "body": "",
     "title": ""
+  },
+  "learnJourney": {
+    "diagramSource": "",
+    "sectionFallbackTitle": "",
+    "stepFallbackTitle": ""
   },
   "markComplete": {
     "completed": "",

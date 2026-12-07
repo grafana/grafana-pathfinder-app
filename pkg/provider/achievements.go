@@ -20,8 +20,9 @@ import (
 	"github.com/grafana/grafana-pathfinder-app/pkg/services"
 )
 
+// AchievementDefinitions returns the loaded definitions with the art base of the same CDN.
 type AchievementDefinitions interface {
-	Snapshot(context.Context) (*achievements.Snapshot, time.Duration)
+	Snapshot(context.Context) (*achievements.Snapshot, string, time.Duration)
 }
 type achievementPolicy struct {
 	limiter   *services.UserRateLimiter
@@ -77,7 +78,7 @@ func achievementHandler(clients *resourceaccess.AchievementClients, definitions 
 			}
 			return fail(404, "achievements-unavailable")
 		}
-		defs, retry := definitions.Snapshot(ctx)
+		defs, artBase, retry := definitions.Snapshot(ctx)
 		if defs == nil {
 			w.Header().Set("Retry-After", strconv.Itoa(max(1, int((retry+time.Second-1)/time.Second))))
 			return fail(503, "definitions-unavailable")
@@ -90,7 +91,7 @@ func achievementHandler(clients *resourceaccess.AchievementClients, definitions 
 			if req.URL != nil {
 				stack.GrafanaVersion = req.URL.Query().Get("grafanaVersion")
 			}
-			return write(200, achievementDefinitionsResponse{Version: defs.Version, ArtBase: "https://interactive-learning.grafana.net/achievements/art/", Achievements: append([]achievements.Display{}, defs.DisplayFor(stack)...), Sources: defs.Registry.Subscriptions(stack)})
+			return write(200, achievementDefinitionsResponse{Version: defs.Version, ArtBase: artBase, Achievements: append([]achievements.Display{}, defs.DisplayFor(stack)...), Sources: defs.Registry.Subscriptions(stack)})
 		case "my":
 			rows, err := (&services.AchievementReader{Store: store, Catalog: defs.Catalog, Now: time.Now}).ListMine(ctx, person)
 			if err != nil {

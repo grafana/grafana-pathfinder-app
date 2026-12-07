@@ -52,6 +52,8 @@ type Spec struct {
 	// so dashboards remain readable years later even after the user is renamed or
 	// deleted (RFC §6.10).
 	UserDisplayName string `json:"userDisplayName"`
+	// Lowercase hex SHA-256 of the email from the authenticated Cloud user, when available.
+	UserEmailHash *string `json:"userEmailHash,omitempty"`
 	// recordedAt is the ISO 8601 timestamp of WHEN THE LAST WRITE LANDED
 	// (authoritative), re-stamped on every write. Distinct from completedAt: a
 	// queued retry that lands hours later still reports the true completion time

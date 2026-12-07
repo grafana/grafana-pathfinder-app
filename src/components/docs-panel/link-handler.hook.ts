@@ -24,6 +24,7 @@ import {
   isGitHubRawUrl,
 } from '../../security';
 import { isDevModeEnabledGlobal } from '../../utils/dev-mode';
+import { isLearnJourneyModeUrl } from '../../utils/learn-journey-mode';
 import { LearningJourneyTab } from '../../types/content-panel.types';
 import type { DocsPanelModelOperations, OpenDocsOptions, OpenLearningJourneyOptions } from './types';
 
@@ -88,6 +89,9 @@ export function useLinkClickHandler({ contentRef, activeTab, theme, model }: Use
       }
       return mapPreviewContentUrl(new URL(value, source).href, snapshot, snapshot.fetchId);
     };
+    const loadJourneyTab = (tabId: string, url: string, explicitGuideId?: string) => {
+      return model.loadTab(tabId, navigationUrl(url), { explicitGuideId });
+    };
     const handleLinkClick = (event: MouseEvent) => {
       if (handleKioskLinkClick(event, true)) {
         return;
@@ -107,9 +111,9 @@ export function useLinkClickHandler({ contentRef, activeTab, theme, model }: Use
           return;
         }
 
-        const loadJourneyTab = (tabId: string, url: string, explicitGuideId?: string) => {
+        const startJourneyTab = (tabId: string, url: string, explicitGuideId?: string) => {
           journeyStartInFlightRef.current = true;
-          model.loadTab(tabId, navigationUrl(url), { explicitGuideId }).finally(() => {
+          loadJourneyTab(tabId, url, explicitGuideId).finally(() => {
             journeyStartInFlightRef.current = false;
           });
         };
@@ -147,7 +151,7 @@ export function useLinkClickHandler({ contentRef, activeTab, theme, model }: Use
 
           // Navigate directly to the first milestone URL. Use the unified
           // dispatcher so package-backed journeys re-run their docs loader.
-          loadJourneyTab(activeTab.id, milestoneUrl, milestoneId);
+          startJourneyTab(activeTab.id, milestoneUrl, milestoneId);
         } else if (
           activeTab?.content?.metadata?.learningJourney?.milestones &&
           activeTab.content.metadata.learningJourney.milestones.length > 0
@@ -162,7 +166,7 @@ export function useLinkClickHandler({ contentRef, activeTab, theme, model }: Use
               total_milestones: activeTab.content.metadata.learningJourney.milestones.length,
             });
 
-            loadJourneyTab(activeTab.id, firstMilestone.url, firstMilestone.id);
+            startJourneyTab(activeTab.id, firstMilestone.url, firstMilestone.id);
           }
         } else {
           logger.warn('No milestone URL found to navigate to');
@@ -262,10 +266,29 @@ export function useLinkClickHandler({ contentRef, activeTab, theme, model }: Use
 
             // Parse URL to check pathname (already validated by isValidGrafanaContentUrl)
             const urlObj = parseUrlSafely(fullUrl);
-            const isLearningJourney = isDocsRootedLegacyJourney(classifyDocsUrl(fullUrl));
+            const classification = classifyDocsUrl(fullUrl);
+            const isLearningJourney =
+              isDocsRootedLegacyJourney(classification) || isLearnJourneyModeUrl(classification);
 
-            // Determine if it's a learning path or regular docs/tutorials
-            if (isLearningJourney) {
+            const journey = activeTab?.content?.metadata?.learningJourney;
+            const activeLearn = journey?.baseUrl ? classifyDocsUrl(journey.baseUrl).learn : undefined;
+            const targetLearn = classification.learn;
+            const milestone =
+              targetLearn?.kind === 'step' &&
+              targetLearn.journeyBaseUrl &&
+              targetLearn.journeyBaseUrl === activeLearn?.journeyBaseUrl
+                ? journey?.milestones?.find((item) => {
+                    const location = classifyDocsUrl(item.url).learn;
+                    return (
+                      location?.journeyBaseUrl === targetLearn.journeyBaseUrl &&
+                      location?.relativePath === targetLearn.relativePath
+                    );
+                  })
+                : undefined;
+            const isSameJourneyStep = Boolean(isLearningJourney && activeTab && milestone);
+            if (isSameJourneyStep && activeTab && milestone) {
+              loadJourneyTab(activeTab.id, fullUrl, milestone.id);
+            } else if (isLearningJourney) {
               model.openLearningJourney(navigationUrl(fullUrl), linkText, CONTENT_LINK_OPTS);
             } else {
               // For regular docs and guides, use openDocsPage if available, otherwise openLearningJourney
@@ -287,7 +310,7 @@ export function useLinkClickHandler({ contentRef, activeTab, theme, model }: Use
                 link_text: linkText,
                 source_page: activeTab?.content?.url || 'unknown',
                 link_type: isTutorial ? AnalyticsLinkType.Tutorial : AnalyticsLinkType.Docs,
-                interaction_location: 'content_link',
+                interaction_location: isSameJourneyStep ? 'same_journey_step_link' : 'content_link',
               })
             );
           }
@@ -635,7 +658,7 @@ export function useLinkClickHandler({ contentRef, activeTab, theme, model }: Use
       };
     }
     return undefined;
-  }, [contentRef, theme, activeTab?.content, activeTab?.baseUrl, activeTab?.title, model]);
+  }, [contentRef, theme, activeTab, model]);
 
   // Bottom-nav buttons always render (appendBottomNavigationToContent) — real
   // disabled state is decided here, live, against the track-aware model.

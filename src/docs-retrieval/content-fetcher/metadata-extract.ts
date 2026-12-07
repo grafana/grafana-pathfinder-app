@@ -1,6 +1,4 @@
-// Metadata extraction for fetched documentation content.
-// String-based parsing (no DOM); extracts titles, summaries, and learning-journey
-// milestone metadata for the unified content fetcher.
+// Extracts titles, summaries, and learning-journey metadata for fetched documentation.
 import {
   ContentMetadata,
   ContentType,
@@ -9,27 +7,38 @@ import {
   Milestone,
 } from '../../types/content.types';
 import { getLearningJourneyBaseUrl, urlsMatch } from './url-utils';
+import { cleanLearnDocumentTitle, learnJourneyMetadata, type LearnJourneyPlan } from './learn-journey';
 import { logger } from '../../lib/logging';
 import { stripContentFile } from '../../lib/guide-content-file';
+import { sanitizeDocumentationHTML } from '../../security/html-sanitizer';
 
-/**
- * Extract metadata from HTML without DOM processing
- * Uses simple string parsing instead of DOM manipulation
- */
 export async function extractMetadata(
   html: string,
   url: string,
   contentType: ContentType,
-  isNativeJson: boolean
+  isNativeJson: boolean,
+  learnPlan?: LearnJourneyPlan
 ): Promise<ContentMetadata> {
   const title = isNativeJson ? extractTitleFromJson(html) : extractTitleFromHtml(html);
+  const headingPattern = /<h1[\s>]/i;
+  const hasHtmlHeading =
+    !isNativeJson && headingPattern.test(html) && headingPattern.test(sanitizeDocumentationHTML(html));
+  const metadata = hasHtmlHeading ? { title, hasHtmlHeading } : { title };
+
+  if (learnPlan) {
+    const current = learnPlan.journey.milestones.find((milestone) => milestone.number === learnPlan.currentMilestone);
+    return {
+      title: current?.title ?? cleanLearnDocumentTitle(title),
+      learningJourney: learnJourneyMetadata(learnPlan, extractJourneySummary(html)),
+    };
+  }
 
   if (contentType === 'learning-journey') {
     const learningJourney = await extractLearningJourneyMetadata(html, url);
-    return { title, learningJourney };
+    return { ...metadata, learningJourney };
   } else {
     const singleDoc = extractSingleDocMetadata(html);
-    return { title, singleDoc };
+    return { ...metadata, singleDoc };
   }
 }
 

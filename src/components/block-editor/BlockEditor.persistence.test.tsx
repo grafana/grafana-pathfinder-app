@@ -1,3 +1,5 @@
+jest.mock('@openfeature/react-sdk', () => require('../../test-utils/openfeature-mock').createReactSdkMock());
+
 import React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 

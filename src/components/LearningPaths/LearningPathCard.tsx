@@ -5,6 +5,8 @@ import { t } from '@grafana/i18n';
 
 import { getLearningTopicMetadata } from '../LearningContentCard/learning-topic-visual';
 import { LearningCardPreview } from '../LearningContentCard/LearningCardPreview';
+import { availablePathModuleCount, moduleCountText } from '../LearningContentCard/learning-effort';
+import { LearningCardMetadata } from '../LearningContentCard/LearningCardMetadata';
 import type { LearningPathCardProps } from '../../types/learning-paths.types';
 import { formatDueDate, getDueStatus, getAssignmentGuideState } from '../../learning-paths';
 import { testIds } from '../../constants/testIds';
@@ -20,6 +22,7 @@ export function LearningPathCard({
   path,
   guides,
   progress,
+  completion,
   isCompleted,
   onContinue,
   onReset,
@@ -124,7 +127,13 @@ export function LearningPathCard({
     return 'Continue';
   };
 
-  const completedCount = effectiveGuides.filter((g) => g.completed).length;
+  const availableIds = path.isPrivate || path.guides.length ? path.guides : guides.map((guide) => guide.id);
+  const moduleCount =
+    assignmentGuides?.length || availablePathModuleCount(path.manifest, availableIds, assignment?.trackId);
+  const moduleLabel =
+    isLoadingGuides && !moduleCount
+      ? t('learningCard.loadingModules', 'Loading modules…')
+      : moduleCountText(moduleCount);
   const imageDuration =
     tile &&
     typeof path.estimatedMinutes === 'number' &&
@@ -242,13 +251,7 @@ export function LearningPathCard({
           {!tile && (
             <div className={styles.meta}>
               {!isCompleted && assignment && <AssignmentBadges assignment={assignment} />}
-              {isLoadingGuides ? (
-                <span>Loading guides...</span>
-              ) : (
-                <span>
-                  {completedCount}/{guides.length} guides
-                </span>
-              )}
+              <span>{moduleLabel}</span>
             </div>
           )}
         </div>
@@ -267,35 +270,19 @@ export function LearningPathCard({
                   showPercentage
                 />
               )}
-              <span className={styles.tileGuideCount}>
-                {isCompleted && (
-                  <span className={styles.completedLabel}>{t('learningCard.completed', 'Completed')}</span>
-                )}
-                <span>
-                  {isLaunching && presentation !== 'resume' ? (
-                    <span role="status">{t('learningCard.opening', 'Opening…')}</span>
-                  ) : (
-                    <span>{t('learningCard.path', 'Learning path')}</span>
-                  )}
-                  <span aria-hidden="true">·</span>
-                  {isLoadingGuides
-                    ? t('learningCard.loadingGuides', 'Loading guides…')
-                    : presentation === 'resume' || presentation === 'compact'
-                      ? guides.length === 1
-                        ? t('myLearning.summaryOneGuide', '1 guide')
-                        : t('myLearning.summaryGuides', '{{count}} guides', { count: guides.length })
-                      : t('myLearning.guidesProgress', '{{completed}}/{{total}} guides', {
-                          completed: completedCount,
-                          total: guides.length,
-                        })}
-                </span>
+              <div className={styles.tileGuideCount}>
+                <LearningCardMetadata
+                  progress={assignment?.progressUnavailable ? 0 : isCompleted ? 100 : progress}
+                  completion={completion}
+                  opening={isLaunching && presentation !== 'resume'}
+                />
                 {presentation !== 'compact' &&
                   !imageDuration &&
                   typeof path.estimatedMinutes === 'number' &&
                   path.estimatedMinutes > 0 && (
                     <span>{t('packageBrowser.time', 'About {{minutes}} min', { minutes: path.estimatedMinutes })}</span>
                   )}
-              </span>
+              </div>
             </div>
             {!isCompleted && assignment && <AssignmentBadges assignment={assignment} />}
           </div>

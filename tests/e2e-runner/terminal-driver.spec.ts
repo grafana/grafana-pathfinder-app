@@ -271,13 +271,17 @@ for (const kind of ['terminal', 'terminal-connect', 'skip'] as const) {
           section.append(root);
           const toggle = document.createElement('button');
           toggle.dataset.testid = toggleId;
-          toggle.setAttribute('aria-label', 'Expand section');
-          toggle.textContent = 'Expand';
+          toggle.setAttribute('aria-labelledby', 'setup-title');
+          toggle.setAttribute('aria-expanded', 'false');
+          const title = document.createElement('span');
+          title.id = 'setup-title';
+          title.textContent = 'Set up the terminal';
+          toggle.append(title);
           document.body.dataset.expandCount = '0';
           toggle.onclick = () => {
             document.body.dataset.expandCount = String(Number(document.body.dataset.expandCount) + 1);
             section.classList.remove('collapsed');
-            toggle.setAttribute('aria-label', 'Collapse section');
+            toggle.setAttribute('aria-expanded', 'true');
             if (restored !== 'missing') {
               root.setAttribute('data-test-step-state', restored === 'idle' ? 'idle' : 'completed');
               root.setAttribute(

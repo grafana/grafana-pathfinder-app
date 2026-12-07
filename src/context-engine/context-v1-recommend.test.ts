@@ -9,6 +9,12 @@ import { ContextService } from './context.service';
 import type { V1RecommenderResponse } from '../types/v1-recommender.types';
 import type { ContextData, Recommendation } from '../types/context.types';
 
+let mockAuthoringGuideEnabled = true;
+jest.mock('../utils/openfeature', () => ({
+  getFeatureFlagValue: (flag: string, fallback: boolean) =>
+    flag === 'pathfinder.authoring-guide' ? mockAuthoringGuideEnabled : fallback,
+}));
+
 jest.mock('../bundled-interactives/index.json', () => ({
   interactives: [
     {
@@ -116,6 +122,59 @@ const PLUGIN_CONFIG = {
   acceptedTermsAndConditions: true,
 };
 
+it.each([
+  ['Editor', false, true],
+  ['Admin', false, true],
+  ['Viewer', true, true],
+  ['Viewer', false, false],
+  ['', false, false],
+])(
+  'recommends the bundled authoring lesson to eligible authors (%s, Grafana admin: %s)',
+  async (role, isGrafanaAdmin, expected) => {
+    const index = jest.requireMock('../bundled-interactives/index.json');
+    const entry = jest
+      .requireActual('../bundled-interactives/index.json')
+      .interactives.find((item: { id: string }) => item.id === 'create-your-first-guide');
+    const user = jest.requireMock('@grafana/runtime').config.bootData.user;
+    const previousRole = user.orgRole;
+    const previousAdmin = user.isGrafanaAdmin;
+    index.interactives.push(entry);
+    user.orgRole = role;
+    user.isGrafanaAdmin = isGrafanaAdmin;
+    try {
+      const recommendations = await (ContextService as any).getBundledInteractiveRecommendations(
+        makeContextData({ currentPath: '/' })
+      );
+      expect(recommendations.some((rec: Recommendation) => rec.url === 'bundled:create-your-first-guide')).toBe(
+        expected
+      );
+    } finally {
+      index.interactives.pop();
+      user.orgRole = previousRole;
+      user.isGrafanaAdmin = previousAdmin;
+    }
+  }
+);
+
+it('hides the disabled authoring recommendation without hiding normal bundled guides', async () => {
+  const index = jest.requireMock('../bundled-interactives/index.json');
+  const entry = jest
+    .requireActual('../bundled-interactives/index.json')
+    .interactives.find((item: { id: string }) => item.id === 'create-your-first-guide');
+  index.interactives.push(entry);
+  mockAuthoringGuideEnabled = false;
+  try {
+    const recommendations = await (ContextService as any).getBundledInteractiveRecommendations(
+      makeContextData({ currentPath: '/' })
+    );
+    expect(recommendations.some((rec: Recommendation) => rec.url === 'bundled:create-your-first-guide')).toBe(false);
+    expect(recommendations.some((rec: Recommendation) => rec.url === 'bundled:welcome-to-grafana')).toBe(true);
+  } finally {
+    index.interactives.pop();
+    mockAuthoringGuideEnabled = true;
+  }
+});
+
 function makeContextData(overrides: Partial<ContextData> = {}): ContextData {
   return {
     currentPath: '/alerting',
@@ -221,6 +280,7 @@ describe('V1 /api/v1/recommend endpoint integration', () => {
           type: 'interactive',
           title: 'Interactive Guide: How to set up your first Synthetic Monitoring check',
           description: 'Featured legacy guide.',
+          groupTitle: ' Alerting updates ',
           url: 'https://interactive-learning.grafana.net/guides/sm-setting-up-your-first-check',
         },
       ],
@@ -235,6 +295,7 @@ describe('V1 /api/v1/recommend endpoint integration', () => {
 
     const featured = result.featuredRecommendations[0];
     expect(featured).toBeDefined();
+    expect(featured!.groupTitle).toBe('Alerting updates');
     expect(featured!.type).toBe('package');
     expect(featured!.title).toBe('Interactive Guide: How to set up your first Synthetic Monitoring check');
     expect(featured!.summary).toBe('Featured legacy guide.');

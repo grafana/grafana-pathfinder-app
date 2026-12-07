@@ -65,6 +65,7 @@ function makeRacingStore(real: SessionStore): SessionStore {
       return real.save(token, artifact, ifGen);
     },
     delete: (token) => real.delete(token),
+    recordKeptHints: (token, kept) => real.recordKeptHints(token, kept),
   };
 }
 
@@ -141,6 +142,7 @@ describe('dispatchSessionMutation', () => {
           return inner.save(t, art, ifGen);
         },
         delete: (t) => inner.delete(t),
+        recordKeptHints: (t, kept) => inner.recordKeptHints(t, kept),
       };
 
       const r = await dispatchSessionMutation(TOKEN, persistentlyRacing, setTitleRunner('never-lands'));
@@ -166,6 +168,7 @@ describe('dispatchSessionMutation', () => {
           return inner.save(t, art, ifGen);
         },
         delete: (t) => inner.delete(t),
+        recordKeptHints: (t, kept) => inner.recordKeptHints(t, kept),
       };
 
       const r = await dispatchSessionMutation(TOKEN, racingThenDeleting, setTitleRunner('x'));

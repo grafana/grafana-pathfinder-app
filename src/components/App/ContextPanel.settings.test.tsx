@@ -19,6 +19,8 @@ jest.mock('../docs-panel/docs-panel', () => ({ CombinedLearningJourneyPanel: jes
 const hook = jest.mocked(usePathfinderPluginConfig);
 const construct = jest.mocked(CombinedLearningJourneyPanel);
 const sync = jest.fn();
+let mockPublicDemo = false;
+jest.mock('../../lib/play-public-catalog', () => ({ isPlayPublicCatalogHost: () => mockPublicDemo }));
 
 function Panel({ model }: { model: { syncPluginConfig: typeof sync } }) {
   const { config } = usePathfinderPluginConfig();
@@ -29,8 +31,17 @@ function Panel({ model }: { model: { syncPluginConfig: typeof sync } }) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockPublicDemo = false;
   hook.mockReturnValue({ config: getConfigWithDefaults({}), isResolved: false });
   construct.mockImplementation(() => ({ Component: Panel, syncPluginConfig: sync }) as never);
+});
+
+it('mounts Play browsing before settings resolve without publishing a resolved config', () => {
+  mockPublicDemo = true;
+  render(<MemoizedContextPanel />);
+  expect(construct).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText('Loading interactive learning settings')).not.toBeInTheDocument();
+  expect(hook()).toMatchObject({ isResolved: false });
 });
 
 it('waits for authoritative settings and preserves the scene and open content on later hydration', () => {

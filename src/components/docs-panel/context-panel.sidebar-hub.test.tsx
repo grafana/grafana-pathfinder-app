@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { recordGuideAction } from '../../lib/guide-action-history';
 import { ContextPanel } from './context-panel';
 import { PLUGIN_BASE_URL } from '../../constants';
 import { testIds } from '../../constants/testIds';
@@ -7,6 +8,7 @@ import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
 import { useContextPanel, type Recommendation } from '../../context-engine';
 import { journeyMilestonePercentages, resolvePackageMilestones, resolvePackageNavLinks } from '../../docs-retrieval';
 import type { Milestone } from '../../types/content.types';
+import type { LearningPath } from '../../types/learning-paths.types';
 import { useLearningPaths, useMyAssignments, type ResolvedAssignment } from '../../learning-paths';
 
 jest.mock('@grafana/scenes', () => ({ SceneObjectBase: class {} }));
@@ -119,6 +121,7 @@ interface SetupOptions {
   privatePath?: boolean;
   assignments?: ResolvedAssignment[];
   hasLoadedAssignments?: boolean;
+  paths?: LearningPath[];
 }
 
 function setup({
@@ -129,6 +132,7 @@ function setup({
   privatePath = false,
   assignments = [],
   hasLoadedAssignments = true,
+  paths,
 }: SetupOptions = {}) {
   mockUseContextPanel.mockReturnValue({
     contextData: {
@@ -154,7 +158,7 @@ function setup({
   };
   const memberUrl = (id: string) => (manifestPath ? `backend-guide:${id}` : `bundled:${id}`);
   mockUseLearningPaths.mockReturnValue({
-    paths: [path],
+    paths: paths ?? [path],
     getPathProgress: () => (startedPath ? 50 : 0),
     getPathGuides: () => [],
     isPathCompleted: () => false,
@@ -176,6 +180,7 @@ function setup({
 
 describe('ContextPanelRenderer sidebar hub', () => {
   beforeEach(() => {
+    localStorage.clear();
     jest.clearAllMocks();
     mockUsePublishedGuides.mockReturnValue({
       guides: [],
@@ -216,6 +221,13 @@ describe('ContextPanelRenderer sidebar hub', () => {
       total_milestones: 0,
       completion_percentage: 0,
     });
+  });
+
+  it.each([1, 2])('shows the configured spotlight heading for %i featured guides', (count) => {
+    const groupTitle = 'Alerting updates';
+    const featured = ['a', 'b'].slice(0, count).map((id) => pkg(id, { editorialFeatured: true, groupTitle }));
+    setup({ featured });
+    expect(screen.getByText(groupTitle)).toBeVisible();
   });
 
   it('groups named event picks, preserves completion, and keeps other spotlights outside the group', async () => {
@@ -259,10 +271,16 @@ describe('ContextPanelRenderer sidebar hub', () => {
 
   it('threads the assigned track into the package info of a recommended path', async () => {
     setup({
-      featured: [pkg('ops-path', { manifest: { id: 'ops-path', type: 'path' } })],
-      assignments: [assignment('ops-path', { trackId: 'ops' })],
+      featured: [pkg('ops-path', { manifest: { id: 'ops-path', type: 'path' }, milestones: resolvedAs(['a', 'b']) })],
+      assignments: [
+        assignment('ops-path', {
+          trackId: 'ops',
+          guides: [{ guideId: 'ops-intro', guideSource: 'app-platform', completed: false }],
+        }),
+      ],
     });
 
+    expect(within(screen.getByTestId(testIds.sidebarHub.featured)).getByText('1 module')).toBeVisible();
     await click(screen.getByTestId(testIds.sidebarHub.featuredAction));
 
     expect(openDocsPage).toHaveBeenCalledWith(
@@ -270,6 +288,43 @@ describe('ContextPanelRenderer sidebar hub', () => {
       'Title ops-path',
       expect.objectContaining({ packageId: 'ops-path', trackId: 'ops' })
     );
+  });
+
+  it.each([
+    { state: 'pending', milestones: undefined, expected: 'About 10 min' },
+    {
+      state: 'resolved',
+      milestones: resolvedAs(['a', 'b', 'draft']).map((milestone) =>
+        milestone.id === 'draft' ? { ...milestone, isLocked: true, url: '' } : milestone
+      ),
+      expected: '2 modules · About 10 min',
+    },
+  ])('shows only available modules for a $state package recommendation', ({ state, milestones, expected }) => {
+    setup({
+      featured: [pkg('featured')],
+      recommendations: [
+        pkg('course', {
+          manifest: { id: 'course', type: 'path', milestones: ['a', 'b', 'draft'], estimatedMinutes: 10 },
+          milestones,
+          pendingMilestoneIds: state === 'pending' ? ['a', 'b', 'draft'] : undefined,
+          totalSteps: 3,
+        }),
+      ],
+    });
+
+    const card = within(screen.getByTestId(testIds.sidebarHub.row(0)));
+    expect(card.getByText(expected)).toBeVisible();
+    expect(card.queryByText(/3 modules/)).not.toBeInTheDocument();
+  });
+
+  it('shows the module count from a loaded learning path before the recommendation is expanded', () => {
+    const url = 'https://grafana.com/docs/learning-paths/course';
+    setup({
+      featured: [{ title: 'Course', type: 'learning-journey', url }],
+      paths: [{ id: 'course', title: 'Course', description: '', url: `${url}/`, guides: ['a', 'b'], badgeId: '' }],
+    });
+
+    expect(within(screen.getByTestId(testIds.sidebarHub.featured)).getByText('2 modules')).toBeVisible();
   });
 
   it('matches a recommended path to its assignment by manifest id, not by title', async () => {
@@ -577,21 +632,42 @@ describe('ContextPanelRenderer sidebar hub', () => {
     expect(screen.getByText('Title other')).toBeInTheDocument();
   });
 
+  it('keeps the spotlight and more recommendations visible until the first guide action', () => {
+    const options = {
+      featured: [pkg('getting-started')],
+      recommendations: [pkg('other')],
+      assignments: [assignment('getting-started', { progress: 50 })],
+    };
+    const { unmount } = setup(options);
+    expect(screen.getByTestId(testIds.sidebarHub.featured)).toHaveTextContent('Title getting-started');
+    expect(screen.getByTestId(testIds.sidebarHub.moreList)).toHaveTextContent('Title other');
+    expect(screen.queryByTestId(testIds.sidebarHub.tiles)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(testIds.sidebarHub.resume)).not.toBeInTheDocument();
+
+    act(recordGuideAction);
+    expect(screen.getByTestId(testIds.sidebarHub.tiles)).toBeInTheDocument();
+    expect(screen.getByTestId(testIds.sidebarHub.resume)).toBeInTheDocument();
+    unmount();
+
+    setup(options);
+    expect(screen.getByTestId(testIds.sidebarHub.tiles)).toBeInTheDocument();
+  });
+
   it('counts assignments from the assignments hook', async () => {
-    setup({ recommendations: [pkg('one')], assignments: [assignment('x'), assignment('y')] });
+    setup({ startedPath: true, recommendations: [pkg('one')], assignments: [assignment('x'), assignment('y')] });
 
     expect(within(screen.getByTestId(testIds.sidebarHub.tile('assignments'))).getByText('2')).toBeInTheDocument();
   });
 
   it('waits for assignments before showing the tiles', async () => {
-    setup({ recommendations: [pkg('one')], hasLoadedAssignments: false });
+    setup({ startedPath: true, recommendations: [pkg('one')], hasLoadedAssignments: false });
 
     expect(screen.queryByTestId(testIds.sidebarHub.tiles)).not.toBeInTheDocument();
     expect(screen.getByTestId(testIds.sidebarHub.loading)).toBeInTheDocument();
   });
 
   it('navigates to My learning from the header and every tile and reports each source', async () => {
-    setup({ recommendations: [pkg('one')] });
+    setup({ startedPath: true, recommendations: [pkg('one')] });
 
     await click(screen.getByTestId(testIds.sidebarHub.myLearning));
     await click(screen.getByTestId(testIds.sidebarHub.tile('assignments')));
@@ -668,7 +744,7 @@ describe('ContextPanelRenderer sidebar hub', () => {
       setup({ featured: [detailed('top')], recommendations: [pkg('two')] });
 
       const toggle = screen.getByTestId(testIds.sidebarHub.featuredToggle);
-      expect(toggle).toHaveTextContent('Show milestones');
+      expect(toggle).toHaveTextContent('Show modules');
       expect(toggle).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByTestId(testIds.sidebarHub.featuredDetails)).not.toBeInTheDocument();
       await click(toggle);
@@ -690,9 +766,9 @@ describe('ContextPanelRenderer sidebar hub', () => {
       setup({ featured: [detailed('top', { summaryExpanded: true })], recommendations: [pkg('two')] });
 
       const details = screen.getByTestId(testIds.sidebarHub.featuredDetails);
-      expect(screen.getByTestId(testIds.sidebarHub.featuredToggle)).toHaveTextContent('Hide milestones');
+      expect(screen.getByTestId(testIds.sidebarHub.featuredToggle)).toHaveTextContent('Hide modules');
       expect(within(details).getByText('Have a data source')).toBeInTheDocument();
-      expect(within(details).getByRole('heading', { name: 'Milestones' })).toBeInTheDocument();
+      expect(within(details).getByRole('heading', { name: 'Modules' })).toBeInTheDocument();
 
       await click(screen.getByTestId(testIds.sidebarHub.featuredModule(1)));
 
@@ -791,7 +867,7 @@ describe('ContextPanelRenderer sidebar hub', () => {
       expect(
         within(screen.getByTestId(testIds.sidebarHub.rowDetails(0))).getByText('Have a data source')
       ).toBeInTheDocument();
-      expect(screen.queryByRole('heading', { name: 'Milestones' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Modules' })).not.toBeInTheDocument();
     });
 
     it('never lists modules for a docs page or shows a skeleton once modules are in', async () => {
@@ -849,9 +925,9 @@ describe('ContextPanelRenderer sidebar hub', () => {
         ],
       });
 
-      expect(screen.getByTestId(testIds.sidebarHub.rowToggle(0))).toHaveTextContent('Hide milestones');
+      expect(screen.getByTestId(testIds.sidebarHub.rowToggle(0))).toHaveTextContent('Hide modules');
       expect(screen.getByTestId(testIds.sidebarHub.rowDetailsLoading(0))).toBeInTheDocument();
-      expect(screen.queryByRole('heading', { name: 'Milestones' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Modules' })).not.toBeInTheDocument();
     });
 
     it('lets a docs row expand to its summary without a modules list', async () => {
@@ -956,10 +1032,10 @@ describe('ContextPanelRenderer sidebar hub', () => {
       });
 
       const labs = Array.from({ length: 12 }, (_, index) => `lab-${String(index + 1).padStart(2, '0')}`);
-      const publish = (...paths: Array<ReturnType<typeof published>>) =>
+      const publish = (path: ReturnType<typeof published>, members: Array<ReturnType<typeof published>> = []) =>
         mockUsePublishedGuides.mockReturnValue({
-          guides: paths,
-          paths,
+          guides: [path, ...members],
+          paths: [path],
           orphanGuides: [],
           isLoading: false,
           hasLoaded: true,
@@ -988,13 +1064,16 @@ describe('ContextPanelRenderer sidebar hub', () => {
       const milestoneButtons = (details: HTMLElement) => within(details).findAllByRole('button', { name: /Title / });
 
       it("expands a published custom path's milestones and opens milestone 7 directly", async () => {
-        publish(bootcamp());
+        publish(
+          bootcamp(),
+          labs.map((id) => published(id))
+        );
         setup({ recommendations: [pkg('one')] });
 
         const toggle = screen.getByTestId(testIds.sidebarHub.customRowToggle(0));
-        expect(toggle).toHaveAccessibleName('Show milestones');
+        expect(toggle).toHaveAccessibleName('Show modules');
         expect(toggle).toHaveAttribute('aria-expanded', 'false');
-        expect(screen.getByTestId(testIds.sidebarHub.customRow(0))).toHaveTextContent('12 milestones');
+        expect(screen.getByTestId(testIds.sidebarHub.customRow(0))).toHaveTextContent('12 modules');
         expect(mockResolvePackageMilestones).not.toHaveBeenCalled();
 
         const details = await expand();
@@ -1047,10 +1126,13 @@ describe('ContextPanelRenderer sidebar hub', () => {
       });
 
       it('switches a tracked path between its sequences and opens a track member on its track', async () => {
-        publish(workshop());
+        publish(
+          workshop(),
+          ['setup', 'l-1', 'm-1', 'm-2'].map((id) => published(id))
+        );
         setup({ recommendations: [pkg('one')], assignments: [assignment('workshop', { trackId: 'logs' })] });
 
-        expect(screen.getByTestId(testIds.sidebarHub.customRow(0))).toHaveTextContent('4 milestones');
+        expect(screen.getByTestId(testIds.sidebarHub.customRow(0))).toHaveTextContent('2 modules');
         const details = await expand();
         const track = within(details).getByRole('combobox', { name: 'Track' });
         expect(track).toHaveValue('Logs');
@@ -1102,7 +1184,7 @@ describe('ContextPanelRenderer sidebar hub', () => {
 
         const details = await expand();
         const alert = await within(details).findByRole('alert');
-        expect(alert).toHaveTextContent('Could not load milestone details.');
+        expect(alert).toHaveTextContent('Could not load module details.');
 
         await click(within(alert).getByRole('button', { name: 'Retry' }));
 

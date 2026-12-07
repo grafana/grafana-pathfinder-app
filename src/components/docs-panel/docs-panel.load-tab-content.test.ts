@@ -854,6 +854,40 @@ describe('CombinedLearningJourneyPanel.loadTab — learning-journey completion s
       { attemptEligible: false }
     );
   });
+
+  it('leaves the stored journey percentage untouched when a Learn section failed to resolve', async () => {
+    (shouldUseDocsLoader as jest.Mock).mockReturnValue(false);
+    (getJourneyProgress as jest.Mock).mockReturnValue(100);
+    const baseUrl = 'https://grafana.com/docs/learning-hub/intro-to-data-sources/';
+    mockFetchContent.mockResolvedValue({
+      content: {
+        content: '<p>cover</p>',
+        metadata: {
+          title: 'Intro to data sources',
+          learningJourney: {
+            baseUrl,
+            currentMilestone: 0,
+            totalMilestones: 1,
+            milestones: [{ title: 'Overview', url: `${baseUrl}00-overview/what-is/`, number: 1, isActive: false }],
+            hasUnavailableMilestones: true,
+          },
+        },
+        type: 'learning-journey',
+        url: baseUrl,
+        lastFetched: '2026-07-28T00:00:00.000Z',
+      },
+    });
+    const panel = new CombinedLearningJourneyPanel();
+    panel.setState({
+      tabs: [{ ...makeTab('journey-tab'), type: 'learning-journey' as const, title: 'Journey', baseUrl }],
+      activeTabId: 'journey-tab',
+    });
+
+    await panel.loadTab('journey-tab', baseUrl);
+
+    expect(panel.getActiveTab()).toMatchObject({ isLoading: false, error: null });
+    expect(setJourneyCompletionPercentage).not.toHaveBeenCalled();
+  });
 });
 
 describe('trailing-slash journey deep link', () => {
@@ -975,6 +1009,43 @@ describe('reader return loader routing', () => {
       expect(mockFetchContent).not.toHaveBeenCalled();
     }
   );
+
+  it('uses the fetched course title when opening a shared lesson in a new tab', async () => {
+    const doc = 'backend-guide:path';
+    const milestone = { id: 'one', url: 'backend-guide:one', number: 1, title: 'First', isActive: false };
+    const retrieval = jest.requireMock('../../docs-retrieval');
+    retrieval.isPackageContentUrl.mockReturnValue(true);
+    const manifest = { id: 'path', type: 'path' };
+    retrieval.fetchPackageInfoFromUrl.mockResolvedValue({ packageManifest: manifest, repository: 'app-platform' });
+    const cover = {
+      ...preparedContent,
+      url: doc,
+      type: 'learning-journey',
+      metadata: {
+        title: 'Grafana foundations',
+        packageManifest: manifest,
+        learningJourney: { baseUrl: doc, currentMilestone: 0, milestones: [milestone], totalMilestones: 1 },
+      },
+    };
+    (loadDocsTabContentResult as jest.Mock).mockResolvedValueOnce({ content: cover }).mockResolvedValueOnce({
+      content: {
+        ...cover,
+        url: milestone.url,
+        metadata: {
+          ...cover.metadata,
+          title: milestone.title,
+          learningJourney: { ...cover.metadata.learningJourney, currentMilestone: 1 },
+        },
+      },
+    });
+    const panel = new CombinedLearningJourneyPanel();
+    jest.spyOn(panel, 'restoreTabsAsync').mockResolvedValue();
+    panel.setState({ tabs: [] });
+
+    await panel.restoreReaderPosition({ doc, milestoneUrl: milestone.url }, { title: 'path' });
+
+    expect(panel.getActiveTab()).toMatchObject({ title: 'Grafana foundations', currentUrl: milestone.url });
+  });
 
   it('creates missing docs journey tabs with journey chrome and restores their milestone', async () => {
     const doc = 'https://grafana.com/docs/learning-paths/example/';

@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { readPackageSidecars } from '../cli/utils/package-io/sidecars';
+import type { TranslationCoverage } from '../lib/guide-translation/coverage';
 import { GuideStatsSummarySchema } from '../types/guide-stats.schema';
 import { ContentJsonSchema, ManifestJsonSchema } from '../types/package.schema';
 import { CURRENT_SCHEMA_VERSION } from '../types/json-guide.schema';
@@ -63,11 +64,19 @@ export interface PackageValidationResult {
   warnings: ValidationWarning[];
   messages: PackageValidationMessage[];
   contentResult: ValidationResult | null;
+  /**
+   * Per-locale translation coverage, set by `validate` after this module
+   * returns and only for a package with a readable sidecar. It never
+   * affects `isValid`.
+   */
+  translationCoverage?: TranslationCoverage[];
 }
 
 export interface PackageValidationOptions {
   strict?: boolean;
   snippetCatalogIds?: ReadonlySet<string>;
+  /** Report stale translations as warnings in `messages` instead of errors. */
+  allowStaleTranslations?: boolean;
 }
 
 /**
@@ -192,6 +201,7 @@ export function validatePackage(packageDir: string, options: PackageValidationOp
     content: content as ContentJson,
     manifest: validManifest,
     sidecars: readPackageSidecars(packageDir),
+    allowStaleTranslations: options.allowStaleTranslations,
   });
   errors.push(...sidecarResult.errors);
   messages.push(...sidecarResult.messages);
@@ -199,6 +209,15 @@ export function validatePackage(packageDir: string, options: PackageValidationOp
   // --- Asset reference validation ---
 
   validateAssetReferences(contentRaw, assetsDir, warnings);
+
+  const isKnownGuide = !fs.existsSync(manifestPath) || validManifest?.type === 'guide';
+  if (isKnownGuide && content.blocks.length === 0) {
+    errors.push({
+      message: `Package "${packageId}" of type "guide" needs at least one block`,
+      path: ['content.json', 'blocks'],
+      code: 'empty_guide_blocks',
+    });
+  }
 
   const isValid = errors.length === 0 && (contentResult?.isValid ?? true);
 

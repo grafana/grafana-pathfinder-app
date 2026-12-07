@@ -21,7 +21,7 @@
 # Use the same digest for both stages. Keep this at Node 24.14.1+ so the
 # bundled npm is >= 11.10.0, which is required for the `allow-git` and
 # `min-release-age` settings in .npmrc to take effect.
-FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS builder
+FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS builder
 
 WORKDIR /build
 
@@ -50,6 +50,11 @@ COPY src/lib/guide-version.ts ./src/lib/guide-version.ts
 # compile step; hash.util.ts is the digest that definition calls.
 COPY src/lib/guide-translation ./src/lib/guide-translation
 COPY src/lib/hash.util.ts ./src/lib/hash.util.ts
+# The text-dependent-selector check decides button text with the runtime's isCssSelector.
+COPY src/lib/dom/selector-detector.ts ./src/lib/dom/selector-detector.ts
+# The sidecar language-tag check parses tags the way a reader's language is parsed.
+COPY src/lib/guide-language.ts ./src/lib/guide-language.ts
+COPY src/lib/guide-content-file.ts ./src/lib/guide-content-file.ts
 
 RUN npm ci --no-audit --no-fund
 
@@ -61,7 +66,7 @@ RUN node scripts/cli-build-utils.js runtime-package /build/runtime-package.json
 
 # ---- Runtime stage -------------------------------------------------------
 # Same digest as the build stage above. Refresh both together.
-FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS runtime
+FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS runtime
 
 WORKDIR /app
 

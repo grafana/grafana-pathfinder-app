@@ -1,7 +1,10 @@
 import { isGrafanaDocsUrl } from '../security';
 import { logger } from '../lib/logging';
-import { formatSlug, getInteractiveLearningUrlTitle } from './doc-page-title';
-import { canonicalContentFileUrl } from '../lib/guide-content-file';
+import { formatSlug, getInteractiveLearningUrlTitle, getLearnUrlPlaceholderTitle } from './doc-page-title';
+import { canonicalContentFileUrl, CANONICAL_CONTENT_FILE } from '../lib/guide-content-file';
+import { loadBundledContent } from '../lib/bundled-package-files';
+import { isAuthoringGuideAvailable } from './authoring-guide-enablement';
+import { classifyDocsUrl } from '../lib/docs-url-family';
 
 export interface DocPage {
   type: 'docs-page' | 'learning-journey' | 'interactive';
@@ -24,6 +27,9 @@ export function findDocPage(rawParam: string): DocPage | null {
     return null;
   }
   const { url: param, locale } = canonicalContentFileUrl(rawParam);
+  if (!isAuthoringGuideAvailable(param)) {
+    return null;
+  }
   const page = findCanonicalDocPage(param);
   return page && locale ? { ...page, locale } : page;
 }
@@ -52,6 +58,10 @@ function findCanonicalDocPage(param: string): DocPage | null {
 
   // Case 1: Bundled interactive
   if (param.startsWith('bundled:')) {
+    if (param === `bundled:create-your-first-guide/${CANONICAL_CONTENT_FILE}`) {
+      const content = loadBundledContent('create-your-first-guide');
+      return content.ok ? { type: 'docs-page', url: param, title: content.data.title } : null;
+    }
     try {
       const indexData = require('../bundled-interactives/index.json');
       const interactiveId = param.replace('bundled:', '');
@@ -114,9 +124,7 @@ function findCanonicalDocPage(param: string): DocPage | null {
   // Case 4: Any Grafana docs URL (fallback for non-curated content)
   const isPathOnly =
     param.startsWith('/docs/') ||
-    param.startsWith('/tutorials/') ||
-    param.startsWith('/docs/learning-journeys/') ||
-    param.startsWith('/docs/learning-paths/');
+    (param.startsWith('/') && classifyDocsUrl(`https://grafana.com${param}`).family === 'tutorial');
   const isFullGrafanaUrl = param.startsWith('https://grafana.com/') || param.startsWith('https://docs.grafana.com/');
 
   if (isPathOnly || isFullGrafanaUrl) {
@@ -129,6 +137,11 @@ function findCanonicalDocPage(param: string): DocPage | null {
     if (!isGrafanaDocsUrl(fullUrl)) {
       logger.warn('Security: Rejected non-Grafana docs URL', { url: fullUrl });
       return null;
+    }
+
+    const learnTitle = getLearnUrlPlaceholderTitle(fullUrl);
+    if (learnTitle) {
+      return { type: 'learning-journey', url: fullUrl, title: learnTitle };
     }
 
     const pathSegments = param

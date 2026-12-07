@@ -6,37 +6,81 @@ Cloud plugin promotion and rollback are governed by the [deployment_tools releas
 
 | Workflow                                                  | Trigger and responsibility                                                                        |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| [Plugins - CD](../../.github/workflows/publish.yml)       | Manual dispatch; build/catalog publication and provisioned Cloud deployment via shared CD v11.2.0 |
-| [Tag-based release](../../.github/workflows/release.yml)  | A pushed `v*` tag builds GitHub plugin artifacts; it is not the Cloud deployment procedure        |
+| [Plugins - CD](../../.github/workflows/publish.yml)       | Manual dispatch; build/catalog publication and provisioned Cloud deployment via shared CD v12.1.1 |
 | [CLI publishing](../../.github/workflows/cli-publish.yml) | Relevant PRs build/test; relevant main pushes publish the CLI container as described below        |
 
-## Version management
+## One version, one commit, one build
 
-`package.json` owns the plugin semantic version; keep lockfile version entries and changelog aligned using the repository's release-prep workflow. `src/plugin.json` contains `%VERSION%`, replaced during the build. Prepare a reviewed new version for a fix rather than replacing a published artifact.
+Stacks verify the plugin files they load against the hashes recorded when that version was built. Building the same version a second time, from any commit, replaces those files and every stack already on that version stops loading the plugin. That is what took dev and ops down on 2 December 2026: `3.0.0` was dispatched from `main` to dev and ops, another PR merged, and the production dispatch from `main` built `3.0.0` again from the newer commit.
 
-Shared CD normally leaves the main-branch version unsuffixed, uses a commit suffix for other branches, and applies special prod-canary suffix behavior. Do not assume all dev builds have a suffix: inspect the resolved commit and published version in the run. A workflow's selected ref and its **branch** input are distinct; use main for both in the production path and verify the resulting tag SHA.
+The workflow now makes that impossible to do by accident:
+
+- **Only a version tag builds a bare version.** `v3.2.0` builds `3.2.0`. Every other ref, `main` included, builds `3.2.0+<commit>`, which is unique per commit and can't collide with a release.
+- **Only a version tag reaches production.** Dispatching `main` or a branch with **environment=prod** fails before anything is built.
+- **A tag is built once.** The `release-guard` job fails if the tag doesn't match `package.json`, if the tag is dispatched to anything other than prod, or if an earlier run already built it. The rules live in `scripts/release-guard.mjs`.
+
+Because the tag pins the commit, `main` can keep moving during a release. Nothing merged after the tag is part of it.
+
+`package.json` owns the plugin semantic version; keep lockfile version entries and changelog aligned using the repository's release-prep workflow. `src/plugin.json` contains `%VERSION%`, replaced during the build. To fix a release, release a new version. Never rebuild, re-tag or re-dispatch a published one.
 
 ## Release process steps
 
-1. Prepare the version/changelog PR from current main and run required source CI. Review compatibility with the SDK backend routes, persisted settings, APIs and external content.
-2. Dispatch **Plugins - CD** with the release branch as input **branch**, **environment=dev**, **docs-only=false**. Record the exact build SHA/version and validate the affected user journey in dev under the operational guide.
-3. Merge the reviewed source PR. Check the resulting main commit and repeat relevant checks if it differs from what was tested.
-4. Follow the operational guide to dispatch main to **prod**, verify each wave and approve the production gates. The current workflow disables Playwright in CD; its success does not replace browser validation.
-5. Verify tag/artifact provenance and complete GitHub release notes/publication after operational verification. Record release and deployment evidence separately.
+1. **Prepare.** Open the version and changelog PR with `/release-prep` and run source CI. Review compatibility with the SDK backend routes, persisted settings, APIs and external content.
+2. **Try the build in dev (optional).** Dispatch **Plugins - CD** with the PR branch in **Use workflow from** and **environment=dev**. This publishes `<version>+<commit>` to dev only. The dev backend moves to the same build with the frontend. Validate the affected journey there.
+3. **Merge and tag.** Merge the PR, then tag its merge commit and push the tag:
+
+   ```bash
+   git fetch origin
+   git tag -a v<version> <merge commit> -m "Release v<version>"
+   git push origin v<version>
+   ```
+
+   Tag the merge commit itself, not whatever `main` points at by then.
+
+4. **Release once.** Dispatch **Plugins - CD** with the **tag** selected in **Use workflow from**, **environment=prod**, and **docs-only** unchecked. This is the only build of the version. It publishes to the dev, ops and production catalogs and starts one Argo rollout.
+5. **Follow the rollout** in the order below, then verify artifact provenance and publish the draft GitHub release that shared CD creates for the tag.
+
+If a job fails, re-run the failed jobs in the same run. If the run succeeded but a rollout stalled, recover the Argo run with the release or platform owner. A second dispatch of the tag is rejected.
+
+A hotfix follows the same steps from a branch cut at the released tag: bump the patch version there, tag that commit, and dispatch the new tag. It doesn't have to go through `main` first.
 
 ### Tag and GitHub release responsibilities
 
-Shared CD can create `v<version>` and a **draft GitHub release** after successful catalog publication when production is targeted. It does not wait for Argo deployment health. Do not push a separate tag as a routine prerequisite to Cloud publishing.
+The release owner pushes the tag; nothing runs when it is pushed. Shared CD finds the tag already present, leaves it alone, and attaches the signed artifacts to a **draft GitHub release** for it after catalog publication. It does not wait for Argo deployment health.
 
-The shared workflow's tag creation uses the workflow context SHA; verify it matches the intended tested commit, particularly if workflow ref and build branch differ. An existing tag can be retained by the workflow, so a green run does not prove a pre-existing tag is correct. Stop and resolve mismatched provenance with the release owner; do not overwrite released tags/artifacts to hide a mismatch.
-
-A deliberate tag push invokes `release.yml` for artifact publication. Use that route only when artifact publication is the intended operation, not to bypass Cloud promotion gates. Its signing configuration is commented out; this does not describe the separate shared CD signing path. Inspect the actual artifact/signing result rather than assuming all plugin releases are unsigned.
+Tags aren't protected by a repository ruleset today, so the guard can't stop someone deleting and recreating one. Don't move a release tag. Ask a repository admin to add a tag ruleset for `v*` that blocks updates and deletions.
 
 ## Deployment environments
 
-The workflow offers `dev`, `ops` and `prod`. Dev targets dev only; ops targets ops/staging only. With the current `prod-targets-all` default, prod traverses dev → ops/staging → prod-canary → prod. Argo defaults require manual approval for prod-canary and prod. Pathfinder configures deployment PR auto-merge for dev/ops only. Follow the live run's parameters and links in `#pathfinder-app-release`.
+The SDK backend has no rollout of its own. In `deployment_tools`, each backend runs the version its cluster's stacks are provisioned with, so the pull request that moves a wave's frontend moves the backends in the same clusters, in the same merge.
 
-There is no fixed Pathfinder Argo workflow name: shared CD uses the `grafana-plugins-deploy` template in namespace `grafana-plugins-cd`. Workflow completion, deployment PR merge, reconciliation, and a healthy browser are separate milestones.
+| Dispatch                     | Version built        | Rollout                        | Backends that move with it         |
+| ---------------------------- | -------------------- | ------------------------------ | ---------------------------------- |
+| Branch or `main`, **dev**    | `<version>+<commit>` | dev                            | every dev cluster                  |
+| Branch or `main`, **ops**    | `<version>+<commit>` | ops                            | ops                                |
+| Version tag, **prod**        | `<version>`          | dev → ops → prod-canary → prod | each step's own clusters, as below |
+| `main` or tag, **docs-only** | none                 | none                           | none                               |
+
+### Production release ordering
+
+| Step | Pull request     | What moves, frontend and backend together             | Release owner                                      |
+| ---- | ---------------- | ----------------------------------------------------- | -------------------------------------------------- |
+| 1    | dev, auto-merges | every dev cluster                                     | Verify served versions and the user journey        |
+| 2    | ops, auto-merges | ops                                                   | Verify again                                       |
+| 3    | prod-canary      | the two canary clusters, `prod-us-central-3` and `-4` | **Approve in Argo, review and merge**, then verify |
+| 4    | prod             | every other production cluster                        | **Approve in Argo, review and merge**, then verify |
+
+A release creates four pull requests and the release owner acts on two.
+
+### Every release must tolerate the previous version on the other side
+
+Frontend and backend move in the same merge but not at the same instant. A stack picks up its frontend pin as soon as it reads it, and backend pods take minutes to roll, so in every step the new frontend calls the previous backend for a while. Which side updates first can't be guaranteed.
+
+So ship a backend change in one release and the frontend that depends on it in the next, or put the new code behind a feature flag and enable it once both sides are out. Rolling a pin back takes its backends with it. The [deployment_tools release guide](https://github.com/grafana/deployment_tools/blob/master/docs/grafana-pathfinder/RELEASE.md#what-this-asks-of-every-release) covers pinning a backend by hand when a release can't do this.
+
+If the backend needs access to another API group, add it to `api_access_cap` in `deployment_tools` before the release: nothing reads it from the plugin's manifest.
+
+Export is not a health check: a merged PR means configuration shipped, not that pods are serving. Record previous pins before each change. The manual PR wait allows 24 hours. If it expires, recover the existing run rather than dispatching again.
 
 ## Build process
 
@@ -54,7 +98,7 @@ Use the release workflow's artifacts as the distribution evidence; a local front
 
 Use `#pathfinder-app-release` for release progress and `#grafana-pathfinder-alerts` / Pathfinder On Call for incidents. The operational guide links current dashboards, read-only gcx queries and recovery checks. Missing telemetry or idle traffic is not a healthy-release result.
 
-For a demonstrated release regression, stop promotion and restore a compatible known-good wave pin using the operational runbook. Build a new corrective version after dev validation; do not simply resume the faulty release. External guides/package indexes and persisted API data are not reverted by plugin rollback.
+For a demonstrated release regression, stop the rollout and restore a compatible known-good wave pin using the operational runbook. Build a new corrective version after dev validation; do not simply resume the faulty release. External guides/package indexes and persisted API data are not reverted by plugin rollback.
 
 ## CLI and MCP continuous publish
 
