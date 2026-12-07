@@ -254,6 +254,13 @@ export function ImportGuideModal({ isOpen, onImport, onClose, hasUnsavedChanges 
     fileInputRef.current?.click();
   }, []);
 
+  const handleDropZoneKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      fileInputRef.current?.click();
+    }
+  }, []);
+
   // Handle drag events
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -413,6 +420,7 @@ export function ImportGuideModal({ isOpen, onImport, onClose, hasUnsavedChanges 
             <div
               className={getDropZoneClassName()}
               onClick={handleDropZoneClick}
+              onKeyDown={handleDropZoneKeyDown}
               onDragEnter={handleDragEnter}
               onDragLeave={handleDragLeave}
               onDragOver={handleDragOver}
