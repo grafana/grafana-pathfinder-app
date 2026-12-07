@@ -1,7 +1,8 @@
 /** @jest-environment node */
 
 import { spawnSync } from 'child_process';
-import { readFileSync } from 'fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import { resolve } from 'path';
 import { runInNewContext } from 'vm';
 import { load } from 'js-yaml';
@@ -111,16 +112,29 @@ describe('SDK release workflow', () => {
   });
 
   describe('release guard', () => {
-    const { version } = JSON.parse(readFileSync(resolve(__dirname, '../../package.json'), 'utf8')) as {
-      version: string;
-    };
+    const version = '3.2.0';
+    let fixture: string;
+
+    beforeAll(() => {
+      fixture = realpathSync(mkdtempSync(resolve(tmpdir(), 'release-guard-')));
+      mkdirSync(resolve(fixture, 'scripts'));
+      copyFileSync(
+        resolve(__dirname, '../../scripts/release-guard.mjs'),
+        resolve(fixture, 'scripts/release-guard.mjs')
+      );
+      writeFileSync(resolve(fixture, 'package.json'), JSON.stringify({ version }));
+    });
+
+    afterAll(() => {
+      rmSync(fixture, { recursive: true, force: true });
+    });
     const tag = `v${version}`;
     const earlier = (title: string, guardConclusion: string | null = 'success') => [
       { display_title: title, html_url: 'https://example.test/runs/1', guard_conclusion: guardConclusion },
     ];
 
     function guard(refType: string, refName: string, environment: string, docsOnly = false, priorRuns: unknown = []) {
-      const result = spawnSync('node', [resolve(__dirname, '../../scripts/release-guard.mjs')], {
+      const result = spawnSync(process.execPath, [resolve(fixture, 'scripts/release-guard.mjs')], {
         encoding: 'utf8',
         env: {
           PATH: process.env.PATH,
