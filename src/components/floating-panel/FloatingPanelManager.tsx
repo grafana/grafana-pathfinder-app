@@ -263,6 +263,11 @@ function FloatingPanelInner() {
       // Flush before the mode flip: the sidebar force-restores from tabStorage
       // when it takes the workspace back.
       await panel.saveTabsToStorage();
+      // The drawer return skips the dock if the learner picked a surface during the save.
+      if (!persist && (!panelModeManager.isTransient() || panelModeManager.getMode() !== 'floating')) {
+        dockingToSidebar.current = false;
+        return;
+      }
       if (persist) {
         panelModeManager.setModePersisted('sidebar');
       } else {

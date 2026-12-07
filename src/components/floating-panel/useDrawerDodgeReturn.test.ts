@@ -6,12 +6,12 @@ import { clearDrawerPopOut, getDrawerPopOutDock, recordDrawerPopOut } from '../.
 const VIEWPORT_WIDTH = 1200;
 const DOCK = { left: 800, top: 40, right: 1200, bottom: 800 };
 
-function addDrawer(): HTMLElement {
+function addDrawer(left = 400, right = 1200): HTMLElement {
   const el = document.createElement('div');
   el.setAttribute('role', 'dialog');
   el.style.opacity = '1';
   el.getBoundingClientRect = () =>
-    ({ left: 400, top: 0, right: 1200, bottom: 800, width: 800, height: 800, x: 400, y: 0 }) as DOMRect;
+    ({ left, top: 0, right, bottom: 800, width: right - left, height: 800, x: left, y: 0 }) as DOMRect;
   document.body.appendChild(el);
   return el;
 }
@@ -78,6 +78,19 @@ describe('useDrawerDodgeReturn', () => {
     signalModalChange();
 
     expect(dock).not.toHaveBeenCalled();
+  });
+
+  it('keeps waiting when the viewport shrinks and the drawer still covers the dock', () => {
+    recordDrawerPopOut(DOCK);
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 700 });
+    addDrawer(300, 700);
+    const dock = jest.fn().mockResolvedValue(undefined);
+    renderHook(() => useDrawerDodgeReturn(dock));
+
+    signalModalChange();
+
+    expect(dock).not.toHaveBeenCalled();
+    expect(getDrawerPopOutDock()).toEqual({ left: 300, top: 40, right: 700, bottom: 800 });
   });
 
   it('keeps the pop-out record while the panel re-renders and drops it on unmount', () => {
