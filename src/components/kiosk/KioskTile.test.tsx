@@ -482,7 +482,10 @@ describe('product navigation', () => {
   it('closes only the Pathfinder sidebar', () => {
     sidebarState.setIsSidebarMounted(true);
     launchKioskGuide(product, 'instance');
-    expect(mockPublish).toHaveBeenCalledWith({ type: 'close-extension-sidebar', payload: {} });
+    expect(mockPublish).toHaveBeenCalledWith({
+      type: 'close-extension-sidebar',
+      payload: { pluginId: 'grafana-pathfinder-app' },
+    });
     mockPublish.mockClear();
     (isExtensionSidebarOwnedByOther as jest.Mock).mockReturnValue(true);
     launchKioskGuide(product, 'instance');

@@ -84,7 +84,14 @@
     "showMoreTabs_other": "Pokaż {{count}} więcej kart",
     "switchToTab": "Przełącz na {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "changeLayout": "Zmień układ",
+    "floating": "Pływający",
+    "layoutBottom": "Na dole",
+    "layoutLeft": "Po lewej",
+    "layoutMenu": "Układ przewodnika",
+    "layoutRight": "Po prawej",
+    "popOutFailed": "Nie można otworzyć przewodnika w nowym oknie"
   },
   "feedbackButton": {
     "ariaLabel": "Prześlij opinię o tej wtyczce",

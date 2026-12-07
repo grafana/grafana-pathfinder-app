@@ -101,7 +101,14 @@
     "showMoreTabs_other": "Visa {{count}} flikar till",
     "switchToTab": "Växla till {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "changeLayout": "Ändra layout",
+    "floating": "Flytande",
+    "layoutBottom": "Nederkant",
+    "layoutLeft": "Vänster",
+    "layoutMenu": "Guidens layout",
+    "layoutRight": "Höger",
+    "popOutFailed": "Det gick inte att öppna guiden i ett nytt fönster"
   },
   "feedbackButton": {
     "ariaLabel": "Ge feedback om detta plugin",

@@ -96,7 +96,14 @@
     "showMoreTabs_other": "顯示更多 {{count}} 個標籤頁",
     "switchToTab": "切換到 {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "changeLayout": "變更版面配置",
+    "floating": "浮動",
+    "layoutBottom": "底部",
+    "layoutLeft": "左側",
+    "layoutMenu": "指南版面配置",
+    "layoutRight": "右側",
+    "popOutFailed": "無法在新視窗中開啟指南"
   },
   "feedbackButton": {
     "ariaLabel": "對此外掛程式提供回饋",

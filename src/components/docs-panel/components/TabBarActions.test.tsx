@@ -10,6 +10,8 @@ import { currentPlatform } from '../../../lib/platform';
 import { testIds } from '../../../constants/testIds';
 import { PLUGIN_BASE_URL } from '../../../constants';
 import { useIsAssistantAvailable } from '../../../integrations/assistant-integration';
+import { setExtensionSidebarApi } from '../../../lib/extension-sidebar-placement';
+import { FloatingPathfinderSurfaceContext } from '../../floating-pathfinder/FloatingPathfinderSurfaceContext';
 
 jest.mock('../../../integrations/assistant-integration', () => ({ useIsAssistantAvailable: jest.fn(() => false) }));
 
@@ -54,7 +56,8 @@ jest.mock('../../../lib/analytics', () => ({
 
 // Mock extension-sidebar docked-state storage
 jest.mock('../../../lib/storage/extension-sidebar', () => ({
-  clearExtensionSidebarDocked: jest.fn(),
+  clearPathfinderExtensionSidebarDocked: jest.fn(),
+  isExtensionSidebarOwnedByOther: jest.fn(() => false),
 }));
 
 // Get mock reference after imports
@@ -121,9 +124,10 @@ describe('TabBarActions', () => {
       const closeButton = screen.getByTestId(testIds.docsPanel.closeButton);
       fireEvent.click(closeButton);
 
+      // Names Pathfinder, so a core with two docked plugins closes only this one.
       expect(mockPublish).toHaveBeenCalledWith({
         type: 'close-extension-sidebar',
-        payload: {},
+        payload: { pluginId: 'grafana-pathfinder-app' },
       });
     });
 
@@ -142,13 +146,32 @@ describe('TabBarActions', () => {
     });
 
     it('clears the persisted docked state so the panel is not restored on the next load', () => {
-      const { clearExtensionSidebarDocked } = jest.requireMock('../../../lib/storage/extension-sidebar');
+      const { clearPathfinderExtensionSidebarDocked } = jest.requireMock('../../../lib/storage/extension-sidebar');
 
       render(<TabBarActions />);
 
       fireEvent.click(screen.getByTestId(testIds.docsPanel.closeButton));
 
-      expect(clearExtensionSidebarDocked).toHaveBeenCalled();
+      expect(clearPathfinderExtensionSidebarDocked).toHaveBeenCalled();
+    });
+  });
+
+  describe('while core floats the sidebar', () => {
+    it('offers Minimize, which minimizes the floating surface to its pill', () => {
+      const minimize = jest.fn();
+      render(
+        <FloatingPathfinderSurfaceContext.Provider value={{ minimize }}>
+          <TabBarActions />
+        </FloatingPathfinderSurfaceContext.Provider>
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Minimize' }));
+      expect(minimize).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers no Minimize while docked', () => {
+      render(<TabBarActions />);
+      expect(screen.queryByRole('button', { name: 'Minimize' })).not.toBeInTheDocument();
     });
   });
 
@@ -177,39 +200,71 @@ describe('TabBarActions', () => {
       };
     };
 
-    it('pops a guide out and opens it in full screen from after the divider', () => {
+    it('floats a guide and opens it in full screen from after the divider', () => {
       const capture = captureRequests();
       render(<TabBarActions activeTab={makeTab()} />);
 
       const buttons = screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'));
-      expect(buttons).toEqual([
-        'My learning',
-        'More options',
-        'Pop out to floating panel',
-        'Open in full screen',
-        'Close sidebar',
-      ]);
+      expect(buttons).toEqual(['My learning', 'More options', 'Floating', 'Open in full screen', 'Close sidebar']);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Pop out to floating panel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Floating' }));
       fireEvent.click(screen.getByRole('button', { name: 'Open in full screen' }));
       capture.stop();
 
       expect(capture.requests).toEqual(['pathfinder-request-pop-out', 'pathfinder-request-full-screen']);
     });
 
-    it('pops the editor out, which has no full screen view', () => {
+    it('floats the editor, which has no full screen view', () => {
       render(<TabBarActions activeTab={makeTab({ id: 'editor', type: 'editor' })} />);
 
-      expect(screen.getByRole('button', { name: 'Pop out to floating panel' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Floating' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Open in full screen' })).not.toBeInTheDocument();
     });
 
     it('offers neither on the Recommendations tab, which has no guide to move', () => {
       render(<TabBarActions activeTab={makeTab({ id: 'recommendations', type: 'recommendations' })} />);
 
-      expect(screen.queryByRole('button', { name: 'Pop out to floating panel' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Floating' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Open in full screen' })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Close sidebar' })).toBeInTheDocument();
+    });
+
+    describe('with core placements', () => {
+      const setPlacement = jest.fn();
+      beforeEach(() => {
+        setExtensionSidebarApi({
+          getPlacement: () => 'right',
+          setPlacement,
+          subscribeToPlacement: () => () => {},
+        });
+      });
+      afterEach(() => {
+        setExtensionSidebarApi(undefined);
+        setPlacement.mockReset();
+      });
+
+      it('opens the layout menu in place of the Floating button', async () => {
+        render(<TabBarActions activeTab={makeTab()} />);
+
+        expect(screen.queryByRole('button', { name: 'Floating' })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByTestId(testIds.docsPanel.headerLayoutMenuButton));
+
+        const items = await screen.findAllByRole('menuitemradio');
+        expect(items.map((item) => item.textContent)).toEqual(['Left', 'Right', 'Bottom', 'Floating']);
+        expect(screen.getByRole('menuitemradio', { name: 'Right' })).toHaveAttribute('aria-checked', 'true');
+
+        fireEvent.click(screen.getByRole('menuitemradio', { name: 'Left' }));
+        expect(setPlacement).toHaveBeenCalledWith('left');
+      });
+
+      it('still moves the sidebar on the Recommendations tab, which has nothing to float', async () => {
+        render(<TabBarActions activeTab={makeTab({ id: 'recommendations', type: 'recommendations' })} />);
+
+        fireEvent.click(screen.getByTestId(testIds.docsPanel.headerLayoutMenuButton));
+
+        const items = await screen.findAllByRole('menuitemradio');
+        expect(items.map((item) => item.textContent)).toEqual(['Left', 'Right', 'Bottom']);
+      });
     });
   });
 

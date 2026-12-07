@@ -1,6 +1,8 @@
 import React from 'react';
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import { FloatingPanel } from './FloatingPanel';
+import { setExtensionSidebarApi } from '../../lib/extension-sidebar-placement';
+import { StorageKeys } from '../../lib/storage-keys';
 
 jest.mock('./MinimizedPill', () => {
   const React = require('react');
@@ -218,5 +220,35 @@ describe('FloatingPanel scroll preservation across compact <-> full', () => {
 
     expect(screen.getByRole('dialog')).toHaveAttribute('data-panel-state', 'full');
     expect(content.scrollTop).toBe(800);
+  });
+});
+
+describe('FloatingPanel layout menu', () => {
+  afterEach(() => {
+    setExtensionSidebarApi(undefined);
+    localStorage.clear();
+  });
+
+  it('docks on the edge chosen in the layout menu when core can place the sidebar', async () => {
+    const setPlacement = jest.fn();
+    setExtensionSidebarApi({ getPlacement: () => 'right', setPlacement, subscribeToPlacement: () => () => {} });
+    localStorage.setItem(StorageKeys.PANEL_MODE, 'floating');
+    const dock = jest.fn();
+    render(
+      <FloatingPanel title="Tour of Grafana" hasActiveGuide onSwitchToSidebar={dock} onClose={jest.fn()}>
+        <h1>Tour of Grafana</h1>
+      </FloatingPanel>
+    );
+
+    // The menu replaces the single dock button.
+    expect(screen.queryByRole('button', { name: 'Dock to sidebar' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Change layout' }));
+    const items = await screen.findAllByRole('menuitemradio');
+    expect(items.map((item) => item.textContent)).toEqual(['Left', 'Right', 'Bottom', 'Floating']);
+    expect(screen.getByRole('menuitemradio', { name: 'Floating' })).toHaveAttribute('aria-checked', 'true');
+
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Left' }));
+    expect(setPlacement).toHaveBeenCalledWith('left');
+    expect(dock).toHaveBeenCalledTimes(1);
   });
 });

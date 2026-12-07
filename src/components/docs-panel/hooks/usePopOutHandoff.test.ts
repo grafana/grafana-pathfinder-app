@@ -3,6 +3,9 @@ import { usePopOutHandoff } from './usePopOutHandoff';
 import { panelModeManager } from '../../../global-state/panel-mode';
 import { reportAppInteraction, UserInteraction } from '../../../lib/analytics';
 import { getAppEvents } from '@grafana/runtime';
+import { setExtensionSidebarApi } from '../../../lib/extension-sidebar-placement';
+import { setSidebarPresentation } from '../../../lib/floating-pathfinder/floatingPathfinderStore';
+import { fakeExtensionSidebarApi } from '../../../test-utils/fake-extension-sidebar-api';
 
 jest.mock('../../../lib/analytics', () => {
   const actual = jest.requireActual('../../../lib/analytics');
@@ -156,7 +159,7 @@ describe('usePopOutHandoff', () => {
 
     expect(publishMock).toHaveBeenCalledWith({
       type: 'alert-info',
-      payload: ['Open a guide before popping out the panel.'],
+      payload: ['Open a guide before floating the panel.'],
     });
     expect(saveTabsToStorage).not.toHaveBeenCalled();
     expect(setModePersistedSpy).not.toHaveBeenCalled();
@@ -181,7 +184,7 @@ describe('usePopOutHandoff', () => {
 
     expect(publishMock).toHaveBeenCalledWith({
       type: 'alert-info',
-      payload: ['Open a guide before popping out the panel.'],
+      payload: ['Open a guide before floating the panel.'],
     });
     expect(saveTabsToStorage).not.toHaveBeenCalled();
     expect(setModePersistedSpy).not.toHaveBeenCalled();
@@ -195,7 +198,7 @@ describe('usePopOutHandoff', () => {
 
     expect(publishMock).toHaveBeenCalledWith({
       type: 'alert-info',
-      payload: ['Open a guide before popping out the panel.'],
+      payload: ['Open a guide before floating the panel.'],
     });
     expect(setModePersistedSpy).not.toHaveBeenCalled();
   });
@@ -264,5 +267,44 @@ describe('usePopOutHandoff', () => {
     unmount();
     expect(removeSpy).toHaveBeenCalledWith('pathfinder-request-pop-out', expect.any(Function));
     removeSpy.mockRestore();
+  });
+
+  describe('where core can float the sidebar', () => {
+    let core: ReturnType<typeof fakeExtensionSidebarApi>;
+    beforeEach(() => {
+      core = fakeExtensionSidebarApi();
+      setExtensionSidebarApi(core.api);
+    });
+    afterEach(() => {
+      setExtensionSidebarApi(undefined);
+      setSidebarPresentation('docked');
+    });
+
+    it("floats the docked panel in core, handing nothing off, as the Assistant's does", async () => {
+      const { model, saveTabsToStorage } = makeModel({
+        tabs: [{ id: 'recommendations', type: 'recommendations', title: 'Recommendations' }],
+        activeTabId: 'recommendations',
+      });
+
+      renderHook(() => usePopOutHandoff(model));
+      await dispatchPopOut();
+
+      expect(core.api.setPresentation).toHaveBeenCalledWith('floating');
+      expect(saveTabsToStorage).not.toHaveBeenCalled();
+      expect(setModePersistedSpy).not.toHaveBeenCalled();
+      expect(publishMock).not.toHaveBeenCalled();
+    });
+
+    it('docks it back on a dock request', async () => {
+      const { model } = makeModel({ tabs: [], activeTabId: 'none' });
+      setSidebarPresentation('floating');
+
+      renderHook(() => usePopOutHandoff(model));
+      await act(async () => {
+        document.dispatchEvent(new CustomEvent('pathfinder-request-dock'));
+      });
+
+      expect(core.api.setPresentation).toHaveBeenCalledWith('docked');
+    });
   });
 });

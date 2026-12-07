@@ -2,7 +2,7 @@ import { readerReturnChannel } from '../../global-state/auto-launch';
 import { OBSERVATION_HANDOFF_EVENT } from '../../global-state/observation/handoff';
 import { createPassiveObserver } from './passive-observer';
 import { conditionLabel } from '../../lib/condition-input';
-import { config, getAppEvents, locationService } from '@grafana/runtime';
+import { config, locationService } from '@grafana/runtime';
 import { addGlobalInteractiveStyles, updateInteractiveThemeColors } from '../../styles/interactive.styles';
 import { sleep, waitForReactUpdates } from '../../lib/async-utils';
 import { INTERACTIVE_CONFIG } from '../../constants/interactive-config';
@@ -42,8 +42,10 @@ import {
 import * as pairingManager from '../../lib/pairing-manager';
 import { acquireGuidedRun } from '../../global-state/guided-run';
 import { sidebarState } from '../../global-state/sidebar';
-import { isExtensionSidebarOwnedByOther } from '../../lib/storage/extension-sidebar';
-import pluginJson from '../../plugin.json';
+import {
+  closePathfinderExtensionSidebar,
+  isExtensionSidebarBlockedByOther,
+} from '../../lib/extension-sidebar-placement';
 import { parseUrlSafely, validateInternalNavigationPath } from '../../security/url-validator';
 import { currentUserIsAdmin } from '../../utils/current-user-role';
 import { logger } from '../../lib/logging';
@@ -502,11 +504,11 @@ export function installLiveTabExecutor(
           if (validated.action === 'close') {
             if (sidebarState.getIsSidebarMounted()) {
               document.dispatchEvent(new Event(OBSERVATION_HANDOFF_EVENT));
-              getAppEvents().publish({ type: 'close-extension-sidebar', payload: {} });
+              closePathfinderExtensionSidebar();
               handedOffSidebar = true;
             }
           } else if (validated.action === 'reopen') {
-            if (handedOffSidebar && !isExtensionSidebarOwnedByOther(pluginJson.id)) {
+            if (handedOffSidebar && !isExtensionSidebarBlockedByOther()) {
               if (validated.position) {
                 readerReturnChannel.emit(validated.position);
               }

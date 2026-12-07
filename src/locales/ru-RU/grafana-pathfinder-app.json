@@ -84,7 +84,14 @@
     "showMoreTabs_other": "Показать еще {{count}} вкладок",
     "switchToTab": "Перейти к {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "changeLayout": "Изменить макет",
+    "floating": "Плавающая панель",
+    "layoutBottom": "Снизу",
+    "layoutLeft": "Слева",
+    "layoutMenu": "Макет руководства",
+    "layoutRight": "Справа",
+    "popOutFailed": "Не удалось открыть руководство в новом окне"
   },
   "feedbackButton": {
     "ariaLabel": "Оставить отзыв об этом плагине",

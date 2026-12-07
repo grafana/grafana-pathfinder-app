@@ -1,14 +1,31 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect } from 'react';
+import {
+  type SidebarPresentation,
+  setSidebarPresentation,
+  usePathfinderFloating,
+} from '../../lib/floating-pathfinder/floatingPathfinderStore';
+import { FloatingPathfinderLoadingBar } from '../floating-pathfinder/FloatingPathfinderLoading';
+import { PathfinderSkeleton } from '../PathfinderSkeleton';
+import { FloatingPathfinderSurface } from '../floating-pathfinder/FloatingPathfinderSurface';
+import { PathfinderPopOutHost } from '../floating-pathfinder/PopOut';
 import { usePathfinderPluginConfig } from '../../hooks';
 import type { ResolvedPathfinderConfig } from '../../constants';
-import { LoadingPlaceholder } from '@grafana/ui';
 import { CombinedLearningJourneyPanel } from 'components/docs-panel/docs-panel';
 import { PathfinderFeatureProvider } from '../OpenFeatureProvider';
 import { panelModeManager, type PanelMode } from '../../global-state/panel-mode';
 import { PANEL_MODE_CHANGE_EVENT } from '../../lib/event-names';
 import { isPlayPublicCatalogHost } from '../../lib/play-public-catalog';
 
-export default function MemoizedContextPanel() {
+/**
+ * The docked sidebar's content. Where core floats it or Pathfinder pops it out, the same tree renders there: the
+ * pop-out host and the floating surface only move or wrap it, so switching never remounts the guide.
+ */
+export default function MemoizedContextPanel({ presentation = 'docked' }: { presentation?: SidebarPresentation }) {
+  // Anything but core's `floating` (including an older core that sends nothing) is the docked sidebar.
+  useLayoutEffect(() => {
+    setSidebarPresentation(presentation);
+  }, [presentation]);
+
   const [mode, setMode] = useState<PanelMode>(() => panelModeManager.getMode());
 
   // Re-render when panel mode changes (e.g. floating panel falls back to sidebar)
@@ -37,13 +54,21 @@ export default function MemoizedContextPanel() {
     return null;
   }
 
-  return <SidebarContent />;
+  return (
+    <PathfinderPopOutHost>
+      <FloatingPathfinderSurface>
+        <SidebarContent />
+      </FloatingPathfinderSurface>
+    </PathfinderPopOutHost>
+  );
 }
 
 function SidebarContent() {
   const { config, isResolved, hasError } = usePathfinderPluginConfig();
+  const floating = usePathfinderFloating();
   if (!isResolved && !hasError && !isPlayPublicCatalogHost()) {
-    return <LoadingPlaceholder text="Loading interactive learning settings" />;
+    // Floating, the loaded surface is already there; it keeps the skeleton the window loaded with.
+    return floating ? <FloatingPathfinderLoadingBar /> : <PathfinderSkeleton reason="settings" />;
   }
   return <ResolvedSidebarContent config={config} />;
 }

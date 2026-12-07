@@ -110,7 +110,14 @@
     "showMoreTabs_other": "Mostrar {{count}} pestañas más",
     "switchToTab": "Cambiar a {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Configuración del menú de ayuda clásico"
+    "classicHelpMenuSettings": "Configuración del menú de ayuda clásico",
+    "changeLayout": "Cambiar diseño",
+    "floating": "Flotante",
+    "layoutBottom": "Abajo",
+    "layoutLeft": "Izquierda",
+    "layoutMenu": "Diseño de la guía",
+    "layoutRight": "Derecha",
+    "popOutFailed": "No se pudo abrir la guía en una ventana nueva"
   },
   "feedbackButton": {
     "ariaLabel": "Dar comentarios sobre este plugin",

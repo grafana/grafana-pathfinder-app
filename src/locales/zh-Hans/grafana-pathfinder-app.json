@@ -96,7 +96,14 @@
     "showMoreTabs_other": "显示更多 {{count}} 个标签页",
     "switchToTab": "切换到 {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "changeLayout": "更改布局",
+    "floating": "浮动",
+    "layoutBottom": "底部",
+    "layoutLeft": "左侧",
+    "layoutMenu": "指南布局",
+    "layoutRight": "右侧",
+    "popOutFailed": "无法在新窗口中打开指南"
   },
   "feedbackButton": {
     "ariaLabel": "对此插件反馈",

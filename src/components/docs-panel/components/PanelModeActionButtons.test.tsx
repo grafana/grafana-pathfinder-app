@@ -1,5 +1,5 @@
 /**
- * Tests for PanelModeActionButtons — the Pop out / Full screen pair extracted
+ * Tests for PanelModeActionButtons — the Floating / Full screen pair extracted
  * from the two near-identical inline blocks in `docs-panel.tsx`. These tests
  * pin down the event contract (the buttons fire `pathfinder-request-pop-out`
  * and `pathfinder-request-full-screen`) and the test-id stability required
@@ -26,7 +26,7 @@ describe('PanelModeActionButtons', () => {
     expect(screen.getByTestId(testIds.docsPanel.fullScreenButton)).toBeInTheDocument();
   });
 
-  it('dispatches `pathfinder-request-pop-out` on Pop out click', () => {
+  it('dispatches `pathfinder-request-pop-out` on Floating click', () => {
     const handler = jest.fn();
     document.addEventListener('pathfinder-request-pop-out', handler);
     try {
@@ -60,7 +60,7 @@ describe('PanelModeActionButtons', () => {
   it('exposes accessible names suitable for screen readers', () => {
     render(<PanelModeActionButtons className="ignored" />);
 
-    expect(screen.getByRole('button', { name: 'Pop out to floating panel' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Floating' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Open in full screen' })).toBeInTheDocument();
   });
 });

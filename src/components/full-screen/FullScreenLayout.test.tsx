@@ -55,6 +55,12 @@ jest.mock('@grafana/ui', () => {
   };
 });
 
+// The layout menu's actions import the runtime, which the @grafana/ui mock above would break.
+jest.mock('@grafana/runtime', () => ({
+  getAppEvents: () => ({ publish: jest.fn() }),
+  locationService: { push: jest.fn() },
+}));
+
 jest.mock('../../lib/analytics', () => ({
   reportAppInteraction: jest.fn(),
   UserInteraction: { FullScreenCopyLink: 'full_screen_copy_link' },

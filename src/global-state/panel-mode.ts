@@ -1,4 +1,3 @@
-import { getAppEvents } from '@grafana/runtime';
 import { StorageKeys } from '../lib/storage-keys';
 import { PANEL_MODE_CHANGE_EVENT, REQUEST_SIDEBAR_HANDOFF_EVENT } from '../lib/event-names';
 // Surgical imports (not the ../lib/telemetry barrel): panel-mode is
@@ -10,8 +9,7 @@ import { GRAFANA_DRIVING_ACTIONS } from '../constants/interactive-actions';
 import type { PackageOpenInfo } from '../types/content-panel.types';
 import type { PreparedRawContent } from '../types/content.types';
 import type { LaunchSource } from '../recovery';
-import { isExtensionSidebarOwnedByOther } from '../lib/storage/extension-sidebar';
-import pluginJson from '../plugin.json';
+import { closePathfinderExtensionSidebar, isExtensionSidebarBlockedByOther } from '../lib/extension-sidebar-placement';
 
 export type PanelMode = 'sidebar' | 'floating' | 'fullscreen';
 
@@ -232,10 +230,10 @@ class PanelModeManager {
     }
 
     if (mode === 'floating' || mode === 'fullscreen') {
-      // Close the docked Pathfinder instance before switching surfaces. Grafana's
-      // close event applies to the current sidebar, so check who owns it first.
-      if (!isExtensionSidebarOwnedByOther(pluginJson.id)) {
-        getAppEvents().publish({ type: 'close-extension-sidebar', payload: {} });
+      // Close the docked Pathfinder instance before switching surfaces. An older
+      // core closes whichever sidebar it shows, so check who owns it first.
+      if (!isExtensionSidebarBlockedByOther()) {
+        closePathfinderExtensionSidebar();
       }
       reportPathfinderSurface(mode);
     } else if (previous === 'floating' || previous === 'fullscreen') {

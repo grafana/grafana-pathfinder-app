@@ -6,7 +6,7 @@
  * - returns null for non-journey tabs (consumer can render unconditionally)
  * - arrow nav fires `panel.navigateToPrevious/Next`
  * - the next-arrow never calls markMilestoneDone (navigation credits nothing)
- * - the kebab menu's conditional items (Open, Reset guide, Pop out/Dock, Full screen)
+ * - the kebab menu's conditional items (Open, Reset guide, Floating/Dock, Full screen)
  * - the segmented progress bar's per-milestone state, filled from the shared
  *   completion calculation rather than from navigation position
  * - the surface flag flips the analytics interaction_location
@@ -398,14 +398,14 @@ describe('LearningJourneyMilestoneToolbar', () => {
       expect(onResetGuide).toHaveBeenCalledWith('progress-1', expect.objectContaining({ id: 'tab-1' }));
     });
 
-    it('labels the mode item "Pop out" when panelMode is sidebar', () => {
+    it('labels the mode item "Floating" when panelMode is sidebar', () => {
       usePanelModeControlsMock.mockReturnValue({
         panelMode: 'sidebar',
         handleTogglePanelMode: jest.fn(),
         handleGoFullScreen: jest.fn(),
       });
       renderToolbar();
-      expect(screen.getByLabelText('Pop out to floating panel')).toBeInTheDocument();
+      expect(screen.getByLabelText('Floating')).toBeInTheDocument();
     });
 
     it('labels the mode item "Dock" and calls handleTogglePanelMode when panelMode is floating', () => {

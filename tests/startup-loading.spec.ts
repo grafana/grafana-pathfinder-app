@@ -124,7 +124,14 @@ test('pops out a reader with a long title and keeps the guide open', async ({ pa
 
   await page.goto(`/a/grafana-pathfinder-app/fullscreen?doc=${encodeURIComponent(guideUrl)}&type=docs`);
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole('button', { name: 'Pop out to floating panel', exact: true }).click();
+  // A browser that can pop out, or a core that docks on any edge, offers Floating in the layout menu.
+  const layoutMenu = page.getByRole('button', { name: 'Change layout', exact: true });
+  if (await layoutMenu.isVisible()) {
+    await layoutMenu.click();
+    await page.getByRole('menuitemradio', { name: 'Floating', exact: true }).click();
+  } else {
+    await page.getByRole('button', { name: 'Floating', exact: true }).click();
+  }
 
   const floatingReader = page.getByRole('dialog', { name: 'Interactive learning floating panel' });
   const floatingTitle = floatingReader.getByRole('heading', { name: title, exact: true });

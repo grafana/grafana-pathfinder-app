@@ -98,7 +98,14 @@
     "showMoreTabs_other": "Show {{count}} more tabs",
     "switchToTab": "Switch to {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "changeLayout": "Change layout",
+    "floating": "Floating",
+    "layoutBottom": "Bottom",
+    "layoutLeft": "Left",
+    "layoutMenu": "Guide layout",
+    "layoutRight": "Right",
+    "popOutFailed": "Could not open the guide in a new window"
   },
   "guideProgress": {
     "label": "Guide progress: {{percent}}% complete",

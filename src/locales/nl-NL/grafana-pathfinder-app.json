@@ -101,7 +101,14 @@
     "showMoreTabs_other": "{{count}} meer tabbladen tonen",
     "switchToTab": "Overschakelen naar {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "changeLayout": "Indeling wijzigen",
+    "floating": "Zwevend",
+    "layoutBottom": "Onder",
+    "layoutLeft": "Links",
+    "layoutMenu": "Indeling van de gids",
+    "layoutRight": "Rechts",
+    "popOutFailed": "Kan de gids niet openen in een nieuw venster"
   },
   "feedbackButton": {
     "ariaLabel": "Feedback geven over deze plugin",

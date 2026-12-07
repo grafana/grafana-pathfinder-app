@@ -1,4 +1,5 @@
 import React, { useSyncExternalStore } from 'react';
+import { cx } from '@emotion/css';
 import { Icon, IconButton, Badge } from '@grafana/ui';
 import { t } from '@grafana/i18n';
 import { useBooleanFlag } from '../../../utils/openfeature';
@@ -10,6 +11,7 @@ type DocsPanelStyles = ReturnType<typeof getDocsPanelStyles>;
 import { BROWSE_TAB_ID, RECOMMENDATIONS_TAB_ID, getGuideStripTabs, getTranslatedTitle } from '../utils';
 import { reportCatalogInteraction } from '../../../lib/catalog-analytics';
 import { TabBarActions } from './TabBarActions';
+import { useFloatingDragHandle } from '../../../lib/floating-pathfinder/useFloatingDragHandle';
 import {
   reportAppInteraction,
   UserInteraction,
@@ -77,11 +79,16 @@ export function DocsPanelTabBar({
   const guideTabs = getGuideStripTabs(visibleTabs);
   const browseEnabled = useBooleanFlag('pathfinder.package-browser', true);
 
+  // Core drags the sidebar by this row: to float it, to another edge, or around while it floats.
+  const dragArea = useFloatingDragHandle();
+
   // One subscription keeps overflowed editor tabs current too.
   useSyncExternalStore(subscribeEditorChromeStatus, getEditorChromeStatusVersion);
 
   return (
     <div className={styles.tabBar} ref={tabBarRef} data-testid={testIds.docsPanel.tabBar}>
+      {/* Under the tabs and buttons, so they keep their clicks; a drag starts from the space between them. */}
+      {dragArea && <div className={styles.tabBarDragArea} {...dragArea} />}
       <div className={styles.recommendationsTab}>
         <button
           className={`${styles.iconTab} ${activeTab?.type === 'recommendations' ? styles.iconTabActive : ''}`}
@@ -111,7 +118,11 @@ export function DocsPanelTabBar({
       )}
       {guideTabs.length > 0 && <div className={styles.tabDivider} />}
 
-      <div className={styles.tabList} ref={tabListRef} data-testid={testIds.docsPanel.tabList}>
+      <div
+        className={cx(styles.tabList, dragArea && styles.tabListOverDragArea)}
+        ref={tabListRef}
+        data-testid={testIds.docsPanel.tabList}
+      >
         {guideTabs.map((tab) => {
           const editorStatus = tab.type === 'editor' ? getEditorChromeStatus() : null;
           const editorBadge = editorStatus ? editorTabStatusBadge(editorStatus) : null;

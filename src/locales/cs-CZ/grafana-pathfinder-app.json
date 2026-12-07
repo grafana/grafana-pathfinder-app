@@ -84,7 +84,14 @@
     "showMoreTabs_other": "Zobrazit {{count}} dalších karet",
     "switchToTab": "Přepnout na {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "changeLayout": "Změnit rozložení",
+    "floating": "Plovoucí",
+    "layoutBottom": "Dole",
+    "layoutLeft": "Vlevo",
+    "layoutMenu": "Rozložení průvodce",
+    "layoutRight": "Vpravo",
+    "popOutFailed": "Průvodce nelze otevřít v novém okně"
   },
   "feedbackButton": {
     "ariaLabel": "Poskytnout zpětnou vazbu o tomto pluginu",

@@ -115,7 +115,7 @@ test('copies a public guide, protects the draft and publishes a separate private
   await page.getByTestId(testIds.fullScreenMode.exitButton).click();
   await expect(title).toHaveValue('Copy after handoff');
   await page.getByTestId(testIds.blockEditor.moreActionsButton).click();
-  await page.getByRole('menuitem', { name: 'Pop out editor', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Floating editor', exact: true }).click();
   await expect(title).toHaveValue('Copy after handoff');
   await page.reload();
   await expect(title).toHaveValue('Copy after handoff');

@@ -4,8 +4,7 @@ import { isJourneyCoverPage, resolveActiveMilestoneSequence } from '../../docs-r
 import { panelModeManager } from '../../global-state/panel-mode';
 import { sidebarState } from '../../global-state/sidebar';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
-import { isExtensionSidebarOwnedByOther } from '../../lib/storage/extension-sidebar';
-import pluginJson from '../../plugin.json';
+import { isExtensionSidebarBlockedByOther } from '../../lib/extension-sidebar-placement';
 import type { LearningJourneyTab } from '../../types/content-panel.types';
 import type { ReaderPosition } from '../../types/cross-tab.types';
 import { findDocPage } from '../../utils/find-doc-page';
@@ -75,8 +74,7 @@ async function exitCourseOverview(panel: CourseNavigationPanel, tabId: string): 
     }
   }
 
-  const destination =
-    returnSurface === 'sidebar' && isExtensionSidebarOwnedByOther(pluginJson.id) ? 'floating' : returnSurface;
+  const destination = returnSurface === 'sidebar' && isExtensionSidebarBlockedByOther() ? 'floating' : returnSurface;
   panelModeManager.consumePriorPath();
   reportAppInteraction(UserInteraction.FullScreenExit, {
     destination: destination ?? 'none',

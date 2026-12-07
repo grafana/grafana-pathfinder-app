@@ -1,5 +1,5 @@
 /**
- * Pop out / Full screen action buttons rendered in the sidebar header.
+ * Floating / Full screen action buttons rendered in the sidebar header.
  *
  * Both buttons fire panel-mode-coordination events (`pathfinder-request-pop-out`
  * and `pathfinder-request-full-screen`) handled by the matching listeners in
@@ -16,7 +16,7 @@ import React from 'react';
 import { Icon } from '@grafana/ui';
 
 import { testIds } from '../../../constants/testIds';
-import { PanelFloatingIcon } from '../../layout-button';
+import { PanelFloatingIcon } from '../../layout-button/glyphs';
 
 export interface PanelModeActionButtonsProps {
   /** className applied to both buttons (typically the header's `secondaryActionButton`). */
@@ -28,16 +28,16 @@ export function PanelModeActionButtons({ className }: PanelModeActionButtonsProp
     <>
       <button
         className={className}
-        aria-label="Pop out to floating panel"
-        title="Pop out guide to a floating panel"
+        aria-label="Floating"
+        title="Open guide in a floating panel"
         data-testid={testIds.docsPanel.popOutButton}
         onClick={() => {
           document.dispatchEvent(new CustomEvent('pathfinder-request-pop-out'));
         }}
       >
-        {/* The Grafana Assistant's "Floating" glyph, as on the panel's other pop out controls. */}
+        {/* The Grafana Assistant's "Floating" glyph, as on the panel's other floating controls. */}
         <PanelFloatingIcon size={14} />
-        <span>Pop out</span>
+        <span>Floating</span>
       </button>
       <button
         className={className}

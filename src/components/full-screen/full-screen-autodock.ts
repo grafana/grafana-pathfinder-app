@@ -19,7 +19,7 @@
 
 import { panelModeManager } from '../../global-state/panel-mode';
 import { sidebarState } from '../../global-state/sidebar';
-import { isExtensionSidebarOwnedByOther } from '../../lib/storage/extension-sidebar';
+import { isExtensionSidebarBlockedByOther } from '../../lib/extension-sidebar-placement';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
 
 export type AutoDockOutcome = 'sidebar' | 'floating' | 'noop' | 'transient_back' | 'transient_navigation';
@@ -114,7 +114,7 @@ export function dockOnLeavingFullScreen(inputs: AutoDockInputs): AutoDockOutcome
     return transientExitReason;
   }
 
-  if (isExtensionSidebarOwnedByOther(myPluginId)) {
+  if (isExtensionSidebarBlockedByOther(myPluginId)) {
     // Sidebar is taken — pop out as a floating overlay so we co-exist
     // with whatever plugin owns the sidebar instead of stealing it.
     reportAppInteraction(UserInteraction.FullScreenExit, {

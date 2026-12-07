@@ -18,7 +18,7 @@
  *     floating instance detects the editor tab on restore and renders
  *     the BlockEditor directly.
  *   - No active guide (no active tab, recommendations tab, or no URL):
- *     publish an alert-info ("Open a guide before popping out the panel.")
+ *     publish an alert-info ("Open a guide before floating the panel.")
  *     and return without changing modes.
  *   - Active guide: flush tabs to storage, switch mode to `floating`.
  *     The floating instance restores from `tabStorage` and lands on the
@@ -27,6 +27,10 @@
  * Analytics: emits `UserInteraction.FloatingPanelPopOut` with `guide_url`
  * + `guide_title`, both branches (editor and guide). Editor branch sends
  * an empty `guide_url`.
+ *
+ * Where core can float the sidebar, the docked panel floats in core instead, as
+ * the Grafana Assistant does: nothing is handed off, the same panel stays
+ * mounted, and any tab can float. `pathfinder-request-dock` docks it back.
  *
  * Contract surfaces preserved (Pattern J):
  *   - CustomEvent name: `pathfinder-request-pop-out`
@@ -37,6 +41,9 @@ import * as React from 'react';
 import { getAppEvents } from '@grafana/runtime';
 import { reportAppInteraction, UserInteraction } from '../../../lib/analytics';
 import { panelModeManager } from '../../../global-state/panel-mode';
+import { getExtensionSidebarAPI } from '../../../lib/floating-pathfinder/extensionSidebarApi';
+import { getFloatingPathfinderState } from '../../../lib/floating-pathfinder/floatingPathfinderStore';
+import { canFloatInCore } from '../../../lib/floating-pathfinder/useLayoutMenuAvailable';
 import type { CombinedPanelState } from '../../../types/content-panel.types';
 
 interface PopOutModel {
@@ -47,6 +54,10 @@ interface PopOutModel {
 export function usePopOutHandoff(model: PopOutModel): void {
   React.useEffect(() => {
     const handlePopOut = async () => {
+      if (canFloatInCore() && panelModeManager.getMode() === 'sidebar') {
+        getExtensionSidebarAPI()?.setPresentation('floating');
+        return;
+      }
       const { tabs: currentTabs, activeTabId: currentActiveTabId } = model.state;
       const activeTab = currentTabs.find((tab) => tab.id === currentActiveTabId);
       const guideUrl = activeTab?.currentUrl || activeTab?.baseUrl;
@@ -64,7 +75,7 @@ export function usePopOutHandoff(model: PopOutModel): void {
       if (!activeTab || activeTab.type === 'recommendations' || activeTab.type === 'devtools' || !guideUrl) {
         getAppEvents().publish({
           type: 'alert-info',
-          payload: ['Open a guide before popping out the panel.'],
+          payload: ['Open a guide before floating the panel.'],
         });
         return;
       }
@@ -78,9 +89,18 @@ export function usePopOutHandoff(model: PopOutModel): void {
       panelModeManager.setModePersisted('floating');
     };
 
+    // The floating panel and full screen answer this from their own surfaces.
+    const handleDock = () => {
+      if (panelModeManager.getMode() === 'sidebar' && getFloatingPathfinderState().presentation === 'floating') {
+        getExtensionSidebarAPI()?.setPresentation('docked');
+      }
+    };
+
     document.addEventListener('pathfinder-request-pop-out', handlePopOut);
+    document.addEventListener('pathfinder-request-dock', handleDock);
     return () => {
       document.removeEventListener('pathfinder-request-pop-out', handlePopOut);
+      document.removeEventListener('pathfinder-request-dock', handleDock);
     };
   }, [model]);
 }

@@ -2,7 +2,7 @@
  * Tab bar actions component for docs-panel.
  * Contains My learning, the overflow menu (kiosk when enabled, feedback,
  * settings, optional Refresh (dev), Create guide, Dev tools), then, after a divider,
- * the layout controls (pop out, full screen) and close, as in the docked Assistant.
+ * the layout controls (layout menu, full screen) and close, as in the docked Assistant.
  */
 
 import React, { useState, useEffect } from 'react';
@@ -21,15 +21,17 @@ import { PLUGIN_BASE_URL } from '../../../constants';
 import { currentPlatform } from '../../../lib/platform';
 import { copyTextToClipboard } from '../../../lib/clipboard';
 import { testIds } from '../../../constants/testIds';
-import { clearExtensionSidebarDocked } from '../../../lib/storage/extension-sidebar';
+import { clearPathfinderExtensionSidebarDocked } from '../../../lib/storage/extension-sidebar';
+import { closePathfinderExtensionSidebar } from '../../../lib/extension-sidebar-placement';
 import { isNonContentTab } from '../utils';
 import { ConfirmModal } from '../../block-editor/NotificationModals';
 import { usePrivateGuideCopy } from '../hooks/usePrivateGuideCopy';
 import type { LearningJourneyTab } from '../../../types/content-panel.types';
 import { useIsAssistantAvailable } from '../../../integrations/assistant-integration';
 import { buildSidebarGuideLink } from '../../../utils/guide-share-link';
-import { LayoutButton, PanelFloatingIcon } from '../../layout-button';
+import { LayoutButton, LayoutMenuButton, PanelFloatingIcon } from '../../layout-button';
 import { CustomizeGuideModal } from './CustomizeGuideModal';
+import { useFloatingPathfinderSurface } from '../../floating-pathfinder/FloatingPathfinderSurfaceContext';
 
 const previewMenuItemClass = css({
   flexDirection: 'row',
@@ -47,6 +49,12 @@ const getStyles = (theme: GrafanaTheme2) => ({
     // The ellipsis glyph sits inside its box, so the divider after it moves closer to look evenly spaced.
     marginLeft: theme.spacing(-0.5),
     marginRight: theme.spacing(0.25),
+  }),
+  // Grafana has no window-minimize glyph; lowering its centered minus makes it read as "_", as the floating panel's does.
+  minimizeIcon: css({
+    '& svg': {
+      transform: `translateY(${theme.spacing(0.5)})`,
+    },
   }),
 });
 
@@ -82,6 +90,8 @@ export const TabBarActions: React.FC<TabBarActionsProps> = ({
   onOpenDevToolsTab,
 }) => {
   const styles = useStyles2(getStyles);
+  // Set while core floats the sidebar: the header then minimizes it to the pill, as the floating panel's does.
+  const floatingSurface = useFloatingPathfinderSurface();
   const privateCopy = usePrivateGuideCopy(activeTab, onOpenEditorTab);
   const isAssistantAvailable = useIsAssistantAvailable();
   const user = config.bootData?.user;
@@ -91,8 +101,8 @@ export const TabBarActions: React.FC<TabBarActionsProps> = ({
   const reloadContentTab = contentTab && onReloadActiveTab ? () => onReloadActiveTab(contentTab) : null;
 
   const shareLink = contentTab ? buildSidebarGuideLink(contentTab) : null;
-  // The docked panel pops out a guide or the editor, and opens a guide in full screen.
-  const canPopOut = contentTab !== null || activeTab?.type === 'editor';
+  // The docked panel floats or pops out a guide or the editor, and opens a guide in full screen.
+  const canFloat = contentTab !== null || activeTab?.type === 'editor';
   const canOpenFullScreen = contentTab !== null;
 
   const handleCopyLinkClick = () => {
@@ -151,14 +161,10 @@ export const TabBarActions: React.FC<TabBarActionsProps> = ({
       source: 'header_close_button',
     });
     // Close the extension sidebar
-    const appEvents = getAppEvents();
-    appEvents.publish({
-      type: 'close-extension-sidebar',
-      payload: {},
-    });
+    closePathfinderExtensionSidebar();
     // Clear the persisted docked state too, so an explicit close isn't undone by
     // Grafana restoring the panel (browser_restore) on the next page load.
-    clearExtensionSidebarDocked();
+    clearPathfinderExtensionSidebarDocked();
   };
 
   const handleMyLearningClick = () => {
@@ -310,14 +316,21 @@ export const TabBarActions: React.FC<TabBarActionsProps> = ({
         />
       </Dropdown>
       <div className={styles.separator} />
-      {canPopOut && (
-        <LayoutButton
-          label="Pop out to floating panel"
-          icon={PanelFloatingIcon}
-          onClick={() => document.dispatchEvent(new CustomEvent('pathfinder-request-pop-out'))}
-          data-testid={testIds.docsPanel.headerPopOutButton}
-        />
-      )}
+      <LayoutMenuButton
+        mode="sidebar"
+        canFloat={canFloat}
+        data-testid={testIds.docsPanel.headerLayoutMenuButton}
+        fallback={
+          canFloat && (
+            <LayoutButton
+              label={t('docsPanel.floating', 'Floating')}
+              icon={PanelFloatingIcon}
+              onClick={() => document.dispatchEvent(new CustomEvent('pathfinder-request-pop-out'))}
+              data-testid={testIds.docsPanel.headerPopOutButton}
+            />
+          )
+        }
+      />
       {canOpenFullScreen && (
         <IconButton
           name="expand-arrows"
@@ -325,6 +338,14 @@ export const TabBarActions: React.FC<TabBarActionsProps> = ({
           aria-label="Open in full screen"
           onClick={() => document.dispatchEvent(new CustomEvent('pathfinder-request-full-screen'))}
           data-testid={testIds.docsPanel.headerFullScreenButton}
+        />
+      )}
+      {floatingSurface && (
+        <IconButton
+          name="minus"
+          className={styles.minimizeIcon}
+          tooltip="Minimize"
+          onClick={floatingSurface.minimize}
         />
       )}
       <IconButton

@@ -80,7 +80,14 @@
     "showMoreTabs_other": "Mostra {{count}} schede in più",
     "switchToTab": "Passa a {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "changeLayout": "Cambia layout",
+    "floating": "Fluttuante",
+    "layoutBottom": "In basso",
+    "layoutLeft": "A sinistra",
+    "layoutMenu": "Layout della guida",
+    "layoutRight": "A destra",
+    "popOutFailed": "Impossibile aprire la guida in una nuova finestra"
   },
   "feedbackButton": {
     "ariaLabel": "Fornisci feedback su questo plugin",

@@ -111,7 +111,7 @@ describe('panel-mode surface-toggle persistence classification', () => {
         /const handleExitToSidebar = useCallback\(\s*async[\s\S]*?\n {4}\},\s*\[panel\]\s*\);/
       )?.[0];
       expect(exitBlock).toBeDefined();
-      expect(exitBlock).toContain('isExtensionSidebarOwnedByOther');
+      expect(exitBlock).toContain('isExtensionSidebarBlockedByOther');
       expect(exitBlock).toContain("setMode('floating')");
       expect(exitBlock).not.toContain('setModePersisted');
     });

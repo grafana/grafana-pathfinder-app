@@ -1,3 +1,5 @@
+import pluginJson from '../../plugin.json';
+
 /**
  * Shared parser for Grafana's `grafana.navigation.extensionSidebarDocked`
  * localStorage key. Older Grafana versions wrote the docked plugin id as a
@@ -104,5 +106,15 @@ export function clearExtensionSidebarDocked(): void {
     localStorage.removeItem(EXTENSION_SIDEBAR_DOCKED_KEY);
   } catch {
     // Storage unavailable — nothing to clear from our side.
+  }
+}
+
+/**
+ * Clear the docked-sidebar key unless it names another plugin. A core that docks two plugins at once keeps the most
+ * recently opened one there, which may be another plugin's that must still restore.
+ */
+export function clearPathfinderExtensionSidebarDocked(myPluginId: string = pluginJson.id): void {
+  if (!isExtensionSidebarOwnedByOther(myPluginId)) {
+    clearExtensionSidebarDocked();
   }
 }
