@@ -151,6 +151,7 @@ import {
   useAssistantPathfinderListener,
   useCatalogBrowserListener,
   usePopOutHandoff,
+  useDrawerDodge,
   useFullScreenHandoff,
   useTabRestoration,
 } from './hooks';
@@ -1623,6 +1624,9 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
   // Pop-out to floating panel: hand off the active guide before switching modes
   usePopOutHandoff(model);
 
+  const panelRootRef = useRef<HTMLDivElement>(null);
+  useDrawerDodge(model, panelRootRef);
+
   // Open active content in the full screen mode page. Mirrors the popout
   // handoff: capturePriorPath, set pendingGuide, switch mode, then push the
   // route. Live sessions block the switch — a fresh SessionProvider on the
@@ -1647,6 +1651,7 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
 
   return (
     <div
+      ref={panelRootRef}
       id="CombinedLearningJourney"
       className={styles.container}
       data-pathfinder-content="true"

@@ -4,7 +4,7 @@ import {
   FLOATING_PANEL_MIN_HEIGHT,
   type FloatingPanelGeometry,
 } from '../../constants/floating-panel';
-import { getVisibleModalRects } from '../../interactive-engine';
+import { getVisibleModalRects, rectsOverlap } from '../../interactive-engine';
 import { FloatingPanelEvents, type FloatingPanelMoveDetail } from '../../lib/event-names';
 
 /** Selectors for interactive overlay elements that the panel should dodge. */
@@ -18,10 +18,6 @@ interface Rect {
   bottom: number;
   width: number;
   height: number;
-}
-
-function rectsOverlap(a: Rect, b: Rect): boolean {
-  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 }
 
 function expandRect(r: Rect, margin: number): Rect {

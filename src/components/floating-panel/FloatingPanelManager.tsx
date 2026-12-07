@@ -15,6 +15,7 @@ import { reportAppInteraction, UserInteraction, AnalyticsContentType } from '../
 import { PANEL_MODE_CHANGE_EVENT, REQUEST_FLOATING_GUIDE_EVENT } from '../../lib/event-names';
 import { buildFullScreenRouteUrl } from '../../utils/pathfinder-search-params';
 import { FloatingPanel } from './FloatingPanel';
+import { useDrawerDodgeReturn } from './useDrawerDodgeReturn';
 import { FloatingPanelContent } from './FloatingPanelContent';
 import { CompanionGuidePanel } from './CompanionGuidePanel';
 import { getCompanionGuide, subscribeCompanionGuide, closeCompanionGuide } from '../../global-state/companion-guide';
@@ -276,6 +277,8 @@ function FloatingPanelInner() {
   const handleSwitchToSidebar = useCallback(async () => {
     await dockToSidebar(true);
   }, [dockToSidebar]);
+
+  useDrawerDodgeReturn(dockToSidebar);
 
   // Symmetric counterpart to `pathfinder-request-pop-out` (see docs-panel.tsx).
   // Dispatched by the popout interactive action so that guides can programmatically
