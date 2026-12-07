@@ -5,7 +5,7 @@ import { t } from '@grafana/i18n';
 import { Alert, Button, useStyles2 } from '@grafana/ui';
 
 import { testIds } from '../../constants/testIds';
-import { useGuideLanguage } from '../../hooks';
+import { useGuideLanguageOverride } from '../../hooks';
 import type { GuideTranslationAnnotation } from '../../types/json-guide.types';
 
 export type { GuideTranslationAnnotation };
@@ -23,10 +23,7 @@ export function GuideLanguageSlot(_props: GuideTranslationSlotProps): null {
 
 export function TranslationNoticeSlot({ guideUrl, translation }: GuideTranslationSlotProps) {
   // Held for every guide so "View in English" outlives the notice, which goes away once the canonical copy loads.
-  const { enabled, applyOneShotOverride } = useGuideLanguage({
-    canonicalLanguage: translation?.canonicalLanguage,
-    guideKey: guideUrl,
-  });
+  const { enabled, applyOneShotOverride } = useGuideLanguageOverride(guideUrl);
   const hasStale = (translation?.staleBlockIds.length ?? 0) > 0;
   const hasFallback = (translation?.fallbackBlockIds.length ?? 0) > 0;
   if (!enabled || !translation || (!hasStale && !hasFallback)) {
