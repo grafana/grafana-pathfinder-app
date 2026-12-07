@@ -408,10 +408,13 @@ function operationsRunner(
         const cause =
           NOT_FOUND_CODES.has(outcome.code) && typeof needed === 'string' ? failedIds.get(needed) : undefined;
         failures.push({ index, operation, outcome, ...(cause === undefined ? {} : { dependsOn: cause }) });
-        if (operation.startsWith('add-') && typeof opts.id === 'string') {
+        if (operation === 'add-block' && typeof opts.id === 'string' && outcome.code !== 'DUPLICATE_ID') {
           failedIds.set(opts.id, index);
         }
         continue;
+      }
+      if ((operation === 'add-block' || operation === 'remove-block') && typeof outcome.data?.id === 'string') {
+        failedIds.delete(outcome.data.id);
       }
       if (failures.length > 0) {
         continue;

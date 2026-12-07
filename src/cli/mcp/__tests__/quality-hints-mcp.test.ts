@@ -139,6 +139,40 @@ describe('quality hints over MCP', () => {
       expect(validated.qualityHints.blocks.some((g: Payload) => g.locations.length === 2)).toBe(true);
     });
 
+    it('groups the guide-level hints of validate with a location per block', async () => {
+      await callRaw('pathfinder_manage_block', {
+        operations: [
+          {
+            operation: 'add-block',
+            opts: {
+              type: 'interactive',
+              id: 'i1',
+              action: 'highlight',
+              reftarget: '[data-testid="a"]',
+              content: 'Click',
+            },
+          },
+          {
+            operation: 'add-block',
+            opts: {
+              type: 'interactive',
+              id: 'i2',
+              action: 'highlight',
+              reftarget: '[data-testid="b"]',
+              content: 'Click',
+            },
+          },
+        ],
+        sessionToken: TOKEN,
+      });
+      const validated = await callRaw('pathfinder_validate', { sessionToken: TOKEN });
+      expectGrouped(validated.qualityHints.guide);
+      expect(validated.qualityHints.guide.length).toBeGreaterThan(0);
+      for (const group of validated.qualityHints.guide) {
+        expect(group.locations.every((l: Payload) => typeof l.blockId === 'string')).toBe(true);
+      }
+    });
+
     it('groups the finalize review, and accepts a keep built from a grouped location', async () => {
       await addTwoHtml();
       const review = await callRaw('pathfinder_finalize_for_app_platform', { sessionToken: TOKEN });

@@ -220,6 +220,72 @@ describe('pathfinder_manage_block batch', () => {
       ]);
     });
 
+    describe('dependsOn names only unsettled block ids a failed add-block would have declared', () => {
+      const edit = (id: string) => ({ operation: 'edit-block', opts: { id, content: 'x' } });
+      const remove = (id: string) => ({ operation: 'remove-block', opts: { id } });
+      const dependsOnOf = (result: Payload) =>
+        result.data.errors.map((e: Payload) => [e.index, e.code, e.dependsOn] as const);
+
+      it('drops the entry once a later add of that id succeeds and is removed', async () => {
+        const result = await batch([md('x', { parent: 'ghost' }), md('x'), remove('x'), edit('x')]);
+        expect(dependsOnOf(result)).toEqual([
+          [0, 'CONTAINER_NOT_FOUND', undefined],
+          [3, 'BLOCK_NOT_FOUND', undefined],
+        ]);
+      });
+
+      it('never registers an add that failed as a duplicate of an existing id', async () => {
+        const result = await batch([md('s'), md('s'), remove('s'), md('later', { parent: 's' })]);
+        expect(dependsOnOf(result)).toEqual([
+          [1, 'DUPLICATE_ID', undefined],
+          [3, 'CONTAINER_NOT_FOUND', undefined],
+        ]);
+      });
+
+      it('drops the entry when the failed id is added later, whatever else failed between', async () => {
+        const result = await batch([
+          md('a', { parent: 'ghost' }),
+          add({ type: 'section', id: 'ghost' }),
+          md('a', { parent: 'ghost' }),
+          remove('a'),
+          edit('a'),
+        ]);
+        expect(dependsOnOf(result)).toEqual([
+          [0, 'CONTAINER_NOT_FOUND', undefined],
+          [4, 'BLOCK_NOT_FOUND', undefined],
+        ]);
+      });
+
+      it('does not treat an add-choice id as a block address', async () => {
+        const result = await batch([
+          { operation: 'add-choice', opts: { parent: 'ghost', id: 'a', text: 'A' } },
+          edit('a'),
+        ]);
+        expect(dependsOnOf(result)).toEqual([
+          [0, 'CONTAINER_NOT_FOUND', undefined],
+          [1, 'BLOCK_NOT_FOUND', undefined],
+        ]);
+      });
+
+      it('keeps pointing at the failed add-block when a child add under it also names the id', async () => {
+        const result = await batch([
+          add({ type: 'quiz', id: 'q', question: '' }),
+          { operation: 'add-choice', opts: { parent: 'q', id: 'q', text: 'A' } },
+          edit('q'),
+        ]);
+        expect(dependsOnOf(result)).toEqual([
+          [0, 'SCHEMA_VALIDATION', undefined],
+          [1, 'CONTAINER_NOT_FOUND', 0],
+          [2, 'BLOCK_NOT_FOUND', 0],
+        ]);
+      });
+
+      it('points at the latest failed declarer of a still-unsettled id', async () => {
+        const result = await batch([md('a', { parent: 'ghost' }), md('a', { parent: 'ghost2' }), edit('a')]);
+        expect(dependsOnOf(result).at(-1)).toEqual([2, 'BLOCK_NOT_FOUND', 1]);
+      });
+    });
+
     it('does not mark edits or removes that name the same missing id as dependent', async () => {
       const edits = await batch([
         { operation: 'edit-block', opts: { id: 'nope', content: 'x' } },
