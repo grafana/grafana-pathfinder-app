@@ -1,6 +1,9 @@
 import { renderHook, act } from '@testing-library/react';
 import { useRecordingState } from './useRecordingState';
 import { useRecordingActions, type RecordingActionsDependencies } from './useRecordingActions';
+import { reportRecording } from '../block-editor-analytics';
+
+jest.mock('../block-editor-analytics', () => ({ reportRecording: jest.fn() }));
 
 // Create mock dependencies
 const createMockDeps = (
@@ -40,6 +43,7 @@ const createMockDeps = (
 
 describe('useRecordingActions', () => {
   beforeEach(() => {
+    jest.mocked(reportRecording).mockClear();
     jest.useFakeTimers();
   });
 
@@ -317,6 +321,32 @@ describe('useRecordingActions', () => {
       });
 
       expect(deps.editor.addBlockToConditionalBranch).toHaveBeenCalledWith('cond-1', 'whenTrue', expect.any(Object));
+    });
+  });
+
+  describe('recording analytics', () => {
+    it('reports a section recording starting', () => {
+      const deps = createMockDeps();
+      const { result } = renderHook(() => useRecordingActions(deps));
+
+      act(() => {
+        result.current.toggleSectionRecording('section-1');
+      });
+
+      expect(reportRecording).toHaveBeenCalledWith('started', 'section');
+    });
+
+    it('reports a conditional recording stopping with its step count', () => {
+      const deps = createMockDeps({
+        recordingIntoConditionalBranch: { conditionalId: 'cond-1', branch: 'whenTrue' },
+      });
+      const { result } = renderHook(() => useRecordingActions(deps));
+
+      act(() => {
+        result.current.stopRecording();
+      });
+
+      expect(reportRecording).toHaveBeenCalledWith('stopped', 'conditional', 0);
     });
   });
 });

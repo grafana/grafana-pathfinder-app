@@ -58,6 +58,13 @@ export enum UserInteraction {
   CatalogInteraction = 'catalog_interaction',
   AuthoringGuideOpened = 'authoring_guide_opened',
 
+  // Block editor
+  BlockEditorOpened = 'block_editor_opened',
+  BlockEditorBlockAction = 'block_editor_block_action',
+  BlockEditorGuideAction = 'block_editor_guide_action',
+  BlockEditorSave = 'block_editor_save',
+  BlockEditorRecording = 'block_editor_recording',
+
   // Navigation & Tab Management
   CloseTabClick = 'close_tab_click',
   OpenExtraResource = 'open_extra_resource',

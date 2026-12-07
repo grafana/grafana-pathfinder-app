@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { JsonBlock } from '../types';
 import type { RecordedStep } from '../../../utils/devtools';
 import type { RecordingState } from './useRecordingState';
+import { reportRecording } from '../block-editor-analytics';
 import {
   groupRecordedStepsByGroupId,
   convertStepToInteractiveBlock,
@@ -147,6 +148,7 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
       actionRecorder.startRecording();
       setRecordingIntoSection(sectionId);
       setRecordingStartUrl(window.location.href);
+      reportRecording('started', 'section');
     },
     [actionRecorder, setRecordingIntoSection, setRecordingIntoConditionalBranch, setRecordingStartUrl]
   );
@@ -155,6 +157,7 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
   const stopSectionRecording = useCallback(
     (sectionId: string) => {
       actionRecorder.stopRecording();
+      reportRecording('stopped', 'section', actionRecorder.recordedSteps.length);
       processAndAddToSection(sectionId);
       actionRecorder.clearRecording();
       setRecordingIntoSection(null);
@@ -184,6 +187,7 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
       actionRecorder.startRecording();
       setRecordingIntoConditionalBranch({ conditionalId, branch });
       setRecordingStartUrl(window.location.href);
+      reportRecording('started', 'conditional');
     },
     [actionRecorder, setRecordingIntoSection, setRecordingIntoConditionalBranch, setRecordingStartUrl]
   );
@@ -192,6 +196,7 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
   const stopConditionalRecording = useCallback(
     (conditionalId: string, branch: 'whenTrue' | 'whenFalse') => {
       actionRecorder.stopRecording();
+      reportRecording('stopped', 'conditional', actionRecorder.recordedSteps.length);
       processAndAddToConditional(conditionalId, branch);
       actionRecorder.clearRecording();
       setRecordingIntoConditionalBranch(null);
@@ -241,6 +246,7 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
           actionRecorder.startRecording();
           setRecordingIntoSection(pendingSectionIdRef.current);
           setRecordingStartUrl(capturedUrl);
+          reportRecording('started', 'section');
           pendingSectionIdRef.current = null;
         }
         submitTimeoutRef.current = null;

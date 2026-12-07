@@ -79,7 +79,36 @@ Lesson progress and completion use the existing `pathfinder_guide_progress` and 
 
 Legacy step-event block metadata still uses the ambient guide index. For companion steps, `block_position` is not reliable and can be absent. Do not use this field to measure lesson progress. Use the guide progress and completion events instead.
 
-Draft saves, publishing, and return authoring usage remain outside this instrumentation.
+Draft saves, publishing, and other authoring usage are reported by the [block editor events](#block-editor-events).
+
+## Block editor events
+
+The block editor reports what authors do, never what they write. Every event goes through `reportAppInteraction`, so the Faro mirror and the existing consent and environment gates apply. The reporters live in `src/components/block-editor/block-editor-analytics.ts`.
+
+| Event                                  | Fires when                                              | Properties                                                                                                  |
+| -------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `pathfinder_block_editor_opened`       | The editor mounts                                       | `embedded`, `restored_draft` (a stored local draft was restored)                                            |
+| `pathfinder_block_editor_block_action` | An author acts on a block                               | `action`, and where known `container`, `block_type`, `target_type`, `block_count`, `is_editing`             |
+| `pathfinder_block_editor_guide_action` | An author acts on the guide or the editor chrome        | `action`, and where known `view_mode`, `block_count`, `confirmed`                                           |
+| `pathfinder_block_editor_save`         | A draft save, publish or unpublish settles              | `action`, `outcome`, `previous_status`, `block_count`, `duration_ms`, and `http_status` on a failed request |
+| `pathfinder_block_editor_recording`    | Recording into a section or conditional starts or stops | `action` (`started`, `stopped`), `target` (`section`, `conditional`), `step_count` on stop                  |
+
+Block `action` values: `add`, `edit`, `cancel_form`, `delete`, `bulk_delete`, `duplicate`, `move`, `nest`, `unnest`, `merge`, `split`, `switch_type`, `preview`, `set_author_note`. `container` is `root`, `section` or `conditional`. `block_type` and `target_type` are block types in snake_case (`code_block`). `merge` and `switch_type` carry the resulting type in `target_type`; `merge`, `split` and `bulk_delete` carry `block_count`. `add` and `edit` fire when the block form is submitted, and `cancel_form` when it is closed without submitting. Blocks created by a recording are counted by the recording's `step_count`, not as `add` events.
+
+Guide `action` values: `new_guide` (`confirmed` is true when the discard prompt was accepted), `import`, `load_template`, `copy_json`, `download_json`, `open_library`, `load_from_library`, `delete_from_library`, `open_github_pr`, `open_tour`, `open_details`, `save_details`, `undo`, `redo`, `toggle_selection_mode`, `reset_preview_progress` and `set_view_mode` (`view_mode` is `edit`, `preview` or `json`).
+
+Save `action` is `save_draft`, `publish` or `unpublish`. `previous_status` is `not_saved`, `draft` or `published` at the click, so a `publish` with `previous_status = published` is an update. `outcome` values:
+
+- `ok`: the write landed.
+- `error`: the request failed; `http_status` is set when the failure carried one.
+- `cancelled`: the author declined the overwrite prompt, or the tracked guide changed during the save.
+- `rejected`: the editor refused before writing (no blocks, no usable name, or a draft save over a published guide).
+- `guide_deleted`: the tracked guide no longer exists (404).
+- `name_conflict`: a deleted guide's name was reclaimed (409).
+
+Each save also runs as a critical Faro user action named `pathfinder_block_editor_save` with `action` and `phase: save`, stamped `ok`, `cancelled` or `error`; the analytics mirror is attached to it. `duration_ms` and the action's duration include any wait on the overwrite prompt, so use `ok` saves with no prompt for latency. A click ignored because another save is settling reports nothing.
+
+These events carry no guide ids, titles, resource names, author names, block content, selectors, recorded values or URLs. Counts are top-level block counts. Step events fired by the editor's preview are separate and are described under [Step events and percentages](#step-events-and-percentages).
 
 ## Spotlight pop-outs
 

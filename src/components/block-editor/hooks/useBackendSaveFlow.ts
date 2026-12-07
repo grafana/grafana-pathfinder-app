@@ -15,6 +15,7 @@ import { extractFetchErrorStatus } from '../../../lib/fetch-error';
 import { logger } from '../../../lib/logging';
 import { notify } from '../notify';
 import { detailsDifferFromAuthor, type DefaultedAuthor, type GuideDetails } from '../utils/derive-manifest';
+import { trackBlockEditorSave, type SaveAction, type SaveResult } from '../block-editor-analytics';
 
 /**
  * Normalize a guide id or title into a Kubernetes-style resource name:
@@ -349,13 +350,13 @@ export function useBackendSaveFlow({
    * Shared by both draft and published save operations.
    */
   const orchestrateSave = useCallback(
-    async (status: 'draft' | 'published') => {
+    async (status: 'draft' | 'published'): Promise<SaveResult> => {
       try {
         const guide = editor.getGuide();
 
         if (!guide.blocks || guide.blocks.length === 0) {
           notify('error', 'Cannot save guide', 'Add at least one block before saving.');
-          return;
+          return { outcome: 'rejected' };
         }
 
         const isUpdate = !!currentGuideResourceName;
@@ -364,7 +365,7 @@ export function useBackendSaveFlow({
 
         if (!resourceName || resourceName.length === 0) {
           notify('error', 'Invalid guide name', 'Guide title or ID must contain at least one alphanumeric character');
-          return;
+          return { outcome: 'rejected' };
         }
 
         let tracked = currentGuideEntry;
@@ -372,16 +373,16 @@ export function useBackendSaveFlow({
           // A draft save must not unpublish a guide whose version the editor never loaded.
           tracked = await (restoreRead.current ?? backendGuides.readGuide(resourceName));
           if (syncedName.current !== resourceName) {
-            return;
+            return { outcome: 'cancelled' };
           }
           if (!tracked) {
             forgetDeletedGuide(resourceName);
-            return;
+            return { outcome: 'guide_deleted' };
           }
           adoptStored(resourceName, tracked);
           if (status === 'draft' && tracked.spec.status === 'published') {
             notify('error', 'Save failed', 'This guide is published. Use Update to save your changes.');
-            return;
+            return { outcome: 'rejected' };
           }
         }
 
@@ -389,7 +390,7 @@ export function useBackendSaveFlow({
         if (!isUpdate && resourceName !== deletedGuideName) {
           const existingGuide = await backendGuides.readGuide(resourceName);
           if (existingGuide) {
-            return new Promise<void>((resolve) => {
+            return new Promise<SaveResult>((resolve) => {
               setConfirmModal({
                 isOpen: true,
                 resourceName,
@@ -411,14 +412,14 @@ export function useBackendSaveFlow({
                       existingGuide.spec.status ?? 'draft',
                       true
                     );
+                    resolve({ outcome: 'ok' });
                   } catch (error) {
                     logger.error('[BlockEditor] Failed to overwrite guide', { error });
                     notify('error', 'Save failed', error instanceof Error ? error.message : 'Unknown error');
-                  } finally {
-                    resolve();
+                    resolve({ outcome: 'error', httpStatus: extractFetchErrorStatus(error) });
                   }
                 },
-                onCancel: resolve,
+                onCancel: () => resolve({ outcome: 'cancelled' }),
               });
             });
           }
@@ -432,18 +433,21 @@ export function useBackendSaveFlow({
           status,
           tracked?.spec.status ?? null
         );
+        return { outcome: 'ok' };
       } catch (error) {
-        if (currentGuideResourceName && extractFetchErrorStatus(error) === 404) {
+        const httpStatus = extractFetchErrorStatus(error);
+        if (currentGuideResourceName && httpStatus === 404) {
           forgetDeletedGuide(currentGuideResourceName);
-          return;
+          return { outcome: 'guide_deleted', httpStatus };
         }
-        if (deletedGuideName && extractFetchErrorStatus(error) === 409) {
+        if (deletedGuideName && httpStatus === 409) {
           setDeletedGuideName(null);
           notify('error', 'Guide name already in use', 'Choose Save to review the existing guide before replacing it.');
-          return;
+          return { outcome: 'name_conflict', httpStatus };
         }
         logger.error('[BlockEditor] Failed to save guide', { error });
         notify('error', 'Save failed', error instanceof Error ? error.message : 'Unknown error');
+        return { outcome: 'error', httpStatus };
       }
     },
     [
@@ -476,12 +480,27 @@ export function useBackendSaveFlow({
     }
   }, []);
 
-  /** Save the current guide as a draft — not visible to users */
-  const performSaveDraft = useCallback(() => exclusive(() => orchestrateSave('draft')), [exclusive, orchestrateSave]);
+  const runTracked = useCallback(
+    (action: SaveAction, work: () => Promise<SaveResult>) =>
+      exclusive(async () => {
+        await trackBlockEditorSave(
+          action,
+          { previousStatus: publishedStatus, blockCount: editor.getGuide().blocks?.length ?? 0 },
+          work
+        );
+      }),
+    [exclusive, publishedStatus, editor]
+  );
 
-  const unpublishTracked = useCallback(async () => {
+  /** Save the current guide as a draft — not visible to users */
+  const performSaveDraft = useCallback(
+    () => runTracked('save_draft', () => orchestrateSave('draft')),
+    [runTracked, orchestrateSave]
+  );
+
+  const unpublishTracked = useCallback(async (): Promise<SaveResult> => {
     if (!currentGuideResourceName) {
-      return;
+      return { outcome: 'rejected' };
     }
     try {
       const written = await backendGuides.unpublishGuide(currentGuideResourceName);
@@ -491,23 +510,26 @@ export function useBackendSaveFlow({
       // This allows change detection to work correctly for the guide now in draft state.
       setLastPublishedJson(JSON.stringify(editor.getGuide()));
       notify('success', 'Guide unpublished.');
+      return { outcome: 'ok' };
     } catch (error) {
-      if (extractFetchErrorStatus(error) === 404) {
+      const httpStatus = extractFetchErrorStatus(error);
+      if (httpStatus === 404) {
         forgetDeletedGuide(currentGuideResourceName);
-        return;
+        return { outcome: 'guide_deleted', httpStatus };
       }
       logger.error('[BlockEditor] Failed to unpublish guide', { error });
       notify('error', 'Unpublish failed', error instanceof Error ? error.message : 'Unknown error');
+      return { outcome: 'error', httpStatus };
     }
   }, [backendGuides, currentGuideResourceName, editor, forgetDeletedGuide, trackWrite]);
 
   /** Unpublish a published guide — sets it back to draft, removing it from the docs panel */
-  const performUnpublish = useCallback(() => exclusive(unpublishTracked), [exclusive, unpublishTracked]);
+  const performUnpublish = useCallback(() => runTracked('unpublish', unpublishTracked), [runTracked, unpublishTracked]);
 
   // Publish/update guide to backend handler
   const handlePostToBackend = useCallback(
-    () => exclusive(() => orchestrateSave('published')),
-    [exclusive, orchestrateSave]
+    () => runTracked('publish', () => orchestrateSave('published')),
+    [runTracked, orchestrateSave]
   );
 
   // Track a guide freshly loaded from the backend library. Its stored resource is what the content came
