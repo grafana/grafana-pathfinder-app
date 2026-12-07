@@ -19,6 +19,10 @@ it('renders a labelled Learn button before Help, toggles its sparkle, and cleans
   expect(learn.element.dataset.attention).toBe('true');
   learn.setAttention(false);
   expect(learn.element.dataset.attention).toBe('false');
+  learn.setActive(true);
+  expect(learn.element.getAttribute('aria-expanded')).toBe('true');
+  learn.setActive(false);
+  expect(learn.element.getAttribute('aria-expanded')).toBe('false');
   learn.element.click();
   expect(onClick).toHaveBeenCalledTimes(1);
   learn.remove();

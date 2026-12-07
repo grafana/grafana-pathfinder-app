@@ -74,6 +74,12 @@ export const STEP_TYPE_LOOKUP: ReadonlyMap<React.ComponentType<any>, StepTypeSch
   [DatasourceCheckStep, DATASOURCE_CHECK_STEP_SCHEMA],
 ]);
 
+/** True when a progress-cleared event covers the whole guide at `ownKey` (not one section). */
+function isGuideWideClear(event: Event, ownKey: string): boolean {
+  const { contentKey, sectionId } = (event as CustomEvent<{ contentKey?: string; sectionId?: string }>).detail ?? {};
+  return sectionId === undefined && (!contentKey || contentKey === '*' || contentKey.replace(/\/+$/, '') === ownKey);
+}
+
 /** Resolve the schema for a child element, or `undefined` if the child
  *  is not a tracked step type (markdown / media / wrapper). */
 function isInlineConditional(child: React.ReactNode): boolean {
@@ -555,13 +561,7 @@ export function InteractiveSection({
   }, [sectionId, hasSectionObjectives, isPreviewMode, resetTrigger, getContentKey]);
   useEffect(() => {
     const handleCleared = (event: Event) => {
-      const { contentKey, sectionId: clearedSection } =
-        (event as CustomEvent<{ contentKey?: string; sectionId?: string }>).detail ?? {};
-      const ownKey = (resolveOwnerContentKey?.() ?? getContentKey()).replace(/\/+$/, '');
-      if (
-        clearedSection === undefined &&
-        (!contentKey || contentKey === '*' || contentKey.replace(/\/+$/, '') === ownKey)
-      ) {
+      if (isGuideWideClear(event, (resolveOwnerContentKey?.() ?? getContentKey()).replace(/\/+$/, ''))) {
         setObservedObjectives(false);
         setRestoredObjectives(false);
       }
@@ -760,6 +760,18 @@ export function InteractiveSection({
     autoCollapse,
     disableAutoCollapse: pluginConfig.disableAutoCollapse,
   });
+
+  // A guide reset leaves this section mounted, so drop the ack and collapse state held in memory.
+  useEffect(() => {
+    const handleCleared = (event: Event) => {
+      if (isGuideWideClear(event, (resolveOwnerContentKey?.() ?? getContentKey()).replace(/\/+$/, ''))) {
+        dispatch({ type: 'CLEAR_ACK' });
+        resetCollapse();
+      }
+    };
+    window.addEventListener(StorageEvents.InteractiveProgressCleared, handleCleared);
+    return () => window.removeEventListener(StorageEvents.InteractiveProgressCleared, handleCleared);
+  }, [getContentKey, resolveOwnerContentKey, resetCollapse]);
 
   // Track if we've emitted the guide-level completion event for this section
   const hasEmittedGuideCompletionRef = useRef(false);
