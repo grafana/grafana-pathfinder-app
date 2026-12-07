@@ -73,9 +73,11 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   const contextKey = `${config.namespace}:${config.bootData.user.id}`;
   const dismissalKey = `${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}${contextKey}`;
   const persist = !previewVariant;
+  const minWidth = config.theme2.breakpoints.values.sm;
   const attentionDismissed = createTabFlag(dismissalKey, persist);
   const tooltipDismissed = createTabFlag(`${dismissalKey}:tooltip`, persist);
   const enrolled = createTabFlag(`${dismissalKey}:enrolled`, persist);
+  const smallScreenReported = createTabFlag(`${dismissalKey}:small-screen`, persist);
   if (attentionDismissed.get() && !enrolled.get()) {
     return () => {};
   }
@@ -89,7 +91,7 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
       config.analytics?.enabled !== false &&
       config.bootData.user.isSignedIn &&
       document.visibilityState === 'visible' &&
-      (enrolled.get() || (!isPathfinderOpen() && Boolean(findHelpButton()))) &&
+      (enrolled.get() || (!isPathfinderOpen() && Boolean(findHelpButton(undefined, true, minWidth)))) &&
       contextKey === `${config.namespace}:${config.bootData.user.id}`,
     reportExposure: ({ experiment_id, experiment_group, variant }) =>
       reportExperimentView(experiment_id, experiment_group, variant),
@@ -131,6 +133,7 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   const observe = () =>
     observeHelpButton({
       experiment,
+      minWidth,
       prepareLearnUI: async () => {
         ({ t } = await loadTranslatedModule(() => import('@grafana/i18n')));
       },
@@ -141,8 +144,24 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
       isAttentionDismissed: attentionDismissed.get,
       dismissAttention: () => attentionDismissed.set(true),
       reportClick: (target: HelpToolbarTarget) => sdk.reportAnalytics(HELP_BUTTON_CLICK_EVENT, { target }),
+      reportSmallScreen: () => {
+        if (previewVariant || smallScreenReported.get()) {
+          return;
+        }
+        // Read without activating: a skipped tab must not emit an exposure.
+        const value = getFeatureFlagClient().getObjectValue(HELP_BUTTON_EXPERIMENT_FLAG, { variant: 'excluded' });
+        if (!isHelpButtonExperimentConfig(value) || value.variant === 'excluded') {
+          return;
+        }
+        smallScreenReported.set(true);
+        reportAppInteraction(
+          UserInteraction.HelpButtonSkippedSmallScreen,
+          { experiment_help_button_nudge: value.variant },
+          { mirrorToFaro: false }
+        );
+      },
       openLearning: () => {
-        if (findHelpButton(undefined, false)?.getAttribute('aria-expanded') === 'true') {
+        if (findHelpButton(undefined, false, minWidth)?.getAttribute('aria-expanded') === 'true') {
           sidebarState.requestCloseSidebar();
           return;
         }
@@ -151,7 +170,7 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
       },
       showLearnButton: (help, onClick) =>
         showLearnButton(help, config.theme2, t('helpButtonHint.learn', 'Learn'), onClick),
-      showTooltip: (anchor, onDismiss) =>
+      showTooltip: (anchor, onDismiss, onExpire) =>
         showHelpButtonTooltip(
           anchor,
           config.theme2,
@@ -159,13 +178,15 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
             message: t('helpButtonHint.message', 'Try interactive learning'),
             dismiss: t('helpButtonHint.dismiss', 'Dismiss learning hint'),
           },
-          onDismiss
+          onDismiss,
+          onExpire
         ),
       isTooltipDismissed: tooltipDismissed.get,
       dismissTooltip: () => {
         sdk.reportAnalytics(HELP_BUTTON_DISMISS_EVENT);
         tooltipDismissed.set(true);
       },
+      expireTooltip: () => tooltipDismissed.set(true),
     });
   if (previewVariant) {
     sdk.development!.setOverride(HELP_BUTTON_EXPERIMENT_ID, { variant: previewVariant });
@@ -193,7 +214,10 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
           if (document.visibilityState !== 'visible') {
             return 'Waiting for this tab to become visible.';
           }
-          if (!findHelpButton(undefined, !enrolled.get())) {
+          if (window.innerWidth < minWidth) {
+            return 'Screen too small: the experiment skips this viewport.';
+          }
+          if (!findHelpButton(undefined, !enrolled.get(), minWidth)) {
             return 'Waiting for the closed desktop Help button.';
           }
           const state = sdk.inspect()[0];

@@ -1,11 +1,14 @@
 import { css, keyframes } from '@emotion/css';
 import { colorManipulator, type GrafanaTheme2 } from '@grafana/data';
 
+const EXPIRE_AFTER_MS = 10_000;
+
 export function showHelpButtonTooltip(
   anchor: HTMLButtonElement,
   theme: GrafanaTheme2,
   labels: { message: string; dismiss: string },
-  onDismiss: () => void
+  onDismiss: () => void,
+  onExpire: () => void
 ): () => void {
   const container = document.createElement('div');
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -130,6 +133,22 @@ export function showHelpButtonTooltip(
       dismiss();
     }
   };
+  // The hint floats over page controls, so it yields once read or once the user reaches for the page.
+  const onPointerDown = (event: PointerEvent) => {
+    if (!(event.target instanceof Node) || (!close.contains(event.target) && !anchor.contains(event.target))) {
+      onExpire();
+    }
+  };
+  let timer: ReturnType<typeof setTimeout>;
+  const expire = () => {
+    if (container.matches(':hover') || container.contains(document.activeElement)) {
+      timer = setTimeout(expire, EXPIRE_AFTER_MS);
+    } else {
+      onExpire();
+    }
+  };
+  timer = setTimeout(expire, EXPIRE_AFTER_MS);
+  document.addEventListener('pointerdown', onPointerDown, true);
   close.addEventListener('click', dismiss);
   container.addEventListener('keydown', onKeyDown);
   anchor.addEventListener('keydown', onKeyDown);
@@ -145,6 +164,8 @@ export function showHelpButtonTooltip(
   };
   followAnchor();
   return () => {
+    clearTimeout(timer);
+    document.removeEventListener('pointerdown', onPointerDown, true);
     cancelAnimationFrame(frame);
     resize?.disconnect();
     described.disconnect();

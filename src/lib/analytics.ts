@@ -49,6 +49,7 @@ export enum UserInteraction {
   DocsPanelInteraction = 'docs_panel_interaction',
   HelpButtonClickedToolbar = 'help_button_clicked_toolbar',
   HelpButtonDismissedHint = 'help_button_dismissed_hint',
+  HelpButtonSkippedSmallScreen = 'help_button_skipped_small_screen',
   AutoOpenGuideEligible = 'auto_open_guide_eligible',
   CohortAutoOpenEligible = 'cohort_auto_open_eligible',
   OnboardingExploringEligible = 'onboarding_exploring_auto_open_eligible',

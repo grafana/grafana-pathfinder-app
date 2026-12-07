@@ -33,6 +33,7 @@ jest.mock('../../../lib/analytics', () => ({
   UserInteraction: {
     HelpButtonClickedToolbar: 'help_button_clicked_toolbar',
     HelpButtonDismissedHint: 'help_button_dismissed_hint',
+    HelpButtonSkippedSmallScreen: 'help_button_skipped_small_screen',
   },
 }));
 jest.mock('../../openfeature', () => ({ getFeatureFlagClient: () => OpenFeature.getClient('help-button-test') }));
@@ -327,4 +328,35 @@ it('keeps native Help usable when translation loading fails', async () => {
   button.click();
   expect(nativeClick).toHaveBeenCalledTimes(1);
   expect(learn()).toBeNull();
+});
+
+it.each([
+  ['learn_hint', 1],
+  ['excluded', 0],
+])('reports a %s tab skipped for its small screen once, without an exposure', async (variant, calls) => {
+  const width = window.innerWidth;
+  try {
+    window.innerWidth = 375;
+    await flag({ variant });
+    stop = await startHelpButtonExperiment();
+    await settle();
+    stop();
+    stop = await startHelpButtonExperiment();
+    await settle();
+    expect(learn()).toBeNull();
+    expect(reportExperimentView).not.toHaveBeenCalled();
+    expect(mockPushEvent).not.toHaveBeenCalled();
+    expect(reportAppInteraction).toHaveBeenCalledTimes(calls);
+    if (calls) {
+      expect(reportAppInteraction).toHaveBeenCalledWith(
+        UserInteraction.HelpButtonSkippedSmallScreen,
+        { experiment_help_button_nudge: variant },
+        { mirrorToFaro: false }
+      );
+    }
+    button.click();
+    expect(reportAppInteraction).toHaveBeenCalledTimes(calls);
+  } finally {
+    window.innerWidth = width;
+  }
 });

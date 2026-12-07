@@ -576,10 +576,17 @@ The Learn button stays for the rest of the tab session once the tab is enrolled,
 panel is open and after a reload. Attention (sparkle and hint) ends for the tab on the first toolbar
 click or when any route opens Pathfinder. Closing the hint, or pressing Escape while focus is on the
 hint or its button, hides only the hint; the sparkle stays and a later toolbar click remains
-attributable. State is scoped by namespace and signed-in user.
+attributable. The hint floats over page controls, so it also expires for the tab after ten seconds
+(unless hovered or focused) or on the first pointer press outside the hint and Learn button; expiry
+is not a dismissal and emits no event. State is scoped by namespace and signed-in user.
 
 Enrollment happens only when the unique, visible question-mark Help button exposes
-`aria-expanded="false"` while Pathfinder is closed; a tab that opens Pathfinder first is not enrolled. Mobile Help dropdowns, hidden tabs, ambiguous matches, anonymous sessions,
+`aria-expanded="false"` while Pathfinder is closed; a tab that opens Pathfinder first is not enrolled. Viewports below
+Grafana's `sm` breakpoint are excluded by width, because the Help dropdown shown there carries
+`aria-expanded` too; an enrolled tab resized below it loses the Learn button until it widens again. A tab skipped for
+width emits `pathfinder_help_button_skipped_small_screen` once, RudderStack only, carrying the arm it
+would have had in `experiment_help_button_nudge`; it has no exposure or `exposure_id`, is not sent
+for `excluded`, and sizes the skipped population rather than joining the denominator. Help dropdowns, hidden tabs, ambiguous matches, anonymous sessions,
 missing namespaces, disabled analytics, and unavailable Pathfinder Faro instances do not enroll.
 The DOM adapter depends on Grafana's question-circle icon test ID, localized Help label (read from
 core's `grafana` namespace), and expanded-state contract, and inserts the Learn button as a sibling in
@@ -612,7 +619,7 @@ before launch. Hint dismissal emits `pathfinder_help_button_dismissed_hint` with
 properties as the click. A RudderStack dashboard needs staging models for these outcome events.
 
 Retirement removes the flag registry entry, `help-button-attention/`, its bootstrap call, the shared
-constants and dismissal key, the click event and mirror option (if unused elsewhere), the narrow
+constants and dismissal key, the click, hint-dismissal and small-screen events and mirror option (if unused elsewhere), the narrow
 Faro filter exception and getter, the closed-surface experiment note in `TELEMETRY.md`, these documentation
 sections, and the remote flag/experiment. If no other experiment uses it, also remove `@grafana-experiments/sdk`
 and `src/lib/telemetry/experiments.ts`.

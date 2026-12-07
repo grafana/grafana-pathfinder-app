@@ -66,7 +66,10 @@ function setup(variant: Variant = 'learn', { enrolled = false, attentionDismisse
   const reportClick = jest.fn();
   const openLearning = jest.fn();
   const removeTooltip = jest.fn();
-  const showTooltip = jest.fn((_anchor: HTMLButtonElement, _dismiss: () => void) => removeTooltip);
+  const showTooltip = jest.fn((_anchor: HTMLButtonElement, _dismiss: () => void, _expire: () => void) => removeTooltip);
+  const expireTooltip = jest.fn(() => {
+    flags.tooltipDismissed = true;
+  });
   const dismissTooltip = jest.fn(() => {
     flags.tooltipDismissed = true;
   });
@@ -105,6 +108,7 @@ function setup(variant: Variant = 'learn', { enrolled = false, attentionDismisse
     showTooltip,
     isTooltipDismissed: () => flags.tooltipDismissed,
     dismissTooltip,
+    expireTooltip,
   });
   return {
     flags,
@@ -115,6 +119,7 @@ function setup(variant: Variant = 'learn', { enrolled = false, attentionDismisse
     showTooltip,
     removeTooltip,
     dismissTooltip,
+    expireTooltip,
     setOpen: (next: boolean) => {
       open = next;
       openListener();
@@ -308,6 +313,20 @@ it('anchors the hint on Learn, dismisses just the hint, and still attributes a l
   expect(runtime.reportClick).toHaveBeenCalledWith('learn');
 });
 
+it('expires the hint without reporting a dismissal and keeps the sparkle', async () => {
+  addButton();
+  const runtime = setup('learn_hint');
+  await frame();
+  await frame();
+  runtime.showTooltip.mock.calls[0]![2]();
+  await frame();
+  expect(runtime.removeTooltip).toHaveBeenCalledTimes(1);
+  expect(runtime.expireTooltip).toHaveBeenCalledTimes(1);
+  expect(runtime.dismissTooltip).not.toHaveBeenCalled();
+  expect(runtime.showTooltip).toHaveBeenCalledTimes(1);
+  expect(learnButton()?.dataset.attention).toBe('true');
+});
+
 it('removes the hint immediately when another route opens Pathfinder', async () => {
   addButton();
   const runtime = setup('learn_hint');
@@ -340,4 +359,17 @@ it('finds localized toolbar Help despite matching page and form icons', () => {
   const formHelp = addButton('false', 'Hilfe');
   document.body.append(pageHelp, formHelp);
   expect(findHelpButton()).toBe(help);
+});
+
+it('ignores the small-screen Help dropdown, whose trigger also carries aria-expanded', () => {
+  const help = addButton();
+  expect(findHelpButton('Help', true, 544)).toBe(help);
+  const width = window.innerWidth;
+  try {
+    window.innerWidth = 375;
+    expect(findHelpButton('Help', true, 544)).toBeUndefined();
+    expect(findHelpButton('Help', false, 544)).toBeUndefined();
+  } finally {
+    window.innerWidth = width;
+  }
 });
