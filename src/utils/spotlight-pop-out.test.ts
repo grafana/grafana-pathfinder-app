@@ -1,4 +1,4 @@
-const mockUser: { isSignedIn: boolean; email?: string } = { isSignedIn: true, email: 'person@example.com' };
+const mockUser = { isSignedIn: true };
 let mockPath = '/alerting/list';
 let mockLocationChanged: () => void = () => {};
 let mockCanPopOut = true;
@@ -38,7 +38,9 @@ jest.mock('../global-state/sidebar', () => ({
 const mockWarn = jest.fn();
 const mockReportAppInteraction = jest.fn();
 jest.mock('../lib/logging', () => ({ logger: { error: jest.fn(), warn: (...args: unknown[]) => mockWarn(...args) } }));
-jest.mock('../lib/hash.util', () => ({ hashString: jest.fn(async () => 'a'.repeat(64)) }));
+jest.mock('../lib/telemetry/identity', () => ({
+  buildTelemetryIdentity: jest.fn(async () => ({ emailHash: 'a'.repeat(64) })),
+}));
 jest.mock('../lib/analytics', () => ({
   reportAppInteraction: (...args: unknown[]) => mockReportAppInteraction(...args),
   UserInteraction: { SpotlightPopOutOpened: 'spotlight_pop_out_opened' },
@@ -76,7 +78,6 @@ beforeEach(() => {
   localStorage.clear();
   consumeSpotlightHubFocus();
   mockUser.isSignedIn = true;
-  mockUser.email = 'person@example.com';
   mockPath = '/alerting/list';
   mockCanPopOut = true;
   mockDevMode = false;
@@ -90,20 +91,15 @@ afterEach(() => {
 });
 
 describe('parseSpotlightPopOuts', () => {
-  it('reads cohort pop-outs only with a usable audience', () => {
+  it('marks cohort pop-outs as restricted', () => {
     expect(
       parseSpotlightPopOuts({
-        popOuts: [{ id: '/open', paths: ['/open'], version: 1, cohorts: ['ignored'] }],
-        cohortPopOuts: [
-          { id: '/a', paths: ['/a'], version: 1, cohorts: ['new-user', 7, ''] },
-          { id: '/b', paths: ['/b'], version: 1 },
-          { id: '/c', paths: ['/c'], version: 1, cohorts: [] },
-          { id: '/d', paths: ['/d'], version: 1, cohorts: 'new-user' },
-        ],
+        popOuts: [{ id: '/open', paths: ['/open'], version: 1 }],
+        cohortPopOuts: [{ id: '/a', paths: ['/a'], version: 2 }, { id: 'bad', paths: ['/b'], version: 1 }, null],
       })
     ).toEqual([
       { id: '/open', paths: ['/open'], version: 1 },
-      { id: '/a', paths: ['/a'], version: 1, cohorts: ['new-user'] },
+      { id: '/a', paths: ['/a'], version: 2, restricted: true },
     ]);
   });
 
@@ -372,31 +368,34 @@ describe('startSpotlightPopOut', () => {
 describe('cohort pop-outs', () => {
   const cohortIndex = {
     popOuts: [],
-    cohortPopOuts: [{ id: '/alerting/list', paths: ['/alerting/list'], version: 1, cohorts: ['new-user', 'k8s'] }],
+    cohortPopOuts: [{ id: '/alerting/list', paths: ['/alerting/list'], version: 1 }],
   };
+  const isCheck = (url: unknown) => String(url).endsWith('/api/v1/spotlights/pop-outs/check');
 
-  // Answers the index GET and the cohort POST from one fetch mock.
-  function respond(cohorts: unknown, ok = true) {
+  // Answers the index GET and the check POST from one fetch mock.
+  function respond(decision: unknown, ok = true) {
     global.fetch = jest
       .fn()
       .mockImplementation(async (url: unknown) =>
-        String(url).endsWith('/api/v1/cohorts')
-          ? { ok, status: ok ? 200 : 503, json: async () => cohorts }
+        isCheck(url)
+          ? { ok, status: ok ? 200 : 503, json: async () => decision }
           : { ok: true, status: 200, json: async () => cohortIndex }
       );
   }
-  const cohortCalls = () =>
-    jest.mocked(global.fetch).mock.calls.filter(([url]) => String(url).endsWith('/api/v1/cohorts'));
+  const checkCalls = () => jest.mocked(global.fetch).mock.calls.filter(([url]) => isCheck(url));
 
-  it('opens for a member of one listed cohort', async () => {
-    respond({ cohorts: ['k8s', 'other'] });
+  it('opens when the recommender says yes', async () => {
+    respond({ open: true });
     stop = startSpotlightPopOut(pluginConfig);
     await settle();
 
-    expect(cohortCalls()).toHaveLength(1);
-    expect(String(cohortCalls()[0]![0])).toBe('https://recommender.grafana.com/api/v1/cohorts');
-    expect(cohortCalls()[0]![1]).toEqual(
-      expect.objectContaining({ method: 'POST', body: JSON.stringify({ email_hash: 'a'.repeat(64) }) })
+    expect(checkCalls()).toHaveLength(1);
+    expect(checkCalls()[0]![0]).toBe('https://recommender.grafana.com/api/v1/spotlights/pop-outs/check');
+    expect(checkCalls()[0]![1]).toEqual(
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ email_hash: 'a'.repeat(64), id: '/alerting/list' }),
+      })
     );
     expect(runOpen()).toBe(true);
     mountSidebar();
@@ -408,21 +407,22 @@ describe('cohort pop-outs', () => {
     });
   });
 
-  it('stays closed for a user outside the cohorts, without retrying', async () => {
-    respond({ cohorts: ['other'] });
+  it('stays closed when the recommender says no, without asking again', async () => {
+    respond({ open: false });
     stop = startSpotlightPopOut(pluginConfig);
     await settle();
     mockLocationChanged();
     await settle();
 
-    expect(cohortCalls()).toHaveLength(1);
+    expect(checkCalls()).toHaveLength(1);
     expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
     expect(localStorage.getItem(markerKey)).toBeNull();
   });
 
   it.each([
-    ['the lookup fails', {}, false],
-    ['the answer is malformed', { cohorts: 'new-user' }, true],
+    ['the check fails', {}, false],
+    ['the check is switched off', { error: 'Not Found' }, false],
+    ['the answer is malformed', { open: 'yes' }, true],
   ])('stays closed when %s, then retries after a delay', async (_name, body, ok) => {
     jest.useFakeTimers();
     respond(body, ok);
@@ -430,41 +430,31 @@ describe('cohort pop-outs', () => {
     await settle();
 
     expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
-    expect(mockWarn).toHaveBeenCalledWith('[Pathfinder] Could not read cohorts for a spotlight pop-out');
+    expect(mockWarn).toHaveBeenCalledWith('[Pathfinder] Could not check the audience of a spotlight pop-out');
 
-    respond({ cohorts: ['new-user'] });
+    respond({ open: true });
     mockLocationChanged();
     await settle();
-    expect(cohortCalls()).toHaveLength(0);
+    expect(checkCalls()).toHaveLength(0);
 
     jest.advanceTimersByTime(30_001);
     mockLocationChanged();
     await settle();
-    expect(cohortCalls()).toHaveLength(1);
+    expect(checkCalls()).toHaveLength(1);
     expect(mockAttemptAutoOpen).toHaveBeenCalledTimes(1);
-  });
-
-  it('stays closed and sends nothing when the user has no email', async () => {
-    mockUser.email = '';
-    respond({ cohorts: ['new-user'] });
-    stop = startSpotlightPopOut(pluginConfig);
-    await settle();
-
-    expect(cohortCalls()).toHaveLength(0);
-    expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
   });
 
   it.each([
     ['away from the page', () => (mockPath = '/explore')],
     ['the version was already seen', () => localStorage.setItem(markerKey, '1')],
     ['the sidebar cannot pop out', () => (mockCanPopOut = false)],
-  ])('does not look up cohorts when %s', async (_name, arrange) => {
+  ])('does not ask the recommender when %s', async (_name, arrange) => {
     arrange();
-    respond({ cohorts: ['new-user'] });
+    respond({ open: true });
     stop = startSpotlightPopOut(pluginConfig);
     await settle();
 
-    expect(cohortCalls()).toHaveLength(0);
+    expect(checkCalls()).toHaveLength(0);
     expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
   });
 });

@@ -4,10 +4,10 @@ import { getConfigWithDefaults, isRecommenderEnabled, type PathfinderPluginConfi
 import { sidebarState } from '../global-state/sidebar';
 import { reportAppInteraction, UserInteraction } from '../lib/analytics';
 import { logger } from '../lib/logging';
+import { buildTelemetryIdentity } from '../lib/telemetry/identity';
 import { requestSpotlightHubFocus } from '../global-state/spotlight-pop-out';
 import { markSpotlightPopOutSeen, readSpotlightPopOutSeen } from '../lib/storage/spotlight-pop-out';
 import { canPopOutSidebar } from './can-pop-out';
-import { lookupCohorts } from './cohort-lookup';
 import { attemptAutoOpen, getCurrentPath } from './sidebar-auto-open';
 import { isAllowedRecommenderUrl } from './recommender-url';
 
@@ -15,39 +15,30 @@ export interface SpotlightPopOut {
   id: string;
   paths: string[];
   version: number;
-  // Present only on cohort pop-outs: open for members of at least one.
-  cohorts?: string[];
+  // A cohort spotlight: the recommender decides per user whether it opens.
+  restricted?: true;
 }
 
 const REFRESH_MS = 15 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 5000;
 const MAX_POP_OUTS = 500;
 const MOUNT_TIMEOUT_MS = 10_000;
-const COHORT_RETRY_MS = 30_000;
-const MAX_COHORTS = 20;
+const CHECK_RETRY_MS = 30_000;
 
 const isPath = (value: unknown): value is string =>
   typeof value === 'string' && value.startsWith('/') && value.length <= 2048;
-
-const isCohort = (value: unknown): value is string =>
-  typeof value === 'string' && value.length > 0 && value.length <= 100;
 
 function parseEntries(entries: unknown, restricted: boolean): SpotlightPopOut[] {
   if (!Array.isArray(entries)) {
     return [];
   }
   return entries.slice(0, MAX_POP_OUTS).flatMap((entry) => {
-    const { id, paths, version, cohorts } = (entry ?? {}) as Record<string, unknown>;
+    const { id, paths, version } = (entry ?? {}) as Record<string, unknown>;
     if (!isPath(id) || !Array.isArray(paths) || !Number.isInteger(version) || (version as number) < 1) {
       return [];
     }
     const popOut = { id, paths: paths.filter(isPath).slice(0, 12), version: version as number };
-    if (!restricted) {
-      return [popOut];
-    }
-    // A cohort pop-out without a readable audience is dropped, never opened for everyone.
-    const audience = Array.isArray(cohorts) ? cohorts.filter(isCohort).slice(0, MAX_COHORTS) : [];
-    return audience.length > 0 ? [{ ...popOut, cohorts: audience }] : [];
+    return [restricted ? { ...popOut, restricted: true as const } : popOut];
   });
 }
 
@@ -75,6 +66,29 @@ async function fetchSpotlightPopOuts(baseUrl: string): Promise<SpotlightPopOut[]
   }
 }
 
+// Undefined means the recommender gave no decision (lookup off, error, malformed), never "yes".
+async function checkSpotlightPopOut(
+  baseUrl: string,
+  popOut: SpotlightPopOut,
+  signal: AbortSignal
+): Promise<boolean | undefined> {
+  // The same hashed identity /api/v1/recommend sends, so the pop-out and the guides agree.
+  const { emailHash } = await buildTelemetryIdentity();
+  const response = await fetch(`${baseUrl}/api/v1/spotlights/pop-outs/check`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email_hash: emailHash, id: popOut.id }),
+    credentials: 'omit',
+    cache: 'no-store',
+    signal,
+  });
+  if (!response.ok) {
+    return undefined;
+  }
+  const open = ((await response.json()) as { open?: unknown } | null)?.open;
+  return typeof open === 'boolean' ? open : undefined;
+}
+
 // The recommender only sees a page once the sidebar is open, so the closed sidebar reads this anonymous index instead.
 export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () => void {
   const baseUrl = getConfigWithDefaults(pluginConfig).recommenderServiceUrl;
@@ -82,10 +96,9 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
     return () => {};
   }
   const hostname = window.location.hostname;
-  const email = config.bootData.user.email;
-  let memberships: ReadonlySet<string> | undefined;
-  let cohortLookup: AbortController | undefined;
-  let cohortRetryAfter = 0;
+  const decisions = new Map<string, boolean>();
+  let pendingCheck: AbortController | undefined;
+  let checkRetryAfter = 0;
   let stopped = false;
   let popOuts: SpotlightPopOut[] = [];
   let fetchedAt: number | undefined;
@@ -103,7 +116,7 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
         reportAppInteraction(UserInteraction.SpotlightPopOutOpened, {
           spotlight_path: popOut.id,
           pop_out_version: popOut.version,
-          cohort_restricted: popOut.cohorts !== undefined,
+          cohort_restricted: popOut.restricted === true,
         });
       }
     };
@@ -122,27 +135,30 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
   const onPopOutPage = (popOut: SpotlightPopOut) =>
     !stopped && findSpotlightPopOut(popOuts, getCurrentPath())?.id === popOut.id && canPopOutSidebar();
 
+  const decisionKey = (popOut: SpotlightPopOut) => `${popOut.id}\n${popOut.version}`;
+
   // Identity is sent only here: on a cohort pop-out page this browser has not seen yet.
-  const loadMemberships = () => {
-    if (!email || cohortLookup || Date.now() < cohortRetryAfter) {
+  const askRecommender = (popOut: SpotlightPopOut) => {
+    if (pendingCheck || Date.now() < checkRetryAfter) {
       return;
     }
     const controller = new AbortController();
-    cohortLookup = controller;
+    pendingCheck = controller;
     const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-    lookupCohorts(new URL(baseUrl), email, controller.signal)
+    checkSpotlightPopOut(baseUrl, popOut, controller.signal)
       .catch(() => undefined)
-      .then((result) => {
+      .then((open) => {
         clearTimeout(timer);
-        cohortLookup = undefined;
+        pendingCheck = undefined;
         if (stopped) {
           return;
         }
-        memberships = result;
-        cohortRetryAfter = Date.now() + COHORT_RETRY_MS;
-        if (!result) {
-          logger.warn('[Pathfinder] Could not read cohorts for a spotlight pop-out');
+        checkRetryAfter = Date.now() + CHECK_RETRY_MS;
+        if (open === undefined) {
+          logger.warn('[Pathfinder] Could not check the audience of a spotlight pop-out');
+          return;
         }
+        decisions.set(decisionKey(popOut), open);
         check();
       });
   };
@@ -174,13 +190,12 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
     if (!popOut || readSpotlightPopOutSeen(hostname, popOut.id) >= popOut.version || !canPopOutSidebar()) {
       return;
     }
-    if (popOut.cohorts) {
-      if (!memberships) {
-        loadMemberships();
-        return;
+    if (popOut.restricted) {
+      const open = decisions.get(decisionKey(popOut));
+      if (open === undefined) {
+        askRecommender(popOut);
       }
-      const member = memberships;
-      if (!popOut.cohorts.some((cohort) => member.has(cohort))) {
+      if (open !== true) {
         return;
       }
     }
@@ -211,7 +226,7 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
     stopped = true;
     cancelOpen();
     cancelMountWait();
-    cohortLookup?.abort();
+    pendingCheck?.abort();
     unlisten();
     document.removeEventListener('visibilitychange', check);
   };
