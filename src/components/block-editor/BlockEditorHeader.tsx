@@ -47,6 +47,8 @@ export interface BlockEditorHeaderProps {
   onOpenGuideDetails: () => void;
   /** Callback to open import modal */
   onOpenImport: () => void;
+  /** Callback to open the markdown import modal */
+  onOpenImportMarkdown: () => void;
   /** Callback to copy JSON to clipboard */
   onCopy: () => void;
   /** Callback to download JSON */
@@ -107,6 +109,7 @@ export function BlockEditorHeader({
   onOpenGuideLibrary,
   onOpenGuideDetails,
   onOpenImport,
+  onOpenImportMarkdown,
   onCopy,
   onDownload,
   onOpenGitHubPR,
@@ -261,6 +264,7 @@ export function BlockEditorHeader({
             onOpenGuideLibrary={onOpenGuideLibrary}
             onOpenGuideDetails={onOpenGuideDetails}
             onOpenImport={onOpenImport}
+            onOpenImportMarkdown={onOpenImportMarkdown}
             onCopy={onCopy}
             onDownload={onDownload}
             onOpenGitHubPR={onOpenGitHubPR}
