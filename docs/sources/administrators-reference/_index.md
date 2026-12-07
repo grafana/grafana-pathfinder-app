@@ -120,12 +120,12 @@ For draft, publishing, sharing, and import instructions, refer to the [Block edi
 
 Guide storage is available on Grafana Cloud and on self-managed Grafana, both open source and Enterprise.
 
-| Deployment                                        | What you need                                                                                                                                                              |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Grafana Cloud                                     | Nothing. Grafana Cloud always runs the latest Grafana and Interactive learning plugin.                                                                                     |
-| Self-managed Grafana (open source and Enterprise) | Grafana 13.3.0 or later, Interactive learning plugin 3.0.0 or later (the first release that includes the App Platform migration), and the feature toggles described below. |
+| Deployment                                        | What you need                                                                                                                                                                     |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Grafana Cloud                                     | Nothing. Grafana Cloud always runs the latest Grafana and Interactive learning plugin.                                                                                            |
+| Self-managed Grafana (open source and Enterprise) | Grafana 13.3.0 or later, Interactive learning plugin 3.2.0 or later (the first public release that includes the App Platform migration), and the feature toggles described below. |
 
-Plugin version 3.1.0 and later need Grafana 13.3.0 or later because of the App Platform migration. Grafana 13.3.0 is also the first Grafana release that has all three feature toggles.
+Plugin version 3.2.0 and later need Grafana 13.3.0 or later because of the App Platform migration. Grafana 13.3.0 is also the first Grafana release that has all three feature toggles.
 
 On self-managed Grafana, turn on these experimental feature toggles in the Grafana configuration file, then restart Grafana:
 
