@@ -35,7 +35,7 @@ The block editor is available to users with the Editor or Admin organization rol
 
 Saving and publishing use guide storage, the Interactive learning App Platform backend. Guide storage keeps each guide as an `InteractiveGuide` resource in the current Grafana organization. Grafana Cloud needs no setup. Self-managed Grafana, both open source and Enterprise, needs an administrator to turn it on. Refer to [Set up guide storage](../administrators-reference/#set-up-guide-storage).
 
-The **Save** and **Publish** controls show when guide storage is available. Saving and publishing also need permission to write guides, which the Editor and Admin roles include. If custom role-based access control removes that permission, a save reports a permission error. Other authors with the required access can load saved guides from the library. When guide storage is unavailable, you can still author guides in this browser and transfer their JSON.
+The **Save** and **Publish** controls show when guide storage is available. Saving and publishing also need permission to write guides, which the Editor and Admin roles include. If you see a permission error, ask your administrator to check your guide-write access. Other authors with the required access can load saved guides from the library. When guide storage is unavailable, you can still author guides in this browser and transfer their JSON.
 
 ## Open the block editor
 
@@ -88,7 +88,7 @@ Open **More actions** (the three-dot button in the header) for these items:
 | **Pop out** or **Dock**, **Full screen** | Change where the editor displays.                                                                                    |
 | **Import**                               | Load guide JSON into the editor.                                                                                     |
 | **Copy JSON**, **Download JSON**         | Copy the guide JSON to the clipboard or download it as a file.                                                       |
-| **Create GitHub PR**                     | Copy the guide JSON and prepare a pull request that contributes the guide to a GitHub repository.                    |
+| **Create GitHub PR**                     | Prepare a contribution to Grafana’s public guide catalog.                                                            |
 | **Take tour**                            | Walk through the editor controls.                                                                                    |
 
 ## Create your first guide
@@ -260,23 +260,35 @@ Check [who can use the block editor](#who-can-use-the-block-editor). If you lack
 
 The badge measures how stable the selector is likely to be across Grafana versions. Yellow usually means the selector is too generic (matches several elements). Red typically means it depends on auto-generated CSS class names that are likely to change. Use **Pick element** again, or click **Show alternatives** in the form to see other candidates with their stability scores.
 
+### A guide step cannot find a field on self-managed Grafana
+
+Check whether the guide uses a Cloud-only feature and whether the field is available on your page with your permissions. For an internal guide, open the target page on your own instance and use **Pick element**, then **Test**, to confirm the match. You can also [record the steps](#record-interactive-steps) as you perform them. You can author and test these steps while your administrator sets up guide storage.
+
 ### Recording captured the wrong step
 
 Stop recording, edit or delete the unwanted step from the canvas, and start a new recording. Steps captured during recording are otherwise identical to manually created ones, so any post-recording cleanup happens in the same forms.
 
 ### Save and publish controls are missing
 
-These controls need guide storage, the Interactive learning App Platform backend. On Grafana Cloud, guide storage needs no setup, so reload the page and check that you're signed in with the Editor or Admin role. On self-managed Grafana, ask your administrator to turn on guide storage. Refer to [Set up guide storage](../administrators-reference/#set-up-guide-storage) for the Grafana version, plugin version, and feature toggles they need.
+If you see **Save** on a new guide, select it to save a draft. **Publish** becomes the primary button once the draft is saved and has no pending edits. Publishing shares this guide with your Grafana organization.
+
+If neither control appears, check guide storage, the Interactive learning App Platform backend. On Grafana Cloud, Grafana manages guide storage. If you can open the editor but see no save controls after a reload, contact Grafana Cloud Support.
+
+On self-managed Grafana 13.2.x or earlier, you need to upgrade Grafana to publish guides. On 13.3.0 or later, ask your administrator to check the plugin version, feature toggles, and backend health. Refer to [Set up guide storage](../administrators-reference/#set-up-guide-storage).
 
 Until guide storage is available, the editor saves your working copy in this browser. Use **More actions** > **Download JSON** to keep a separate copy. To bring it into another editor, use **More actions** > **Import**.
 
-If a save reports a permission error, you might not have permission to write guides. The Editor and Admin roles include it, but custom role-based access control can remove it. Ask your Grafana administrator to check your role. If a save reports another error, retry after connectivity is restored. A browser auto-save does not mean that the draft or published guide was updated in guide storage.
+If **Save** appears but reports a permission error, ask your Grafana administrator to check your guide-write access. For another error, keep a JSON copy and share the error message with your administrator. A browser auto-save does not mean that the draft or published guide was updated in guide storage.
 
 ### My guide doesn't appear in the Interactive learning sidebar after publishing
 
 Refresh the page. The Interactive learning sidebar reads the list of published custom guides on load.
 
 ## Share or move a guide
+
+To share an internal guide, select **Publish**. The published guide stays within the current Grafana organization on this instance.
+
+To contribute a guide for anyone to use, select **More actions** > **Create GitHub PR** and follow the [contribution instructions for grafana/interactive-tutorials](https://github.com/grafana/interactive-tutorials/blob/main/CONTRIBUTING.md). The pull request and its contents are public as soon as you submit it.
 
 To use a guide on another stack, or to move work between browsers when guide storage is unavailable, select **More actions** > **Download JSON**, then open the editor on the destination stack and select **More actions** > **Import**. Check selectors, data source names, and links in the destination Grafana before publishing.
 

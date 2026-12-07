@@ -20,7 +20,11 @@ Interactive learning, also called Pathfinder, displays documentation and guides 
 | Custom guides                  | Content your organization's authors save and publish.                                    | Requires guide storage and appropriate permissions.                                                                                    |
 | Grafana documentation          | Reference documentation and tutorials opened in the panel.                               | Requires access to the documentation site.                                                                                             |
 
-Bundled guides target Grafana Cloud or self-managed Grafana through the `targetPlatform` field in their manifest. Recommendations filter bundled guides on that target, and guides that target Grafana Cloud use Cloud UI elements.
+Grafana maintains the source for its public guide catalog in the [grafana/interactive-tutorials repository](https://github.com/grafana/interactive-tutorials). Community contributions are welcome.
+
+Recommendations use a bundled guide’s platform setting (`targetPlatform`), when present, to select guides for Grafana Cloud or self-managed Grafana. For example, the plugin includes separate versions of the first dashboard guide for these deployments. Opening a guide runs the steps its author recorded. A step that looks for a Cloud-only page or field can find a match only on an instance that provides it.
+
+You can [create interactive steps](../block-editor/#3-add-interactive-steps) for your own self-managed instance. Pick and test the controls in the Grafana interface your readers use. Guide storage lets you share the result with your organization.
 
 Turning off recommendations stops requests to the recommendation service, including public discovery in Explore. It does not turn off Interactive learning. Guides and documentation can still load from their own sources.
 
@@ -69,7 +73,7 @@ The [Terms and conditions](../terms-and-conditions/) page reproduces the recomme
 
 The block editor keeps a working copy in the browser. Saving a draft or publishing a guide writes to guide storage, the Interactive learning App Platform backend. The editor sends the save to the plugin's route in the Grafana API server, and the plugin writes it as an `InteractiveGuide` resource in the current Grafana organization, using the signed-in user's permissions. Saving needs permission to write guides, which the Editor role includes.
 
-Guide storage is available on Grafana Cloud without setup. Self-managed Grafana needs a recent Grafana, a plugin release that includes the App Platform migration, and three experimental feature toggles. Refer to [Set up guide storage](../administrators-reference/#set-up-guide-storage).
+Guide storage is available on Grafana Cloud without setup. On self-managed Grafana, an administrator must enable guide storage on a supported Grafana and plugin version. Refer to [Set up guide storage](../administrators-reference/#set-up-guide-storage).
 
 | Guide state        | Who can use it                                                                                                |
 | ------------------ | ------------------------------------------------------------------------------------------------------------- |

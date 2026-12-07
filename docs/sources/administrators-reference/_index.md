@@ -112,7 +112,7 @@ The two-tab controller is experimental and enabled by default. Admins can turn i
 
 Users with the Editor or Admin role can open **More options** > **Create guide** in the sidebar. Dev mode is not required.
 
-Saving and publishing guides uses guide storage, the Interactive learning App Platform backend. Guide storage keeps each guide as an `InteractiveGuide` resource in the current Grafana organization. The **Save** and **Publish** controls show when guide storage is available. Saving and publishing also need permission to write guides, which the Editor and Admin roles include. If custom role-based access control removes that permission, a save reports a permission error. If guide storage is unavailable, authors can still work in the browser and transfer guide JSON with **More actions** > **Download JSON** and **More actions** > **Import**. Published guides are available to users in the same Grafana organization; they are not automatically shared to other stacks.
+Saving and publishing guides uses guide storage, the Interactive learning App Platform backend. Guide storage keeps each guide as an `InteractiveGuide` resource in the current Grafana organization. The **Save** and **Publish** controls show when guide storage is available. Saving and publishing also need permission to write guides, which the Editor and Admin roles include. If a save reports a permission error, ask your administrator to check your guide-write access. If guide storage is unavailable, authors can still work in the browser and transfer guide JSON with **More actions** > **Download JSON** and **More actions** > **Import**. Published guides are available to users in the same Grafana organization; they are not automatically shared to other stacks.
 
 For draft, publishing, sharing, and import instructions, refer to the [Block editor guide](../block-editor/).
 
@@ -120,31 +120,31 @@ For draft, publishing, sharing, and import instructions, refer to the [Block edi
 
 Guide storage is available on Grafana Cloud and on self-managed Grafana, both open source and Enterprise.
 
-| Deployment                                        | What you need                                                                                                                                        |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Grafana Cloud                                     | Nothing. Grafana Cloud always runs the latest Grafana and Interactive learning plugin.                                                               |
-| Self-managed Grafana (open source and Enterprise) | Grafana 13.3.0 or later, Interactive learning plugin 3.2.0 or later (guide storage first shipped in 3.0.0), and the feature toggles described below. |
+| Deployment                                        | What you need                                                                                                        |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Grafana Cloud                                     | Grafana manages guide storage on stacks where Interactive learning is available. No administrator setup is required. |
+| Self-managed Grafana (open source and Enterprise) | Grafana 13.3.0 or later, Interactive learning plugin 3.2.0 or later, and the feature toggles below.                  |
 
-Plugin version 3.1.0 and later need Grafana 13.3.0 or later because of the App Platform migration. Grafana 13.3.0 is also the first Grafana release that has all three feature toggles.
+On Grafana 13.2.x and earlier, upgrade Grafana before enabling guide storage. Until then, authors can keep a browser copy and transfer guides as JSON.
 
-On self-managed Grafana, turn on these experimental feature toggles in the Grafana configuration file, then restart Grafana:
+On self-managed Grafana, add these three experimental toggles to your existing list of enabled toggles. In a Grafana configuration file, an installation with no other enabled toggles looks like this:
 
 ```ini
 [feature_toggles]
 enable = appplugins.loadAppManifest,appplugins.registerAPIServer,grafana.useRouterMiddleware
 ```
 
-For Docker and Kubernetes deployments, set the equivalent environment variable on the Grafana container instead, then restart the container. In a Helm chart, add it to the container's environment values (`env`). Grafana builds the name from the configuration section and key, so `[feature_toggles]` and `enable` become `GF_FEATURE_TOGGLES_ENABLE`:
+For Docker or Kubernetes, you can set the equivalent environment variable on the Grafana container. If you use the Grafana Helm chart, add it under `env`. Keep any toggles you already enable in this list.
 
 ```bash
 GF_FEATURE_TOGGLES_ENABLE=appplugins.loadAppManifest,appplugins.registerAPIServer,grafana.useRouterMiddleware
 ```
 
-All three toggles are experimental and off by default in Grafana. The plugin ships its own app manifest, so you don't need to provision any other resource.
+Restart Grafana after changing the configuration. On Kubernetes, roll out the updated Grafana pods. The three toggles are off by default in Grafana 13.3. The plugin ships its own app manifest and uses Grafana’s resource store.
 
 Without these toggles, guide storage is unavailable. Authors keep their browser working copy and can transfer guide JSON between instances.
 
-If **Save** and **Publish** don't appear in the block editor on self-managed Grafana, guide storage isn't on. Check the Grafana version, check that all three toggles are set, and check that you restarted Grafana after setting them.
+To verify setup, open the block editor as an Editor or Admin, save a draft, and load it from **More actions** > **Library**. If the editor shows no save controls, check the Grafana and plugin versions and the active toggle configuration. If the controls are still missing after a restart and page reload, check that the plugin’s App Platform backend is running and its health route responds.
 
 ## Kiosk mode
 
