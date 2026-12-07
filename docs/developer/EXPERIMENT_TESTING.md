@@ -6,12 +6,12 @@ Open Grafana with `?featureControl=true` (for example, append it to the current 
 
 ## Current experiments
 
-| Flag                                                | Variants                                        | What treatment does                                                                                                        |
-| --------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `pathfinder.cohort-auto-open-experiment`            | `excluded` / `control` / `treatment`            | Opens a configured guide only for users in its configured cohort.                                                          |
-| `pathfinder.auto-open-guide-experiment`             | `excluded` / `control` / `treatment`            | `treatment` opens Pathfinder with a configured guide on matched pages (up to three guides). `control` is unchanged.        |
-| `pathfinder.interactive-learning-banner-experiment` | `excluded` / `control` / `treatment`            | `treatment` shows a dismissible explanatory banner on the context page and above opened guides. `control` renders nothing. |
-| `pathfinder.help-button-nudge-experiment`           | `excluded` / `control` / `learn` / `learn_hint` | A sparkling Learn button beside Help, alone or with a dismissible learning hint; control is unchanged.                     |
+| Flag                                                | Variants                             | What treatment does                                                                                                        |
+| --------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `pathfinder.cohort-auto-open-experiment`            | `excluded` / `control` / `treatment` | Opens a configured guide only for users in its configured cohort.                                                          |
+| `pathfinder.auto-open-guide-experiment`             | `excluded` / `control` / `treatment` | `treatment` opens Pathfinder with a configured guide on matched pages (up to three guides). `control` is unchanged.        |
+| `pathfinder.interactive-learning-banner-experiment` | `excluded` / `control` / `treatment` | `treatment` shows a dismissible explanatory banner on the context page and above opened guides. `control` renders nothing. |
+| `pathfinder.help-button-nudge-experiment`           | `excluded` / `control` / `treatment` | `treatment` adds a sparkling Learn button beside Help with a dismissible learning hint. `control` is unchanged.            |
 
 See [`FEATURE_FLAGS.md`](./FEATURE_FLAGS.md) for the full flag shapes and variant tables.
 
@@ -21,11 +21,11 @@ A related pre-post change — **PLG Onboarding Flow Revamp** — auto-opens Path
 
 Use a signed-in Cloud QA stack with analytics and Pathfinder frontend telemetry enabled. Set
 `pathfinder.help-button-nudge-experiment` through feature control to `{ "variant": "control" }`,
-`{ "variant": "learn" }`, `{ "variant": "learn_hint" }`, or `{ "variant": "excluded" }`, then reload with the sidebar closed.
+`{ "variant": "treatment" }`, or `{ "variant": "excluded" }`, then reload with the sidebar closed.
 On older Grafana hosts without local feature-control support, use a remote QA targeting rule.
 
-For a quick visual check without remote assignment, open `?featureControl=true&pathfinderHelpPreview=learn`
-(or `control` / `learn_hint`). Preview mode forces the variant through the SDK's development override,
+For a quick visual check without remote assignment, open `?featureControl=true&pathfinderHelpPreview=treatment`
+(or `control`). Preview mode forces the variant through the SDK's development override,
 sends no exposure or outcome telemetry, keeps dismissals in memory only, and shows a floating picker
 to switch variants and reset. It does not verify assignment or attribution; use the flag override for that.
 On a local development build, first run `localStorage.setItem('pathfinder.faro.local', 'true')` and reload:
@@ -50,14 +50,14 @@ Object.keys(sessionStorage)
   .forEach((key) => sessionStorage.removeItem(key));
 ```
 
-In all three active arms, verify exactly one `experiment_viewed` for the SDK session/assignment and a
+In both active arms, verify exactly one `experiment_viewed` for the SDK session/assignment and a
 `pathfinder_help_button_clicked_toolbar` outcome with the same exposure ID after the first toolbar
 click, with `toolbar_target` set to `help` or `learn`. Control must have no Learn button and the
-original Help styles. In `learn` and `learn_hint`, the Learn button must sit directly before Help,
+original Help styles. In `treatment`, the Learn button must sit directly before Help,
 open interactive learning, take keyboard focus, and sparkle until the first toolbar click or any
 other route opens Pathfinder; afterwards the button stays, without sparkle, through panel open,
 close, route changes, and a tab reload. Check light/dark themes, reduced motion (static sparkles),
-and a mid-width desktop window for top-bar crowding. In `learn_hint`, the hint must point at Learn
+and a mid-width desktop window for top-bar crowding. The hint must point at Learn
 and disappear on a toolbar click or another opening route. Close, and Escape with focus on the hint
 or Learn, must dismiss only the hint, preserving subsequent click attribution; dismissal survives a
 tab reload. Mobile dropdowns, hidden buttons, excluded/malformed/missing flags, analytics-disabled

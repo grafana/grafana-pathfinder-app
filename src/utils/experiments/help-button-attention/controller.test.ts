@@ -1,7 +1,7 @@
 import type { Experiment, ExperimentState } from '@grafana-experiments/sdk';
 import { findHelpButton, observeHelpButton, type LearnButton } from './controller';
 
-type Variant = 'control' | 'learn' | 'learn_hint';
+type Variant = 'control' | 'treatment';
 
 const active = (variant: Variant): ExperimentState => ({
   status: 'active',
@@ -53,7 +53,7 @@ async function frame() {
 const learnButton = () => document.querySelector<HTMLButtonElement>('[data-testid="learn"]');
 
 let stop: () => void;
-function setup(variant: Variant = 'learn', { enrolled = false, attentionDismissed = false } = {}) {
+function setup(variant: Variant = 'treatment', { enrolled = false, attentionDismissed = false } = {}) {
   let state: ExperimentState = { status: 'inactive' };
   let open = false;
   let openListener = () => {};
@@ -157,7 +157,7 @@ it('tracks one Help click in control without adding a Learn button or changing t
   expect(runtime.flags.attentionDismissed).toBe(true);
 });
 
-it.each(['learn', 'learn_hint'] as const)(
+it.each(['treatment'] as const)(
   'adds a sparkling Learn button before Help in %s that stays after it is used',
   async (variant) => {
     const help = addButton();
@@ -188,7 +188,7 @@ it.each(['learn', 'learn_hint'] as const)(
 
 it('attributes a first Help click in a treatment arm and keeps the Learn button', async () => {
   const help = addButton();
-  const runtime = setup('learn');
+  const runtime = setup('treatment');
   await frame();
   await frame();
   help.click();
@@ -249,7 +249,7 @@ it('ends the sparkle when another route opens Pathfinder and never reports a too
 
 it('restores the Learn button without sparkle for a tab that already used it', async () => {
   const help = addButton('true');
-  const runtime = setup('learn', { enrolled: true, attentionDismissed: true });
+  const runtime = setup('treatment', { enrolled: true, attentionDismissed: true });
   await frame();
   await frame();
   expect(runtime.activate).toHaveBeenCalledTimes(1);
@@ -278,7 +278,7 @@ it('handles delayed toolbar mounting and replacement without reactivating', asyn
 
 it('does not abort reactivation for an enrolled user with learning open', async () => {
   addButton();
-  const runtime = setup('learn', { enrolled: true, attentionDismissed: true });
+  const runtime = setup('treatment', { enrolled: true, attentionDismissed: true });
   runtime.activate.mockImplementation(() => new Promise(() => {}));
   runtime.setOpen(true);
   await frame();
@@ -301,7 +301,7 @@ it('aborts activation when the target disappears', async () => {
 
 it('anchors the hint on Learn, dismisses just the hint, and still attributes a later click', async () => {
   addButton();
-  const runtime = setup('learn_hint');
+  const runtime = setup('treatment');
   await frame();
   await frame();
   expect(runtime.showTooltip).toHaveBeenCalledTimes(1);
@@ -318,7 +318,7 @@ it('anchors the hint on Learn, dismisses just the hint, and still attributes a l
 
 it('expires the hint without reporting a dismissal and keeps the sparkle', async () => {
   addButton();
-  const runtime = setup('learn_hint');
+  const runtime = setup('treatment');
   await frame();
   await frame();
   runtime.showTooltip.mock.calls[0]![2]();
@@ -332,7 +332,7 @@ it('expires the hint without reporting a dismissal and keeps the sparkle', async
 
 it('removes the hint immediately when another route opens Pathfinder', async () => {
   addButton();
-  const runtime = setup('learn_hint');
+  const runtime = setup('treatment');
   await frame();
   await frame();
   runtime.setOpen(true);
@@ -342,7 +342,7 @@ it('removes the hint immediately when another route opens Pathfinder', async () 
 
 it('marks Learn as toggled while Help reports the panel open', async () => {
   const help = addButton();
-  setup('learn');
+  setup('treatment');
   await frame();
   await frame();
   expect(learnButton()?.getAttribute('aria-expanded')).toBe('false');

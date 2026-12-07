@@ -123,14 +123,14 @@ afterEach(async () => {
 it("matches Grafana's translated Help label in non-English locales", async () => {
   mockCoreHelpLabel = 'Hilfe';
   button.setAttribute('aria-label', 'Hilfe');
-  await flag({ variant: 'learn' });
+  await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
   await settle();
-  expect(reportExperimentView).toHaveBeenCalledWith(HELP_BUTTON_EXPERIMENT_ID, 'closed-help-toolbar', 'learn');
+  expect(reportExperimentView).toHaveBeenCalledWith(HELP_BUTTON_EXPERIMENT_ID, 'closed-help-toolbar', 'treatment');
   expect(learn()?.nextElementSibling).toBe(button);
 });
 
-it.each(['control', 'learn', 'learn_hint'])(
+it.each(['control', 'treatment'])(
   'uses the real SDK for one %s exposure and attributed Help click',
   async (variant) => {
     await flag({ variant });
@@ -181,8 +181,8 @@ it.each([{ variant: 'excluded' }, { variant: 'unknown' }, {}, null, false])(
 );
 
 it.each([
-  ['?featureControl=true&pathfinderHelpPreview=learn_hint', true],
-  ['?pathfinderHelpPreview=learn_hint', false],
+  ['?featureControl=true&pathfinderHelpPreview=treatment', true],
+  ['?pathfinderHelpPreview=treatment', false],
 ])('previews a forced variant without telemetry only under feature control (%s)', async (search, previewed) => {
   window.history.replaceState(null, '', `/${search}`);
   await flag({ variant: 'excluded' });
@@ -206,7 +206,7 @@ it('does not turn a missing flag into control', async () => {
 });
 
 it('reuses the SDK exposure after remount without another impression', async () => {
-  await flag({ variant: 'learn' });
+  await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
   await settle();
   stop();
@@ -217,7 +217,7 @@ it('reuses the SDK exposure after remount without another impression', async () 
 });
 
 it('opens interactive learning from Learn, attributes it, and keeps the button for the tab', async () => {
-  await flag({ variant: 'learn' });
+  await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
   await settle();
   learn()!.click();
@@ -225,7 +225,7 @@ it('opens interactive learning from Learn, attributes it, and keeps the button f
   expect(sidebarState.openSidebar).toHaveBeenCalledWith('Interactive learning');
   expect(reportAppInteraction).toHaveBeenCalledWith(
     UserInteraction.HelpButtonClickedToolbar,
-    expect.objectContaining({ experiment_help_button_nudge: 'learn', toolbar_target: 'learn' }),
+    expect.objectContaining({ experiment_help_button_nudge: 'treatment', toolbar_target: 'learn' }),
     { mirrorToFaro: false }
   );
   expect(learn()?.dataset.attention).toBe('false');
@@ -249,7 +249,7 @@ it('opens interactive learning from Learn, attributes it, and keeps the button f
 });
 
 it.each(['analytics', 'anonymous'])('does not enroll when disabled by %s', async (reason) => {
-  await flag({ variant: 'learn' });
+  await flag({ variant: 'treatment' });
   if (reason === 'analytics') {
     config.analytics.enabled = false;
   } else {
@@ -263,7 +263,7 @@ it.each(['analytics', 'anonymous'])('does not enroll when disabled by %s', async
 });
 
 it('keeps tooltip dismissal separate from a click and preserves its assignment', async () => {
-  await flag({ variant: 'learn_hint' });
+  await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
   await settle();
   const close = document.querySelector<HTMLButtonElement>('[aria-label="Dismiss learning hint"]')!;
@@ -272,7 +272,7 @@ it('keeps tooltip dismissal separate from a click and preserves its assignment',
   expect(document.querySelector('[data-testid="help-button-learning-hint"]')).toBeNull();
   expect(reportAppInteraction).toHaveBeenLastCalledWith(
     UserInteraction.HelpButtonDismissedHint,
-    expect.objectContaining({ experiment_help_button_nudge: 'learn_hint' }),
+    expect.objectContaining({ experiment_help_button_nudge: 'treatment' }),
     { mirrorToFaro: false }
   );
   stop();
@@ -282,7 +282,7 @@ it('keeps tooltip dismissal separate from a click and preserves its assignment',
   button.click();
   expect(reportAppInteraction).toHaveBeenLastCalledWith(
     UserInteraction.HelpButtonClickedToolbar,
-    expect.objectContaining({ experiment_help_button_nudge: 'learn_hint' }),
+    expect.objectContaining({ experiment_help_button_nudge: 'treatment' }),
     { mirrorToFaro: false }
   );
   expect(reportExperimentView).toHaveBeenCalledTimes(1);
@@ -290,7 +290,7 @@ it('keeps tooltip dismissal separate from a click and preserves its assignment',
 
 it('does not load translations for a dismissed, unenrolled user', async () => {
   sessionStorage.setItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42`, 'true');
-  await flag({ variant: 'learn_hint' });
+  await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
   await settle();
   expect(loadTranslatedModule).not.toHaveBeenCalled();
@@ -307,7 +307,7 @@ it('does not render delayed translated UI after stopping', async () => {
     await ready;
     return load();
   });
-  await flag({ variant: 'learn_hint' });
+  await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
   await settle();
   expect(loadTranslatedModule).toHaveBeenCalledTimes(1);
@@ -320,7 +320,7 @@ it('does not render delayed translated UI after stopping', async () => {
 
 it('keeps native Help usable when translation loading fails', async () => {
   jest.mocked(loadTranslatedModule).mockRejectedValueOnce(new Error('chunk unavailable'));
-  await flag({ variant: 'learn_hint' });
+  await flag({ variant: 'treatment' });
   const nativeClick = jest.fn();
   button.addEventListener('click', nativeClick);
   stop = await startHelpButtonExperiment();
@@ -331,7 +331,7 @@ it('keeps native Help usable when translation loading fails', async () => {
 });
 
 it.each([
-  ['learn_hint', 1],
+  ['treatment', 1],
   ['excluded', 0],
 ])('reports a %s tab skipped for its small screen once, without an exposure', async (variant, calls) => {
   const width = window.innerWidth;

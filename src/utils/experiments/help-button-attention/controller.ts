@@ -180,7 +180,7 @@ export function observeHelpButton(options: Options): () => void {
       const attention = !options.isAttentionDismissed();
       learn.setAttention(attention);
       learn.setActive(button.getAttribute('aria-expanded') === 'true');
-      if (state.variant === 'learn_hint' && attention && !options.isTooltipDismissed() && !removeTooltip) {
+      if (attention && !options.isTooltipDismissed() && !removeTooltip) {
         removeTooltip = options.showTooltip(
           learn.element,
           () => {

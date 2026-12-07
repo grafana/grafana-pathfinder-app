@@ -19,7 +19,7 @@ import { showLearnButton } from './learn-button';
 import { showHelpButtonTooltip } from './tooltip';
 import { getHelpPreviewVariant, showHelpPreviewControls } from './preview';
 
-export const HELP_BUTTON_VARIANTS = ['control', 'learn', 'learn_hint'] as const;
+export const HELP_BUTTON_VARIANTS = ['control', 'treatment'] as const;
 
 export function isHelpButtonExperimentConfig(value: unknown): value is ExperimentConfig {
   return (

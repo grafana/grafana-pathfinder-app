@@ -252,7 +252,7 @@ test('places the Learn experiment beside toolbar Help despite page help icons', 
   await page.route(/https:\/\/faro-collector-[^/]+\/collect\//, (route) =>
     route.fulfill({ status: 202, headers: { 'Access-Control-Allow-Origin': '*' } })
   );
-  await page.goto('/dashboards?featureControl=true&pathfinderHelpPreview=learn');
+  await page.goto('/dashboards?featureControl=true&pathfinderHelpPreview=treatment');
   const toolbar = page.getByTestId('data-testid Nav toolbar');
   const help = toolbar.getByRole('button', { name: 'Help', exact: true });
   await expect(help).toBeVisible();
