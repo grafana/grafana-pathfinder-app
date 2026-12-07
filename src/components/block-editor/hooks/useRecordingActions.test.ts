@@ -1,4 +1,5 @@
 import { renderHook, act } from '@testing-library/react';
+import { RECORDING_REVIEW_STORAGE_KEY } from '../constants';
 import { useRecordingState } from './useRecordingState';
 import { useRecordingActions, type RecordingActionsDependencies } from './useRecordingActions';
 
@@ -377,6 +378,57 @@ describe('useRecordingActions', () => {
 
       const added = (deps.editor.addBlockToSection as jest.Mock).mock.calls.map(([block]) => block.content);
       expect(added).toEqual(['Open', 'Also weak']);
+    });
+
+    describe('when the editor reloads during the review', () => {
+      beforeEach(() => {
+        localStorage.removeItem(RECORDING_REVIEW_STORAGE_KEY);
+      });
+
+      it('keeps the held steps in storage until the last flagged step is decided', () => {
+        const { hook } = stopWith([solid('Open'), weak('First weak'), weak('Second weak')]);
+        expect(localStorage.getItem(RECORDING_REVIEW_STORAGE_KEY)).not.toBeNull();
+
+        act(() => hook.result.current.keepPoorStep());
+        expect(localStorage.getItem(RECORDING_REVIEW_STORAGE_KEY)).not.toBeNull();
+
+        act(() => hook.result.current.dropPoorStep());
+        expect(localStorage.getItem(RECORDING_REVIEW_STORAGE_KEY)).toBeNull();
+      });
+
+      it('offers the same review again and still adds every kept step', () => {
+        const { hook } = stopWith([solid('Open'), weak('First weak'), weak('Second weak')]);
+        act(() => hook.result.current.dropPoorStep());
+        hook.unmount();
+
+        const reloadedDeps = createMockDeps();
+        const reloaded = renderHook(() => useRecordingActions(reloadedDeps));
+        expect(reloaded.result.current.poorStepReview).toEqual({
+          step: expect.objectContaining({ description: 'Second weak' }),
+          position: 2,
+          total: 2,
+        });
+
+        act(() => reloaded.result.current.keepPoorStep());
+
+        const added = (reloadedDeps.editor.addBlockToSection as jest.Mock).mock.calls.map(([block, id]) => [
+          block.content,
+          id,
+        ]);
+        expect(added).toEqual([
+          ['Open', 'section-1'],
+          ['Second weak', 'section-1'],
+        ]);
+        expect(localStorage.getItem(RECORDING_REVIEW_STORAGE_KEY)).toBeNull();
+      });
+
+      it('ignores stored review data it cannot read', () => {
+        localStorage.setItem(RECORDING_REVIEW_STORAGE_KEY, '{"steps":"not a list"}');
+
+        const { result } = renderHook(() => useRecordingActions(createMockDeps()));
+
+        expect(result.current.poorStepReview).toBeNull();
+      });
     });
 
     it('reviews steps recorded into a conditional branch the same way', () => {

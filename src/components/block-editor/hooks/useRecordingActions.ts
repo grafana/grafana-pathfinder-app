@@ -12,6 +12,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { JsonBlock } from '../types';
+import { RECORDING_REVIEW_STORAGE_KEY } from '../constants';
+import { logger } from '../../../lib/logging';
 import type { RecordedStep } from '../../../utils/devtools';
 import type { RecordingState } from './useRecordingState';
 import {
@@ -31,6 +33,34 @@ interface PoorStepReview {
   poor: number[];
   position: number;
   dropped: number[];
+}
+
+function isNumberList(value: unknown): value is number[] {
+  return Array.isArray(value) && value.every((item) => Number.isInteger(item));
+}
+
+// The held steps are kept in storage until the last decision, so a reload does not lose them.
+function readStoredReview(): PoorStepReview | null {
+  try {
+    const stored = localStorage.getItem(RECORDING_REVIEW_STORAGE_KEY);
+    if (!stored) {
+      return null;
+    }
+    const review = JSON.parse(stored) as Partial<PoorStepReview>;
+    if (
+      review.target &&
+      Array.isArray(review.steps) &&
+      isNumberList(review.poor) &&
+      isNumberList(review.dropped) &&
+      Number.isInteger(review.position) &&
+      review.poor[review.position!] !== undefined
+    ) {
+      return review as PoorStepReview;
+    }
+  } catch (error) {
+    logger.error('Failed to read the held recording steps from localStorage', { error });
+  }
+  return null;
 }
 
 /**
@@ -122,7 +152,19 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
     };
   }, []);
 
-  const [poorStepReview, setPoorStepReview] = useState<PoorStepReview | null>(null);
+  const [poorStepReview, setPoorStepReview] = useState<PoorStepReview | null>(readStoredReview);
+
+  useEffect(() => {
+    try {
+      if (poorStepReview) {
+        localStorage.setItem(RECORDING_REVIEW_STORAGE_KEY, JSON.stringify(poorStepReview));
+      } else {
+        localStorage.removeItem(RECORDING_REVIEW_STORAGE_KEY);
+      }
+    } catch (error) {
+      logger.error('Failed to save the held recording steps to localStorage', { error });
+    }
+  }, [poorStepReview]);
 
   const addRecordedSteps = useCallback(
     (target: RecordingTarget, steps: RecordedStep[]) => {
