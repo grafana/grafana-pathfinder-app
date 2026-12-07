@@ -319,4 +319,76 @@ describe('useRecordingActions', () => {
       expect(deps.editor.addBlockToConditionalBranch).toHaveBeenCalledWith('cond-1', 'whenTrue', expect.any(Object));
     });
   });
+
+  describe('poor selector review', () => {
+    const weak = (description: string) => ({ action: 'button', selector: 'button:nth-of-type(3)', description });
+    const solid = (description: string) => ({ action: 'button', selector: '[data-testid="submit"]', description });
+
+    const stopWith = (steps: Array<ReturnType<typeof weak>>) => {
+      const deps = createMockDeps({ recordingIntoSection: 'section-1' });
+      deps.actionRecorder.recordedSteps = steps;
+      const hook = renderHook(() => useRecordingActions(deps));
+      act(() => {
+        hook.result.current.stopRecording();
+      });
+      return { deps, hook };
+    };
+
+    it('adds the blocks straight away when no selector is poor', () => {
+      const { deps, hook } = stopWith([solid('Submit')]);
+
+      expect(deps.editor.addBlockToSection).toHaveBeenCalledTimes(1);
+      expect(hook.result.current.poorStepReview).toBeNull();
+    });
+
+    it('holds every step back until each flagged step has been decided', () => {
+      const { deps, hook } = stopWith([solid('Open'), weak('First weak'), weak('Second weak')]);
+
+      expect(deps.editor.addBlockToSection).not.toHaveBeenCalled();
+      expect(deps.onClear).toHaveBeenCalled();
+      expect(hook.result.current.poorStepReview).toEqual({
+        step: expect.objectContaining({ description: 'First weak' }),
+        position: 1,
+        total: 2,
+      });
+
+      act(() => hook.result.current.keepPoorStep());
+      expect(hook.result.current.poorStepReview).toEqual(
+        expect.objectContaining({ step: expect.objectContaining({ description: 'Second weak' }), position: 2 })
+      );
+      expect(deps.editor.addBlockToSection).not.toHaveBeenCalled();
+    });
+
+    it('keeps a flagged step the author keeps', () => {
+      const { deps, hook } = stopWith([solid('Open'), weak('Weak')]);
+
+      act(() => hook.result.current.keepPoorStep());
+
+      const added = (deps.editor.addBlockToSection as jest.Mock).mock.calls.map(([block]) => block.content);
+      expect(added).toEqual(['Open', 'Weak']);
+      expect(hook.result.current.poorStepReview).toBeNull();
+    });
+
+    it('leaves out a flagged step the author drops and keeps the rest', () => {
+      const { deps, hook } = stopWith([solid('Open'), weak('Weak'), weak('Also weak')]);
+
+      act(() => hook.result.current.dropPoorStep());
+      act(() => hook.result.current.keepPoorStep());
+
+      const added = (deps.editor.addBlockToSection as jest.Mock).mock.calls.map(([block]) => block.content);
+      expect(added).toEqual(['Open', 'Also weak']);
+    });
+
+    it('reviews steps recorded into a conditional branch the same way', () => {
+      const deps = createMockDeps({ recordingIntoConditionalBranch: { conditionalId: 'cond-1', branch: 'whenFalse' } });
+      deps.actionRecorder.recordedSteps = [weak('Weak')];
+      const { result } = renderHook(() => useRecordingActions(deps));
+
+      act(() => result.current.stopRecording());
+      expect(deps.editor.addBlockToConditionalBranch).not.toHaveBeenCalled();
+      act(() => result.current.keepPoorStep());
+
+      expect(deps.editor.addBlockToConditionalBranch).toHaveBeenCalledWith('cond-1', 'whenFalse', expect.any(Object));
+    });
+  });
 });
