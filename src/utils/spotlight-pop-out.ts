@@ -17,6 +17,7 @@ export interface SpotlightPopOut {
 const REFRESH_MS = 15 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 5000;
 const MAX_POP_OUTS = 500;
+const MOUNT_TIMEOUT_MS = 10_000;
 
 const isPath = (value: unknown): value is string =>
   typeof value === 'string' && value.startsWith('/') && value.length <= 2048;
@@ -66,6 +67,25 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
   let fetchedAt: number | undefined;
   let loading = false;
   let cancelOpen = () => {};
+  let cancelMountWait = () => {};
+
+  // Seen means the sidebar mounted: an open that never appears must stay eligible.
+  const markSeenOnMount = (popOut: SpotlightPopOut) => {
+    cancelMountWait();
+    const onMounted = () => {
+      cancelMountWait();
+      if (!stopped && findSpotlightPopOut(popOuts, getCurrentPath())?.id === popOut.id) {
+        markSpotlightPopOutSeen(hostname, popOut.id, popOut.version);
+      }
+    };
+    const timer = setTimeout(() => cancelMountWait(), MOUNT_TIMEOUT_MS);
+    cancelMountWait = () => {
+      clearTimeout(timer);
+      window.removeEventListener('pathfinder-sidebar-mounted', onMounted);
+      cancelMountWait = () => {};
+    };
+    window.addEventListener('pathfinder-sidebar-mounted', onMounted);
+  };
 
   const onPopOutPage = (popOut: SpotlightPopOut) =>
     !stopped && findSpotlightPopOut(popOuts, getCurrentPath())?.id === popOut.id && canPopOutSidebar();
@@ -98,7 +118,7 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
       if (!onPopOutPage(popOut)) {
         return false;
       }
-      markSpotlightPopOutSeen(hostname, popOut.id, popOut.version);
+      markSeenOnMount(popOut);
       requestSpotlightHubFocus();
       sidebarState.setPendingOpenSource('spotlight_pop_out', 'auto_open');
       return true;
@@ -119,6 +139,7 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
   return () => {
     stopped = true;
     cancelOpen();
+    cancelMountWait();
     unlisten();
     document.removeEventListener('visibilitychange', check);
   };

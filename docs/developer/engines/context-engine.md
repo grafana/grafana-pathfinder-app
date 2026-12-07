@@ -216,7 +216,7 @@ On a matching page it opens the sidebar on the recommendations hub when all of t
 - **Everyone:** increase `popOutVersion` in the team file. It takes effect after CDN publication and the next recommender reload.
 - **One browser (QA):** run `__pathfinderExperiment.clearSpotlightPopOutMarkers()` and reload.
 
-The marker is written when the sidebar is actually opened, so a visit where it could not pop out (already open, kiosk, hidden tab) does not use it up. If an auto-open guide experiment opens the sidebar on the same visit, the pop-out waits for a later visit.
+The marker is written only once the sidebar reports that it mounted (the `pathfinder-sidebar-mounted` event, within 10 seconds, still on the spotlight's page). A visit where it could not pop out (already open, kiosk, hidden tab) or where the open failed does not use it up, and the next navigation tries again. If an auto-open guide experiment opens the sidebar on the same visit, the pop-out waits for a later visit.
 
 ## Completion history in recommend requests
 

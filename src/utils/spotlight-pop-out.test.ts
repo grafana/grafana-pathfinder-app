@@ -60,6 +60,7 @@ const settle = async () => {
 
 // Runs the deferred open the way the real timer would and reports whether it opened.
 const runOpen = (call = 0): boolean => mockAttemptAutoOpen.mock.calls[call]![1]();
+const mountSidebar = () => window.dispatchEvent(new CustomEvent('pathfinder-sidebar-mounted'));
 
 let stop = () => {};
 
@@ -135,9 +136,51 @@ describe('startSpotlightPopOut', () => {
     expect(localStorage.getItem(markerKey)).toBeNull();
 
     expect(runOpen()).toBe(true);
-    expect(localStorage.getItem(markerKey)).toBe('1');
+    expect(localStorage.getItem(markerKey)).toBeNull();
     expect(mockSetPendingOpenSource).toHaveBeenCalledWith('spotlight_pop_out', 'auto_open');
     expect(consumeSpotlightHubFocus()).toBe(true);
+
+    mountSidebar();
+    expect(localStorage.getItem(markerKey)).toBe('1');
+  });
+
+  it('stays eligible when the sidebar never mounts', async () => {
+    jest.useFakeTimers();
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+
+    expect(runOpen()).toBe(true);
+    jest.advanceTimersByTime(10_001);
+    mountSidebar();
+    expect(localStorage.getItem(markerKey)).toBeNull();
+
+    mockLocationChanged();
+    expect(mockAttemptAutoOpen).toHaveBeenCalledTimes(2);
+    expect(runOpen(1)).toBe(true);
+    mountSidebar();
+    expect(localStorage.getItem(markerKey)).toBe('1');
+  });
+
+  it('does not record a mount that happens on another page', async () => {
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+
+    expect(runOpen()).toBe(true);
+    mockPath = '/explore';
+    mountSidebar();
+
+    expect(localStorage.getItem(markerKey)).toBeNull();
+  });
+
+  it('ignores a mount after it is stopped', async () => {
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+
+    expect(runOpen()).toBe(true);
+    stop();
+    mountSidebar();
+
+    expect(localStorage.getItem(markerKey)).toBeNull();
   });
 
   it('pops out on an additional path under the same marker', async () => {
@@ -146,6 +189,7 @@ describe('startSpotlightPopOut', () => {
     await settle();
 
     expect(runOpen()).toBe(true);
+    mountSidebar();
     expect(localStorage.getItem(markerKey)).toBe('1');
   });
 
@@ -164,6 +208,7 @@ describe('startSpotlightPopOut', () => {
     await settle();
 
     expect(runOpen()).toBe(true);
+    mountSidebar();
     expect(localStorage.getItem(markerKey)).toBe('2');
   });
 
