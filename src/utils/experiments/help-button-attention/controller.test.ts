@@ -1,7 +1,7 @@
 import type { Experiment, ExperimentState } from '@grafana-experiments/sdk';
 import { findHelpButton, observeHelpButton, type LearnButton } from './controller';
 
-type Variant = 'control' | 'learn' | 'learn_hint';
+type Variant = 'control' | 'treatment';
 
 const active = (variant: Variant): ExperimentState => ({
   status: 'active',
@@ -53,7 +53,7 @@ async function frame() {
 const learnButton = () => document.querySelector<HTMLButtonElement>('[data-testid="learn"]');
 
 let stop: () => void;
-function setup(variant: Variant = 'learn', { enrolled = false, attentionDismissed = false } = {}) {
+function setup(variant: Variant = 'treatment', { enrolled = false, attentionDismissed = false } = {}) {
   let state: ExperimentState = { status: 'inactive' };
   let open = false;
   let openListener = () => {};
@@ -66,7 +66,10 @@ function setup(variant: Variant = 'learn', { enrolled = false, attentionDismisse
   const reportClick = jest.fn();
   const openLearning = jest.fn();
   const removeTooltip = jest.fn();
-  const showTooltip = jest.fn((_anchor: HTMLButtonElement, _dismiss: () => void) => removeTooltip);
+  const showTooltip = jest.fn((_anchor: HTMLButtonElement, _dismiss: () => void, _expire: () => void) => removeTooltip);
+  const expireTooltip = jest.fn(() => {
+    flags.tooltipDismissed = true;
+  });
   const dismissTooltip = jest.fn(() => {
     flags.tooltipDismissed = true;
   });
@@ -79,6 +82,9 @@ function setup(variant: Variant = 'learn', { enrolled = false, attentionDismisse
       element,
       setAttention: (attention) => {
         element.dataset.attention = String(attention);
+      },
+      setActive: (active) => {
+        element.setAttribute('aria-expanded', String(active));
       },
       remove: () => element.remove(),
     };
@@ -105,6 +111,7 @@ function setup(variant: Variant = 'learn', { enrolled = false, attentionDismisse
     showTooltip,
     isTooltipDismissed: () => flags.tooltipDismissed,
     dismissTooltip,
+    expireTooltip,
   });
   return {
     flags,
@@ -115,6 +122,7 @@ function setup(variant: Variant = 'learn', { enrolled = false, attentionDismisse
     showTooltip,
     removeTooltip,
     dismissTooltip,
+    expireTooltip,
     setOpen: (next: boolean) => {
       open = next;
       openListener();
@@ -149,7 +157,7 @@ it('tracks one Help click in control without adding a Learn button or changing t
   expect(runtime.flags.attentionDismissed).toBe(true);
 });
 
-it.each(['learn', 'learn_hint'] as const)(
+it.each(['treatment'] as const)(
   'adds a sparkling Learn button before Help in %s that stays after it is used',
   async (variant) => {
     const help = addButton();
@@ -180,7 +188,7 @@ it.each(['learn', 'learn_hint'] as const)(
 
 it('attributes a first Help click in a treatment arm and keeps the Learn button', async () => {
   const help = addButton();
-  const runtime = setup('learn');
+  const runtime = setup('treatment');
   await frame();
   await frame();
   help.click();
@@ -241,7 +249,7 @@ it('ends the sparkle when another route opens Pathfinder and never reports a too
 
 it('restores the Learn button without sparkle for a tab that already used it', async () => {
   const help = addButton('true');
-  const runtime = setup('learn', { enrolled: true, attentionDismissed: true });
+  const runtime = setup('treatment', { enrolled: true, attentionDismissed: true });
   await frame();
   await frame();
   expect(runtime.activate).toHaveBeenCalledTimes(1);
@@ -270,7 +278,7 @@ it('handles delayed toolbar mounting and replacement without reactivating', asyn
 
 it('does not abort reactivation for an enrolled user with learning open', async () => {
   addButton();
-  const runtime = setup('learn', { enrolled: true, attentionDismissed: true });
+  const runtime = setup('treatment', { enrolled: true, attentionDismissed: true });
   runtime.activate.mockImplementation(() => new Promise(() => {}));
   runtime.setOpen(true);
   await frame();
@@ -293,7 +301,7 @@ it('aborts activation when the target disappears', async () => {
 
 it('anchors the hint on Learn, dismisses just the hint, and still attributes a later click', async () => {
   addButton();
-  const runtime = setup('learn_hint');
+  const runtime = setup('treatment');
   await frame();
   await frame();
   expect(runtime.showTooltip).toHaveBeenCalledTimes(1);
@@ -308,14 +316,44 @@ it('anchors the hint on Learn, dismisses just the hint, and still attributes a l
   expect(runtime.reportClick).toHaveBeenCalledWith('learn');
 });
 
+it('expires the hint without reporting a dismissal and keeps the sparkle', async () => {
+  addButton();
+  const runtime = setup('treatment');
+  await frame();
+  await frame();
+  runtime.showTooltip.mock.calls[0]![2]();
+  await frame();
+  expect(runtime.removeTooltip).toHaveBeenCalledTimes(1);
+  expect(runtime.expireTooltip).toHaveBeenCalledTimes(1);
+  expect(runtime.dismissTooltip).not.toHaveBeenCalled();
+  expect(runtime.showTooltip).toHaveBeenCalledTimes(1);
+  expect(learnButton()?.dataset.attention).toBe('true');
+});
+
 it('removes the hint immediately when another route opens Pathfinder', async () => {
   addButton();
-  const runtime = setup('learn_hint');
+  const runtime = setup('treatment');
   await frame();
   await frame();
   runtime.setOpen(true);
   expect(runtime.removeTooltip).toHaveBeenCalledTimes(1);
   expect(runtime.reportClick).not.toHaveBeenCalled();
+});
+
+it('marks Learn as toggled while Help reports the panel open', async () => {
+  const help = addButton();
+  setup('treatment');
+  await frame();
+  await frame();
+  expect(learnButton()?.getAttribute('aria-expanded')).toBe('false');
+  help.setAttribute('aria-expanded', 'true');
+  await frame();
+  await frame();
+  expect(learnButton()?.getAttribute('aria-expanded')).toBe('true');
+  help.setAttribute('aria-expanded', 'false');
+  await frame();
+  await frame();
+  expect(learnButton()?.getAttribute('aria-expanded')).toBe('false');
 });
 
 it('removes the Learn button on stop', async () => {
@@ -340,4 +378,17 @@ it('finds localized toolbar Help despite matching page and form icons', () => {
   const formHelp = addButton('false', 'Hilfe');
   document.body.append(pageHelp, formHelp);
   expect(findHelpButton()).toBe(help);
+});
+
+it('ignores the small-screen Help dropdown, whose trigger also carries aria-expanded', () => {
+  const help = addButton();
+  expect(findHelpButton('Help', true, 544)).toBe(help);
+  const width = window.innerWidth;
+  try {
+    window.innerWidth = 375;
+    expect(findHelpButton('Help', true, 544)).toBeUndefined();
+    expect(findHelpButton('Help', false, 544)).toBeUndefined();
+  } finally {
+    window.innerWidth = width;
+  }
 });

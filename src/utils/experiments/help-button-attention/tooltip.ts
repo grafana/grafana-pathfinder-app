@@ -1,11 +1,16 @@
 import { css, keyframes } from '@emotion/css';
 import { colorManipulator, type GrafanaTheme2 } from '@grafana/data';
 
+import { LIGHTBULB_PATH } from './learn-button';
+
+const EXPIRE_AFTER_MS = 10_000;
+
 export function showHelpButtonTooltip(
   anchor: HTMLButtonElement,
   theme: GrafanaTheme2,
   labels: { message: string; dismiss: string },
-  onDismiss: () => void
+  onDismiss: () => void,
+  onExpire: () => void
 ): () => void {
   const container = document.createElement('div');
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -15,13 +20,10 @@ export function showHelpButtonTooltip(
   icon.setAttribute('aria-hidden', 'true');
   icon.setAttribute('focusable', 'false');
   icon.style.flexShrink = '0';
-  icon.style.color = theme.colors.action.selectedBorder;
+  icon.style.color = theme.colors.warning.text;
   const iconPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   iconPath.setAttribute('fill', 'currentColor');
-  iconPath.setAttribute(
-    'd',
-    'M21.49,10.19l-1-.55h0l-9-5-.11,0a1.06,1.06,0,0,0-.19-.06l-.19,0-.18,0a1.17,1.17,0,0,0-.2.06l-.11,0-9,5a1,1,0,0,0,0,1.74L4,12.76V17.5a3,3,0,0,0,3,3h8a3,3,0,0,0,3-3V12.76l2-1.12V14.5a1,1,0,0,0,2,0V11.06A1,1,0,0,0,21.49,10.19ZM16,17.5a1,1,0,0,1-1,1H7a1,1,0,0,1-1-1V13.87l4.51,2.5.15.06.09,0a1,1,0,0,0,.25,0h0a1,1,0,0,0,.25,0l.09,0a.47.47,0,0,0,.15-.06L16,13.87Zm-5-3.14L4.06,10.5,11,6.64l6.94,3.86Z'
-  );
+  iconPath.setAttribute('d', LIGHTBULB_PATH);
   icon.append(iconPath);
   const message = document.createElement('span');
   const close = document.createElement('button');
@@ -36,7 +38,7 @@ export function showHelpButtonTooltip(
   const pulse = keyframes({
     '0%, 100%': { boxShadow: theme.shadows.z2 },
     '50%': {
-      boxShadow: `${theme.shadows.z2}, 0 0 0 1px ${colorManipulator.alpha(theme.colors.action.selectedBorder, 0.25)}, 0 0 10px ${colorManipulator.alpha(theme.colors.action.selectedBorder, 0.12)}`,
+      boxShadow: `${theme.shadows.z2}, 0 0 0 1px ${colorManipulator.alpha(theme.colors.warning.text, 0.25)}, 0 0 10px ${colorManipulator.alpha(theme.colors.warning.text, 0.12)}`,
     },
   });
   container.className = css({
@@ -49,7 +51,7 @@ export function showHelpButtonTooltip(
     padding: theme.spacing(0.5, 0.5, 0.5, 1.5),
     background: theme.colors.background.primary,
     color: theme.colors.text.primary,
-    border: `1px solid ${theme.colors.action.selectedBorder}`,
+    border: `1px solid ${theme.colors.warning.text}`,
     borderRadius: theme.shape.radius.default,
     boxShadow: theme.shadows.z2,
     animation: `${pulse} 4s ease-in-out infinite`,
@@ -68,8 +70,8 @@ export function showHelpButtonTooltip(
       left: 'var(--help-hint-arrow)',
       transform: 'rotate(45deg)',
       background: theme.colors.background.primary,
-      borderTop: `1px solid ${theme.colors.action.selectedBorder}`,
-      borderLeft: `1px solid ${theme.colors.action.selectedBorder}`,
+      borderTop: `1px solid ${theme.colors.warning.text}`,
+      borderLeft: `1px solid ${theme.colors.warning.text}`,
     },
     '& button': {
       display: 'inline-flex',
@@ -130,6 +132,22 @@ export function showHelpButtonTooltip(
       dismiss();
     }
   };
+  // The hint floats over page controls, so it yields once read or once the user reaches for the page.
+  const onPointerDown = (event: PointerEvent) => {
+    if (!(event.target instanceof Node) || (!close.contains(event.target) && !anchor.contains(event.target))) {
+      onExpire();
+    }
+  };
+  let timer: ReturnType<typeof setTimeout>;
+  const expire = () => {
+    if (container.matches(':hover') || container.contains(document.activeElement)) {
+      timer = setTimeout(expire, EXPIRE_AFTER_MS);
+    } else {
+      onExpire();
+    }
+  };
+  timer = setTimeout(expire, EXPIRE_AFTER_MS);
+  document.addEventListener('pointerdown', onPointerDown, true);
   close.addEventListener('click', dismiss);
   container.addEventListener('keydown', onKeyDown);
   anchor.addEventListener('keydown', onKeyDown);
@@ -145,6 +163,8 @@ export function showHelpButtonTooltip(
   };
   followAnchor();
   return () => {
+    clearTimeout(timer);
+    document.removeEventListener('pointerdown', onPointerDown, true);
     cancelAnimationFrame(frame);
     resize?.disconnect();
     described.disconnect();
