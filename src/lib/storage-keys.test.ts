@@ -58,6 +58,7 @@ describe('StorageKeys — stable string contract', () => {
       EXPERIMENT_EXPOSURE_REPORTED_PREFIX: 'grafana-pathfinder-experiment-exposure-reported-',
       AUTO_OPEN_GUIDE_SHOWN_PREFIX: 'grafana-pathfinder-auto-open-guide-shown-',
       AUTO_OPEN_GUIDE_VISIT_PREFIX: 'grafana-pathfinder-auto-open-guide-visit-',
+      SPOTLIGHT_POP_OUT_SEEN_PREFIX: 'grafana-pathfinder-spotlight-pop-out-seen-',
       INTERACTIVE_LEARNING_BANNER_DISMISSED_PREFIX: 'grafana-pathfinder-interactive-learning-banner-dismissed-',
       DEV_MODE_OPT_IN: 'grafana-pathfinder-app-dev-mode-opt-in',
 

@@ -339,6 +339,11 @@ plugin.init = function () {
           featureFlagEnabled: getAutoOpenFeatureFlag(),
           pluginConfig: config,
         });
+        retryChunkImport(() => import('./utils/spotlight-pop-out'))
+          .then(({ startSpotlightPopOut }) => {
+            window.addEventListener('pagehide', startSpotlightPopOut(config), { once: true });
+          })
+          .catch((error: unknown) => logger.exception(error, { source: 'Spotlight pop-out init' }));
       },
     }
   ).catch((error) => logger.error('[Pathfinder] Failed to initialize configured surfaces', { error }));

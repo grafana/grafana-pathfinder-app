@@ -1,0 +1,284 @@
+const mockUser = { isSignedIn: true };
+let mockPath = '/alerting/list';
+let mockLocationChanged: () => void = () => {};
+let mockCanPopOut = true;
+let mockDevMode = false;
+const mockAttemptAutoOpen = jest.fn();
+const mockSetPendingOpenSource = jest.fn();
+
+jest.mock('@grafana/runtime', () => ({
+  config: {
+    bootData: {
+      get user() {
+        return mockUser;
+      },
+      settings: { buildInfo: { versionString: 'Grafana Cloud' } },
+    },
+  },
+  locationService: {
+    getHistory: () => ({
+      listen: (callback: () => void) => {
+        mockLocationChanged = callback;
+        return () => {
+          mockLocationChanged = () => {};
+        };
+      },
+    }),
+  },
+}));
+jest.mock('./sidebar-auto-open', () => ({
+  attemptAutoOpen: (...args: unknown[]) => mockAttemptAutoOpen(...args),
+  getCurrentPath: () => mockPath,
+}));
+jest.mock('./can-pop-out', () => ({ canPopOutSidebar: () => mockCanPopOut }));
+jest.mock('./dev-mode', () => ({ isDevModeEnabledGlobal: () => mockDevMode }));
+jest.mock('../global-state/sidebar', () => ({
+  sidebarState: { setPendingOpenSource: (...args: unknown[]) => mockSetPendingOpenSource(...args) },
+}));
+jest.mock('../lib/logging', () => ({ logger: { error: jest.fn(), warn: jest.fn() } }));
+
+import { consumeSpotlightHubFocus } from '../global-state/spotlight-pop-out';
+import { StorageKeys } from '../lib/storage-keys';
+import { clearSpotlightPopOutMarkers } from '../lib/storage/spotlight-pop-out';
+import { findSpotlightPopOut, parseSpotlightPopOuts, startSpotlightPopOut } from './spotlight-pop-out';
+
+const pluginConfig = { acceptedTermsAndConditions: true, recommenderServiceUrl: 'https://recommender.grafana.com' };
+const markerKey = `${StorageKeys.SPOTLIGHT_POP_OUT_SEEN_PREFIX}${window.location.hostname}:/alerting/list`;
+const index = (version: number) => ({
+  popOuts: [{ id: '/alerting/list', paths: ['/alerting/list', '/alerting'], version }],
+});
+
+function respondWith(body: unknown, ok = true) {
+  global.fetch = jest.fn().mockResolvedValue({ ok, status: ok ? 200 : 503, json: async () => body });
+}
+
+const settle = async () => {
+  for (let i = 0; i < 5; i++) {
+    await Promise.resolve();
+  }
+};
+
+// Runs the deferred open the way the real timer would and reports whether it opened.
+const runOpen = (call = 0): boolean => mockAttemptAutoOpen.mock.calls[call]![1]();
+
+let stop = () => {};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  localStorage.clear();
+  consumeSpotlightHubFocus();
+  mockUser.isSignedIn = true;
+  mockPath = '/alerting/list';
+  mockCanPopOut = true;
+  mockDevMode = false;
+  mockAttemptAutoOpen.mockReturnValue(jest.fn());
+  respondWith(index(1));
+});
+
+afterEach(() => {
+  stop();
+  jest.useRealTimers();
+});
+
+describe('parseSpotlightPopOuts', () => {
+  it('keeps well-formed entries and drops the rest', () => {
+    expect(
+      parseSpotlightPopOuts({
+        popOuts: [
+          { id: '/a', paths: ['/a', 'javascript:alert(1)', 7], version: 2 },
+          { id: 'a', paths: ['/a'], version: 1 },
+          { id: '/b', paths: ['/b'], version: 0 },
+          { id: '/c', paths: ['/c'], version: '1' },
+          { id: '/d', paths: '/d', version: 1 },
+          null,
+        ],
+      })
+    ).toEqual([{ id: '/a', paths: ['/a'], version: 2 }]);
+  });
+
+  it.each([null, undefined, [], {}, { popOuts: 'x' }])('returns nothing for %p', (value) => {
+    expect(parseSpotlightPopOuts(value)).toEqual([]);
+  });
+});
+
+describe('findSpotlightPopOut', () => {
+  const popOuts = [
+    { id: '/', paths: ['/'], version: 1 },
+    { id: '/a', paths: ['/a', '/b'], version: 1 },
+  ];
+
+  it.each([
+    ['/a', '/a'],
+    ['/a/', '/a'],
+    ['/b', '/a'],
+    ['/', '/'],
+    ['', '/'],
+  ])('matches %p exactly', (path, id) => {
+    expect(findSpotlightPopOut(popOuts, path)?.id).toBe(id);
+  });
+
+  it('does not match child pages', () => {
+    expect(findSpotlightPopOut(popOuts, '/a/child')).toBeUndefined();
+  });
+});
+
+describe('startSpotlightPopOut', () => {
+  it('opens the sidebar on a pop-out page and remembers the version', async () => {
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+
+    expect(global.fetch).toHaveBeenCalledWith(
+      'https://recommender.grafana.com/api/v1/spotlights/pop-outs',
+      expect.objectContaining({ signal: expect.anything() })
+    );
+    expect(mockAttemptAutoOpen).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(markerKey)).toBeNull();
+
+    expect(runOpen()).toBe(true);
+    expect(localStorage.getItem(markerKey)).toBe('1');
+    expect(mockSetPendingOpenSource).toHaveBeenCalledWith('spotlight_pop_out', 'auto_open');
+    expect(consumeSpotlightHubFocus()).toBe(true);
+  });
+
+  it('pops out on an additional path under the same marker', async () => {
+    mockPath = '/alerting/';
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+
+    expect(runOpen()).toBe(true);
+    expect(localStorage.getItem(markerKey)).toBe('1');
+  });
+
+  it('does not pop out again for a version already seen', async () => {
+    localStorage.setItem(markerKey, '1');
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+
+    expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
+  });
+
+  it('pops out again when the published version is higher', async () => {
+    localStorage.setItem(markerKey, '1');
+    respondWith(index(2));
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+
+    expect(runOpen()).toBe(true);
+    expect(localStorage.getItem(markerKey)).toBe('2');
+  });
+
+  it('ignores a lower published version', async () => {
+    localStorage.setItem(markerKey, '3');
+    respondWith(index(2));
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+
+    expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
+  });
+
+  it('pops out again after the markers are cleared', async () => {
+    localStorage.setItem(markerKey, '1');
+    localStorage.setItem('unrelated', 'kept');
+    expect(clearSpotlightPopOutMarkers(window.location.hostname)).toBe(1);
+    expect(localStorage.getItem('unrelated')).toBe('kept');
+
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+
+    expect(mockAttemptAutoOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays closed away from pop-out pages, then pops out on navigation', async () => {
+    mockPath = '/explore';
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+    expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
+
+    mockPath = '/alerting/list';
+    mockLocationChanged();
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(mockAttemptAutoOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the marker unset when the sidebar cannot pop out', async () => {
+    mockCanPopOut = false;
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+
+    expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
+    expect(localStorage.getItem(markerKey)).toBeNull();
+  });
+
+  it('abandons the open when the user leaves before it fires', async () => {
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+    mockPath = '/explore';
+
+    expect(runOpen()).toBe(false);
+    expect(localStorage.getItem(markerKey)).toBeNull();
+    expect(mockSetPendingOpenSource).not.toHaveBeenCalled();
+    expect(consumeSpotlightHubFocus()).toBe(false);
+  });
+
+  it('does nothing when the index has no pop-outs or cannot be read', async () => {
+    respondWith({ popOuts: [] });
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+    stop();
+
+    respondWith({}, false);
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+    stop();
+
+    global.fetch = jest.fn().mockRejectedValue(new Error('offline'));
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+
+    expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
+  });
+
+  it('refreshes a stale index on navigation', async () => {
+    jest.useFakeTimers();
+    respondWith({ popOuts: [] });
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+
+    respondWith(index(1));
+    mockLocationChanged();
+    expect(global.fetch).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(15 * 60 * 1000 + 1);
+    mockLocationChanged();
+    await settle();
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(mockAttemptAutoOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['signed out', () => (mockUser.isSignedIn = false), pluginConfig],
+    ['recommender disabled', () => {}, { ...pluginConfig, acceptedTermsAndConditions: false }],
+    ['recommender URL not allowed', () => {}, { ...pluginConfig, recommenderServiceUrl: 'https://evil.example' }],
+  ])('never fetches when %s', async (_name, arrange, startConfig) => {
+    arrange();
+    stop = startSpotlightPopOut(startConfig);
+    await settle();
+
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
+  });
+
+  it('stops listening once stopped', async () => {
+    mockPath = '/explore';
+    stop = startSpotlightPopOut(pluginConfig);
+    await settle();
+    stop();
+
+    mockPath = '/alerting/list';
+    mockLocationChanged();
+
+    expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
+  });
+});
