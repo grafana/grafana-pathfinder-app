@@ -52,6 +52,7 @@ export enum UserInteraction {
   AutoOpenGuideEligible = 'auto_open_guide_eligible',
   CohortAutoOpenEligible = 'cohort_auto_open_eligible',
   OnboardingExploringEligible = 'onboarding_exploring_auto_open_eligible',
+  SpotlightPopOutOpened = 'spotlight_pop_out_opened',
   PanelScroll = 'panel_scroll',
   CatalogInteraction = 'catalog_interaction',
   AuthoringGuideOpened = 'authoring_guide_opened',

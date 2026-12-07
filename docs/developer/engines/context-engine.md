@@ -209,11 +209,11 @@ A page spotlight is a team-curated group of guides pinned to exact Grafana pages
 
 A spotlight with `popOut: true` also opens the sidebar by itself. The closed sidebar never calls `/api/v1/recommend`, so `startSpotlightPopOut` (`src/utils/spotlight-pop-out.ts`, started from `module.tsx` with the config-driven auto-open) reads the anonymous `GET /api/v1/spotlights/pop-outs` index instead. The request carries no context or identity, uses the same URL allowlist and terms gate as recommendations, and is refreshed at most every 15 minutes on navigation.
 
-On a matching page it opens the sidebar on the recommendations hub when all of these hold: the user is signed in, no Pathfinder surface or other extension sidebar is open, the tab is visible, and no kiosk or deep link is active (`canPopOutSidebar`, shared with the auto-open guide experiment). The mount reports `pathfinder_docs_panel_interaction` with `action: 'auto_open'` and `source: 'spotlight_pop_out'`.
+On a matching page it opens the sidebar on the recommendations hub when all of these hold: the user is signed in, no Pathfinder surface or other extension sidebar is open, the tab is visible, and no kiosk or deep link is active (`canPopOutSidebar`, shared with the auto-open guide experiment). Analytics are described in [TELEMETRY.md](../TELEMETRY.md#spotlight-pop-outs).
 
 **Storage and reset.** Each browser stores the last version it popped out under `StorageKeys.SPOTLIGHT_POP_OUT_SEEN_PREFIX` + `{hostname}:{spotlight primary path}` in localStorage. This is separate from the auto-open guide experiment markers, so neither reset touches the other. The sidebar pops out again only when the published `popOutVersion` is higher than the stored one:
 
-- **Everyone:** increase `popOutVersion` in the team file. It takes effect after CDN publication and the next recommender reload.
+- **Everyone:** increase `popOutVersion` in the team file. It takes effect after CDN publication and the next recommender reload (every 20 minutes in the deployed service). A browser that already read the index then waits out its own caches: the response is HTTP-cacheable for five minutes, and a page that stays open re-reads it at most every 15 minutes.
 - **One browser (QA):** run `__pathfinderExperiment.clearSpotlightPopOutMarkers()` and reload.
 
 The marker is written only once the sidebar reports that it mounted (the `pathfinder-sidebar-mounted` event, within 10 seconds, still on the spotlight's page). A visit where it could not pop out (already open, kiosk, hidden tab) or where the open failed does not use it up, and the next navigation tries again. If an auto-open guide experiment opens the sidebar on the same visit, the pop-out waits for a later visit.

@@ -35,7 +35,13 @@ jest.mock('./dev-mode', () => ({ isDevModeEnabledGlobal: () => mockDevMode }));
 jest.mock('../global-state/sidebar', () => ({
   sidebarState: { setPendingOpenSource: (...args: unknown[]) => mockSetPendingOpenSource(...args) },
 }));
-jest.mock('../lib/logging', () => ({ logger: { error: jest.fn(), warn: jest.fn() } }));
+const mockWarn = jest.fn();
+const mockReportAppInteraction = jest.fn();
+jest.mock('../lib/logging', () => ({ logger: { error: jest.fn(), warn: (...args: unknown[]) => mockWarn(...args) } }));
+jest.mock('../lib/analytics', () => ({
+  reportAppInteraction: (...args: unknown[]) => mockReportAppInteraction(...args),
+  UserInteraction: { SpotlightPopOutOpened: 'spotlight_pop_out_opened' },
+}));
 
 import { consumeSpotlightHubFocus } from '../global-state/spotlight-pop-out';
 import { StorageKeys } from '../lib/storage-keys';
@@ -140,8 +146,17 @@ describe('startSpotlightPopOut', () => {
     expect(mockSetPendingOpenSource).toHaveBeenCalledWith('spotlight_pop_out', 'auto_open');
     expect(consumeSpotlightHubFocus()).toBe(true);
 
+    expect(mockReportAppInteraction).not.toHaveBeenCalled();
     mountSidebar();
     expect(localStorage.getItem(markerKey)).toBe('1');
+    expect(mockReportAppInteraction).toHaveBeenCalledTimes(1);
+    expect(mockReportAppInteraction).toHaveBeenCalledWith('spotlight_pop_out_opened', {
+      spotlight_path: '/alerting/list',
+      pop_out_version: 1,
+    });
+
+    mountSidebar();
+    expect(mockReportAppInteraction).toHaveBeenCalledTimes(1);
   });
 
   it('stays eligible when the sidebar never mounts', async () => {
@@ -153,6 +168,10 @@ describe('startSpotlightPopOut', () => {
     jest.advanceTimersByTime(10_001);
     mountSidebar();
     expect(localStorage.getItem(markerKey)).toBeNull();
+    expect(mockReportAppInteraction).not.toHaveBeenCalled();
+    expect(mockWarn).toHaveBeenCalledWith('[Pathfinder] Spotlight pop-out did not open the sidebar', {
+      spotlight_path: '/alerting/list',
+    });
 
     mockLocationChanged();
     expect(mockAttemptAutoOpen).toHaveBeenCalledTimes(2);
@@ -282,6 +301,8 @@ describe('startSpotlightPopOut', () => {
     await settle();
 
     expect(mockAttemptAutoOpen).not.toHaveBeenCalled();
+    expect(mockWarn).toHaveBeenCalledWith('[Pathfinder] Could not load spotlight pop-outs', { error: 'HTTP 503' });
+    expect(mockWarn).toHaveBeenCalledWith('[Pathfinder] Could not load spotlight pop-outs', { error: 'offline' });
   });
 
   it('refreshes a stale index on navigation', async () => {

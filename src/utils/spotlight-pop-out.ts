@@ -2,6 +2,8 @@ import { config, locationService } from '@grafana/runtime';
 
 import { getConfigWithDefaults, isRecommenderEnabled, type PathfinderPluginConfig } from '../constants';
 import { sidebarState } from '../global-state/sidebar';
+import { reportAppInteraction, UserInteraction } from '../lib/analytics';
+import { logger } from '../lib/logging';
 import { requestSpotlightHubFocus } from '../global-state/spotlight-pop-out';
 import { markSpotlightPopOutSeen, readSpotlightPopOutSeen } from '../lib/storage/spotlight-pop-out';
 import { canPopOutSidebar } from './can-pop-out';
@@ -76,9 +78,16 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
       cancelMountWait();
       if (!stopped && findSpotlightPopOut(popOuts, getCurrentPath())?.id === popOut.id) {
         markSpotlightPopOutSeen(hostname, popOut.id, popOut.version);
+        reportAppInteraction(UserInteraction.SpotlightPopOutOpened, {
+          spotlight_path: popOut.id,
+          pop_out_version: popOut.version,
+        });
       }
     };
-    const timer = setTimeout(() => cancelMountWait(), MOUNT_TIMEOUT_MS);
+    const timer = setTimeout(() => {
+      cancelMountWait();
+      logger.warn('[Pathfinder] Spotlight pop-out did not open the sidebar', { spotlight_path: popOut.id });
+    }, MOUNT_TIMEOUT_MS);
     cancelMountWait = () => {
       clearTimeout(timer);
       window.removeEventListener('pathfinder-sidebar-mounted', onMounted);
@@ -101,7 +110,11 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
           popOuts = next;
         })
         // A failed refresh keeps the last index; the next refresh window retries.
-        .catch(() => {})
+        .catch((error: unknown) => {
+          logger.warn('[Pathfinder] Could not load spotlight pop-outs', {
+            error: error instanceof Error ? error.message : 'unknown',
+          });
+        })
         .finally(() => {
           fetchedAt = Date.now();
           loading = false;
