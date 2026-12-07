@@ -7,6 +7,7 @@ import {
   convertStepToInteractiveBlock,
   convertStepsToMultistepBlock,
   convertProcessedStepsToBlocks,
+  findPoorSteps,
 } from './recorded-steps-processor';
 import type { RecordedStep } from '../../../utils/devtools';
 
@@ -215,5 +216,22 @@ describe('convertProcessedStepsToBlocks', () => {
   it('returns empty array for empty input', () => {
     const blocks = convertProcessedStepsToBlocks([]);
     expect(blocks).toEqual([]);
+  });
+});
+
+describe('findPoorSteps', () => {
+  const poor = makeStep({ selector: 'button:nth-of-type(3)' });
+  const good = makeStep({ selector: '[data-testid="button"]' });
+
+  it('flags steps whose final selector scores poor, with no configuration', () => {
+    expect(findPoorSteps([good, poor, good, poor])).toEqual([1, 3]);
+  });
+
+  it('flags nothing when every selector is healthy', () => {
+    expect(findPoorSteps([good, good])).toEqual([]);
+  });
+
+  it('scores the saved selector rather than the description', () => {
+    expect(findPoorSteps([makeStep({ description: 'button:nth-of-type(3)' })])).toEqual([]);
   });
 });
