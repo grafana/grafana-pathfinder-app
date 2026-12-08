@@ -201,6 +201,33 @@ describe('Localhost URL validators', () => {
       expect(isAllowedContentUrl('https://interactive-learning.grafana-dev.net/tutorial/')).toBe(true);
     });
 
+    it('allows only signed guide content on the private dev CDN', () => {
+      const signed = `https://interactive-learning-private.grafana-dev.net/internal/packages/guide-a/content.json?e=2000000055&k=key1&s=${'a'.repeat(64)}`;
+      expect(isAllowedContentUrl(signed)).toBe(true);
+      for (const invalid of [
+        signed.replace(
+          'interactive-learning-private.grafana-dev.net',
+          'interactive-learning-private.grafana-dev.net.evil.com'
+        ),
+        signed.replace('https:', 'http:'),
+        signed.replace('content.json', 'catalogue.json'),
+        signed.replace('/guide-a/content.json', '/catalogue.json'),
+        signed.replace('&s=', '&s=0'),
+        signed + '&e=1',
+        signed.replace('guide-a', '../guide-a'),
+      ]) {
+        expect(isAllowedContentUrl(invalid)).toBe(false);
+      }
+    });
+
+    it('allows signed local guide content only in dev mode', () => {
+      const signed = `http://localhost:8765/internal/packages/guide-a/content.json?e=2000000055&k=local-v1&s=${'a'.repeat(64)}`;
+      expect(isAllowedContentUrl(signed)).toBe(false);
+      jest.mocked(isDevModeEnabledGlobal).mockReturnValue(true);
+      expect(isAllowedContentUrl(signed)).toBe(true);
+      expect(isAllowedContentUrl(signed.replace('localhost', 'external.example'))).toBe(false);
+    });
+
     it('should reject localhost URLs in production mode', () => {
       expect(isAllowedContentUrl('http://localhost:3000/docs')).toBe(false);
       expect(isAllowedContentUrl('http://127.0.0.1:5500/tutorial.html')).toBe(false);

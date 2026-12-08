@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "builders-observability-foundations",
+  "title": "Observability Foundations (private CDN demo)",
+  "blocks": [
+    {
+      "type": "markdown",
+      "content": "# Private guide\nThis guide came from the local mock CDN after Grafana authorized the caller and issued a short-lived signed URL."
+    }
+  ]
+}

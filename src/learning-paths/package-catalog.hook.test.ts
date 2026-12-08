@@ -4,6 +4,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { mockOpenFeature, setMockFeatureFlag } from '../test-utils/openfeature-mock';
 import { config } from '@grafana/runtime';
 import { fetchCustomGuideCatalogue } from '../lib/custom-guide-repository-client';
+import { fetchPrivateGuideCatalogue } from '../lib/private-guide-client';
 import { fetchOnlinePackageRecommendations } from '../lib/package-recommendations-client';
 import { usePackageCatalog } from './package-catalog.hook';
 import { fetchEligibleCatalog } from '../lib/eligible-catalog-client';
@@ -11,6 +12,7 @@ import { fetchEligibleCatalog } from '../lib/eligible-catalog-client';
 jest.mock('@grafana/runtime', () => ({ config: { namespace: 'org-a', bootData: { user: { id: 1, orgId: 1 } } } }));
 jest.mock('./paths-data', () => ({ getPathsData: () => ({ paths: [], guideMetadata: {} }) }));
 jest.mock('../lib/custom-guide-repository-client', () => ({ fetchCustomGuideCatalogue: jest.fn() }));
+jest.mock('../lib/private-guide-client', () => ({ fetchPrivateGuideCatalogue: jest.fn() }));
 jest.mock('../lib/eligible-catalog-client', () => ({ fetchEligibleCatalog: jest.fn() }));
 jest.mock('../lib/package-recommendations-client', () => ({
   ...jest.requireActual('../lib/package-recommendations-client'),
@@ -22,6 +24,7 @@ beforeEach(() => {
   config.namespace = 'org-a';
   jest.mocked(fetchOnlinePackageRecommendations).mockResolvedValue({ baseUrl: '', packages: [], available: false });
   jest.mocked(fetchCustomGuideCatalogue).mockResolvedValue({ entries: [], available: true });
+  jest.mocked(fetchPrivateGuideCatalogue).mockResolvedValue([]);
   jest.mocked(fetchEligibleCatalog).mockResolvedValue({ items: [], available: true });
 });
 
@@ -102,6 +105,23 @@ it('does not fetch or expose catalog items when disabled', () => {
   expect(result.current.loading).toBe(false);
   expect(fetchOnlinePackageRecommendations).not.toHaveBeenCalled();
   expect(fetchCustomGuideCatalogue).not.toHaveBeenCalled();
+  expect(fetchPrivateGuideCatalogue).not.toHaveBeenCalled();
+});
+
+it('shows stack-granted private CDN guides without a signed URL in the catalogue', async () => {
+  jest
+    .mocked(fetchPrivateGuideCatalogue)
+    .mockResolvedValue([
+      { id: 'builders-observability-foundations', title: 'Observability Foundations', source: 'private-cdn' },
+    ]);
+  const { result } = renderHook(usePackageCatalog);
+  await waitFor(() => expect(result.current.items.some((item) => item.source === 'private-cdn')).toBe(true));
+  expect(result.current.items).toContainEqual(
+    expect.objectContaining({
+      key: 'private-cdn:builders-observability-foundations',
+      url: 'private-cdn:builders-observability-foundations',
+    })
+  );
 });
 
 it('uses only eligible official IDs for discovery, preserving private guides', async () => {

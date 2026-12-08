@@ -10,11 +10,13 @@ import {
   mergeCatalog,
   onlineCatalog,
   organizationCatalog,
+  privateGuideCatalog,
 } from '../lib/package-catalog';
 import { fetchOnlinePackageRecommendations } from '../lib/package-recommendations-client';
 import { fetchEligibleCatalog } from '../lib/eligible-catalog-client';
 import { getRecommenderStackContext } from '../lib/recommender-context';
 import { fetchCustomGuideCatalogue } from '../lib/custom-guide-repository-client';
+import { fetchPrivateGuideCatalogue } from '../lib/private-guide-client';
 import { getPathsData } from './paths-data';
 import { AUTHORING_GUIDE_FLAG } from '../constants/authoring-guide';
 import { isAuthoringGuideReference } from '../utils/authoring-guide-enablement';
@@ -62,6 +64,11 @@ export function usePackageCatalog(
     scope: string;
     items: CatalogPackage[];
     loading: boolean;
+    unavailable: boolean;
+  }>();
+  const [privateGuides, setPrivateGuides] = useState<{
+    scope: string;
+    items: CatalogPackage[];
     unavailable: boolean;
   }>();
 
@@ -127,8 +134,30 @@ export function usePackageCatalog(
     };
   }, [enabled, publicOnly, namespace, scope, revision]);
 
+  useEffect(() => {
+    if (!enabled || publicOnly) {
+      return;
+    }
+    let cancelled = false;
+    void fetchPrivateGuideCatalogue()
+      .then((entries) => {
+        if (!cancelled) {
+          setPrivateGuides({ scope, items: privateGuideCatalog(entries), unavailable: false });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPrivateGuides({ scope, items: [], unavailable: true });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, publicOnly, scope, revision]);
+
   const currentPublic = publicEnabled && online?.key === publicKey ? online : undefined;
   const currentPrivate = enabled && !publicOnly && organization?.scope === scope ? organization : undefined;
+  const currentPrivateCDN = enabled && !publicOnly && privateGuides?.scope === scope ? privateGuides : undefined;
   const retry = useCallback(() => {
     setOnline((current) => (current ? { ...current, loading: true } : current));
     setOrganization((current) => (current ? { ...current, loading: true } : current));
@@ -141,9 +170,9 @@ export function usePackageCatalog(
     const official = isDiscovery
       ? eligibleDiscoveryCatalog(local.bundled, currentPublic?.items ?? [], local.curated)
       : mergeCatalog(local.bundled, currentPublic?.items ?? [], local.curated);
-    const merged = mergeCatalog(official, currentPrivate?.items ?? []);
+    const merged = mergeCatalog(official, currentPrivate?.items ?? [], currentPrivateCDN?.items ?? []);
     return authoringGuideEnabled ? merged : merged.filter((item) => !isAuthoringGuideReference(item.url));
-  }, [enabled, isDiscovery, local, currentPublic, currentPrivate, authoringGuideEnabled]);
+  }, [enabled, isDiscovery, local, currentPublic, currentPrivate, currentPrivateCDN, authoringGuideEnabled]);
   return {
     scope,
     items,
@@ -151,7 +180,7 @@ export function usePackageCatalog(
       (publicEnabled && (currentPublic?.loading ?? true)) ||
       (enabled && !publicOnly && (currentPrivate?.loading ?? true)),
     publicUnavailable: currentPublic?.unavailable ?? false,
-    privateUnavailable: currentPrivate?.unavailable ?? false,
+    privateUnavailable: (currentPrivate?.unavailable ?? false) || (currentPrivateCDN?.unavailable ?? false),
     retry,
   };
 }

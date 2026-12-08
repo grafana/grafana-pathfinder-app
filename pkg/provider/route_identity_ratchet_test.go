@@ -92,14 +92,18 @@ func routeRequests() map[string]routeRequest {
 		"POST /backend/pathfinder-settings":        {body: fmt.Sprintf(ratchetSettings, "")},
 		"PUT /backend/pathfinder-settings":         {body: fmt.Sprintf(ratchetSettings, resourceVersion)},
 		"POST /backend/completion-records":         {body: string(completion)},
+		"POST /backend/private-guide-sign":         {body: `{"guide":"guide-a"}`},
 		"POST /backend/api/v1/achievements/events": {body: event},
 	}
 }
 
 type routeCaller struct{ adminIdentity }
 
-func (routeCaller) GetUsername() string { return "login" }
-func (routeCaller) GetName() string     { return "Display" }
+func (routeCaller) GetUsername() string                   { return "login" }
+func (routeCaller) GetName() string                       { return "Display" }
+func (routeCaller) GetEmail() string                      { return "jack@grafana.com" }
+func (routeCaller) GetEmailVerified() bool                { return true }
+func (routeCaller) GetIdentityType() authlib.IdentityType { return authlib.TypeUser }
 
 func callerIn(namespace string) context.Context {
 	claims := fmt.Sprintf(`{"sub":"user:1","namespace":%q,"role":"Admin"}`, namespace)
@@ -186,6 +190,13 @@ func TestProviderRegistersExactlyTheManifestRoutes(t *testing.T) {
 func ratchetApp(t *testing.T) (app.App, *atomic.Int32) {
 	t.Helper()
 	cfg, upstreamRequests := recordingUpstream(t)
+	cdn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`[{"id":"guide-a","title":"Guide A"}]`))
+	}))
+	t.Cleanup(cdn.Close)
+	t.Setenv("GF_PLUGIN_PRIVATE_CDN_BASE_URL", cdn.URL)
+	t.Setenv("GF_PLUGIN_PRIVATE_CDN_KEY_ID", "local-v1")
+	t.Setenv("GF_PLUGIN_PRIVATE_CDN_SIGNING_KEY", strings.Repeat("a", 64))
 	noGuides := services.PathGuideSource(func(context.Context, string, string, string) ([]services.AssignmentGuideIdentity, bool, error) {
 		return nil, false, nil
 	})
@@ -214,13 +225,14 @@ func TestEveryTenantRouteRefusesAnUnverifiedCaller(t *testing.T) {
 		application, upstreamRequests := ratchetApp(t)
 		namespace := fmt.Sprintf("stacks-%d", 1000+index)
 		recorder, err := callRoute(application, callerIn(namespace), namespace, route)
-		_, readsNoStorage := unprovisionedClientExemptions[route]
+		_, publicNoStorage := unprovisionedClientExemptions[route]
+		privateNoStorage := route.path == "/backend/private-guide-catalogue" || route.path == "/backend/private-guide-sign"
 		switch {
 		case err != nil:
 			t.Errorf("%s from a verified caller failed: %v", route, err)
-		case readsNoStorage && recorder.Code >= 300:
+		case (publicNoStorage || privateNoStorage) && recorder.Code >= 300:
 			t.Errorf("%s from a verified caller answered %d %s, so its refusal of an unverified caller proves nothing", route, recorder.Code, recorder.Body.String())
-		case !readsNoStorage && upstreamRequests.Load() == 0:
+		case !publicNoStorage && !privateNoStorage && upstreamRequests.Load() == 0:
 			t.Errorf("%s from a verified caller never reached upstream (%d %s); give it a request in routeRequests that passes validation, or its refusal of an unverified caller proves nothing", route, recorder.Code, recorder.Body.String())
 		}
 	}

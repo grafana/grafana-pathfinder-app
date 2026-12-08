@@ -104,6 +104,8 @@ v1alpha1: {
 
 "/backend/package-recommendations": "GET": {name: "getBackendRecommendations", responseMetadata: typeMeta: false, response: {...}}
 "/backend/health": "GET": {name: "getBackendHealth", responseMetadata: typeMeta: false, response: {...}}
+"/backend/private-guide-catalogue": "GET": {name: "getBackendPrivateGuideCatalogue", responseMetadata: typeMeta: false, response: {...}}
+"/backend/private-guide-sign": "POST": {name: "createBackendPrivateGuideSign", responseMetadata: typeMeta: false, response: {...}}
 "/backend/custom-guide": "POST": {name: "createBackendGuide", request: {...}, responseMetadata: typeMeta: false, response: {...}}
 "/backend/custom-guide": "PUT": {name: "replaceBackendGuide", request: {...}, responseMetadata: typeMeta: false, response: {...}}
 "/backend/custom-guide": "DELETE": {name: "deleteBackendGuide", responseMetadata: typeMeta: false, response: {...}}
