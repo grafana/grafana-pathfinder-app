@@ -177,8 +177,8 @@ is why an absent optional plugin must never reach it.
 which core's `@grafana/runtime` did not export before 13.1 and which throws synchronously rather than
 rejecting when absent. Nothing else on the path needs it: `@grafana/coda-client` uses only
 `getBackendSrv().fetch` and `getGrafanaLiveSrv`, and `grafana-coda-app` itself declares
-`>=12.3.0-0`, so the sandbox would work on 12.3–13.0 but for this probe. Pathfinder's own
-`grafanaDependency` is `>=13.3.0-0`, above this floor, for unrelated reasons.
+`>=12.3.0-0`, so the sandbox would work on 12.3–13.0 but for this probe. Pathfinder itself needs
+Grafana 13.3.0 or later, and its own `grafanaDependency` in `src/plugin.json` is `>=13.3.0-0`, above this floor, for unrelated reasons.
 `isCodaProbeSupported()` separates "this Grafana cannot answer" from "the plugin is absent", and
 `CodaBackendStatus` renders a distinct `grafana-too-old` notice for the former rather than claiming
 the plugin is missing.

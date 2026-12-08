@@ -44,8 +44,8 @@ jobs:
             if git diff --quiet "$CHANGE_BASE...HEAD" -- \
               src/locales/ \
               scripts/check-i18n.mjs \
-              scripts/lib/i18n-ratchet.mjs \
-              scripts/tests/i18n-ratchet.test.mjs \
+              scripts/lib/i18n-parity.mjs \
+              scripts/tests/i18n-parity.test.mjs \
               .github/workflows/ci.yml \
               package.json; then
               relevant=false
