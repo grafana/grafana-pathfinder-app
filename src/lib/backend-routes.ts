@@ -45,6 +45,11 @@ function shouldProbeSdkBackend(): boolean {
   );
 }
 
+// Signed-out Cloud requests never reach SDK routes: https://raintank-corp.slack.com/archives/C0BQSKW0GN8/p1796166701288049
+function isSignedOutOnCloud(): boolean {
+  return /^stacks-[0-9]+$/.test(config.namespace) && config.bootData?.user?.isSignedIn === false;
+}
+
 let unsupportedNamespace: string | undefined;
 
 export function expectsSdkBackend(): boolean {
@@ -67,7 +72,7 @@ export async function recoverSdkBackend(): Promise<boolean> {
 
 export async function discoverSdkBackend(): Promise<void> {
   const namespace = config.namespace;
-  if (!shouldProbeSdkBackend() || usesSdkBackend()) {
+  if (!shouldProbeSdkBackend() || usesSdkBackend() || isSignedOutOnCloud()) {
     return;
   }
   if (probe?.namespace === namespace) {
