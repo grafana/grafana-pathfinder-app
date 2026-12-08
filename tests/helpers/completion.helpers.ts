@@ -370,7 +370,26 @@ export async function launchDoc(page: Page, docParam: string, options?: { asPath
     params.set('type', 'learning-journey');
   }
   await page.goto(`/?${params.toString()}`);
-  await page.getByTestId(testIds.docsPanel.container).waitFor({ state: 'visible', timeout: 30_000 });
+  await waitForActiveGuide(page, docParam);
+}
+
+/** The tab URL a `?doc=` value opens under; mirrors `findDocPage`'s `api:` normalization. */
+function tabUrlForDocParam(docParam: string): string {
+  const match = /^(?:api|backend-guide):(.*)$/.exec(docParam);
+  return match ? `backend-guide:${match[1]!.trim()}` : docParam;
+}
+
+/**
+ * Wait until the docs panel's active tab is the linked guide. The panel mounts
+ * showing the restored tab and opens the deep-linked one after a delay, so the
+ * container being visible says nothing about which guide is on screen.
+ */
+export async function waitForActiveGuide(page: Page, docParam: string): Promise<void> {
+  await expect(page.getByTestId(testIds.docsPanel.container)).toHaveAttribute(
+    'data-test-active-guide',
+    tabUrlForDocParam(docParam),
+    { timeout: 30_000 }
+  );
 }
 
 /**

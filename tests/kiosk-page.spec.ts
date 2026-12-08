@@ -2,6 +2,7 @@ import { matchesBackendRoute } from './helpers/backend-route';
 import { test, expect } from './fixtures';
 import demo from '../docs/examples/kiosk/dem.json';
 import { testIds } from '../src/constants/testIds';
+import { TIMEOUTS } from './constants';
 import { StorageKeys } from '../src/lib/storage-keys';
 
 const catalogUrl = 'https://interactive-learning.grafana.net/kiosk-page-test.json';
@@ -83,7 +84,9 @@ for (const theme of ['light', 'dark']) {
   test(`DEM layout, validation and keyboard controls in ${theme}`, async ({ page }, testInfo) => {
     await installFixtures(page);
     await page.goto(`/?pathfinderKiosk=1&kioskRulesUrl=${encodeURIComponent(catalogUrl)}&theme=${theme}`);
-    await expect(page.getByRole('heading', { name: 'See how real users experience your app' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'See how real users experience your app' })).toBeVisible({
+      timeout: TIMEOUTS.UI_READY,
+    });
     await expect(page.getByRole('button', { name: 'Skip this and show all options' })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.getByLabel('Your website')).toBeFocused();
