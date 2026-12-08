@@ -29,18 +29,26 @@ function main() {
     process.exit(1);
   }
 
-  // Each e2e shard uploads its own <image>-<version>/summary.txt; an image passes only
-  // when every one of its shards passed.
+  // A cancelled or timed-out shard uploads no summary, so an image passes only when
+  // every expected shard reported success.
+  const shardTotal = Number(process.env.E2E_SHARD_TOTAL || 1);
   const byImage = new Map();
   for (const summary of findSummaries(reportsDir).map(readSummary)) {
     const key = `${summary.image}@${summary.version}`;
-    const passed = summary.outcome === 'success' && (byImage.get(key)?.passed ?? true);
-    byImage.set(key, { ...summary, passed });
+    const seen = byImage.get(key) ?? { ...summary, successes: 0, failed: false };
+    byImage.set(key, {
+      ...seen,
+      successes: seen.successes + (summary.outcome === 'success' ? 1 : 0),
+      failed: seen.failed || summary.outcome !== 'success',
+    });
   }
 
   const rows = [...byImage.values()]
     .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))
-    .map(({ image, version, passed }) => `| ${image} | ${version} | ${passed ? '✅' : '❌'} |`);
+    .map(({ image, version, successes, failed }) => {
+      const passed = !failed && successes >= shardTotal;
+      return `| ${image} | ${version} | ${passed ? '✅' : '❌'} |`;
+    });
 
   const table = [
     '### Playwright test results',

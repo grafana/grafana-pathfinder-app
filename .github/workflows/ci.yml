@@ -21,6 +21,8 @@ env:
   # Pinned so an upstream golangci-lint release cannot redden the repo on its own.
   # `npm run lint:go` reproduces CI exactly when your local golangci-lint matches this.
   GOLANGCI_LINT_VERSION: 'v2.15.0'
+  # The playwright-tests matrix must list shards 1 through this number.
+  E2E_SHARD_TOTAL: '2'
 
 jobs:
   i18n:
@@ -285,8 +287,7 @@ jobs:
         if: steps.check-for-backend.outputs.has-backend == 'true'
         run: python3 scripts/sdk-fidelity/run.py
 
-  # Cross-compiles the platforms the e2e build does not cover, one job per platform,
-  # so the six-platform build no longer runs serially on one 4-vCPU runner.
+  # One job per platform: compiling all six on one 4-vCPU runner takes about six minutes.
   build-backend:
     name: Build backend ${{ matrix.target }}
     runs-on: ubuntu-latest
@@ -318,11 +319,10 @@ jobs:
         with:
           name: backend-${{ matrix.target }}
           path: dist/gpx_*
-          retention-days: 1
+          retention-days: 5
           if-no-files-found: error
 
-  # Assembles the frontend and linux/amd64 build from build-e2e with the other
-  # platform binaries into the same archive the single-job build produced.
+  # Packages the build-e2e output and the build-backend binaries into the plugin archive.
   build:
     name: Build
     needs: [build-e2e, build-backend]
@@ -348,7 +348,7 @@ jobs:
           path: dist
           merge-multiple: true
 
-      # Artifacts drop the executable bit; the single-job build zipped executables.
+      # Artifacts drop the executable bit, and the archive must ship executable binaries.
       - name: Restore executable permissions
         run: chmod +x dist/gpx_*
 
@@ -450,7 +450,7 @@ jobs:
         with:
           name: e2e-plugin-dist
           path: dist
-          retention-days: 1
+          retention-days: 5
 
   # CI gate job for branch protection - aggregates all required checks
   ci-gate:
@@ -699,7 +699,7 @@ jobs:
               name: grafana
               version: dev-preview-react19
             shard: 2
-    name: e2e test ${{ matrix.GRAFANA_IMAGE.name }}@${{ matrix.GRAFANA_IMAGE.version }} (shard ${{ matrix.shard }}/2)
+    name: e2e test ${{ matrix.GRAFANA_IMAGE.name }}@${{ matrix.GRAFANA_IMAGE.version }} (shard ${{ matrix.shard }})
     runs-on: ubuntu-latest
     permissions:
       contents: read # Read repository contents
@@ -751,7 +751,7 @@ jobs:
         id: run-tests
         env:
           GRAFANA_TEST_IMAGE_VERSION: ${{ matrix.GRAFANA_IMAGE.version }}
-        run: npm run e2e -- --shard=${{ matrix.shard }}/2
+        run: npm run e2e -- --shard=${{ matrix.shard }}/${{ env.E2E_SHARD_TOTAL }}
 
       - name: Upload e2e test summary
         uses: grafana/plugin-actions/playwright-gh-pages/upload-report-artifacts@4698961fa64137fcac207108397ebe8a738a33d1
