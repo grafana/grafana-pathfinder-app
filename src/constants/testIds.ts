@@ -50,6 +50,12 @@ export const testIds = {
     container: 'guide-version-notice-container',
   },
 
+  // Translation staleness notice - shown above a translated guide
+  translationNotice: {
+    container: 'translation-notice-container',
+    viewInEnglishButton: 'translation-notice-view-in-english-button',
+  },
+
   // Context Panel - Recommendations and content
   contextPanel: {
     container: 'context-panel-container',

@@ -15,14 +15,11 @@ import type { GrafanaUserStorage } from '../types/storage.types';
 import {
   clearGuideLanguageOverride,
   getGuideLanguageState,
-  observeGuideClose,
-  observeGuideOpen,
-  setGuideLanguageOverride,
   setGuideLanguagePreferred,
   subscribeGuideLanguage,
 } from '../global-state/guide-language';
 import { getGrafanaUiLocale } from '../utils/grafana-ui-locale';
-import { isGuideTranslationsEnabled } from '../utils/guide-translations-enablement';
+import { useGuideLanguageOverride } from './useGuideLanguageOverride';
 
 export interface UseGuideLanguageOptions {
   canonicalLanguage?: string;
@@ -45,7 +42,7 @@ export function useGuideLanguage({
   canonicalLanguage = DEFAULT_CANONICAL_LANGUAGE,
   guideKey,
 }: UseGuideLanguageOptions = {}): GuideLanguage {
-  const enabled = isGuideTranslationsEnabled();
+  const { enabled, applyOneShotOverride } = useGuideLanguageOverride(guideKey);
   // Account-scoped storage only: the shared-origin localStorage mirror would leak one reader's choice to the next.
   const accountStorage: GrafanaUserStorage | undefined = usePluginUserStorage();
   const state = useSyncExternalStore(subscribeGuideLanguage, getGuideLanguageState);
@@ -71,14 +68,6 @@ export function useGuideLanguage({
     };
   }, [enabled, preferredLoaded, accountStorage]);
 
-  useEffect(() => {
-    if (!enabled || guideKey === undefined) {
-      return;
-    }
-    observeGuideOpen(guideKey);
-    return () => observeGuideClose(guideKey);
-  }, [enabled, guideKey]);
-
   const setPreferred = useCallback(
     async (value: string) => {
       const next = value === FOLLOW_GRAFANA ? FOLLOW_GRAFANA : parseBcp47Tag(value);
@@ -93,16 +82,6 @@ export function useGuideLanguage({
       }
     },
     [enabled, accountStorage]
-  );
-
-  const applyOneShotOverride = useCallback(
-    (language: string, forGuideKey?: string) => {
-      const tag = parseBcp47Tag(language);
-      if (enabled && tag !== null) {
-        setGuideLanguageOverride(tag, forGuideKey);
-      }
-    },
-    [enabled]
   );
 
   const override = enabled && state.override?.guideKey === (guideKey ?? null) ? state.override.language : null;

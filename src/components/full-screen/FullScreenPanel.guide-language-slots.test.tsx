@@ -136,8 +136,19 @@ jest.mock('../guide-language', () => ({
   GuideLanguageSlot: ({ guideUrl }: { guideUrl?: string }) => (
     <div data-testid="guide-language-slot" data-guide-url={guideUrl} />
   ),
-  TranslationNoticeSlot: ({ guideUrl }: { guideUrl?: string }) => (
-    <div data-testid="translation-notice-slot" data-guide-url={guideUrl} />
+  TranslationNoticeSlot: ({
+    guideUrl,
+    translation,
+  }: {
+    guideUrl?: string;
+    translation?: { language: string; staleBlockIds: string[] };
+  }) => (
+    <div
+      data-testid="translation-notice-slot"
+      data-guide-url={guideUrl}
+      data-translation-language={translation?.language}
+      data-stale-count={translation?.staleBlockIds.length}
+    />
   ),
 }));
 
@@ -182,6 +193,38 @@ describe('FullScreenPanel guide language slots', () => {
     expect(screen.getByTestId('guide-content')).toHaveAttribute('data-show-generated-title', 'false');
     expect(screen.getByRole('button', { name: 'Ask Assistant' })).toBeInTheDocument();
   });
+});
+
+it('passes the translation annotation of the active guide to the notice slot', async () => {
+  const originalTab = mockTab;
+  mockTab = {
+    ...mockTab,
+    content: {
+      ...mockTab.content,
+      content: JSON.stringify({
+        id: 'guide',
+        title: 'Guide',
+        blocks: [],
+        translation: {
+          language: 'ja',
+          canonicalLanguage: 'en',
+          canonicalTitle: 'Guide',
+          staleBlockIds: ['a', 'b'],
+          fallbackBlockIds: [],
+        },
+      }),
+    },
+  };
+  try {
+    render(<Renderer model={{}} />);
+    await act(async () => {});
+
+    const slot = screen.getByTestId('translation-notice-slot');
+    expect(slot).toHaveAttribute('data-translation-language', 'ja');
+    expect(slot).toHaveAttribute('data-stale-count', '2');
+  } finally {
+    mockTab = originalTab;
+  }
 });
 
 it('uses the full-screen path toolbar for the native lesson title', async () => {
