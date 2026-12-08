@@ -16,6 +16,7 @@ import { useStepIndexFixture, VERIFIED_SELECTOR } from '../../../test-utils/mcp-
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { ungroupFeedback } from '../../../test-utils/ungroup-feedback';
 
 type Payload = Record<string, any>;
 
@@ -32,11 +33,13 @@ describe('quality hints over MCP', () => {
   let client: Client;
   let server: ReturnType<typeof buildServer>;
 
-  const call = async (name: string, args: Record<string, unknown>): Promise<Payload> => {
+  const callRaw = async (name: string, args: Record<string, unknown>): Promise<Payload> => {
     const result = await client.callTool({ name, arguments: args });
     const text = (result.content as Array<{ type: string; text: string }>).find((b) => b.type === 'text')?.text;
     return JSON.parse(text ?? '{}') as Payload;
   };
+  const call = async (name: string, args: Record<string, unknown>): Promise<Payload> =>
+    ungroupFeedback(await callRaw(name, args));
   const add = (opts: Record<string, unknown>) =>
     call('pathfinder_manage_block', { operations: [{ operation: 'add-block', opts: opts }], sessionToken: TOKEN });
 
@@ -91,6 +94,128 @@ describe('quality hints over MCP', () => {
     await add({ type: 'callout', id: 'c1', title: 'A', content: 'a' });
     const second = await add({ type: 'callout', id: 'c2', title: 'B', content: 'b' });
     expect(second.qualityHints.blocks).toEqual([expect.objectContaining({ blockId: 'c1', code: 'ADJACENT_VISUALS' })]);
+  });
+
+  describe('grouped feedback', () => {
+    const addTwoHtml = () =>
+      callRaw('pathfinder_manage_block', {
+        operations: [
+          { operation: 'add-block', opts: { type: 'html', id: 'h1', content: '<p>x</p>' } },
+          { operation: 'add-block', opts: { type: 'html', id: 'h2', content: '<p>y</p>' } },
+        ],
+        sessionToken: TOKEN,
+      });
+    const expectGrouped = (groups: Payload[]) => {
+      const keys = groups.map((g) => JSON.stringify([g.code, g.message ?? g.steer]));
+      expect(new Set(keys).size).toBe(keys.length);
+      for (const group of groups) {
+        expect(Array.isArray(group.locations)).toBe(true);
+      }
+    };
+
+    it('acks one entry per kind with each block as a location', async () => {
+      const ack = await callRaw('pathfinder_manage_block', {
+        operations: [
+          { operation: 'add-block', opts: { type: 'multistep', id: 'ms', content: 'Do it' } },
+          { operation: 'add-step', opts: { parent: 'ms', action: 'highlight', reftarget: '[data-testid="a"]' } },
+          { operation: 'add-step', opts: { parent: 'ms', action: 'highlight', reftarget: '[data-testid="b"]' } },
+        ],
+        sessionToken: TOKEN,
+      });
+      const unverified = ack.qualityHints.blocks.filter((g: Payload) => g.code === 'UNVERIFIED_SELECTOR');
+      expect(unverified).toHaveLength(1);
+      expect(unverified[0].locations).toHaveLength(2);
+      expect(unverified[0].locations.map((l: Payload) => l.blockId)).toEqual(['ms', 'ms']);
+      expect(unverified[0].blockId).toBeUndefined();
+      expectGrouped(ack.qualityHints.blocks);
+    });
+
+    it('groups validate hints', async () => {
+      await addTwoHtml();
+      const validated = await callRaw('pathfinder_validate', { sessionToken: TOKEN });
+      expectGrouped(validated.qualityHints.blocks);
+      const flat = ungroupFeedback(await callRaw('pathfinder_validate', { sessionToken: TOKEN }));
+      expect(flat.qualityHints.blocks.length).toBeGreaterThan(validated.qualityHints.blocks.length);
+      expect(validated.qualityHints.blocks.some((g: Payload) => g.locations.length === 2)).toBe(true);
+    });
+
+    it('groups the guide-level hints of validate with a location per block', async () => {
+      await callRaw('pathfinder_manage_block', {
+        operations: [
+          {
+            operation: 'add-block',
+            opts: {
+              type: 'interactive',
+              id: 'i1',
+              action: 'highlight',
+              reftarget: '[data-testid="a"]',
+              content: 'Click',
+            },
+          },
+          {
+            operation: 'add-block',
+            opts: {
+              type: 'interactive',
+              id: 'i2',
+              action: 'highlight',
+              reftarget: '[data-testid="b"]',
+              content: 'Click',
+            },
+          },
+        ],
+        sessionToken: TOKEN,
+      });
+      const validated = await callRaw('pathfinder_validate', { sessionToken: TOKEN });
+      expectGrouped(validated.qualityHints.guide);
+      expect(validated.qualityHints.guide.length).toBeGreaterThan(0);
+      for (const group of validated.qualityHints.guide) {
+        expect(group.locations.every((l: Payload) => typeof l.blockId === 'string')).toBe(true);
+      }
+    });
+
+    it('groups the finalize review, and accepts a keep built from a grouped location', async () => {
+      await addTwoHtml();
+      const review = await callRaw('pathfinder_finalize_for_app_platform', { sessionToken: TOKEN });
+      expect(review.status).toBe('review');
+      expectGrouped(review.qualityHints.blocks);
+      const keep = [...review.qualityHints.guide, ...review.qualityHints.blocks].flatMap((group: Payload) =>
+        group.locations.length > 0
+          ? group.locations.map((l: Payload) => ({ code: group.code, blockId: l.blockId, reason: 'deliberate' }))
+          : [{ code: group.code, reason: 'deliberate' }]
+      );
+      const ready = await callRaw('pathfinder_finalize_for_app_platform', { sessionToken: TOKEN, keep });
+      expect(ready.status).toBe('ready');
+      expect(ready.qualityHints).toBeUndefined();
+      expect(ready.keptHints.length).toBeGreaterThan(0);
+      expect(ready.ignoredKeep).toBeUndefined();
+    });
+
+    it('collapses keeps built from repeated blockIds in grouped locations by code and blockId', async () => {
+      await callRaw('pathfinder_manage_block', {
+        operations: [
+          { operation: 'add-block', opts: { type: 'multistep', id: 'ms', content: 'Do it' } },
+          { operation: 'add-step', opts: { parent: 'ms', action: 'highlight', reftarget: '[data-testid="a"]' } },
+          { operation: 'add-step', opts: { parent: 'ms', action: 'highlight', reftarget: '[data-testid="b"]' } },
+        ],
+        sessionToken: TOKEN,
+      });
+      const review = await callRaw('pathfinder_finalize_for_app_platform', { sessionToken: TOKEN });
+      const repeated = review.qualityHints.blocks.find(
+        (g: Payload) => g.code === 'UNVERIFIED_SELECTOR' && g.locations.length === 2
+      );
+      expect(repeated.locations.map((l: Payload) => l.blockId)).toEqual(['ms', 'ms']);
+      const keep = [...review.qualityHints.guide, ...review.qualityHints.blocks].flatMap((group: Payload) =>
+        group.locations.length > 0
+          ? group.locations.map((l: Payload) => ({ code: group.code, blockId: l.blockId, reason: 'deliberate' }))
+          : [{ code: group.code, reason: 'deliberate' }]
+      );
+      const ready = await callRaw('pathfinder_finalize_for_app_platform', { sessionToken: TOKEN, keep });
+      expect(ready.status).toBe('ready');
+      expect(ready.ignoredKeep).toBeUndefined();
+      const keys = ready.keptHints.map((k: Payload) => JSON.stringify([k.code, k.blockId]));
+      expect(new Set(keys).size).toBe(keys.length);
+      expect(keys).toContain(JSON.stringify(['UNVERIFIED_SELECTOR', 'ms']));
+    });
   });
 
   it('leaves warnings and qualityHints out of a failed mutation and of a clean one', async () => {
@@ -531,7 +656,7 @@ describe('quality hints over MCP', () => {
         const run = async (name: string, args: Record<string, unknown>): Promise<Payload> => {
           const result = await seededClient.callTool({ name, arguments: args });
           const text = (result.content as Array<{ type: string; text: string }>).find((b) => b.type === 'text')?.text;
-          return JSON.parse(text ?? '{}') as Payload;
+          return ungroupFeedback(JSON.parse(text ?? '{}') as Payload);
         };
         await run('pathfinder_manage_block', {
           operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'more' } }],

@@ -140,13 +140,15 @@ export function isNonEmptySelector(value: unknown): value is string {
  * round-trip instead of two.
  *
  * `field` is the dotted field name (e.g. `src`); `from` and `to` are the
- * original and rewritten values, included verbatim so a reviewer can grep
- * for either form.
+ * original and rewritten values, carried as fields so the static `message`
+ * is identical across rewrites and they group.
  */
 export function inputNormalizedWarning(field: string, from: string, to: string): OutcomeWarning {
   return {
     code: 'INPUT_NORMALIZED',
-    message: `${field} normalized: \`${from}\` → \`${to}\`. The CLI accepts both forms; use the canonical form (right-hand side) next time to avoid the round-trip.`,
+    message: 'Rewritten to the canonical form; use the `to` value next time to avoid the round-trip.',
     path: field,
+    from,
+    to,
   };
 }

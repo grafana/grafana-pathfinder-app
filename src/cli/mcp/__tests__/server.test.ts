@@ -28,6 +28,7 @@ import { __resetStepIndexForTests } from '../../utils/step-index/cache';
 import { SERVER_INSTRUCTIONS } from '../lib/server-instructions';
 import { buildServer } from '../server';
 import { KNOWN_TOOL_OPERATIONS } from '../transports/access-log';
+import { ungroupFeedback } from '../../../test-utils/ungroup-feedback';
 
 interface ToolPayload {
   status?: string;
@@ -61,7 +62,7 @@ async function callTool(client: Client, name: string, args: Record<string, unkno
   if (!text) {
     throw new Error(`tool ${name} returned no text content`);
   }
-  return JSON.parse(text) as ToolPayload;
+  return ungroupFeedback(JSON.parse(text) as ToolPayload);
 }
 
 describe('MCP server', () => {
@@ -918,10 +919,10 @@ describe('MCP server', () => {
       // the call succeeds in one round-trip and the agent gets a warning
       // naming the rewrite. The persisted artifact carries the embed form.
       expect(result.status).toBe('ok');
-      const warnings = result.warnings as Array<{ code: string; message: string }> | undefined;
+      const warnings = result.warnings as Array<{ code: string; to?: string }> | undefined;
       const normalized = warnings?.find((w) => w.code === 'INPUT_NORMALIZED');
       expect(normalized).toBeDefined();
-      expect(normalized?.message).toContain('https://www.youtube.com/embed/dQw4w9WgXcQ');
+      expect(normalized?.to).toBe('https://www.youtube.com/embed/dQw4w9WgXcQ');
       const blocks = result.artifact?.content.blocks as Array<{ src?: string }>;
       expect(blocks?.[0]?.src).toBe('https://www.youtube.com/embed/dQw4w9WgXcQ');
     } finally {
@@ -1356,7 +1357,7 @@ describe('pathfinder_find_steps through the server', () => {
     try {
       const result = await client.callTool({ name: 'pathfinder_find_steps', arguments: { opts } });
       const text = (result.content as Array<{ type: string; text: string }>).find((b) => b.type === 'text')!.text;
-      return { isError: result.isError === true, payload: JSON.parse(text) as ToolPayload };
+      return { isError: result.isError === true, payload: ungroupFeedback(JSON.parse(text) as ToolPayload) };
     } finally {
       await close();
     }

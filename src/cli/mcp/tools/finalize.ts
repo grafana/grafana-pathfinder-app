@@ -52,6 +52,7 @@ import {
   type KeptHint,
 } from '../lib/kept-hints';
 import { currentQualityHints, KindSchema, type GuideKind, type QualityHints } from '../lib/quality-hints';
+import { groupFeedback, groupQualityHints } from '../lib/group-feedback';
 import { projectManifestForCrd } from '../lib/crd-manifest';
 import { PLUGIN_VIEWER_BASE } from '../lib/constants';
 import { tokenLogPrefix } from '../lib/session-token';
@@ -61,7 +62,7 @@ import type { JsonBlock, JsonGuide } from '../../../types/json-guide.types';
 import type { AuthoringSessionStore } from '../lib/session-store';
 import { readOnly } from './annotations';
 import { ignoredParams, resolveReadOnlyInput } from './read-input';
-import { textResult, withToolErrorEnvelope, type ToolResult } from './result';
+import { groupIssues, textResult, withToolErrorEnvelope, type ToolResult } from './result';
 import { ArtifactInputBase, SessionTokenBase } from './two-mode-input';
 
 const APP_PLATFORM_API_VERSION = 'pathfinderbackend.ext.grafana.app/v1alpha1';
@@ -69,7 +70,7 @@ const APP_PLATFORM_KIND = 'InteractiveGuide';
 const APP_PLATFORM_RESOURCE = 'interactiveguides';
 const NAMESPACE_PLACEHOLDER = '{namespace}';
 const REVIEW_MESSAGE =
-  'Quality hints are open. Fix each listed hint with pathfinder_manage_block, or pass `keep: [{ code, blockId, reason }]` for each one you deliberately keep (`blockId` is required for a hint that shows one and omitted for one that shows none), then call pathfinder_finalize_for_app_platform again. Calling again without either returns this review. Nothing was saved and the session is still open.';
+  'Quality hints are open. Fix each listed hint with pathfinder_manage_block, or pass `keep: [{ code, blockId, reason }]` for each one you deliberately keep (take `blockId` from the hint `locations`; pass it whenever the hint lists one, and omit it only when `locations` is empty), then call pathfinder_finalize_for_app_platform again. Calling again without either returns this review. Nothing was saved and the session is still open.';
 
 const ArtifactSchema = ArtifactInputBase.describe(
   'STATELESS MODE. Pass an in-flight artifact directly. Pass EITHER `artifact` OR `sessionToken`, not both.'
@@ -88,7 +89,7 @@ export function registerFinalizeTool(
     'pathfinder_finalize_for_app_platform',
     {
       description:
-        'Use this tool when the user wants to publish a finished Pathfinder guide to Grafana. Validates the artifact, then returns the App Platform write payload (resource, path templates, viewer link) and a localExport fallback. The MCP does not perform the write — the controlling agent (e.g. Grafana Assistant) does. Pass `artifact` for stateless mode or `sessionToken` for session mode; the session is deleted on a successful finalize. In session mode, open `qualityHints` return `status: "review"` with nothing saved until each is fixed or listed in `keep` with a reason. Session mode checks the kind declared at pathfinder_create_package; `kind` applies only to stateless mode. Hints never fail validation or an edit, but session-mode finalize needs each open hint fixed or listed in `keep: [{ code, blockId, reason }]`; each `keep` names the `blockId` the hint shows (omit it only for a guide-wide hint with none), so one reason covers every instance of that code in that block; a `keep` that matches no open hint, or that omits a `blockId` the hint has, is not applied and comes back in `ignoredKeep` (with a `message` naming the blockIds to pass).',
+        'Use this tool when the user wants to publish a finished Pathfinder guide to Grafana. Validates the artifact, then returns the App Platform write payload (resource, path templates, viewer link) and a localExport fallback. The MCP does not perform the write — the controlling agent (e.g. Grafana Assistant) does. Pass `artifact` for stateless mode or `sessionToken` for session mode; the session is deleted on a successful finalize. In session mode, open `qualityHints` return `status: "review"` with nothing saved until each is fixed or listed in `keep` with a reason. Session mode checks the kind declared at pathfinder_create_package; `kind` applies only to stateless mode. Hints never fail validation or an edit, but session-mode finalize needs each open hint fixed or listed in `keep: [{ code, blockId, reason }]`; each `keep` names a `blockId` from the hint `locations` (omit it only for a guide-wide hint with none), so one reason covers every instance of that code in that block; a `keep` that matches no open hint, or that omits a `blockId` the hint has, is not applied and comes back in `ignoredKeep` (with a `message` naming the blockIds to pass).',
       annotations: readOnly('Finalize Pathfinder artifact'),
       inputSchema: {
         artifact: ArtifactSchema,
@@ -105,7 +106,7 @@ export function registerFinalizeTool(
           .max(MAX_KEEPS)
           .optional()
           .describe(
-            'SESSION MODE only. Hints you deliberately keep, each with the hint `code`, its `blockId` as shown on the hint (required for a block hint, omit it only for a guide hint) and a short `reason`.'
+            'SESSION MODE only. Hints you deliberately keep, each with the hint `code`, its `blockId` from the hint `locations` (pass it whenever the hint lists one, omit it only when `locations` is empty) and a short `reason`.'
           ),
       },
     },
@@ -155,14 +156,15 @@ async function finalizeImpl(args: {
   });
 
   if (validation.status !== 'ok') {
+    const grouped = groupIssues(validation);
     return textResult(
       renderMachineJson({
         status: 'invalid',
         validation: {
           isValid: false,
-          code: validation.code,
-          message: validation.message,
-          issues: (validation.data?.issues as unknown) ?? [],
+          code: grouped.code,
+          message: grouped.message,
+          issues: (grouped.data?.issues as unknown) ?? [],
         },
       }),
       true
@@ -203,7 +205,7 @@ async function finalizeImpl(args: {
         renderMachineJson({
           status: 'review',
           message: REVIEW_MESSAGE,
-          qualityHints: undecided,
+          qualityHints: groupQualityHints(undecided),
           ...ignoredParams({ sessionToken: resolved.sessionToken, kind }),
           ...(ignoredKeep.length > 0 ? { ignoredKeep } : {}),
         })
@@ -249,9 +251,9 @@ async function finalizeImpl(args: {
     validation: {
       isValid: true,
       errors: [],
-      warnings: placeholderSelectorWarnings(content.blocks),
+      warnings: groupFeedback(placeholderSelectorWarnings(content.blocks), 'message'),
     },
-    ...(qualityHints && resolved.sessionToken === undefined ? { qualityHints } : {}),
+    ...(qualityHints && resolved.sessionToken === undefined ? { qualityHints: groupQualityHints(qualityHints) } : {}),
     ...(keptHints.length > 0 ? { keptHints } : {}),
     ...ignoredParams({ sessionToken: resolved.sessionToken, kind, keep }),
     ...(ignoredKeep.length > 0 ? { ignoredKeep } : {}),
@@ -364,7 +366,7 @@ async function finalizeImpl(args: {
       '  - clientGuidance.grafanaAppPlatform: you are running inside Grafana with App Platform available. Prefer the named tools in clientGuidance.grafanaAppPlatform.preferredTools (pathfinder_manage_guide_drafts, pathfinder_publish_guide) when they are registered; otherwise follow the generic-write fallback step.',
       '  - clientGuidance.grafanaOss: you are running inside Grafana without App Platform (OSS, or aggregator off).',
       '  - clientGuidance.nonGrafanaClient: you have no Grafana session (Cursor, Claude Desktop, CI).',
-      "If validation.warnings lists PLACEHOLDER_SELECTOR entries, still save the draft, then list each of those steps for the user and say they need verified selectors before the guide will run. When the user replaces a placeholder selector, they must also delete that step's `**⚠️ TODO: add the selector for <target>**` lead from the block content.",
+      "If validation.warnings lists a PLACEHOLDER_SELECTOR entry, still save the draft, then list each of its `locations` as a step for the user and say they need verified selectors before the guide will run. When the user replaces a placeholder selector, they must also delete that step's `**⚠️ TODO: add the selector for <target>**` lead from the block content.",
       'If unsure, try grafanaAppPlatform first; on a 404 from the collection POST, fall through to grafanaOss. The localExport block at the end of this response is the fallback used by both grafanaOss and nonGrafanaClient.',
     ],
     artifact: {

@@ -32,6 +32,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { buildServer } from '../server';
 import { useStepIndexFixture } from '../../../test-utils/mcp-step-index';
+import { ungroupFeedback } from '../../../test-utils/ungroup-feedback';
 
 interface Outcome {
   status?: string;
@@ -49,7 +50,7 @@ async function callTool(client: Client, name: string, args: Record<string, unkno
   if (!text) {
     throw new Error(`tool ${name} returned no text content`);
   }
-  return JSON.parse(text) as Outcome;
+  return ungroupFeedback(JSON.parse(text) as Outcome);
 }
 
 describe('MCP hardening — end-to-end composition', () => {
