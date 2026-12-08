@@ -33,6 +33,7 @@ it('replaces the working draft and detaches backend, recording and JSON state', 
     JSON.stringify({ resourceName: 'previous', lastPublishedJson: '{}' })
   );
   localStorage.setItem(StorageKeys.BLOCK_EDITOR_RECORDING_STATE, '{}');
+  localStorage.setItem(StorageKeys.BLOCK_EDITOR_RECORDING_REVIEW, '{}');
   localStorage.setItem(
     StorageKeys.BLOCK_EDITOR_STATE,
     JSON.stringify({ guide, viewMode: 'json', jsonModeState: { json: 'bad' } })
@@ -46,6 +47,7 @@ it('replaces the working draft and detaches backend, recording and JSON state', 
   expect(JSON.parse(localStorage.getItem(StorageKeys.BLOCK_EDITOR_STATE)!)).not.toHaveProperty('jsonModeState');
   expect(localStorage.getItem(StorageKeys.BLOCK_EDITOR_BACKEND_TRACKING)).toBeNull();
   expect(localStorage.getItem(StorageKeys.BLOCK_EDITOR_RECORDING_STATE)).toBeNull();
+  expect(localStorage.getItem(StorageKeys.BLOCK_EDITOR_RECORDING_REVIEW)).toBeNull();
   expect(getEditorChromeStatus().publishedStatus).toBe('not-saved');
 });
 

@@ -10,15 +10,58 @@
  * 3. useRecordingActions - receives state and clear callback (this hook)
  */
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { JsonBlock } from '../types';
+import { RECORDING_REVIEW_STORAGE_KEY } from '../constants';
+import { logger } from '../../../lib/logging';
 import type { RecordedStep } from '../../../utils/devtools';
 import type { RecordingState } from './useRecordingState';
 import {
   groupRecordedStepsByGroupId,
   convertStepToInteractiveBlock,
   convertStepsToMultistepBlock,
+  findPoorSteps,
 } from '../utils/recorded-steps-processor';
+
+/** Where the recorded steps go once recording stops. */
+type RecordingTarget = { sectionId: string } | { conditionalId: string; branch: 'whenTrue' | 'whenFalse' };
+
+/** Steps waiting for the author to keep or drop each one that has a poor selector. */
+interface PoorStepReview {
+  target: RecordingTarget;
+  steps: RecordedStep[];
+  poor: number[];
+  position: number;
+  dropped: number[];
+}
+
+function isNumberList(value: unknown): value is number[] {
+  return Array.isArray(value) && value.every((item) => Number.isInteger(item));
+}
+
+// The held steps are kept in storage until the last decision, so a reload does not lose them.
+function readStoredReview(): PoorStepReview | null {
+  try {
+    const stored = localStorage.getItem(RECORDING_REVIEW_STORAGE_KEY);
+    if (!stored) {
+      return null;
+    }
+    const review = JSON.parse(stored) as Partial<PoorStepReview>;
+    if (
+      review.target &&
+      Array.isArray(review.steps) &&
+      isNumberList(review.poor) &&
+      isNumberList(review.dropped) &&
+      Number.isInteger(review.position) &&
+      review.poor[review.position!] !== undefined
+    ) {
+      return review as PoorStepReview;
+    }
+  } catch (error) {
+    logger.error('Failed to read the held recording steps from localStorage', { error });
+  }
+  return null;
+}
 
 /**
  * Minimal interface for action recorder functionality needed by this hook.
@@ -73,6 +116,12 @@ export interface UseRecordingActionsReturn {
   submitAndStartRecording: (block: JsonBlock, insertAtIndex?: number) => void;
   /** Ref for pending section ID (exposed for special cases) */
   pendingSectionIdRef: React.RefObject<string | null>;
+  /** The flagged step the author is deciding on, or null when nothing is waiting */
+  poorStepReview: { step: RecordedStep; position: number; total: number } | null;
+  /** Keep the flagged step in the guide */
+  keepPoorStep: () => void;
+  /** Leave the flagged step out of the guide */
+  dropPoorStep: () => void;
 }
 
 /**
@@ -103,41 +152,74 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
     };
   }, []);
 
-  // Process recorded steps and add to section
-  const processAndAddToSection = useCallback(
-    (sectionId: string) => {
-      const steps = actionRecorder.recordedSteps;
-      const processed = groupRecordedStepsByGroupId(steps);
-      processed.forEach((item) => {
-        if (item.type === 'single') {
-          const interactiveBlock = convertStepToInteractiveBlock(item.steps[0]!);
-          editor.addBlockToSection(interactiveBlock, sectionId);
+  const [poorStepReview, setPoorStepReview] = useState<PoorStepReview | null>(readStoredReview);
+
+  useEffect(() => {
+    try {
+      if (poorStepReview) {
+        localStorage.setItem(RECORDING_REVIEW_STORAGE_KEY, JSON.stringify(poorStepReview));
+      } else {
+        localStorage.removeItem(RECORDING_REVIEW_STORAGE_KEY);
+      }
+    } catch (error) {
+      logger.error('Failed to save the held recording steps to localStorage', { error });
+    }
+  }, [poorStepReview]);
+
+  const addRecordedSteps = useCallback(
+    (target: RecordingTarget, steps: RecordedStep[]) => {
+      groupRecordedStepsByGroupId(steps).forEach((item) => {
+        const block =
+          item.type === 'single'
+            ? convertStepToInteractiveBlock(item.steps[0]!)
+            : convertStepsToMultistepBlock(item.steps);
+        if ('sectionId' in target) {
+          editor.addBlockToSection(block, target.sectionId);
         } else {
-          const multistepBlock = convertStepsToMultistepBlock(item.steps);
-          editor.addBlockToSection(multistepBlock, sectionId);
+          editor.addBlockToConditionalBranch(target.conditionalId, target.branch, block);
         }
       });
     },
-    [actionRecorder.recordedSteps, editor]
+    [editor]
   );
 
-  // Process recorded steps and add to conditional branch
-  const processAndAddToConditional = useCallback(
-    (conditionalId: string, branch: 'whenTrue' | 'whenFalse') => {
+  // Every step is recorded. Poor selectors are held back for the author to keep or drop.
+  const finishRecording = useCallback(
+    (target: RecordingTarget) => {
+      actionRecorder.stopRecording();
       const steps = actionRecorder.recordedSteps;
-      const processed = groupRecordedStepsByGroupId(steps);
-      processed.forEach((item) => {
-        if (item.type === 'single') {
-          const interactiveBlock = convertStepToInteractiveBlock(item.steps[0]!);
-          editor.addBlockToConditionalBranch(conditionalId, branch, interactiveBlock);
-        } else {
-          const multistepBlock = convertStepsToMultistepBlock(item.steps);
-          editor.addBlockToConditionalBranch(conditionalId, branch, multistepBlock);
-        }
-      });
+      const poor = findPoorSteps(steps);
+      if (poor.length > 0) {
+        setPoorStepReview({ target, steps, poor, position: 0, dropped: [] });
+      } else {
+        addRecordedSteps(target, steps);
+      }
+      actionRecorder.clearRecording();
     },
-    [actionRecorder.recordedSteps, editor]
+    [actionRecorder, addRecordedSteps]
   );
+
+  const decidePoorStep = useCallback(
+    (drop: boolean) => {
+      if (!poorStepReview) {
+        return;
+      }
+      const { target, steps, poor, position } = poorStepReview;
+      const dropped = drop ? [...poorStepReview.dropped, poor[position]!] : poorStepReview.dropped;
+      if (position + 1 < poor.length) {
+        setPoorStepReview({ ...poorStepReview, position: position + 1, dropped });
+        return;
+      }
+      addRecordedSteps(
+        target,
+        steps.filter((_, index) => !dropped.includes(index))
+      );
+      setPoorStepReview(null);
+    },
+    [poorStepReview, addRecordedSteps]
+  );
+  const keepPoorStep = useCallback(() => decidePoorStep(false), [decidePoorStep]);
+  const dropPoorStep = useCallback(() => decidePoorStep(true), [decidePoorStep]);
 
   // Start recording into a section
   const startSectionRecording = useCallback(
@@ -154,14 +236,12 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
   // Stop recording into a section
   const stopSectionRecording = useCallback(
     (sectionId: string) => {
-      actionRecorder.stopRecording();
-      processAndAddToSection(sectionId);
-      actionRecorder.clearRecording();
+      finishRecording({ sectionId });
       setRecordingIntoSection(null);
       setRecordingStartUrl(null);
       onClear();
     },
-    [actionRecorder, processAndAddToSection, setRecordingIntoSection, setRecordingStartUrl, onClear]
+    [finishRecording, setRecordingIntoSection, setRecordingStartUrl, onClear]
   );
 
   // Toggle section recording (start or stop)
@@ -191,14 +271,12 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
   // Stop recording into a conditional branch
   const stopConditionalRecording = useCallback(
     (conditionalId: string, branch: 'whenTrue' | 'whenFalse') => {
-      actionRecorder.stopRecording();
-      processAndAddToConditional(conditionalId, branch);
-      actionRecorder.clearRecording();
+      finishRecording({ conditionalId, branch });
       setRecordingIntoConditionalBranch(null);
       setRecordingStartUrl(null);
       onClear();
     },
-    [actionRecorder, processAndAddToConditional, setRecordingIntoConditionalBranch, setRecordingStartUrl, onClear]
+    [finishRecording, setRecordingIntoConditionalBranch, setRecordingStartUrl, onClear]
   );
 
   // Toggle conditional recording (start or stop)
@@ -255,5 +333,14 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
     stopRecording,
     submitAndStartRecording,
     pendingSectionIdRef,
+    poorStepReview: poorStepReview
+      ? {
+          step: poorStepReview.steps[poorStepReview.poor[poorStepReview.position]!]!,
+          position: poorStepReview.position + 1,
+          total: poorStepReview.poor.length,
+        }
+      : null,
+    keepPoorStep,
+    dropPoorStep,
   };
 }
