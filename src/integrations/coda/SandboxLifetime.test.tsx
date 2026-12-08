@@ -100,3 +100,10 @@ it('shows only a compact action when the final ten minutes begin', async () => {
     jest.useRealTimers();
   }
 });
+
+it('says how long this sandbox is extended by', async () => {
+  // An SDK workspace gains 15 minutes, not the legacy 30.
+  const short = { ...vm, lifetime: { ...vm.lifetime!, extensionMinutes: 15, extensionsRemaining: 1 } };
+  render(<SandboxLifetime client={client() as unknown as typeof lifetimeClient} vmId="vm-test" vm={short} />);
+  expect(screen.getByRole('button', { name: 'Extend by 15 minutes' })).toHaveTextContent('+15 min');
+});

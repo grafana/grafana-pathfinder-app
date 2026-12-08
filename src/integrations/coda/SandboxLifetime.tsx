@@ -66,21 +66,23 @@ export function SandboxLifetime({
   if (!eligible && !retryPending && !busy && !error) {
     return null;
   }
+  // A legacy VM gains 30 minutes and an SDK workspace 15. Say what this one gets.
+  const minutes = lifetime.extensionMinutes || 30;
   return (
     <Button
       size="sm"
       variant="secondary"
       fill="text"
       className={className}
-      aria-label={busy ? 'Extending…' : error ? 'Retry extension' : 'Extend by 30 minutes'}
-      tooltip={error || 'Extend sandbox by 30 minutes'}
+      aria-label={busy ? 'Extending…' : error ? 'Retry extension' : `Extend by ${minutes} minutes`}
+      tooltip={error || `Extend sandbox by ${minutes} minutes`}
       disabled={busy || (!eligible && !retryPending)}
       onClick={(event) => {
         event.stopPropagation();
         void extend();
       }}
     >
-      {busy ? 'Extending…' : error ? 'Retry' : '+30 min'}
+      {busy ? 'Extending…' : error ? 'Retry' : `+${minutes} min`}
     </Button>
   );
 }
