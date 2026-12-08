@@ -158,7 +158,7 @@ describe('startSpotlightPopOut', () => {
 
     expect(runOpen()).toBe(true);
     expect(localStorage.getItem(markerKey)).toBeNull();
-    expect(mockSetPendingOpenSource).toHaveBeenCalledWith('spotlight_pop_out', 'auto_open');
+    expect(mockSetPendingOpenSource).toHaveBeenCalledWith('spotlight_pop_out', 'auto_open', '/alerting/list');
     expect(consumeSpotlightHubFocus()).toBe(true);
 
     expect(mockReportAppInteraction).not.toHaveBeenCalled();

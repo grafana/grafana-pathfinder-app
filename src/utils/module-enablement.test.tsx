@@ -69,7 +69,10 @@ async function boot(
     closeEchoSubscriptions: jest.fn(),
     clearExtensionSidebarDocked: jest.fn(),
     setPendingOpenSource: jest.fn(),
-    consumePendingOpenSource: jest.fn(() => ({ source: 'unset', action: 'open' })),
+    consumePendingOpenSource: jest.fn((): { source: string; action: string; spotlightPath?: string } => ({
+      source: 'unset',
+      action: 'open',
+    })),
     setIsSidebarMounted: jest.fn(),
     getIsSidebarMounted: jest.fn(() => true),
     setSuggestions: jest.fn(),
@@ -620,5 +623,23 @@ it.each([
   expect(reportAppInteraction).toHaveBeenCalledWith('docs_panel_interaction', {
     action: 'auto_open',
     source: expected,
+  });
+});
+
+it('reports the spotlight path when a spotlight pop-out opens the sidebar', async () => {
+  const { plugin, effects, reportAppInteraction } = await boot(true, true);
+  effects.consumePendingOpenSource.mockReturnValue({
+    source: 'spotlight_pop_out',
+    action: 'auto_open',
+    spotlightPath: '/a/grafana-synthetic-monitoring-app/checks',
+  });
+  const Sidebar = plugin.addComponent.mock.calls.find(
+    ([entry]: [{ targets: string }]) => entry.targets === 'grafana/extension-sidebar/v0-alpha'
+  )![0].component as React.ComponentType;
+  render(<Sidebar />);
+  expect(reportAppInteraction).toHaveBeenCalledWith('docs_panel_interaction', {
+    action: 'auto_open',
+    source: 'spotlight_pop_out',
+    spotlight_path: '/a/grafana-synthetic-monitoring-app/checks',
   });
 });

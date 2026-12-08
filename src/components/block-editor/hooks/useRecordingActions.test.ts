@@ -2,6 +2,9 @@ import { renderHook, act } from '@testing-library/react';
 import { RECORDING_REVIEW_STORAGE_KEY } from '../constants';
 import { useRecordingState } from './useRecordingState';
 import { useRecordingActions, type RecordingActionsDependencies } from './useRecordingActions';
+import { reportRecording } from '../block-editor-analytics';
+
+jest.mock('../block-editor-analytics', () => ({ reportRecording: jest.fn() }));
 
 // Create mock dependencies
 const createMockDeps = (
@@ -41,6 +44,7 @@ const createMockDeps = (
 
 describe('useRecordingActions', () => {
   beforeEach(() => {
+    jest.mocked(reportRecording).mockClear();
     jest.useFakeTimers();
   });
 
@@ -318,6 +322,68 @@ describe('useRecordingActions', () => {
       });
 
       expect(deps.editor.addBlockToConditionalBranch).toHaveBeenCalledWith('cond-1', 'whenTrue', expect.any(Object));
+    });
+  });
+
+  describe('recording analytics', () => {
+    it('reports a section recording starting', () => {
+      const deps = createMockDeps();
+      const { result } = renderHook(() => useRecordingActions(deps));
+
+      act(() => {
+        result.current.toggleSectionRecording('section-1');
+      });
+
+      expect(reportRecording).toHaveBeenCalledWith('started', 'section');
+    });
+
+    it('reports the recording a new start throws away, with its steps', () => {
+      const deps = createMockDeps({ recordingIntoSection: 'section-1' });
+      deps.actionRecorder.recordedSteps = [{ action: 'button', selector: '[data-testid="a"]', description: 'A' }];
+      const { result } = renderHook(() => useRecordingActions(deps));
+
+      act(() => {
+        result.current.toggleConditionalRecording('cond-1', 'whenTrue');
+      });
+
+      expect(jest.mocked(reportRecording).mock.calls).toEqual([
+        ['discarded', 'section', 1],
+        ['started', 'conditional'],
+      ]);
+    });
+
+    it('counts steps recorded during the submit-and-record delay in the discarded recording', () => {
+      const step = (description: string) => ({ action: 'button', selector: '[data-testid="a"]', description });
+      const deps = createMockDeps({ recordingIntoSection: 'section-1' });
+      deps.actionRecorder.recordedSteps = [step('A')];
+      const { result, rerender } = renderHook(() => useRecordingActions(deps));
+
+      act(() => {
+        result.current.submitAndStartRecording({ type: 'section', blocks: [] } as never);
+      });
+      deps.actionRecorder.recordedSteps = [step('A'), step('Submit click')];
+      rerender();
+      act(() => {
+        jest.advanceTimersByTime(100);
+      });
+
+      expect(jest.mocked(reportRecording).mock.calls).toEqual([
+        ['discarded', 'section', 2],
+        ['started', 'section'],
+      ]);
+    });
+
+    it('reports a conditional recording stopping with its step count', () => {
+      const deps = createMockDeps({
+        recordingIntoConditionalBranch: { conditionalId: 'cond-1', branch: 'whenTrue' },
+      });
+      const { result } = renderHook(() => useRecordingActions(deps));
+
+      act(() => {
+        result.current.stopRecording();
+      });
+
+      expect(reportRecording).toHaveBeenCalledWith('stopped', 'conditional', 0);
     });
   });
 

@@ -26,12 +26,10 @@ export class CloseExtensionSidebarEvent extends BusEventBase {
  */
 export type OpenAction = 'open' | 'auto_open' | 'restore';
 
-/**
- * Pending open info for analytics tracking
- */
 interface PendingOpenInfo {
   source: string;
   action: OpenAction;
+  spotlightPath?: string;
 }
 
 /**
@@ -61,9 +59,10 @@ class GlobalSidebarState {
    *
    * @param source - The source identifier for analytics
    * @param action - The action type: 'open' (user-initiated), 'auto_open' (programmatic), or 'restore' (browser cache)
+   * @param spotlightPath - The primary path of the spotlight whose pop-out opened the sidebar
    */
-  public setPendingOpenSource(source: string, action: OpenAction = 'open'): void {
-    this._pendingOpenInfo = { source, action };
+  public setPendingOpenSource(source: string, action: OpenAction = 'open', spotlightPath?: string): void {
+    this._pendingOpenInfo = spotlightPath === undefined ? { source, action } : { source, action, spotlightPath };
   }
 
   /**

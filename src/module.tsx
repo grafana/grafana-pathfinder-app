@@ -415,13 +415,12 @@ if (pathfinderEnabled) {
         // exposure event, so this seam is what makes it mean "first sidebar open".
         enrollInteractiveLearningBannerExperiment();
 
-        // Track sidebar open via component mount
-        // consumePendingOpenSource() returns { source, action } set before opening
-        const { source, action } = sidebarState.consumePendingOpenSource();
+        const { source, action, spotlightPath } = sidebarState.consumePendingOpenSource();
 
         reportAppInteraction(UserInteraction.DocsPanelInteraction, {
           action,
           source: source === 'learning-hub' ? toAnalyticsValue(source) : source,
+          ...(spotlightPath !== undefined && { spotlight_path: spotlightPath }),
         });
 
         // Fire custom event when sidebar component mounts

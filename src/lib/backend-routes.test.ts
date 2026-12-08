@@ -1,6 +1,12 @@
 import { of, throwError } from 'rxjs';
 import { config, getBackendSrv } from '@grafana/runtime';
-import { backendRoute, discoverSdkBackend, expectsSdkBackend, usesSdkBackend } from './backend-routes';
+import {
+  backendRoute,
+  discoverSdkBackend,
+  expectsSdkBackend,
+  recoverSdkBackend,
+  usesSdkBackend,
+} from './backend-routes';
 
 jest.mock('@grafana/runtime', () => ({
   getBackendSrv: jest.fn(),
@@ -10,6 +16,7 @@ jest.mock('@grafana/runtime', () => ({
 beforeEach(() => {
   config.namespace = 'default';
   config.featureToggles = {};
+  Object.assign(config, { bootData: undefined });
 });
 
 it('never falls back to legacy transport without SDK registration', () => {
@@ -105,4 +112,30 @@ it('treats Grafana 13.3 without app platform registration as having no SDK backe
   expect(fetch).not.toHaveBeenCalled();
   expect(usesSdkBackend()).toBe(false);
   expect(expectsSdkBackend()).toBe(false);
+});
+
+it.each<[string, boolean, number]>([
+  ['stacks-51', false, 0],
+  ['stacks-52', true, 1],
+  ['org-53', false, 1],
+])('probes SDK health in %s when signed in is %s: %i call', async (namespace, isSignedIn, calls) => {
+  config.namespace = namespace;
+  Object.assign(config, { bootData: { user: { isSignedIn } } });
+  Object.assign(config.featureToggles, { 'appplugins.loadAppManifest': true, 'appplugins.registerAPIServer': true });
+  const fetch = jest.fn().mockReturnValue(throwError(() => ({ status: 403 })));
+  jest.mocked(getBackendSrv).mockReturnValue({ fetch } as unknown as ReturnType<typeof getBackendSrv>);
+  await discoverSdkBackend();
+  expect(fetch).toHaveBeenCalledTimes(calls);
+  expect(usesSdkBackend()).toBe(false);
+  expect(expectsSdkBackend()).toBe(true);
+});
+
+it('keeps a signed-out Cloud session off the SDK health route on recovery', async () => {
+  config.namespace = 'stacks-54';
+  Object.assign(config, { bootData: { user: { isSignedIn: false } } });
+  const fetch = jest.fn().mockReturnValue(of({ data: { status: 'ok' } }));
+  jest.mocked(getBackendSrv).mockReturnValue({ fetch } as unknown as ReturnType<typeof getBackendSrv>);
+  await expect(recoverSdkBackend()).resolves.toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(expectsSdkBackend()).toBe(true);
 });
