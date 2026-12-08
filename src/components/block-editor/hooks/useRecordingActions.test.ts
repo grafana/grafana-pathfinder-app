@@ -337,6 +337,21 @@ describe('useRecordingActions', () => {
       expect(reportRecording).toHaveBeenCalledWith('started', 'section');
     });
 
+    it('reports the recording a new start throws away, with its steps', () => {
+      const deps = createMockDeps({ recordingIntoSection: 'section-1' });
+      deps.actionRecorder.recordedSteps = [{ action: 'button', selector: '[data-testid="a"]', description: 'A' }];
+      const { result } = renderHook(() => useRecordingActions(deps));
+
+      act(() => {
+        result.current.toggleConditionalRecording('cond-1', 'whenTrue');
+      });
+
+      expect(jest.mocked(reportRecording).mock.calls).toEqual([
+        ['discarded', 'section', 1],
+        ['started', 'conditional'],
+      ]);
+    });
+
     it('reports a conditional recording stopping with its step count', () => {
       const deps = createMockDeps({
         recordingIntoConditionalBranch: { conditionalId: 'cond-1', branch: 'whenTrue' },

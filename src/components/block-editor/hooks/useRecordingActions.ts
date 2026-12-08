@@ -223,9 +223,18 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
   const keepPoorStep = useCallback(() => decidePoorStep(false), [decidePoorStep]);
   const dropPoorStep = useCallback(() => decidePoorStep(true), [decidePoorStep]);
 
+  // Starting a recording throws away one already in progress, steps included.
+  const reportDiscardedRecording = useCallback(() => {
+    const active = recordingIntoSection ? 'section' : recordingIntoConditionalBranch ? 'conditional' : null;
+    if (active) {
+      reportRecording('discarded', active, actionRecorder.recordedSteps.length);
+    }
+  }, [recordingIntoSection, recordingIntoConditionalBranch, actionRecorder.recordedSteps]);
+
   // Start recording into a section
   const startSectionRecording = useCallback(
     (sectionId: string) => {
+      reportDiscardedRecording();
       setRecordingIntoConditionalBranch(null);
       actionRecorder.clearRecording();
       actionRecorder.startRecording();
@@ -233,7 +242,13 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
       setRecordingStartUrl(window.location.href);
       reportRecording('started', 'section');
     },
-    [actionRecorder, setRecordingIntoSection, setRecordingIntoConditionalBranch, setRecordingStartUrl]
+    [
+      actionRecorder,
+      reportDiscardedRecording,
+      setRecordingIntoSection,
+      setRecordingIntoConditionalBranch,
+      setRecordingStartUrl,
+    ]
   );
 
   // Stop recording into a section
@@ -262,6 +277,7 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
   // Start recording into a conditional branch
   const startConditionalRecording = useCallback(
     (conditionalId: string, branch: 'whenTrue' | 'whenFalse') => {
+      reportDiscardedRecording();
       setRecordingIntoSection(null);
       actionRecorder.clearRecording();
       actionRecorder.startRecording();
@@ -269,7 +285,13 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
       setRecordingStartUrl(window.location.href);
       reportRecording('started', 'conditional');
     },
-    [actionRecorder, setRecordingIntoSection, setRecordingIntoConditionalBranch, setRecordingStartUrl]
+    [
+      actionRecorder,
+      reportDiscardedRecording,
+      setRecordingIntoSection,
+      setRecordingIntoConditionalBranch,
+      setRecordingStartUrl,
+    ]
   );
 
   // Stop recording into a conditional branch
@@ -318,6 +340,7 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
       // REACT: store timeout ID for cleanup (R1)
       submitTimeoutRef.current = setTimeout(() => {
         if (pendingSectionIdRef.current) {
+          reportDiscardedRecording();
           setRecordingIntoConditionalBranch(null);
           actionRecorder.clearRecording();
           actionRecorder.startRecording();
@@ -329,7 +352,14 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
         submitTimeoutRef.current = null;
       }, 100);
     },
-    [editor, actionRecorder, setRecordingIntoSection, setRecordingIntoConditionalBranch, setRecordingStartUrl]
+    [
+      editor,
+      actionRecorder,
+      reportDiscardedRecording,
+      setRecordingIntoSection,
+      setRecordingIntoConditionalBranch,
+      setRecordingStartUrl,
+    ]
   );
 
   return {

@@ -109,7 +109,7 @@ export function reportGuideAction(
 }
 
 export function reportRecording(
-  action: 'started' | 'stopped',
+  action: 'started' | 'stopped' | 'discarded',
   target: Exclude<BlockContainer, 'root'>,
   stepCount?: number
 ): void {
