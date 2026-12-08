@@ -134,6 +134,8 @@ The guide runner must establish a ready Pathfinder panel before it can load guid
 
 The Grafana-owned Help button and `grafana.navigation.extensionSidebarDocked` storage entry are recovery hints, not Pathfinder-owned contracts. A docs-panel or sidebar refactor must preserve the four Pathfinder signals above, or update the guide runner, contract tests, and this document in the same change.
 
+The container also carries **`data-test-active-guide`**: the active tab's `baseUrl`, or an empty string on the recommendations tab. The panel mounts showing the restored tab and opens a `?doc=` deep link afterwards, so container visibility does not identify the guide on screen. Wait for this attribute to match the linked guide (`waitForActiveGuide` in `tests/helpers/completion.helpers.ts`) before acting on a URL-launched guide.
+
 Pathfinder-owned window globals are declared in `src/types/window-globals.ts`; add new globals there and access them through `window` directly.
 
 The runner waits for Help only after Pathfinder readiness signals do not prove that the panel is ready. Bootstrap owns this fallback.
