@@ -17,6 +17,7 @@ import { convertBlockType } from '../utils/block-conversion';
 import { stepGuidedToMultistep, stepMultistepToGuided } from '../utils/stepFieldMapping';
 import type { NestedBlockEditingState, ConditionalBranchEditingState } from './useBlockFormState';
 import { logger } from '../../../lib/logging';
+import { reportBlockAction } from '../block-editor-analytics';
 
 function notifyConversionFailure(error: unknown): void {
   logger.error('Failed to convert block type', { error });
@@ -162,7 +163,11 @@ export function useBlockConversionHandlers(
       }
     }
 
-    // Close the modal
+    reportBlockAction('split', {
+      container: editingNestedBlock ? 'section' : 'root',
+      blockType: blockData.type,
+      blockCount: interactiveBlocks.length,
+    });
     closeBlockForm();
   }, [editingBlock, editingNestedBlock, editor, closeBlockForm]);
 
@@ -196,6 +201,11 @@ export function useBlockConversionHandlers(
           editor.updateBlock(editingBlock.id, convertedBlock);
         }
 
+        reportBlockAction('switch_type', {
+          container: editingConditionalBranchBlock ? 'conditional' : editingNestedBlock ? 'section' : 'root',
+          blockType: blockData.type,
+          targetType: newType,
+        });
         closeBlockForm();
       } catch (error) {
         notifyConversionFailure(error);
@@ -242,6 +252,11 @@ export function useBlockConversionHandlers(
           });
         }
 
+        reportBlockAction('switch_type', {
+          container: editingConditionalBranchBlock ? 'conditional' : editingNestedBlock ? 'section' : 'root',
+          blockType: sourceBlock.type,
+          targetType: newType,
+        });
         // Update block type - triggers form remount via key prop change
         setEditingBlockType(newType);
       } catch (error) {

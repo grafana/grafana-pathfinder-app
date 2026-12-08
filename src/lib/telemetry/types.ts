@@ -74,4 +74,5 @@ export const TELEMETRY_MEASUREMENTS = {
 // interaction name via analytics.ts's createInteractionName instead).
 export const TELEMETRY_ACTIONS = {
   remoteStep: 'pathfinder_remote_step',
+  blockEditorSaveRequest: 'pathfinder_block_editor_save_request',
 } as const;
