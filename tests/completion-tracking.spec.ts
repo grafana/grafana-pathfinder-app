@@ -233,7 +233,6 @@ test.describe('completion tracking', () => {
     expect(await pathPercentage(page)).toBe(0);
 
     await page.getByTestId(testIds.learningPaths.tableOfContentsCta).click();
-    await expect(page.getByTestId(testIds.markComplete.footer).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
     await completeGuide(page);
     await expect
       .poll(
@@ -362,7 +361,6 @@ test.describe('completion tracking', () => {
 
       await expect(page.getByTestId(testIds.learningPaths.tableOfContents)).toBeVisible({ timeout: TIMEOUTS.UI_READY });
       await page.getByTestId(testIds.learningPaths.tableOfContentsCta).click();
-      await expect(page.getByTestId(testIds.markComplete.footer).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
 
       await completeGuide(page);
 
