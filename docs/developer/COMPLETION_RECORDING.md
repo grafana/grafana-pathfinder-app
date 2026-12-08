@@ -136,6 +136,8 @@ The Go side (`pkg/services/completion_attempt.go`) upserts one record per `(user
 
 `resetGuideProgress` (`src/components/docs-panel/hooks/resetGuideProgress.ts`) clears step, percentage and mark storage, evicts the store cache, derives the identity the writer would have used (from the milestone URL for a milestone, so a Learn step resets its path identity), and calls `invalidateEmittedCompletion`. That lifts both guards and calls `clearAttempt`, which also discards the queue's partials for that attempt. "Reset all" goes through `invalidateAllEmittedCompletions` → `clearAllAttempts` and `discardQueuedCompletionWrites`. The next `'change'` mints a fresh attempt.
 
+Clearing the completion queue also writes a fresh reset token under the owner prefix (`completion-write-storage.ts`). Each queued item carries the token it was enqueued under, so every tab treats an item with a different token as withdrawn: it never re-persists or sends one, even from its own memory or volatile overlay. Only the completion queue opts in (`withdrawOnReset`). The achievement queue keeps resending an in-flight event across a peer's discard.
+
 ## Invariants
 
 - **Owner-scoped attempts.** Attempts are device-local, stored under the `(user, org)` queue owner, never synchronized through user storage, and legacy unscoped entries are never adopted.

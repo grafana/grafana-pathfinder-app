@@ -106,10 +106,11 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
   let inFlightId: string | null = null;
 
   // A record leaving the queue for a reason that is NOT the backend rejecting
-  // it (eviction over cap, dropped past the retention horizon) means the
-  // fact was lost, not recorded — the durable guard the recorder set on
-  // enqueue acceptance must not survive that, or the identity becomes
-  // permanently unrecordable for the rest of this browser profile. A
+  // it (eviction over cap, dropped past the retention horizon, an unstamped
+  // row withdrawn after a reset) means the fact was lost, not recorded — the
+  // durable guard the recorder set on enqueue acceptance must not survive
+  // that, or the identity becomes permanently unrecordable for the rest of
+  // this browser profile. A
   // terminal (4xx) drop is deliberately excluded: that record WAS considered
   // and rejected, so the guard staying set is correct.
   //
@@ -139,7 +140,14 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
   // `storage.remove()` calls would be the only mutations happening unleased.
   // The first scheduled drain reconciles instead.
   function refresh(): void {
-    const loaded = storage.list().filter(isQueuedWrite).sort(compareQueuedWrites);
+    const loaded = storage
+      .list((unstamped) => {
+        if (isQueuedWrite(unstamped)) {
+          liftGuardFor(unstamped);
+        }
+      })
+      .filter(isQueuedWrite)
+      .sort(compareQueuedWrites);
     // Drop records past the retention horizon: the backend would terminally
     // reject the replay, so retaining them only wastes the bounded queue.
     for (let i = loaded.length - 1; i >= 0; i--) {
@@ -181,22 +189,48 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
     return Math.max(0, Math.min(maxBackoffMs, Math.round(base + jitter)));
   }
 
-  function enqueue(body: CompletionWriteBody, options: EnqueueOptions = {}): boolean {
-    if (
-      body.attemptId !== undefined &&
-      items.some((i) => i.body.attemptId === body.attemptId && i.body.completionPercent >= body.completionPercent)
-    ) {
+  function predecessorsOf(body: CompletionWriteBody): QueuedWrite[] {
+    return body.attemptId === undefined
+      ? []
+      : items.filter(
+          (i) =>
+            i.body.attemptId === body.attemptId &&
+            i.id !== inFlightId &&
+            i.body.completionPercent < body.completionPercent
+        );
+  }
+
+  // A reset in another tab leaves this tab's memory intact; drop what it withdrew.
+  function dropWithdrawn(): void {
+    items = items.filter((i) => !storage.isWithdrawn(i));
+  }
+
+  function isGone(item: QueuedWrite): boolean {
+    if (storage.isWithdrawn(item)) {
+      dropWithdrawn();
       return true;
     }
-    const older =
+    return !items.some((i) => i.id === item.id);
+  }
+
+  function enqueue(body: CompletionWriteBody, options: EnqueueOptions = {}): boolean {
+    dropWithdrawn();
+    const covering =
       body.attemptId === undefined
-        ? []
-        : items.filter(
-            (i) =>
-              i.body.attemptId === body.attemptId &&
-              i.id !== inFlightId &&
-              i.body.completionPercent < body.completionPercent
-          );
+        ? undefined
+        : items.find((i) => i.body.attemptId === body.attemptId && i.body.completionPercent >= body.completionPercent);
+    if (covering) {
+      if (storage.isDurable(covering.id)) {
+        return true;
+      }
+      // Refresh can load a copy held only in the adapter's volatile overlay.
+      if (!storage.put(covering)) {
+        return false;
+      }
+      predecessorsOf(covering.body).forEach(remove);
+      return true;
+    }
+    const older = predecessorsOf(body);
     const createdAt = now();
     const nextAttemptAt =
       body.attemptId !== undefined && body.completionPercent < 100
@@ -204,7 +238,15 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
           ? Math.min(...older.map((i) => i.nextAttemptAt))
           : createdAt + partialDebounceMs
         : createdAt;
-    const item = { id: options.id ?? nextId(), body, attempts: 0, createdAt, nextAttemptAt };
+    const gen = storage.generation();
+    const item: QueuedWrite = {
+      id: options.id ?? nextId(),
+      body,
+      attempts: 0,
+      createdAt,
+      nextAttemptAt,
+      ...(gen === undefined ? {} : { gen }),
+    };
     // Never delete accepted data until its replacement is durable.
     if (!storage.put(item)) {
       return false;
@@ -262,7 +304,7 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
       // `items` can be mutated mid-drain (a concurrent enqueue evicts, or a
       // storage-event refresh replaces it); match by id so an item removed
       // since the snapshot is skipped rather than double-sent.
-      if (!items.some((i) => i.id === item.id)) {
+      if (isGone(item)) {
         continue;
       }
       // Drop records past the retention horizon rather than POST a guaranteed
@@ -345,10 +387,10 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
         reportCompletionWriteDegradation('terminal-drop');
         continue;
       }
-      // Re-check membership before re-persisting: `clear()` (a progress reset)
-      // or an eviction can land while the POST is in flight, and an unguarded
-      // put would resurrect a record that is no longer in the queue.
-      if (!items.some((i) => i.id === item.id)) {
+      // Re-check before re-persisting: a progress reset in any tab, or an
+      // eviction, can land while the POST is in flight, and an unguarded put
+      // would resurrect a record that is no longer in the queue.
+      if (isGone(item)) {
         continue;
       }
       item.attempts += 1;
