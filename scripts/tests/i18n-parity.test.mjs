@@ -4,13 +4,8 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { compareBaseline, flattenCatalog, inspectCatalogs, pruneBaseline } from '../lib/i18n-ratchet.mjs';
+import { flattenCatalog, inspectCatalogs } from '../lib/i18n-parity.mjs';
 import { escapeAnnotation } from '../check-i18n.mjs';
-
-const baseline = (locales, violations) => ({
-  version: 1,
-  groups: [{ locales, violations, reason: 'Existing debt', tracking: 'pending' }],
-});
 
 const inspect = (english, translated, locale = 'pt-BR') =>
   inspectCatalogs({ 'en-US': english, [locale]: translated }).violations.get(locale);
@@ -54,65 +49,17 @@ test('placeholder names, escaping, and formatters match, regardless of order or 
   }
 });
 
-test('ratchet catches replacement debt even when the total count stays unchanged', () => {
-  const debt = baseline(['pt-BR'], ['missing-key:old']);
-  const actual = new Map([['pt-BR', new Set(['missing-key:new'])]]);
-  assert.deepEqual(compareBaseline(actual, debt), {
-    added: ['pt-BR: missing-key:new'],
-    stale: ['pt-BR: missing-key:old'],
-  });
-  assert.deepEqual(compareBaseline(new Map(), debt), { added: [], stale: ['pt-BR: missing-key:old'] });
-});
-
-test('baseline metadata and duplicate entries are validated', () => {
-  const actual = new Map();
-  const debt = baseline(['pt-BR'], ['missing-key:key']);
-  for (const patch of [
-    { reason: '' },
-    { tracking: '' },
-    { tracking: 'by-design' },
-    { violations: ['unknown:key'] },
-    { locales: ['pt-BR', 'pt-BR'] },
-  ]) {
-    assert.throws(() => compareBaseline(actual, { ...debt, groups: [{ ...debt.groups[0], ...patch }] }));
-  }
-  for (const tracking of ['#1234', 'https://github.com/grafana/grafana-pathfinder-app/issues/1234']) {
-    assert.doesNotThrow(() => compareBaseline(actual, { ...debt, groups: [{ ...debt.groups[0], tracking }] }));
-  }
-});
-
-test('prune splits shared groups, preserves metadata, and never adds exceptions', () => {
-  const debt = baseline(['pt-BR', 'de-DE', 'fr-FR'], ['missing-key:a', 'missing-key:b']);
-  const actual = new Map([
-    ['pt-BR', new Set(['missing-key:b', 'missing-key:new'])],
-    ['de-DE', new Set(['missing-key:a', 'missing-key:b'])],
-    ['fr-FR', new Set()],
-  ]);
-  const pruned = pruneBaseline(debt, actual);
-  assert.deepEqual(
-    pruned.groups.map(({ locales, violations }) => ({ locales, violations })),
-    [
-      { locales: ['pt-BR'], violations: ['missing-key:b'] },
-      { locales: ['de-DE'], violations: ['missing-key:a', 'missing-key:b'] },
-    ]
-  );
-  assert.ok(pruned.groups.every((group) => group.reason === 'Existing debt' && group.tracking === 'pending'));
-  assert.deepEqual(compareBaseline(actual, pruned), { added: ['pt-BR: missing-key:new'], stale: [] });
-  assert.deepEqual(pruneBaseline(pruned, actual), pruned);
-  assert.equal(debt.groups.length, 1);
-});
-
 test('GitHub annotation escaping prevents injected workflow commands', () => {
   assert.equal(escapeAnnotation('100%\r\n::error::fake'), '100%25%0D%0A::error::fake');
 });
 
 function fixture(t) {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'i18n-ratchet-'));
+  const root = mkdtempSync(path.join(os.tmpdir(), 'i18n-parity-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const dir of ['scripts/lib', 'src/locales/en-US', 'src/locales/pt-BR']) {
     mkdirSync(path.join(root, dir), { recursive: true });
   }
-  for (const file of ['check-i18n.mjs', 'lib/i18n-ratchet.mjs']) {
+  for (const file of ['check-i18n.mjs', 'lib/i18n-parity.mjs']) {
     copyFileSync(new URL(`../${file}`, import.meta.url), path.join(root, 'scripts', file));
   }
   writeFileSync(
@@ -134,7 +81,6 @@ function fixture(t) {
     });
   catalog('en-US', { key: 'Old' });
   catalog('pt-BR', { key: 'Velho' });
-  write('src/locales/parity-baseline.json', { version: 1, groups: [] });
   git('init', '-q');
   git('config', 'user.email', 'test@example.com');
   git('config', 'user.name', 'Test');
@@ -147,24 +93,36 @@ function fixture(t) {
   return { root, write, catalog, git, run, commit };
 }
 
-test('CLI fails on new debt and stale entries, and pruning cannot hide new debt', (t) => {
+test('CLI fails on each kind of structural violation', (t) => {
   const f = fixture(t);
-  assert.equal(f.run().status, 0);
-  f.catalog('en-US', { key: 'Old', added: 'New' });
-  assert.equal(f.run().status, 1);
-  f.write('src/locales/parity-baseline.json', baseline(['pt-BR'], ['missing-key:added']));
-  assert.equal(f.run().status, 0);
-  f.catalog('pt-BR', { key: 'Velho', added: '' });
-  assert.match(f.run().stdout, /Resolved baseline entry/);
-  assert.equal(f.run().status, 1);
-  assert.equal(f.run('--prune').status, 0);
-  f.catalog('en-US', { key: 'Old', added: 'New', another: 'More' });
-  assert.equal(f.run('--prune').status, 1);
+  f.catalog('en-US', { key: 'Hello {{name}}' });
+  for (const [catalog, diagnostic] of [
+    [{}, /::error::pt-BR: missing-key:key/],
+    [{ key: 'Olá {{name}}', old: 'Velho' }, /::error::pt-BR: obsolete-key:old/],
+    [{ key: 'Olá {{other}}' }, /::error::pt-BR: placeholder-mismatch:key/],
+  ]) {
+    f.catalog('pt-BR', catalog);
+    const result = f.run();
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, diagnostic);
+    assert.match(result.stdout, /Structural violations: 1\./);
+  }
+});
+
+test('CLI warns about empty values but succeeds', (t) => {
+  const f = fixture(t);
+  f.catalog('en-US', { key: 'Hello {{name}}' });
+  f.catalog('pt-BR', { key: '' });
+  const result = f.run();
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /::warning::pt-BR: empty translations: 1\./);
+  assert.match(result.stdout, /Structural violations: 0\./);
 });
 
 test('CLI rejects missing catalogs, invalid JSON, and unknown arguments', (t) => {
   const f = fixture(t);
   assert.equal(f.run('--unknown').status, 1);
+  assert.equal(f.run('--prune').status, 1);
   assert.equal(f.run('--base', 'HEAD').status, 1);
   rmSync(path.join(f.root, 'src/locales/pt-BR/grafana-pathfinder-app.json'));
   assert.equal(f.run().status, 1);
@@ -197,10 +155,9 @@ test('CI skips unrelated changes and runs for translation or checker changes', (
   assert.equal(detect('unavailable-commit'), 'relevant=true');
   for (const file of [
     'src/locales/pt-BR/grafana-pathfinder-app.json',
-    'src/locales/parity-baseline.json',
     'scripts/check-i18n.mjs',
-    'scripts/lib/i18n-ratchet.mjs',
-    'scripts/tests/i18n-ratchet.test.mjs',
+    'scripts/lib/i18n-parity.mjs',
+    'scripts/tests/i18n-parity.test.mjs',
     '.github/workflows/ci.yml',
     'package.json',
   ]) {
@@ -228,13 +185,13 @@ test('CLI reports structural counts only after wording-only edits', (t) => {
     env: { ...process.env, GITHUB_ACTIONS: 'true', GITHUB_STEP_SUMMARY: summaryPath, I18N_BASE_REF: base },
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, 'Translation parity: 0 new violations, 0 resolved baseline entries.\n');
+  assert.equal(result.stdout, 'Translation parity: Structural violations: 0.\n');
   assert.equal(
     readFileSync(summaryPath, 'utf8'),
     '## Translation parity\n\n' +
       '| Locale | Structural violations | Empty values |\n' +
       '| --- | ---: | ---: |\n' +
       '| pt-BR | 0 | 0 |\n\n' +
-      'New violations: 0. Resolved baseline entries: 0.\n'
+      'Structural violations: 0.\n'
   );
 });
