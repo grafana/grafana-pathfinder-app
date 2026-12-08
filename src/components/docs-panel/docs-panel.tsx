@@ -896,15 +896,21 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
         // page (see getPreviousMilestoneIdFromContent) — correct, since the
         // cover page has no guide id of its own and must stay on the
         // no-explicit-id default (isCoverPageLoad true).
+        const loadOptions = {
+          explicitGuideId: getPreviousMilestoneIdFromContent(
+            activeTab.content,
+            activeTab.activeTrackId,
+            activeTab.activeTrackMilestones
+          ),
+        };
         const focusToken = this.requestFocusForLearnStep(activeTab.id, prevUrl);
+        if (focusToken === undefined) {
+          // Readers other than Learn keep the unawaited load they always had.
+          this.loadTab(activeTab.id, prevUrl, loadOptions);
+          return;
+        }
         try {
-          await this.loadTab(activeTab.id, prevUrl, {
-            explicitGuideId: getPreviousMilestoneIdFromContent(
-              activeTab.content,
-              activeTab.activeTrackId,
-              activeTab.activeTrackMilestones
-            ),
-          });
+          await this.loadTab(activeTab.id, prevUrl, loadOptions);
         } catch (error) {
           cancelStepHeadingFocus(focusToken);
           throw error;

@@ -706,6 +706,36 @@ describe('CombinedLearningJourneyPanel — milestone toolbar navigation threads 
     });
   });
 
+  describe('Previous outside a Learn journey keeps the unawaited load', () => {
+    const makePanel = () => {
+      const panel = new CombinedLearningJourneyPanel();
+      const tab = { ...makeTab('journey-tab'), content: { url: 'x', metadata: {} } };
+      panel.setState({ tabs: [tab as any], activeTabId: 'journey-tab' });
+      (getPreviousMilestoneUrlFromContent as jest.Mock).mockReturnValue('https://example.com/prev/');
+      (getPreviousMilestoneIdFromContent as jest.Mock).mockReturnValue('milestone-one');
+      return panel;
+    };
+
+    it('resolves without waiting for the load to finish', async () => {
+      const panel = makePanel();
+      let finishLoad: () => void = () => {};
+      jest.spyOn(panel, 'loadTab').mockReturnValue(new Promise<void>((resolve) => (finishLoad = resolve)));
+
+      await expect(panel.navigateToPreviousMilestone()).resolves.toBeUndefined();
+
+      finishLoad();
+    });
+
+    it('does not surface a load rejection to the caller', async () => {
+      const panel = makePanel();
+      const rejection = Promise.reject(new Error('Offline'));
+      rejection.catch(() => {});
+      jest.spyOn(panel, 'loadTab').mockReturnValue(rejection);
+
+      await expect(panel.navigateToPreviousMilestone()).resolves.toBeUndefined();
+    });
+  });
+
   // Previous falling back to the cover page has no guide id of its own
   // (getPreviousMilestoneIdFromContent returns undefined) — explicitGuideId
   // must be forwarded as undefined, not omitted, so the load still lands on

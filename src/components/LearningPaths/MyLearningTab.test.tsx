@@ -549,6 +549,10 @@ describe('MyLearningTab launch flow', () => {
   });
 
   it('keeps an unsatisfied assigned path in My Courses even at 100% local progress, alongside Completed', () => {
+    // Without the Learn journeys flag the sidebar keeps its original Completed definition.
+    jest
+      .requireMock('../../utils/openfeature')
+      .useBooleanFlag.mockImplementation((flag: string) => flag !== 'pathfinder.learn-journey-mode');
     // An outstanding assignment stays visible regardless of local-progress drift.
     mockAssignments = [
       {
@@ -567,6 +571,24 @@ describe('MyLearningTab launch flow', () => {
     const completed = screen.getByTestId(testIds.learningPaths.completedSection);
     expect(myCourses).toHaveTextContent('Done path');
     expect(completed).toHaveTextContent('Done path');
+  });
+
+  it('lists an unsatisfied assigned path only in My Courses under the Learn journeys flag, as the Learn home does', () => {
+    mockAssignments = [
+      {
+        targetType: 'path',
+        targetId: 'path-done',
+        title: 'Done path',
+        overdue: false,
+        satisfied: false,
+        progress: 100,
+      },
+    ];
+
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
+
+    expect(screen.getByTestId(testIds.learningPaths.myCoursesSection)).toHaveTextContent('Done path');
+    expect(screen.getByTestId(testIds.learningPaths.completedSection)).not.toHaveTextContent('Done path');
   });
 
   it("sources a card's guide breakout and progress from the assignment's own guides, not local completion", async () => {
@@ -2880,6 +2902,75 @@ it('does not launch an organization cover returned for a public path', async () 
   fireEvent.click(screen.getByTestId(testIds.learningPaths.continueButton('public-collision')));
   await waitFor(() => expect(resolvePackageNavLinksMock).toHaveBeenCalled());
   expect(prepareMock).not.toHaveBeenCalled();
+});
+
+describe('without the Learn journeys flag', () => {
+  const alerting = {
+    id: 'basic-alerting',
+    url: 'https://grafana.com/docs/learning-hub/basic-alerting',
+  };
+  const pathsCompleted = () => {
+    const calls = jest.requireMock('@grafana/i18n').Trans.mock.calls;
+    return calls[calls.length - 1][0].values.pathsCompleted;
+  };
+  const finishedCatalogPath: (typeof mockCatalogItems)[number] = {
+    key: 'cdn:path',
+    id: 'finished-path',
+    title: 'Completed path',
+    format: 'path',
+    source: 'grafana',
+    url: 'bundled:finished-path',
+    memberIds: [],
+  };
+
+  beforeEach(() => {
+    jest
+      .requireMock('../../utils/openfeature')
+      .useBooleanFlag.mockImplementation((flag: string) => flag !== 'pathfinder.learn-journey-mode');
+  });
+
+  it('counts paths completed as every path at 100% on the Learn home, finished Learn journeys excluded', async () => {
+    mockPaths = [];
+    mockCatalogItems = [finishedCatalogPath];
+    mockCatalogProgress = new Map([['cdn:path', { percent: 100 }]]);
+    listCompletedLearnJourneysMock.mockResolvedValue([alerting]);
+
+    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+    expect(pathsCompleted()).toBe(1);
+    expect(listCompletedLearnJourneysMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps counting an unsatisfied assignment at 100% as the count always did', () => {
+    mockAssignments = [
+      { targetType: 'path', targetId: 'path-new', title: 'New path', overdue: false, satisfied: false, progress: 100 },
+    ];
+
+    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+    expect(pathsCompleted()).toBe(2);
+  });
+
+  it('shows no Completed section on the Learn home', () => {
+    mockPaths = [];
+    mockCatalogItems = [finishedCatalogPath];
+    mockCatalogProgress = new Map([['cdn:path', { percent: 100 }]]);
+
+    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+
+    expect(screen.queryByTestId(testIds.learningPaths.completedSection)).not.toBeInTheDocument();
+  });
+
+  it('keeps the sidebar Completed section without finished Learn journeys', async () => {
+    listCompletedLearnJourneysMock.mockResolvedValue([alerting]);
+
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
+
+    const completed = screen.getByTestId(testIds.learningPaths.completedSection);
+    expect(completed).toHaveTextContent('Done path');
+    expect(completed).not.toHaveTextContent('Basic Alerting');
+    expect(listCompletedLearnJourneysMock).not.toHaveBeenCalled();
+  });
 });
 
 describe('finished Grafana Learn journeys', () => {

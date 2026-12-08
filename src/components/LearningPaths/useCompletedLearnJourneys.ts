@@ -10,8 +10,10 @@ export interface CompletedLearnJourneyEntry {
   title: string;
 }
 
+const NO_JOURNEYS: CompletedLearnJourneyEntry[] = [];
+
 /** The finished Learn journeys, titled by the Learn directory once it answers and by slug until then. */
-export function useCompletedLearnJourneys(): CompletedLearnJourneyEntry[] {
+export function useCompletedLearnJourneys(enabled = true): CompletedLearnJourneyEntry[] {
   const revision = useSyncExternalStore(
     subscribeGuideProgressRevision,
     getGuideProgressRevision,
@@ -20,6 +22,9 @@ export function useCompletedLearnJourneys(): CompletedLearnJourneyEntry[] {
   const [journeys, setJourneys] = useState<CompletedLearnJourneyEntry[]>([]);
 
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
     let cancelled = false;
     void listCompletedLearnJourneys()
       .then((completed) => {
@@ -50,9 +55,9 @@ export function useCompletedLearnJourneys(): CompletedLearnJourneyEntry[] {
     return () => {
       cancelled = true;
     };
-  }, [revision]);
+  }, [revision, enabled]);
 
-  return journeys;
+  return enabled ? journeys : NO_JOURNEYS;
 }
 
 function sameJourneys(a: CompletedLearnJourneyEntry[], b: CompletedLearnJourneyEntry[]): boolean {
