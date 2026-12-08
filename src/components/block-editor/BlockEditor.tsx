@@ -33,6 +33,8 @@ import { getBlockEditorStyles } from './block-editor.styles';
 import { publishEditorChromeStatus, readStoredEditorGuide, resetEditorChromeStatus } from './editor-chrome-status';
 import { BlockFormModal } from './BlockFormModal';
 import { RecordModeOverlay } from './RecordModeOverlay';
+import { PoorSelectorReviewModal } from './PoorSelectorReviewModal';
+import { findPoorSteps } from './utils/recorded-steps-processor';
 import { GuideLibraryModal, type StoredGuide } from './GuideLibraryModal';
 import { useActionRecorder } from '../../utils/devtools';
 import type { JsonGuide, JsonBlock, BlockOperations, BlockType, EditorBlock, PreviewTarget, ViewMode } from './types';
@@ -409,6 +411,11 @@ function BlockEditorInner({
       }
     },
     [recordingState, actionRecorder]
+  );
+
+  const poorStepCount = useMemo(
+    () => findPoorSteps(actionRecorder.recordedSteps).length,
+    [actionRecorder.recordedSteps]
   );
 
   // Recording state persistence - survives page refreshes
@@ -1209,6 +1216,15 @@ function BlockEditorInner({
           isMultiStepGroupingEnabled={isSectionMultiStepGroupingEnabled}
           onToggleMultiStepGrouping={() => setIsSectionMultiStepGroupingEnabled((prev) => !prev)}
           formCaptureElement={actionRecorder.formCaptureElement}
+          poorStepCount={poorStepCount}
+        />
+      )}
+
+      {recordingActions.poorStepReview && (
+        <PoorSelectorReviewModal
+          {...recordingActions.poorStepReview}
+          onKeep={recordingActions.keepPoorStep}
+          onDrop={recordingActions.dropPoorStep}
         />
       )}
 

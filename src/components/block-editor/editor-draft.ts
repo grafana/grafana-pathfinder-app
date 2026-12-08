@@ -39,12 +39,14 @@ export function replaceEditorDraft(guide: JsonGuide): void {
     StorageKeys.BLOCK_EDITOR_STATE,
     StorageKeys.BLOCK_EDITOR_BACKEND_TRACKING,
     StorageKeys.BLOCK_EDITOR_RECORDING_STATE,
+    StorageKeys.BLOCK_EDITOR_RECORDING_REVIEW,
   ];
   const previous = keys.map((key) => localStorage.getItem(key));
   try {
     localStorage.setItem(StorageKeys.BLOCK_EDITOR_STATE, serializeEditorDraft({ guide, viewMode: 'edit' }));
     localStorage.removeItem(StorageKeys.BLOCK_EDITOR_BACKEND_TRACKING);
     localStorage.removeItem(StorageKeys.BLOCK_EDITOR_RECORDING_STATE);
+    localStorage.removeItem(StorageKeys.BLOCK_EDITOR_RECORDING_REVIEW);
   } catch (error) {
     keys.forEach((key, index) => {
       const value = previous[index];

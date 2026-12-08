@@ -214,6 +214,12 @@
     "welcomeBack": "Bem-vindo de volta",
     "welcomeBackName": "Bem-vindo de volta, {{- name}}"
   },
+  "translationNotice": {
+    "fallbackBody": "",
+    "fallbackTitle": "",
+    "staleTitle": "",
+    "viewInEnglish": ""
+  },
   "feedbackButton": {
     "ariaLabel": "Dar feedback sobre este plugin",
     "text": "Dar feedback",

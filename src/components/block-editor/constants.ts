@@ -234,6 +234,12 @@ export const BLOCK_EDITOR_STORAGE_KEY = StorageKeys.BLOCK_EDITOR_STATE;
 export const RECORDING_STATE_STORAGE_KEY = StorageKeys.BLOCK_EDITOR_RECORDING_STATE;
 
 /**
+ * Local storage key for the recorded steps held back while the author keeps or drops weak selectors.
+ * Lets the review survive a reload or the editor closing.
+ */
+export const RECORDING_REVIEW_STORAGE_KEY = StorageKeys.BLOCK_EDITOR_RECORDING_REVIEW;
+
+/**
  * Local storage key for persisting backend tracking state (resource name, status).
  * Ensures the correct save/update button is shown after a page refresh.
  */

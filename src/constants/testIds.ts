@@ -50,6 +50,12 @@ export const testIds = {
     container: 'guide-version-notice-container',
   },
 
+  // Translation staleness notice - shown above a translated guide
+  translationNotice: {
+    container: 'translation-notice-container',
+    viewInEnglishButton: 'translation-notice-view-in-english-button',
+  },
+
   // Context Panel - Recommendations and content
   contextPanel: {
     container: 'context-panel-container',
@@ -250,6 +256,10 @@ export const testIds = {
     formCancelButton: 'block-editor-form-cancel',
     recordStartButton: 'block-editor-record-start',
     recordStopButton: 'block-editor-record-stop',
+    poorSelectorCount: 'block-editor-poor-selector-count',
+    poorSelectorReview: 'block-editor-poor-selector-review',
+    poorSelectorKeep: 'block-editor-poor-selector-keep',
+    poorSelectorDrop: 'block-editor-poor-selector-drop',
     mergeMultistepButton: 'block-editor-merge-multistep',
     mergeGuidedButton: 'block-editor-merge-guided',
     bulkDeleteButton: 'block-editor-bulk-delete',

@@ -7,6 +7,7 @@
 
 import type { JsonInteractiveBlock, JsonMultistepBlock, JsonStep } from '../../../types/json-guide.types';
 import type { RecordedStep } from '../../../utils/devtools';
+import { analyzeSelectorString } from '../../../lib/dom/selector-generator';
 import { suggestDefaultRequirements } from '../forms/requirements-suggester';
 
 /**
@@ -59,6 +60,14 @@ export function groupRecordedStepsByGroupId(steps: RecordedStep[]): ProcessedSte
   }
 
   return result;
+}
+
+/**
+ * Positions of the steps whose saved selector scores `poor`. The score is
+ * computed from the final selector, the one the block will carry.
+ */
+export function findPoorSteps(steps: RecordedStep[]): number[] {
+  return steps.flatMap((step, index) => (analyzeSelectorString(step.selector).quality === 'poor' ? [index] : []));
 }
 
 /**
