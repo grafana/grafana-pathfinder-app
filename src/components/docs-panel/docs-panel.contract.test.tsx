@@ -107,6 +107,10 @@ describe('E2E Contract: Docs panel test IDs', () => {
     it('resetGuideButton', () => {
       expect(testIds.docsPanel.resetGuideButton).toBe('docs-panel-reset-guide-button');
     });
+
+    it('restartJourneyButton', () => {
+      expect(testIds.docsPanel.restartJourneyButton).toBe('docs-panel-restart-journey-button');
+    });
   });
 
   describe('devTools preview IDs (used in docs-panel content)', () => {
@@ -185,7 +189,10 @@ const SOURCE_CONTRACT: Array<{ file: string; references: string[] }> = [
     file: 'components/PanelModeActionButtons.tsx',
     references: ['testIds.docsPanel.popOutButton', 'testIds.docsPanel.fullScreenButton'],
   },
-  { file: 'components/ReaderActionsMenu.tsx', references: ['testIds.docsPanel.milestoneMoreActionsButton'] },
+  {
+    file: 'components/ReaderActionsMenu.tsx',
+    references: ['testIds.docsPanel.milestoneMoreActionsButton', 'testIds.docsPanel.restartJourneyButton'],
+  },
   {
     file: 'components/LearningJourneyMilestoneToolbar.tsx',
     references: ['testIds.docsPanel.nextMilestoneButton', 'testIds.docsPanel.previousMilestoneButton'],

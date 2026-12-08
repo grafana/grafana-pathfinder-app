@@ -50,6 +50,12 @@ import {
 } from '../../lib/analytics';
 import { rewriteGuideTrees } from '../../lib/guide-counting-source';
 import { logger } from '../../lib/logging';
+import { resolveLearnJourneyCompletionIdentity, resolveLearnStepCompletionIdentity } from '../../completion-records';
+import {
+  cancelStepHeadingFocus,
+  cancelStepHeadingFocusExceptForTab,
+  requestStepHeadingFocus,
+} from '../../lib/step-focus';
 import { usePanelReadyMeasurement } from './hooks/usePanelReadyMeasurement';
 import { tabStorage, useUserStorage } from '../../lib/user-storage';
 import {
@@ -828,6 +834,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
       }
     }
     cancelCatalogActivation();
+    cancelStepHeadingFocusExceptForTab(tabId);
     pauseGuideLoad(this.guideLoads.get(this.state.activeTabId));
     if (!this.state.tabs.find((tab) => tab.id === tabId)?.pendingAlignment) {
       resumeGuideLoad(this.guideLoads.get(tabId));
@@ -857,14 +864,21 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
         activeTab.activeTrackMilestones
       );
       if (nextUrl) {
-        await this.loadTab(activeTab.id, nextUrl, {
-          ...(options?.rejectOnError && { rejectOnError: true }),
-          explicitGuideId: getNextMilestoneIdFromContent(
-            activeTab.content,
-            activeTab.activeTrackId,
-            activeTab.activeTrackMilestones
-          ),
-        });
+        const focusToken = this.requestFocusForLearnStep(activeTab.id, nextUrl);
+        try {
+          await this.loadTab(activeTab.id, nextUrl, {
+            ...(options?.rejectOnError && { rejectOnError: true }),
+            explicitGuideId: getNextMilestoneIdFromContent(
+              activeTab.content,
+              activeTab.activeTrackId,
+              activeTab.activeTrackMilestones
+            ),
+          });
+        } catch (error) {
+          cancelStepHeadingFocus(focusToken);
+          throw error;
+        }
+        this.cancelFocusIfLoadFailed(activeTab.id, focusToken);
       }
     }
   }
@@ -882,14 +896,41 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
         // page (see getPreviousMilestoneIdFromContent) — correct, since the
         // cover page has no guide id of its own and must stay on the
         // no-explicit-id default (isCoverPageLoad true).
-        this.loadTab(activeTab.id, prevUrl, {
+        const loadOptions = {
           explicitGuideId: getPreviousMilestoneIdFromContent(
             activeTab.content,
             activeTab.activeTrackId,
             activeTab.activeTrackMilestones
           ),
-        });
+        };
+        const focusToken = this.requestFocusForLearnStep(activeTab.id, prevUrl);
+        if (focusToken === undefined) {
+          // Readers other than Learn keep the unawaited load they always had.
+          this.loadTab(activeTab.id, prevUrl, loadOptions);
+          return;
+        }
+        try {
+          await this.loadTab(activeTab.id, prevUrl, loadOptions);
+        } catch (error) {
+          cancelStepHeadingFocus(focusToken);
+          throw error;
+        }
+        this.cancelFocusIfLoadFailed(activeTab.id, focusToken);
       }
+    }
+  }
+
+  // Only a Learn journey moves focus after Next and Previous; other readers keep the focus they had.
+  private requestFocusForLearnStep(tabId: string, url: string): number | undefined {
+    const isLearn =
+      resolveLearnStepCompletionIdentity(url) !== undefined || resolveLearnJourneyCompletionIdentity(url) !== undefined;
+    return isLearn ? requestStepHeadingFocus({ tabId, url }) : undefined;
+  }
+
+  // loadTab reports a failed load on the tab and returns, so a failure shows as an error on the tab it targeted.
+  private cancelFocusIfLoadFailed(tabId: string, token: number | undefined): void {
+    if (token !== undefined && this.state.tabs.find((tab) => tab.id === tabId)?.error) {
+      cancelStepHeadingFocus(token);
     }
   }
 

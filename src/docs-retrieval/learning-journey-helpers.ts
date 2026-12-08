@@ -17,12 +17,13 @@ import {
 } from '../types/content.types';
 import {
   journeyCompletionStorage,
+  learnJourneyRecordStorage,
   milestoneCompletionStorage,
   interactiveCompletionStorage,
 } from '../lib/user-storage';
 import { sanitizeContentKey } from '../global-state/content-key';
 import { resolvePathMemberPercentages, type PathMember } from '../global-state/path-member-join';
-import { dispatchProgress } from '../global-state/progress-events';
+import { announceGuideProgressChanged, dispatchProgress } from '../global-state/progress-events';
 import { meanOfMemberPercentages } from '../lib/guide-stats';
 import { awardBadge, markGuideCompleted, findPathByUrl } from '../lib/guide-completion-bridge';
 import {
@@ -1131,17 +1132,22 @@ async function completeLearnMilestone(
   if (!allStepsDone) {
     return;
   }
-  recordJourneyCompletion({
-    kind: 'journey',
-    ...journey,
-    sourceConfirmed: true,
-    guideTitle: journey.guideId,
-    guideCategory: 'learning-journey',
-    pathId: journey.guideId,
-    completionPercent: 100,
-    source,
-    completedAt: new Date().toISOString(),
-  });
+  recordJourneyCompletion(
+    {
+      kind: 'journey',
+      ...journey,
+      sourceConfirmed: true,
+      guideTitle: journey.guideId,
+      guideCategory: 'learning-journey',
+      pathId: journey.guideId,
+      completionPercent: 100,
+      source,
+      completedAt: new Date().toISOString(),
+    },
+    () => {
+      void learnJourneyRecordStorage.set(journeyBaseUrl.replace(/\/+$/, ''), 100).then(announceGuideProgressChanged);
+    }
+  );
 }
 
 export async function markMilestoneDone(

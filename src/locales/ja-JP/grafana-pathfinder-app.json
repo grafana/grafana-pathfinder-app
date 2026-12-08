@@ -91,12 +91,21 @@
     "resetGuideErrorMessage": "ガイドの進捗をリセットできませんでした。もう一度試すか、ページをリロードしてください。",
     "resetGuideErrorTitle": "リセットに失敗しました",
     "resetGuideTooltip": "すべてのインタラクティブステップをリセットします",
+    "resetStep": "",
+    "restartJourney": "",
+    "restartJourneyBody": "",
+    "restartJourneyCancel": "",
+    "restartJourneyConfirm": "",
+    "restartJourneyErrorMessage": "",
+    "restartJourneyErrorTitle": "",
+    "restartJourneyTitle": "",
     "settings": "設定",
     "showMoreTabs_one": "さらに {{count}} 個のタブを表示",
     "showMoreTabs_other": "さらに {{count}} 個のタブを表示",
     "switchToTab": "{{title}} に切り替え",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "continueInSidebar": ""
   },
   "feedbackButton": {
     "ariaLabel": "このプラグインについてフィードバックを送る",

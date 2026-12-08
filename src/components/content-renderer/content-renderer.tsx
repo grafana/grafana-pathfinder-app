@@ -18,6 +18,7 @@ import { getTypographyVariant } from '../../styles/typography-compat';
 
 import { RawContent, ContentParseResult, GuideCountingSource, Milestone } from '../../types/content.types';
 import { logger } from '../../lib/logging';
+import { focusRequestedStepHeading } from '../../lib/step-focus';
 import {
   parseHTMLToComponents,
   ParsedElement,
@@ -653,7 +654,8 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
     }
     setReadyFor({ url: content.url, contentKey: resolveGuideContentKey(content.url) });
     onContentReadyRef.current?.();
-  }, [content.url, resolveGuideContentKey]);
+    focusRequestedStepHeading(activeRef, content.url, milestoneScrollReader);
+  }, [content.url, resolveGuideContentKey, activeRef, milestoneScrollReader]);
   const handleEndViewed = useCallback(() => {
     const contentKey = resolveGuideContentKey(content.url);
     if (readyFor?.contentKey !== contentKey || !markGuideEndViewed(contentKey, isJsonGuideContent(content.content))) {

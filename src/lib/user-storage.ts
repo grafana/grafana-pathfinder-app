@@ -816,6 +816,15 @@ export const journeyCompletionStorage = createBoundedRecordStorage({
   onQuotaExceeded: warnQuotaExceededOnce,
 });
 
+/** Learn journeys whose durable journey record was confirmed, by journey URL; progress writes never touch it. */
+export const learnJourneyRecordStorage = createBoundedRecordStorage({
+  storageKey: StorageKeys.LEARN_JOURNEY_RECORDED,
+  limit: LIMITS.MAX_JOURNEY_COMPLETIONS,
+  label: 'learn journey record',
+  createStorage: createUserStorage,
+  onQuotaExceeded: warnQuotaExceededOnce,
+});
+
 function getStoredMilestoneSlugs(
   data: Record<string, string[]>,
   journeyBaseUrl: string,

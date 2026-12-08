@@ -96,12 +96,21 @@
     "resetGuideErrorMessage": "Az útmutató előrehaladása nem állítható vissza. Próbálja újra, vagy töltse újra az oldalt.",
     "resetGuideErrorTitle": "Visszaállítás sikertelen",
     "resetGuideTooltip": "Visszaállítja az összes interaktív lépést",
+    "resetStep": "",
+    "restartJourney": "",
+    "restartJourneyBody": "",
+    "restartJourneyCancel": "",
+    "restartJourneyConfirm": "",
+    "restartJourneyErrorMessage": "",
+    "restartJourneyErrorTitle": "",
+    "restartJourneyTitle": "",
     "settings": "Beállítások",
     "showMoreTabs_one": "{{count}} további fül megjelenítése",
     "showMoreTabs_other": "{{count}} további fül megjelenítése",
     "switchToTab": "Váltás a következőre: {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "continueInSidebar": ""
   },
   "feedbackButton": {
     "ariaLabel": "Visszajelzés küldése erről a pluginról",

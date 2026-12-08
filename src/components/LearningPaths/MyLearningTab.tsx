@@ -16,6 +16,7 @@ import { getPackageBrowserStyles } from '../PackageBrowser/package-browser.style
 import { prefixRoute } from '../../utils/utils.routing';
 import { ROUTES } from '../../constants';
 import { useBooleanFlag } from '../../utils/openfeature';
+import { LEARN_JOURNEY_MODE_FLAG } from '../../utils/learn-journey-mode';
 import { beginGuideLoad, finishGuideLoad } from '../../lib/telemetry/guide-load';
 import type { GuideLoadContext } from '../../types/guide-diagnostics.types';
 import { prepareGuideLaunch, type PreparedGuideLaunch } from '../docs-panel/utils/prepare-guide-launch';
@@ -50,6 +51,7 @@ import { StorageEvents } from '../../lib/event-names';
 import {
   learningProgressStorage,
   journeyCompletionStorage,
+  learnJourneyRecordStorage,
   interactiveStepStorage,
   interactiveCompletionStorage,
   milestoneCompletionStorage,
@@ -77,6 +79,7 @@ import { DiscoverMoreSection } from './sections/DiscoverMoreSection';
 import { useCatalogLaunch } from './useCatalogLaunch';
 import { ContinueLearningSection } from './sections/ContinueLearningSection';
 import { CompletedSection } from './sections/CompletedSection';
+import { useCompletedLearnJourneys } from './useCompletedLearnJourneys';
 
 interface MyLearningTabProps {
   homepage?: boolean;
@@ -179,6 +182,9 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
     return [...local, ...online];
   }, [paths, onlinePaths, isPathCompleted, assignmentByTargetId]);
 
+  const learnJourneysEnabled = useBooleanFlag(LEARN_JOURNEY_MODE_FLAG, false);
+  const completedLearnJourneys = useCompletedLearnJourneys(learnJourneysEnabled);
+
   const excludeIdentities = useMemo(
     () => pathCatalogIdentities([...inProgress, ...completedPaths]),
     [inProgress, completedPaths]
@@ -205,6 +211,15 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
       }),
     [paths, onlinePaths, assignmentByTargetId, catalog.items, catalogProgress, getPathProgressRollup, getPathGuides]
   );
+  const homeCompletedPaths = allHomePathEntries
+    .filter(
+      (entry) =>
+        entry.percent >= 100 &&
+        (!entry.assignment || (entry.assignment.satisfied && isPathCompleted(entry.path.id, entry.path)))
+    )
+    .map((entry) => entry.path);
+  // Entries are keyed by path identity, so a path in both `paths` and `onlinePaths` is counted once.
+  const displayedCompletedPaths = learnJourneysEnabled ? homeCompletedPaths : completedPaths;
   const homePathEntries = allHomePathEntries.filter(
     (entry) => entry.percent < 100 || (entry.assignment && !entry.assignment.satisfied)
   );
@@ -536,6 +551,8 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
         await journeyCompletionStorage.clear(url);
       }
 
+      await learnJourneyRecordStorage.clearAll();
+
       // Milestone checklists outlive a per-path reset for paths that predate the
       // path-key fix, so a global reset has to drop them too — otherwise the next
       // single completion re-crosses the all-milestones threshold.
@@ -575,7 +592,9 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
     }
     return completed.size;
   }, [homepage, progress.completedGuides, catalog.items, catalogProgress]);
-  const totalPathsCompleted = allHomePathEntries.filter((entry) => entry.percent >= 100).length;
+  const totalPathsCompleted = learnJourneysEnabled
+    ? displayedCompletedPaths.length + completedLearnJourneys.length
+    : allHomePathEntries.filter((entry) => entry.percent >= 100).length;
   const totalBadgesEarned = progress.earnedBadges.length;
   const legacyBadgesHidden = useLegacyBadgesHidden();
 
@@ -879,7 +898,12 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
         />
       )}
 
-      {!homepage && <CompletedSection completed={completedPaths} styles={styles} />}
+      {!homepage && (
+        <CompletedSection completed={displayedCompletedPaths} learnJourneys={completedLearnJourneys} styles={styles} />
+      )}
+      {learnJourneysEnabled && homepage && totalPathsCompleted > 0 && (
+        <CompletedSection completed={displayedCompletedPaths} learnJourneys={completedLearnJourneys} styles={styles} />
+      )}
 
       {/* Preview Notice - at bottom to not distract from main content */}
       <div className={styles.previewNotice}>

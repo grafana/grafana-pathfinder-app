@@ -25,6 +25,7 @@ export const testIds = {
     nextMilestoneButton: 'docs-panel-next-milestone-button',
     previousMilestoneButton: 'docs-panel-previous-milestone-button',
     resetGuideButton: 'docs-panel-reset-guide-button',
+    restartJourneyButton: 'docs-panel-restart-journey-button',
   },
 
   // Full screen mode page (sibling of the sidebar / floating panel)
