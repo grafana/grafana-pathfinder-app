@@ -230,6 +230,11 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
       reportRecording('discarded', active, actionRecorder.recordedSteps.length);
     }
   }, [recordingIntoSection, recordingIntoConditionalBranch, actionRecorder.recordedSteps]);
+  // The submit-and-record timer fires after later renders, so it reads the current reporter from a ref.
+  const reportDiscardedRecordingRef = useRef(reportDiscardedRecording);
+  useEffect(() => {
+    reportDiscardedRecordingRef.current = reportDiscardedRecording;
+  }, [reportDiscardedRecording]);
 
   // Start recording into a section
   const startSectionRecording = useCallback(
@@ -340,7 +345,7 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
       // REACT: store timeout ID for cleanup (R1)
       submitTimeoutRef.current = setTimeout(() => {
         if (pendingSectionIdRef.current) {
-          reportDiscardedRecording();
+          reportDiscardedRecordingRef.current();
           setRecordingIntoConditionalBranch(null);
           actionRecorder.clearRecording();
           actionRecorder.startRecording();
@@ -352,14 +357,7 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
         submitTimeoutRef.current = null;
       }, 100);
     },
-    [
-      editor,
-      actionRecorder,
-      reportDiscardedRecording,
-      setRecordingIntoSection,
-      setRecordingIntoConditionalBranch,
-      setRecordingStartUrl,
-    ]
+    [editor, actionRecorder, setRecordingIntoSection, setRecordingIntoConditionalBranch, setRecordingStartUrl]
   );
 
   return {
