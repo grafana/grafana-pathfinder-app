@@ -285,56 +285,72 @@ jobs:
         if: steps.check-for-backend.outputs.has-backend == 'true'
         run: python3 scripts/sdk-fidelity/run.py
 
-  # Build job runs in parallel with quality checks
-  build:
-    name: Build
+  # Cross-compiles the platforms the e2e build does not cover, one job per platform,
+  # so the six-platform build no longer runs serially on one 4-vCPU runner.
+  build-backend:
+    name: Build backend ${{ matrix.target }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-    outputs:
-      plugin-id: ${{ steps.metadata.outputs.plugin-id }}
-      plugin-version: ${{ steps.metadata.outputs.plugin-version }}
-      has-backend: ${{ steps.check-for-backend.outputs.has-backend }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linuxARM, linuxARM64, darwin, darwinARM64, windows]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        id: node-modules
-        with:
-          path: node_modules
-          key: node-modules-${{ runner.os }}-${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
-      - if: steps.node-modules.outputs.cache-hit != 'true'
-        run: npm ci
-
-      - name: Build frontend
-        run: npm run build
-
-      # --- Backend steps (conditional) ---
-      - name: Check for backend
-        id: check-for-backend
-        run: |
-          if [ -f "Magefile.go" ]; then
-            echo "has-backend=true" >> $GITHUB_OUTPUT
-          fi
 
       - name: Setup Go environment
-        if: steps.check-for-backend.outputs.has-backend == 'true'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
 
       - name: Build backend
-        if: steps.check-for-backend.outputs.has-backend == 'true'
         uses: magefile/mage-action@07f03e200d4d168576899f4d31ffebfa8fb195ff
         with:
           version: latest
-          args: buildAll
+          args: build:${{ matrix.target }}
+
+      - name: Upload backend binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: backend-${{ matrix.target }}
+          path: dist/gpx_*
+          retention-days: 1
+          if-no-files-found: error
+
+  # Assembles the frontend and linux/amd64 build from build-e2e with the other
+  # platform binaries into the same archive the single-job build produced.
+  build:
+    name: Build
+    needs: [build-e2e, build-backend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      plugin-id: ${{ steps.metadata.outputs.plugin-id }}
+      plugin-version: ${{ steps.metadata.outputs.plugin-version }}
+      has-backend: ${{ needs.build-e2e.outputs.has-backend }}
+    steps:
+      - name: Download e2e build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: e2e-plugin-dist
+          path: dist
+
+      - name: Download backend binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: backend-*
+          path: dist
+          merge-multiple: true
+
+      # Artifacts drop the executable bit; the single-job build zipped executables.
+      - name: Restore executable permissions
+        run: chmod +x dist/gpx_*
 
       # --- Package, validate, archive ---
       - name: Get plugin metadata
@@ -367,6 +383,74 @@ jobs:
           name: ${{ steps.metadata.outputs.plugin-id }}-${{ steps.metadata.outputs.plugin-version }}
           path: ${{ steps.metadata.outputs.plugin-id }}
           retention-days: 5
+
+  # The e2e containers only load the linux/amd64 backend, so e2e starts after this
+  # single-platform build instead of waiting for every platform.
+  build-e2e:
+    name: Build for e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      has-backend: ${{ steps.check-for-backend.outputs.has-backend }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        id: node-modules
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+      - if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Check for backend
+        id: check-for-backend
+        run: |
+          if [ -f "Magefile.go" ]; then
+            echo "has-backend=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Setup Go environment
+        if: steps.check-for-backend.outputs.has-backend == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # One entry per dependency set: it caches the compiled dependencies, and this
+      # repository's own packages are cheap to rebuild on every run.
+      - name: Cache Go build
+        if: steps.check-for-backend.outputs.has-backend == 'true'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-build-linux-amd64-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
+
+      - name: Build backend
+        if: steps.check-for-backend.outputs.has-backend == 'true'
+        uses: magefile/mage-action@07f03e200d4d168576899f4d31ffebfa8fb195ff
+        with:
+          version: latest
+          args: build:linux
+
+      - name: Upload e2e build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-plugin-dist
+          path: dist
+          retention-days: 1
 
   # CI gate job for branch protection - aggregates all required checks
   ci-gate:
@@ -439,6 +523,8 @@ jobs:
         test,
         validate-packages,
         build,
+        build-e2e,
+        build-backend,
         lint-backend,
         test-backend,
         test-scripts,
@@ -455,6 +541,8 @@ jobs:
        needs.test.result == 'failure' ||
        needs.validate-packages.result == 'failure' ||
        needs.build.result == 'failure' ||
+       needs.build-e2e.result == 'failure' ||
+       needs.build-backend.result == 'failure' ||
        needs.lint-backend.result == 'failure' ||
        needs.test-backend.result == 'failure' ||
        needs.i18n.result == 'failure' ||
@@ -475,6 +563,8 @@ jobs:
           TEST_RESULT: ${{ needs.test.result }}
           VALIDATE_RESULT: ${{ needs.validate-packages.result }}
           BUILD_RESULT: ${{ needs.build.result }}
+          BUILD_E2E_RESULT: ${{ needs.build-e2e.result }}
+          BUILD_BACKEND_RESULT: ${{ needs.build-backend.result }}
           LINT_BACKEND_RESULT: ${{ needs.lint-backend.result }}
           TEST_BACKEND_RESULT: ${{ needs.test-backend.result }}
           I18N_RESULT: ${{ needs.i18n.result }}
@@ -483,7 +573,7 @@ jobs:
           SHA: ${{ github.sha }}
           ACTOR: ${{ github.actor }}
         run: |
-          jobs_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs")
+          jobs_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100")
 
           declare -A results=(
             ["Lint"]="$LINT_RESULT"
@@ -506,7 +596,14 @@ jobs:
             fi
           done
 
-          # The matrix has one GitHub job per Grafana image; link each failed image.
+          # Build backend is a matrix with one GitHub job per platform; link each failed one.
+          if [[ "$BUILD_E2E_RESULT" == "failure" || "$BUILD_BACKEND_RESULT" == "failure" ]]; then
+            while IFS=$'\t' read -r name url; do
+              text="${text}${nl}• <${url}|${name}>"
+            done < <(echo "$jobs_json" | jq -r '.jobs[] | select(.name == "Build for e2e" or (.name | startswith("Build backend "))) | select(.conclusion == "failure" or .conclusion == "timed_out") | [.name, .html_url] | @tsv')
+          fi
+
+          # The matrix has one GitHub job per Grafana image and shard; link each failed one.
           if [[ "$PLAYWRIGHT_RESULT" == "failure" ]]; then
             while IFS=$'\t' read -r name url; do
               text="${text}${nl}• <${url}|${name}>"
@@ -574,21 +671,35 @@ jobs:
           skip-grafana-nightly-image: true
 
   playwright-tests:
-    needs: [resolve-versions, build]
+    needs: [resolve-versions, build-e2e]
     if: ${{ needs.resolve-versions.outputs.has-e2e == 'true' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         GRAFANA_IMAGE: ${{ fromJson(needs.resolve-versions.outputs.matrix) }}
+        # Each shard starts its own Grafana and keeps Playwright's default two workers,
+        # so a test sees the same concurrency against Grafana as an unsharded run.
+        shard: [1, 2]
+        # An include entry that leaves out shard becomes one extra unsharded job.
         include:
           - GRAFANA_IMAGE:
               name: grafana
               version: nightly
+            shard: 1
+          - GRAFANA_IMAGE:
+              name: grafana
+              version: nightly
+            shard: 2
           - GRAFANA_IMAGE:
               name: grafana
               version: dev-preview-react19
-    name: e2e test ${{ matrix.GRAFANA_IMAGE.name }}@${{ matrix.GRAFANA_IMAGE.version }}
+            shard: 1
+          - GRAFANA_IMAGE:
+              name: grafana
+              version: dev-preview-react19
+            shard: 2
+    name: e2e test ${{ matrix.GRAFANA_IMAGE.name }}@${{ matrix.GRAFANA_IMAGE.version }} (shard ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     permissions:
       contents: read # Read repository contents
@@ -601,10 +712,10 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: dist
-          name: ${{ needs.build.outputs.plugin-id }}-${{ needs.build.outputs.plugin-version }}
+          name: e2e-plugin-dist
 
       - name: Execute permissions on binary
-        if: needs.build.outputs.has-backend == 'true'
+        if: needs.build-e2e.outputs.has-backend == 'true'
         run: |
           chmod +x ./dist/gpx_*
 
@@ -613,8 +724,14 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        id: node-modules
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
 
       - name: Install dev dependencies
+        if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci
 
       - name: Start Grafana
@@ -634,13 +751,14 @@ jobs:
         id: run-tests
         env:
           GRAFANA_TEST_IMAGE_VERSION: ${{ matrix.GRAFANA_IMAGE.version }}
-        run: npm run e2e
+        run: npm run e2e -- --shard=${{ matrix.shard }}/2
 
       - name: Upload e2e test summary
         uses: grafana/plugin-actions/playwright-gh-pages/upload-report-artifacts@4698961fa64137fcac207108397ebe8a738a33d1
         if: ${{ always() && !cancelled() }}
         with:
           upload-report: false
+          artifact-prefix: gf-playwright-report-shard-${{ matrix.shard }}-
           github-token: ${{ secrets.GITHUB_TOKEN }}
           test-outcome: ${{ steps.run-tests.outcome }}
 
@@ -659,7 +777,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ always() && (steps.run-tests.outcome == 'failure' || steps.run-tests.outcome == 'cancelled') }}
         with:
-          name: playwright-${{ matrix.GRAFANA_IMAGE.NAME }}-v${{ matrix.GRAFANA_IMAGE.VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: playwright-${{ matrix.GRAFANA_IMAGE.NAME }}-v${{ matrix.GRAFANA_IMAGE.VERSION }}-shard-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             test-results/
             playwright-report/
@@ -700,7 +818,6 @@ jobs:
         with:
           path: all-reports
           pattern: gf-playwright-report-*
-          merge-multiple: true
 
       - name: Generate results table
         id: results

@@ -13,19 +13,34 @@ function readSummary(file) {
   };
 }
 
+function findSummaries(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      return findSummaries(full);
+    }
+    return entry.name === 'summary.txt' ? [full] : [];
+  });
+}
+
 function main() {
   if (!fs.existsSync(reportsDir) || !fs.statSync(reportsDir).isDirectory()) {
     console.error(`No reports directory found at "${reportsDir}"`);
     process.exit(1);
   }
 
-  const rows = fs
-    .readdirSync(reportsDir)
-    .map((entry) => path.join(reportsDir, entry, 'summary.txt'))
-    .filter((file) => fs.existsSync(file))
-    .map(readSummary)
+  // Each e2e shard uploads its own <image>-<version>/summary.txt; an image passes only
+  // when every one of its shards passed.
+  const byImage = new Map();
+  for (const summary of findSummaries(reportsDir).map(readSummary)) {
+    const key = `${summary.image}@${summary.version}`;
+    const passed = summary.outcome === 'success' && (byImage.get(key)?.passed ?? true);
+    byImage.set(key, { ...summary, passed });
+  }
+
+  const rows = [...byImage.values()]
     .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))
-    .map(({ image, version, outcome }) => `| ${image} | ${version} | ${outcome === 'success' ? '✅' : '❌'} |`);
+    .map(({ image, version, passed }) => `| ${image} | ${version} | ${passed ? '✅' : '❌'} |`);
 
   const table = [
     '### Playwright test results',
