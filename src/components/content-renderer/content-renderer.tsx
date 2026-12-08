@@ -313,7 +313,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
   const triggerGuideComplete = useCallback(
     (source?: CompletionSource, { measured = true }: { measured?: boolean } = {}) => {
       const key = resolveGuideContentKey(content.url);
-      if (source !== 'manual' && getGuideIndex(key)?.choiceModel && peekGuidePercentage(key) !== 100) {
+      if (getGuideIndex(key)?.choiceModel && peekGuidePercentage(key) !== 100) {
         return;
       }
       if (guideCompleteCalledRef.current) {
