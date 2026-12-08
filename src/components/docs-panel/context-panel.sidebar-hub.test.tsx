@@ -223,6 +223,26 @@ describe('ContextPanelRenderer sidebar hub', () => {
     });
   });
 
+  it('reports which spotlight placed a featured card, and only for featured cards', async () => {
+    const spotlightPath = '/a/grafana-synthetic-monitoring-app/checks';
+    setup({
+      featured: [pkg('top', { editorialFeatured: true, groupTitle: 'New', spotlightPath })],
+      recommendations: [pkg('two', { spotlightPath })],
+    });
+
+    await click(screen.getByTestId(testIds.sidebarHub.featuredAction));
+    expect(reportAppInteraction).toHaveBeenCalledWith(
+      UserInteraction.OpenResourceClick,
+      expect.objectContaining({ interaction_location: 'hub_featured_card', spotlight_path: spotlightPath })
+    );
+
+    await click(screen.getByRole('button', { name: 'Start: Title two' }));
+    expect(reportAppInteraction).toHaveBeenLastCalledWith(
+      UserInteraction.OpenResourceClick,
+      expect.not.objectContaining({ spotlight_path: expect.anything() })
+    );
+  });
+
   it.each([1, 2])('shows the configured spotlight heading for %i featured guides', (count) => {
     const groupTitle = 'Alerting updates';
     const featured = ['a', 'b'].slice(0, count).map((id) => pkg(id, { editorialFeatured: true, groupTitle }));

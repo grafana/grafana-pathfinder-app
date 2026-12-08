@@ -200,6 +200,8 @@ function launchRecommendation(
     content_type: getContentTypeForAnalytics(contentUrl, getContentTypeForDisplayType(displayType)),
     interaction_location: interactionLocation,
     match_accuracy: recommendation.matchAccuracy || 0,
+    ...(interactionLocation === 'hub_featured_card' &&
+      recommendation.spotlightPath !== undefined && { spotlight_path: recommendation.spotlightPath }),
     ...(displayType !== 'docs-page' && {
       total_milestones: recommendation.totalSteps || 0,
       completion_percentage: recommendation.completionPercentage ?? 0,

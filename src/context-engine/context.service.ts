@@ -106,6 +106,9 @@ function normalizePrerequisites(value: unknown): Array<{ id: string; label: stri
     }));
 }
 
+const isSpotlightPath = (value: unknown): value is string =>
+  typeof value === 'string' && value.startsWith('/') && value.length <= 2048 && !/[\s?#\\]/.test(value);
+
 export class ContextService {
   // Error handling state
   private static lastExternalRecommenderError: {
@@ -509,6 +512,7 @@ export class ContextService {
         : undefined,
       groupTitle:
         typeof rec.groupTitle === 'string' ? sanitizeTextForDisplay(rec.groupTitle).trim() || undefined : undefined,
+      spotlightPath: isSpotlightPath(rec.spotlightPath) ? rec.spotlightPath : undefined,
       title: sanitizeTextForDisplay(rec.title || ''),
       url: typeof rec.url === 'string' ? rec.url : '',
       summary: sanitizeTextForDisplay(rec.description || ''),

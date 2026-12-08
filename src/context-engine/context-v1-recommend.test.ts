@@ -281,6 +281,7 @@ describe('V1 /api/v1/recommend endpoint integration', () => {
           title: 'Interactive Guide: How to set up your first Synthetic Monitoring check',
           description: 'Featured legacy guide.',
           groupTitle: ' Alerting updates ',
+          spotlightPath: '/a/grafana-synthetic-monitoring-app/checks',
           url: 'https://interactive-learning.grafana.net/guides/sm-setting-up-your-first-check',
         },
       ],
@@ -296,6 +297,7 @@ describe('V1 /api/v1/recommend endpoint integration', () => {
     const featured = result.featuredRecommendations[0];
     expect(featured).toBeDefined();
     expect(featured!.groupTitle).toBe('Alerting updates');
+    expect(featured!.spotlightPath).toBe('/a/grafana-synthetic-monitoring-app/checks');
     expect(featured!.type).toBe('package');
     expect(featured!.title).toBe('Interactive Guide: How to set up your first Synthetic Monitoring check');
     expect(featured!.summary).toBe('Featured legacy guide.');
@@ -427,6 +429,16 @@ describe('Additive V1 recommendation helpers', () => {
     expect(pkg.repository).toBe('test');
     expect(pkg.manifest).toEqual({ id: 'pkg', type: 'guide' });
   });
+
+  it.each([42, 'a/relative', '/a?b=1', '/a#x', '/a b', '/a\\b', `/${'a'.repeat(2048)}`])(
+    'drops a spotlight path that is not a clean page path: %p',
+    (spotlightPath) => {
+      const sanitizeV1Recommendation = (ContextService as any).sanitizeV1Recommendation.bind(ContextService);
+      const rec = sanitizeV1Recommendation({ type: 'package', title: 'Pkg', description: '', spotlightPath });
+
+      expect(rec.spotlightPath).toBeUndefined();
+    }
+  );
 
   it('should sanitize manifest fields (XSS in description)', () => {
     const sanitizeV1Recommendation = (ContextService as any).sanitizeV1Recommendation.bind(ContextService);
