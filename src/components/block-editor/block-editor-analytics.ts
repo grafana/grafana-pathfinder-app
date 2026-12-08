@@ -1,6 +1,6 @@
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
 import { toAnalyticsValue } from '../../lib/analytics-values';
-import { setFaroUserActionAttributes, withFaroUserAction } from '../../lib/faro';
+import { withFaroUserAction } from '../../lib/faro';
 import { TELEMETRY_ACTIONS, type UserActionOutcome } from '../../lib/telemetry/types';
 import { isConditionalBlock, isSectionBlock } from '../../types/json-guide.types';
 import type { EditorBlock, ViewMode } from './types';
@@ -131,7 +131,7 @@ export interface SaveTracker {
     work: () => Promise<T>,
     outcomeOf: (result: T) => UserActionOutcome
   ) => Promise<T>;
-  /** Call inside the `save` span when it stops to ask the author about an overwrite. */
+  /** Marks the save as one that asked the author about an overwrite. Touches no Faro action. */
   overwritePromptShown: () => void;
 }
 
@@ -166,7 +166,6 @@ export async function trackBlockEditorSave(
       ),
     overwritePromptShown: () => {
       overwritePrompt = true;
-      setFaroUserActionAttributes({ phase: 'check' });
     },
   };
 

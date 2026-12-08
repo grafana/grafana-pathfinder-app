@@ -105,7 +105,7 @@ it('ends the save span before the overwrite prompt, so a late confirmation yield
     await tracker.request(
       'save',
       async () => tracker.overwritePromptShown(),
-      () => 'ok'
+      () => 'skipped'
     );
     await prompt;
     return tracker.request('overwrite', async () => ({ outcome: 'ok' as const }), saveSpanOutcome);
@@ -115,7 +115,7 @@ it('ends the save span before the overwrite prompt, so a late confirmation yield
   await jest.advanceTimersByTimeAsync(11 * 60_000);
   expect(mockActive).toBeUndefined();
   expect(mockEnded).toEqual([
-    { name: SPAN, attributes: expect.objectContaining({ action: 'save_draft', phase: 'check', outcome: 'ok' }) },
+    { name: SPAN, attributes: expect.objectContaining({ action: 'save_draft', phase: 'save', outcome: 'skipped' }) },
   ]);
 
   confirm();
@@ -130,12 +130,12 @@ it('ends the save span before the overwrite prompt, so a late confirmation yield
   expect(mockPushEvent).not.toHaveBeenCalled();
 });
 
-it('reports a declined overwrite as one cancelled mirror with only the check span', async () => {
+it('reports a declined overwrite as one cancelled mirror with only the skipped save span', async () => {
   const result = await trackBlockEditorSave('publish', context, async (tracker) => {
     await tracker.request(
       'save',
       async () => tracker.overwritePromptShown(),
-      () => 'ok'
+      () => 'skipped'
     );
     return { outcome: 'cancelled' };
   });
@@ -143,4 +143,34 @@ it('reports a declined overwrite as one cancelled mirror with only the check spa
   expect(result).toEqual({ outcome: 'cancelled' });
   expect(mockEnded.map(({ name }) => name)).toEqual([SPAN, MIRROR]);
   expect(mockEnded[1]!.attributes).toEqual(expect.objectContaining({ action: 'publish', outcome: 'cancelled' }));
+});
+
+it('leaves an unrelated active Faro action untouched when the save stops at the overwrite prompt', async () => {
+  const preview: FakeAction = {
+    name: 'pathfinder_do_section_button_click',
+    attributes: { phase: 'run', section: 'intro' },
+    end: () => {},
+  };
+  mockActive = preview;
+
+  await trackBlockEditorSave('save_draft', context, async (tracker) => {
+    await tracker.request(
+      'save',
+      async () => tracker.overwritePromptShown(),
+      () => 'skipped'
+    );
+    return tracker.request('overwrite', async () => ({ outcome: 'ok' as const }), saveSpanOutcome);
+  });
+
+  expect(mockActive).toBe(preview);
+  expect(preview.attributes).toEqual({ phase: 'run', section: 'intro' });
+  // No save span could open, so the mirror rides the active action as a plain event.
+  expect(mockEnded).toEqual([]);
+  expect(mockPushEvent).toHaveBeenCalledTimes(1);
+  expect(mockPushEvent).toHaveBeenCalledWith(
+    MIRROR,
+    expect.objectContaining({ outcome: 'ok', overwrite_prompt: 'true' }),
+    undefined,
+    { skipDedupe: true }
+  );
 });

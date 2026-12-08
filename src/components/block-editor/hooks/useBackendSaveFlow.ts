@@ -501,7 +501,8 @@ export function useBackendSaveFlow({
       const prepared = await tracker.request(
         'save',
         () => attemptSave(status, tracker.overwritePromptShown),
-        (result) => ('overwrite' in result ? 'ok' : saveSpanOutcome(result))
+        // The span stopped at the overwrite prompt without writing.
+        (result) => ('overwrite' in result ? 'skipped' : saveSpanOutcome(result))
       );
       if (!('overwrite' in prepared)) {
         return prepared;

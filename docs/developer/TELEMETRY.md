@@ -108,11 +108,12 @@ Save `action` is `save_draft`, `publish` or `unpublish`. `previous_status` is `n
 
 `duration_ms` is time spent on backend work only. It excludes any wait on the overwrite prompt, and `overwrite_prompt` is true for a save that showed one, so latency queries can filter on it. A click ignored because another save is settling reports nothing.
 
-Backend work also runs as critical Faro spans named `pathfinder_block_editor_save_request`, a different name from the event so its mirror is never mistaken for a span. Each carries `action`, a `phase` and an `outcome` of `ok`, `cancelled`, `error` or `timeout`:
+Backend work also runs as critical Faro spans named `pathfinder_block_editor_save_request`, a different name from the event so its mirror is never mistaken for a span. Each carries `action`, a `phase` and an `outcome`:
 
-- `phase: save`: the whole save, when no prompt was needed.
-- `phase: check`: the save stopped to ask about an overwrite. The span ends there with `ok`, before the author answers.
-- `phase: overwrite`: the write after the author confirmed.
+- `phase: save`: the save up to its write. `outcome` is `ok`, `cancelled`, `error` or `timeout`, or `skipped` when it stopped to ask about an overwrite without writing. A `skipped` span ends there, before the author answers.
+- `phase: overwrite`: the write after the author confirmed, with `ok`, `error` or `timeout`.
+
+A span opens only when no other Faro action is active, and the tracker never changes an action it did not open. During a preview run, for example, the save has no spans and its mirror is attached to the running action as an event.
 
 The wait on the prompt is inside no span, so a slow answer cannot time one out. The `pathfinder_block_editor_save` mirror is pushed after the spans have ended, once per save, and is the place to read the final outcome.
 

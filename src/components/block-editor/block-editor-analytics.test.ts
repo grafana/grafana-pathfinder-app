@@ -1,5 +1,5 @@
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
-import { setFaroUserActionAttributes, withFaroUserAction } from '../../lib/faro';
+import { withFaroUserAction } from '../../lib/faro';
 import {
   branchBlockType,
   reportBlockAction,
@@ -17,7 +17,6 @@ jest.mock('../../lib/analytics', () => ({
   reportAppInteraction: jest.fn(),
 }));
 jest.mock('../../lib/faro', () => ({
-  setFaroUserActionAttributes: jest.fn(),
   withFaroUserAction: jest.fn((_name, _attributes, work) => work()),
 }));
 
@@ -111,12 +110,11 @@ describe('trackBlockEditorSave', () => {
       await tracker.request(
         'save',
         async () => tracker.overwritePromptShown(),
-        () => 'ok'
+        () => 'skipped'
       );
       return tracker.request('overwrite', async () => ({ outcome: 'ok' as const }), saveSpanOutcome);
     });
 
-    expect(setFaroUserActionAttributes).toHaveBeenCalledWith({ phase: 'check' });
     expect(faroAction.mock.calls.map(([, attributes]) => attributes.phase)).toEqual(['save', 'overwrite']);
     expect(report).toHaveBeenCalledWith(
       UserInteraction.BlockEditorSave,
