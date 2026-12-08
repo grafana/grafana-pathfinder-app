@@ -1692,6 +1692,8 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
       className={styles.container}
       data-pathfinder-content="true"
       data-testid={testIds.docsPanel.container}
+      data-test-active-guide={isRecommendationsTab ? '' : (activeTab?.baseUrl ?? '')}
+      data-test-active-tab-id={activeTab?.id ?? ''}
     >
       <Suspense fallback={null}>
         <AiFixOrchestrator activeTab={activeTab} onPatchApplied={handleAiFixPatchApplied} />

@@ -1,6 +1,7 @@
 import { matchesBackendRoute } from './helpers/backend-route';
 import { test, expect } from './fixtures';
 import { testIds } from '../src/constants/testIds';
+import { openReaderActionsMenu } from './helpers/reader-menu.helpers';
 
 const guideUrl = 'https://interactive-learning.grafana.net/packages/passive-completion-test/content.json';
 
@@ -75,7 +76,7 @@ for (const kind of ['guided', 'multistep'] as const) {
       }
       let reader = page;
       if (surface !== 'sidebar') {
-        await page.getByTestId(testIds.docsPanel.milestoneMoreActionsButton).click();
+        await openReaderActionsMenu(page);
         const opened = context.waitForEvent('page');
         await page.getByTestId(testIds.docsPanel.openControllerTabButton).click();
         reader = await opened;

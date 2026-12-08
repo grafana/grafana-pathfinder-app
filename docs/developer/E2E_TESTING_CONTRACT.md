@@ -132,7 +132,9 @@ The guide runner must establish a ready Pathfinder panel before it can load guid
 - **Panel readiness**: the inner panel renders `data-testid="docs-panel-container"` when it is ready for guide content. Once this container is visible, the panel must be able to receive the content-open event below.
 - **Content open**: the panel listens for `pathfinder-auto-open-docs` on `document` with detail `{ url: string; title: string; source?: string }`.
 
-The Grafana-owned Help button and `grafana.navigation.extensionSidebarDocked` storage entry are recovery hints, not Pathfinder-owned contracts. A docs-panel or sidebar refactor must preserve the four Pathfinder signals above, or update the guide runner, contract tests, and this document in the same change.
+The Grafana-owned Help button and `grafana.navigation.extensionSidebarDocked` storage entry are recovery hints, not Pathfinder-owned contracts. A docs-panel or sidebar refactor must preserve the four Pathfinder signals above and the two test attributes below, or update the guide runner, contract tests, and this document in the same change.
+
+The container also carries two test attributes. **`data-test-active-guide`** is the active tab's `baseUrl`; it is empty on every tab that is not a guide (recommendations, browse, devtools, editor). **`data-test-active-tab-id`** is the active tab's id. The panel mounts showing the restored tab and opens a `?doc=` deep link afterwards, so container visibility does not identify the guide on screen. Wait for `data-test-active-guide` to match the linked guide (`waitForActiveGuide` in `tests/helpers/completion.helpers.ts`) before acting on a URL-launched guide. Opening a guide always adds a new tab and tabs survive a reload, so relaunching the guide that is already active matches from the restored tab alone; `launchDoc` therefore also waits for `data-test-active-tab-id` to differ from its value before the navigation. `doc=` leaves the URL before the tab opens, so it cannot serve as that signal.
 
 Pathfinder-owned window globals are declared in `src/types/window-globals.ts`; add new globals there and access them through `window` directly.
 
