@@ -476,7 +476,8 @@ test.describe('completion tracking', () => {
 
     await page.getByTestId(testIds.docsPanel.milestoneMoreActionsButton).click();
     await page.getByTestId(testIds.docsPanel.resetGuideButton).click();
-    await expect(page.getByTestId(testIds.markComplete.button)).toHaveCount(0);
+    await waitForFooterHydrated(page);
+    await expect(page.getByTestId(testIds.markComplete.completed)).toHaveCount(0);
     await expect.poll(() => storedGuidePercentage(page, guide), { timeout: TIMEOUTS.UI_READY }).toBe(0);
     const attemptsBeforeReopen = recorder.requests.length;
     await launchDoc(page, guide);

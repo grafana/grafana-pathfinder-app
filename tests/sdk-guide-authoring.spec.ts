@@ -134,6 +134,10 @@ test('OSS SDK guide authoring persists across reload and publishes', async ({ pa
     await expect(resetDialog).toContainText(title);
     const previousWrites = completionWrites.filter((write) => write.guideId === name && write.ok).length;
     await resetDialog.getByRole('button', { name: 'Reset and continue' }).click();
+    await expect(resetDialog).toBeHidden();
+    await page.goto('/a/grafana-pathfinder-app/');
+    await assignedGuide.click();
+    await expect(page.getByText(title, { exact: true }).last()).toBeVisible();
     await completeGuide(page);
     await expect
       .poll(() => completionWrites.filter((write) => write.guideId === name && write.ok).length)
