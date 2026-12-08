@@ -20,6 +20,7 @@ import { testIds } from '../../constants/testIds';
 import { resetContentKeyForTests, getContentKey } from '../../global-state/content-key';
 import { evictAllGuideIndexes } from '../../global-state/active-guide-index';
 import { markStepCompleted, resetCompletionStoreForTests } from '../../global-state/completion-store';
+import { dispatchProgress } from '../../global-state/progress-events';
 import {
   __resetGuideIdentityRegistryForTests,
   lookupGuideIdentity,
@@ -301,6 +302,10 @@ describe('block preview', () => {
   it('is untracked: no identity and no completion record', async () => {
     render(<BlockPreview guide={previewGuide} />);
     await screen.findByTestId(testIds.markComplete.footer);
+    await act(async () => {
+      dispatchProgress({ kind: 'guide', contentKey: previewKey, percentage: 100, hasProgress: true, origin: 'change' });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
 
     expect(lookupGuideIdentity(previewKey)).toBeNull();
     expect(lookupGuideIdentity(getContentKey())).toBeNull();

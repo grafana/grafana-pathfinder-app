@@ -993,7 +993,7 @@ has no equivalent entry in the old store, so reverting mid-journey would
 make that work invisible to the pre-migration model until the reader marks
 those milestones again.
 
-The Mark complete control writes two things: the mark itself, in the per-guide
+The removed Mark complete control wrote two things: the mark itself, in the per-guide
 `guide-complete-mark-*` namespace this model introduced, and a 100 in
 `interactiveCompletionStorage`, the percentage namespace that predates it and
 that `context.service.ts` reads for recommendation cards and context.
@@ -1011,7 +1011,7 @@ reset affordance is itself gated on the mark counting as progress.
 
 **A bottom-visible completion also writes a 100 that survives a revert** (added
 2026-10-29). Seeing the end of a guide with no completable block writes the same
-mark and the same 100 as a Mark complete click, with `{ method: 'viewed' }` in
+mark and the same 100 as a Mark complete click did, with `{ method: 'viewed' }` in
 the mark. The durable completion record carries source `objectives`, which the
 backend already accepts (the `CompletionRecord` schema allows `objectives`,
 `manual` and `skipped`), so the backend needs nothing and nothing has to be
@@ -1041,8 +1041,6 @@ cost the exact-key cross-tab match the store's storage listener depends on.
 
 **Safe:**
 
-- The button labels. "Mark complete" and "Mark complete and continue" are context
-  labels, not contract.
 - The nudge's copy and frequency — both open, both expected to move.
 - Anything about `rollUpGuideStats` other than the claim that it is not a
   completion denominator.
