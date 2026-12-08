@@ -12,7 +12,7 @@
  * second suite or weaken an assertion: the same checks must hold for every row.
  */
 import React, { useLayoutEffect } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 
 import type { RawContent } from '../../types/content.types';
 import type { LearningJourneyTab } from '../../types/content-panel.types';
@@ -191,13 +191,13 @@ const SURFACES: Surface[] = [
   {
     name: 'sidebar content area',
     mount: (content) => render(<SidebarMount content={content} />),
-    ready: () => screen.findByTestId(testIds.markComplete.button),
+    ready: () => screen.findByTestId(testIds.markComplete.footer),
   },
   {
     name: 'floating panel',
     mount: (content) =>
       render(<FloatingPanelContent content={content} activeTab={activeTabFor(content)} model={floatingModel()} />),
-    ready: () => screen.findByTestId(testIds.markComplete.button),
+    ready: () => screen.findByTestId(testIds.markComplete.footer),
   },
   {
     name: 'full-screen panel',
@@ -210,7 +210,7 @@ const SURFACES: Surface[] = [
           surface="fullscreen"
         />
       ),
-    ready: () => screen.findByTestId(testIds.markComplete.button),
+    ready: () => screen.findByTestId(testIds.markComplete.footer),
   },
   {
     name: 'guide reader',
@@ -220,15 +220,9 @@ const SURFACES: Surface[] = [
         .mockResolvedValue({ content } as Awaited<ReturnType<typeof fetchUnifiedContent>>);
       return render(<GuideReaderOverlay doc={content.url} />);
     },
-    ready: () => screen.findByTestId(testIds.markComplete.button),
+    ready: () => screen.findByTestId(testIds.markComplete.footer),
   },
 ];
-
-async function clickMarkComplete(): Promise<void> {
-  const button = await screen.findByTestId(testIds.markComplete.button);
-  await waitFor(() => expect(button).toBeEnabled());
-  fireEvent.click(button);
-}
 
 let recordedFacts: Array<{ guideSource: string; guideId: string }>;
 let stopListening: () => void;
@@ -282,18 +276,6 @@ describe.each(SURFACES)('$name', (surface) => {
     await waitFor(() => expect(readAttempt(EXPECTED_IDENTITY)).not.toBeNull());
   });
 
-  it('records Mark complete exactly once, with the registered identity', async () => {
-    surface.mount(guideContent());
-    await surface.ready();
-    const registered = lookupGuideIdentity(getContentKey());
-
-    await clickMarkComplete();
-
-    await waitFor(() => expect(recordedFacts).toHaveLength(1));
-    expect(recordedFacts[0]).toEqual({ guideSource: registered?.guideSource, guideId: registered?.guideId });
-    expect(recordedFacts[0]).toEqual(EXPECTED_IDENTITY);
-  });
-
   it("keeps another surface's registration when it unmounts", async () => {
     const { unmount } = surface.mount(guideContent());
     await surface.ready();
@@ -318,7 +300,7 @@ describe('block preview', () => {
 
   it('is untracked: no identity and no completion record', async () => {
     render(<BlockPreview guide={previewGuide} />);
-    await clickMarkComplete();
+    await screen.findByTestId(testIds.markComplete.footer);
 
     expect(lookupGuideIdentity(previewKey)).toBeNull();
     expect(lookupGuideIdentity(getContentKey())).toBeNull();

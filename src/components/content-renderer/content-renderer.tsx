@@ -106,7 +106,6 @@ import { resolveCountedBlockStepId } from '../../global-state/guide-step-id-reso
 import { computeGuideBlockIndex } from '../../lib/guide-stats';
 import { createChoiceProgressModel } from '../../lib/guide-stats/choice-progress';
 import { selectCountingTree } from '../../lib/guide-counting-source';
-import { StorageEvents } from '../../lib/event-names';
 import {
   LearningPathTableOfContents,
   type LearningPathTableOfContentsProps,
@@ -312,7 +311,6 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
     completionRef.current = completion;
   }, [completion]);
 
-  const markCompleteRearmedRef = useRef(false);
   const contentReadyAtRef = useRef<{ url: string; at: number } | undefined>(undefined);
 
   // The first terminal trigger owns the completion cause until a reset.
@@ -327,7 +325,6 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
         return;
       }
       guideCompleteCalledRef.current = true;
-      markCompleteRearmedRef.current = false;
       const contentKey = resolveGuideContentKey(content.url);
       const readyAt = contentReadyAtRef.current;
       const durationMs = measured && readyAt?.url === content.url ? Date.now() - readyAt.at : undefined;
@@ -335,14 +332,6 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
     },
     [content.url, resolveGuideContentKey]
   );
-
-  const triggerGuideCompleteFromMark = useCallback(() => {
-    if (markCompleteRearmedRef.current) {
-      markCompleteRearmedRef.current = false;
-      guideCompleteCalledRef.current = false;
-    }
-    triggerGuideComplete('manual');
-  }, [triggerGuideComplete]);
 
   useEffect(
     () =>
@@ -365,26 +354,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
   useEffect(() => {
     guideCompleteCalledRef.current = false;
     completedSectionsRef.current = new Set();
-    markCompleteRearmedRef.current = false;
   }, [content?.url]);
-
-  // A reset clears a guide's progress without remounting this renderer, so a
-  // re-mark afterwards would otherwise write progress and record no completion.
-  // This arms the Mark complete route only: the automatic routes read the
-  // shared gate at their own invocation time and a reset must not change what
-  // they see, so nothing here touches the gate or the tracked sections.
-  useEffect(() => {
-    const handleCleared = (event: Event) => {
-      const clearedKey = (event as CustomEvent).detail?.contentKey;
-      if (clearedKey === '*' || clearedKey === resolveGuideContentKey(content?.url)) {
-        markCompleteRearmedRef.current = true;
-      }
-    };
-    window.addEventListener(StorageEvents.InteractiveProgressCleared, handleCleared);
-    return () => {
-      window.removeEventListener(StorageEvents.InteractiveProgressCleared, handleCleared);
-    };
-  }, [content?.url, resolveGuideContentKey]);
 
   // Ref to track the current content URL - updated synchronously before effects run
   // This allows handlers to detect if they're stale (created for different content)
@@ -727,30 +697,11 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
       />
       <MarkCompleteFooter
         key={completionPanelEnabled ? `${scope}:${content.url}` : undefined}
-        context={
-          (completionPanelEnabled && completionSequence) || (content.type === 'learning-journey' && journey)
-            ? 'milestone'
-            : 'guide'
-        }
         contentUrl={content.url}
-        completionIdentity={completionIdentity}
-        guideTitle={
-          completion.kind === 'tracked'
-            ? (completion.input.guideTitle ?? content.metadata.title)
-            : content.metadata.title
-        }
-        currentMilestone={
-          (completionPanelEnabled ? completionSequence?.currentMilestone : undefined) ?? journey?.currentMilestone
-        }
-        totalMilestones={
-          (completionPanelEnabled ? completionSequence?.milestones.length : undefined) ?? journey?.totalMilestones
-        }
-        onMarkComplete={triggerGuideCompleteFromMark}
         onCompletionPanelVisibilityChange={onCompletionPanelVisibilityChange}
-        onContinue={onContinueToNextMilestone}
         renderCompleted={
           completionPanelEnabled && completion.kind === 'tracked' && !isBlockEditorPreviewUrl(content.url)
-            ? (celebrating) => (
+            ? () => (
                 <MyLearningErrorBoundary
                   fallbackMessage={t('completionPanel.unavailable', 'Completed. Next steps could not be loaded.')}
                   fallbackActions={
@@ -773,7 +724,6 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
                       completionIdentity={completionIdentity}
                       sequence={completionSequence ?? journey}
                       onContinue={onContinueToNextMilestone}
-                      celebrating={celebrating}
                     />
                   </React.Suspense>
                 </MyLearningErrorBoundary>

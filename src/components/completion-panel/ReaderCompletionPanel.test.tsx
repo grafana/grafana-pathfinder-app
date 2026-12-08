@@ -54,7 +54,7 @@ it('does not call the last module path completion until every required member co
   const { rerender } = render(
     <ReaderCompletionPanel
       content={content}
-      celebrating={false}
+
       sequence={{ currentMilestone: 2, milestones: modules }}
     />
   );
@@ -73,7 +73,7 @@ it('does not call the last module path completion until every required member co
           learningJourney: { ...content.metadata.learningJourney!, milestones: [...modules] },
         },
       }}
-      celebrating={false}
+
       sequence={{ currentMilestone: 2, milestones: modules }}
     />
   );
@@ -95,7 +95,7 @@ it('uses established progress for locked and selected-track sequences', async ()
   const { rerender } = render(
     <ReaderCompletionPanel
       content={lockedContent}
-      celebrating={false}
+
       sequence={{ currentMilestone: 2, milestones: modules }}
     />
   );
@@ -104,7 +104,7 @@ it('uses established progress for locked and selected-track sequences', async ()
   rerender(
     <ReaderCompletionPanel
       content={{ ...content, metadata: { title: 'Track member', trackMemberBaseUrl: 'backend-guide:path' } }}
-      celebrating={false}
+
       sequence={{ currentMilestone: 2, milestones: modules }}
     />
   );
@@ -117,7 +117,6 @@ it('reports visible private completion with canonical identity and deduplicates 
     <ReaderCompletionPanel
       content={{ ...content, url: 'backend-guide:private-view' }}
       completionIdentity={privateIdentity}
-      celebrating={false}
     />
   );
   fireEvent.click(screen.getByRole('button', { name: 'Show panel' }));
@@ -152,7 +151,7 @@ it.each([
           sourceConfirmed: true,
           pathIdentity: { guideId: 'containing-path', guideSource, sourceConfirmed: true },
         }}
-        celebrating={false}
+
         sequence={{ currentMilestone: 1, milestones: modules }}
         onContinue={onContinue}
       />
@@ -182,7 +181,7 @@ it('skips locked modules and retains asynchronous navigation with canonical iden
     <ReaderCompletionPanel
       content={content}
       completionIdentity={privateIdentity}
-      celebrating={false}
+
       sequence={sequence}
       onContinue={onContinue}
     />

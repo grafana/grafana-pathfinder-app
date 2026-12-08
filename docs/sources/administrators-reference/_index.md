@@ -102,7 +102,7 @@ Use the **Interactive features** tab to adjust how steps behave. Select **Save c
 | Enable AI-powered "Fix this" on failing steps | Offers Grafana Assistant help when a target cannot be found and built-in recovery is unavailable. Requires Grafana Assistant. | On        |
 | Enable "Open in interactive window"           | Allows a guide in a separate browser tab to control the original Grafana tab after pairing.                                   | On        |
 
-Turning off automatic step completion does not prevent a reader from using **Do it** or the guide's **Mark complete** control. Accepted AI repair suggestions affect the guide in the current session; they do not publish changes to the saved guide. Turning off AI repair leaves built-in recovery available.
+Turning off automatic step completion does not prevent a reader from using **Do it**. Accepted AI repair suggestions affect the guide in the current session; they do not publish changes to the saved guide. Turning off AI repair leaves built-in recovery available.
 
 ### Use a separate interactive window
 

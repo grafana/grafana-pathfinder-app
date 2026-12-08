@@ -436,7 +436,6 @@ describe('completion card destination agrees with real milestone navigation', ()
         React.createElement(ReaderCompletionPanel, {
           content,
           sequence: { currentMilestone: 1, milestones },
-          celebrating: false,
           onContinue: () => panel.navigateToNextMilestone({ rejectOnError: true }),
         })
       );

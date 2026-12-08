@@ -65,12 +65,6 @@ const GUIDE_DISPATCH_VIOLATION = (file: string) => `dispatchProgress({ kind: 'gu
 
 const ALLOWED_SEAM_USES: readonly AllowedArchitectureEntry[] = [
   {
-    violation: GUIDE_DISPATCH_VIOLATION('components/mark-complete/MarkCompleteFooter.tsx'),
-    reason:
-      'The Mark complete control is a terminal path: it announces 100 with no origin, which the observer ignores.',
-    tracking: ARCHITECTURE_BY_DESIGN,
-  },
-  {
     violation: GUIDE_DISPATCH_VIOLATION('docs-retrieval/learning-journey-helpers.ts'),
     reason: 'markMilestoneDone and the legacy milestone backfill announce a terminal 100 with no origin.',
     tracking: ARCHITECTURE_BY_DESIGN,

@@ -1,10 +1,8 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import type { RawContent } from '../../types/content.types';
-import { testIds } from '../../constants/testIds';
 import { dispatchProgress } from '../../global-state/progress-events';
 import { resetContentKeyForTests, getContentKey } from '../../global-state/content-key';
-import { guideCompletionMarkStorage } from '../../lib/user-storage';
 import { usePublishSurfaceContentKey } from '../../hooks';
 import { recordGuideCompletionForSurface } from '../../docs-retrieval';
 import { trackedCompletion } from '../../test-utils/content-renderer-completion';
@@ -48,15 +46,15 @@ describe('surface content key ownership', () => {
   it('records guide B under B, not under the stale sidebar key A', async () => {
     window.__DocsPluginActiveTabUrl = A;
     render(<Surface contentKey={B} content={makeContent(B)} />);
-    const button = await screen.findByTestId(testIds.markComplete.button);
-    await waitFor(() => expect(button).toBeEnabled());
-    fireEvent.click(button);
+    await settle(1500);
+    act(() => {
+      dispatchProgress({ kind: 'guide', contentKey: B, percentage: 100, hasProgress: true, origin: 'change' });
+    });
     await waitFor(() => expect(recordCompletion).toHaveBeenCalled());
 
     expect(getContentKey()).toBe(B);
     expect(recordCompletion.mock.calls[0]?.[0].contentKey).toBe(B);
-    expect(await guideCompletionMarkStorage.get(B)).toBe(true);
-    expect(await guideCompletionMarkStorage.get(A)).not.toBe(true);
+    expect(recordCompletion.mock.calls.some(([input]) => input.contentKey === A)).toBe(false);
   });
 
   it('completes on a 100% guide event when no sidebar tab global is set', async () => {

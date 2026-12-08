@@ -55,7 +55,7 @@ it('reads the final real storage write after it settles and retains path complet
   await interactiveCompletionStorage.set(sanitizeContentKey(milestones[1]!.url), 50);
   const reads = jest.spyOn(interactiveCompletionStorage, 'getAll');
   const { rerender } = render(
-    <ReaderCompletionPanel content={content} sequence={{ currentMilestone: 2, milestones }} celebrating={false} />
+    <ReaderCompletionPanel content={content} sequence={{ currentMilestone: 2, milestones }} />
   );
   await act(async () => {});
   expect(screen.getByRole('heading', { name: 'Milestone complete' })).toBeInTheDocument();
@@ -102,7 +102,6 @@ it('reads the final real storage write after it settles and retains path complet
         },
       }}
       sequence={{ currentMilestone: 2, milestones: milestones.map((milestone) => ({ ...milestone })) }}
-      celebrating={false}
     />
   );
   expect(screen.getByRole('heading', { name: 'Path complete' })).toBeInTheDocument();
@@ -113,7 +112,6 @@ it('reads the final real storage write after it settles and retains path complet
     <ReaderCompletionPanel
       content={{ ...content, metadata: { ...content.metadata, learningJourney: undefined } }}
       sequence={{ currentMilestone: 2, milestones: incompleteMilestones, baseUrl: 'backend-guide:other-path' }}
-      celebrating={false}
     />
   );
   expect(screen.getByRole('heading', { name: 'Milestone complete' })).toBeInTheDocument();

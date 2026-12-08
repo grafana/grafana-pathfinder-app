@@ -293,13 +293,13 @@ Use `storedGuidePercentage` from `tests/helpers/completion.helpers.ts` to assert
 
 The block editor preview keeps completion in memory. A preview without runnable steps may have no progress bar. The choice-driven preview test reads guide percentages from the preview's `pathfinder:progress` events.
 
-The Mark complete footer has a separate interaction-readiness gate:
+The completion footer has a separate readiness gate. There is no Mark complete button, so a guide completes by finishing its steps (or by its end being seen, when it has none); the footer renders the completed indicator and nothing else:
 
 - **`data-test-progress-state`** on `mark-complete-footer` (`testIds.markComplete.footer`): `pending` until the footer has read the guide's stored completion mark, `ready` afterwards.
 
-Until that read resolves the footer has no content key, so a click on `mark-complete-button` is silently dropped by the handler. Wait for `ready` before interacting with Mark complete. The footer no longer renders a percentage.
+Until that read resolves the footer cannot tell a returning completed reader from a first visit, so wait for `ready` before asserting that no completed indicator is shown. `mark-complete-button` no longer renders; assert it is absent rather than waiting for it.
 
-Read the footer's readiness from this attribute rather than inferring it from the control beside it. The control is not always there to read: once the guide is marked, the button is replaced by the completed indicator, so "has the footer hydrated" has no single element to ask. A declarative state attribute holds in both shapes.
+Read the footer's readiness from this attribute rather than inferring it from the control beside it. The footer is empty until the guide completes, so "has the footer hydrated" has no element to ask. A declarative state attribute holds in both shapes.
 
 That is about **selecting** elements, which this contract does by `data-test-*` and testid and not by ARIA attributes. Asserting a control's own disabled state with the framework's matcher is a different thing and is fine — `expect(locator).toBeDisabled()` resolves the standard disabled semantics including `aria-disabled`, which is how Grafana's `Button` expresses it. The suite uses exactly that to assert there is no next milestone at the end of a path.
 

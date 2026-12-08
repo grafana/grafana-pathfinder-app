@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures';
 import { testIds } from '../src/constants/testIds';
 import { openBlockEditor, createMarkdownBlock } from './helpers/block-editor.helpers';
-import { markComplete } from './helpers/completion.helpers';
+import { completeGuide } from './helpers/completion.helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -103,9 +103,7 @@ test('OSS SDK guide authoring persists across reload and publishes', async ({ pa
     await expect(assignedGuide).toBeVisible();
     await assignedGuide.click();
     await expect(page.getByText(title, { exact: true }).last()).toBeVisible();
-    if (await page.getByTestId(testIds.markComplete.button).first().isVisible()) {
-      await markComplete(page);
-    }
+    await completeGuide(page);
     await expect.poll(() => completionWrites.some((write) => write.guideId === name && write.ok)).toBe(true);
     const personal = await request.get(`${prefix}completion-records/my?refresh=1`);
     expect((await personal.json()).completions).toEqual(
@@ -136,9 +134,7 @@ test('OSS SDK guide authoring persists across reload and publishes', async ({ pa
     await expect(resetDialog).toContainText(title);
     const previousWrites = completionWrites.filter((write) => write.guideId === name && write.ok).length;
     await resetDialog.getByRole('button', { name: 'Reset and continue' }).click();
-    if (await page.getByTestId(testIds.markComplete.button).first().isVisible()) {
-      await markComplete(page);
-    }
+    await completeGuide(page);
     await expect
       .poll(() => completionWrites.filter((write) => write.guideId === name && write.ok).length)
       .toBeGreaterThan(previousWrites);

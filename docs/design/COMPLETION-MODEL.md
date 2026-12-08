@@ -255,16 +255,26 @@ is always the same (a stale value reads too high, never too low), which is
 what makes a path or journey able to read complete off a member that has not
 actually recomputed.
 
-### Decision 2 — every guide and every milestone ends in a Mark complete button
+### Decision 2 — every guide and every milestone ends in a Mark complete button (removed)
 
-> **Reopened 2026-10-29 (issue #2258).** The button stays, unconditional, on every
-> guide and milestone. It is no longer the only path to 100%: a guide now
-> completes at its last completable block, or when its end is visible if it has
-> none. The button is an optional shortcut. Removing it is follow-up
-> [#2259](https://github.com/grafana/grafana-pathfinder-app/issues/2259), which
-> must first handle a final completable block after an id-less `snippet-ref`
-> sibling (the index cannot key it, so the button is its only route to 100%).
-> The reasoning below is the original argument for the button.
+> **Removed (issue [#2259](https://github.com/grafana/grafana-pathfinder-app/issues/2259)).**
+> The button is gone from every guide and milestone, with no fallback. A guide
+> now completes at its last completable block, or when its end is visible if it
+> has none. Most completions already came from that rule, and the clicks that
+> remained mostly came from readers who had not reached the last step, so the
+> button worked as a dismiss control that still awarded badges, moved path
+> progress and counted toward assignments.
+>
+> **Known limit.** A guide whose last completable block is blocked and not
+> `skippable` can no longer reach 100%; authors mark the block `skippable`. A
+> guide whose last completable block follows an id-less `snippet-ref` sibling
+> also cannot reach 100%: the block index cannot key that block, and we accepted
+> that rare case rather than change the block index or the end-viewed rule.
+> Authors avoid it by giving the block a keyed position
+> (`src/lib/guide-stats/progress.test.ts` pins the behavior).
+>
+> Marks written before the removal are still read, so a guide a reader marked
+> stays completed. The text below is the original argument for the button.
 
 **Decision.** Every guide and every milestone ends in a button that takes the
 reader to 100%. No predicate. No special cases. Labels differ by context only:
@@ -1039,9 +1049,8 @@ cost the exact-key cross-tab match the store's storage listener depends on.
 
 **Load-bearing — changing these re-opens a decision:**
 
-- **The button renders unconditionally** (decision 2). It is no longer the only
-  path to 100% (2026-10-29), but any predicate on whether it renders still
-  reintroduces the failure the measurements above document. Removal is #2259.
+- **There is no Mark complete button** (decision 2, removed in #2259). Re-adding one,
+  even conditionally, reopens the dismiss-click problem described in the decision note.
 - **Viewed only applies at `completableBlockCount === 0`, or when there is no
   block index.** The producer guard in `markGuideEndViewed`
   (`src/global-state/completion-store.ts`) enforces it. Without it, a reader

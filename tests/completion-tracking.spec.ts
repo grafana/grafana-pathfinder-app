@@ -4,8 +4,8 @@
  * is keyed on.
  *
  * Every assertion is written against `docs/design/COMPLETION-MODEL.md` —
- * decisions 1 (progress is evidenced position over block count), 2 (every guide
- * ends in Mark complete), 3 (an all-prose guide is 0 or 100), 4 (a path is the
+ * decisions 1 (progress is evidenced position over block count), 2 (there is no
+ * Mark complete button), 3 (an all-prose guide is 0 or 100), 4 (a path is the
  * mean of its milestones) and 6 (navigation earns nothing).
  *
  * The server half is out of scope here. The write route, the forwarded-identity
@@ -44,7 +44,7 @@ import {
   completeInteractiveStep,
   factsFor,
   launchDoc,
-  markComplete,
+  completeGuide,
   openDocsPanel,
   pathPercentage,
   primeCompletionSession,
@@ -174,7 +174,7 @@ test.describe('completion tracking', () => {
 
     await launchDoc(page, contentUrl);
     await expect(progress).toHaveText(`${expectedPercent}% complete`);
-    await markComplete(page);
+    await completeGuide(page);
     await expect(progress).toHaveText('100% complete');
     await expect(bar).toHaveAttribute('aria-valuenow', '100');
     await expect.poll(() => storedGuidePercentage(page, contentUrl)).toBe(100);
@@ -234,7 +234,7 @@ test.describe('completion tracking', () => {
 
     await page.getByTestId(testIds.learningPaths.tableOfContentsCta).click();
     await expect(page.getByTestId(testIds.markComplete.footer).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
-    await markComplete(page);
+    await completeGuide(page);
     await expect
       .poll(
         async () => (await readStoredProgress(page)).interactiveCompletion[fixtureContentUrl(PATH_MILESTONES[0]!)],
@@ -251,7 +251,9 @@ test.describe('completion tracking', () => {
       .click();
     const partialMilestone = PATH_MILESTONES[1]!;
     const partialMilestoneUrl = fixtureContentUrl(partialMilestone);
-    await expect(page.getByTestId(testIds.markComplete.button).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
+    await expect(page.getByText(`${partialMilestone.title} step 1`, { exact: true })).toBeVisible({
+      timeout: TIMEOUTS.UI_READY,
+    });
     expect(await storedGuidePercentage(page, partialMilestoneUrl)).toBe(0);
     expect(await readQueuedFacts(page)).toHaveLength(1);
 
@@ -295,7 +297,7 @@ test.describe('completion tracking', () => {
       await primeCompletionSession(page);
       await launchDoc(page, `bundled:${BUNDLED_GUIDE_ID}`);
 
-      await markComplete(page);
+      await completeGuide(page);
 
       const facts = await waitForQueuedFacts(page, 1);
       expect(facts).toHaveLength(1);
@@ -327,7 +329,7 @@ test.describe('completion tracking', () => {
       await page.reload();
       await openDocsPanel(page);
 
-      await markComplete(page);
+      await completeGuide(page);
 
       const facts = await waitForQueuedFacts(page, 1);
       expect(facts).toHaveLength(1);
@@ -343,7 +345,7 @@ test.describe('completion tracking', () => {
       await stubAppPlatformGuide(page, APP_PLATFORM_GUIDE);
       await launchDoc(page, `api:${APP_PLATFORM_GUIDE.id}`);
 
-      await markComplete(page);
+      await completeGuide(page);
 
       const facts = await waitForQueuedFacts(page, 1);
       expect(facts).toHaveLength(1);
@@ -362,7 +364,7 @@ test.describe('completion tracking', () => {
       await page.getByTestId(testIds.learningPaths.tableOfContentsCta).click();
       await expect(page.getByTestId(testIds.markComplete.footer).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
 
-      await markComplete(page);
+      await completeGuide(page);
 
       const facts = await waitForQueuedFacts(page, 1);
       expect(facts).toHaveLength(1);
@@ -452,7 +454,7 @@ test.describe('completion tracking', () => {
     expect(await storedGuidePercentage(page, real)).toBe(0);
 
     await launchDoc(page, preview);
-    await markComplete(page);
+    await completeGuide(page);
     await expect.poll(async () => (await readStoredProgress(page)).interactiveCompletion[preview]).toBe(100);
 
     expect((await readStoredProgress(page)).interactiveCompletion[real] ?? 0).toBe(0);
@@ -465,7 +467,7 @@ test.describe('completion tracking', () => {
     const guide = fixtureContentUrl(STANDALONE_GUIDE);
     await launchDoc(page, guide);
     await completeInteractiveStep(page);
-    await markComplete(page);
+    await completeGuide(page);
     const earned = await waitForQueuedFacts(page, 1);
     expect(earned).toHaveLength(1);
     expect(earned[0]!.body.guideId).toBe(STANDALONE_GUIDE.id);
@@ -474,7 +476,7 @@ test.describe('completion tracking', () => {
 
     await page.getByTestId(testIds.docsPanel.milestoneMoreActionsButton).click();
     await page.getByTestId(testIds.docsPanel.resetGuideButton).click();
-    await expect(page.getByTestId(testIds.markComplete.button)).toBeVisible();
+    await expect(page.getByTestId(testIds.markComplete.button)).toHaveCount(0);
     await expect.poll(() => storedGuidePercentage(page, guide), { timeout: TIMEOUTS.UI_READY }).toBe(0);
     const attemptsBeforeReopen = recorder.requests.length;
     await launchDoc(page, guide);
@@ -538,7 +540,7 @@ test.describe('completion tracking', () => {
     const recorder = await primeCompletionSession(page);
     await launchDoc(page, fixtureContentUrl(STANDALONE_GUIDE));
 
-    await markComplete(page);
+    await completeGuide(page);
     const before = await waitForQueuedFacts(page, 1);
     expect(before).toHaveLength(1);
     await waitForWriteAttemptAfter(recorder, 0);
@@ -582,7 +584,7 @@ test.describe('completion tracking', () => {
     const recorder = await primeCompletionSession(page, { writeStatus: 201 });
     await launchDoc(page, fixtureContentUrl(STANDALONE_GUIDE));
 
-    await markComplete(page);
+    await completeGuide(page);
     await waitForWriteAttemptAfter(recorder, 0);
 
     await expect

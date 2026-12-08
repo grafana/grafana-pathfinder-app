@@ -401,7 +401,7 @@ export async function storedGuidePercentage(page: Page, contentUrl: string): Pro
   return (await readStoredProgress(page)).interactiveCompletion[contentUrl] ?? 0;
 }
 
-/** Wait until Mark complete can act on the stored mark. */
+/** Wait until the footer has read the guide's stored completion mark. */
 export async function waitForFooterHydrated(page: Page): Promise<void> {
   await page
     .locator(`[data-testid="${testIds.markComplete.footer}"][data-test-progress-state="ready"]`)
@@ -430,17 +430,22 @@ export async function completeInteractiveStep(page: Page, stepIndex = 0): Promis
     .waitFor({ state: 'attached', timeout: 30_000 });
 }
 
-/** Click Mark complete and wait for the footer to settle on its completed state. */
-export async function markComplete(page: Page): Promise<void> {
-  const button = page.getByTestId(testIds.markComplete.button).first();
-  await button.waitFor({ state: 'visible', timeout: 30_000 });
-  // A click before the stored mark has been read is silently dropped — the
-  // handler has no content key to write under. The footer's own progress state
-  // is the signal; the control's disabled state is not, because Grafana's
-  // Button expresses it with `aria-disabled`, which this contract does not
-  // select on.
+/**
+ * Complete every interactive step of the open guide, then wait for the footer
+ * to settle on its completed state. A guide completes at its last completable
+ * block; there is no Mark complete button. A prose-only guide that fits on
+ * screen has no steps and completes on arrival, so this only waits for the
+ * footer.
+ */
+export async function completeGuide(page: Page): Promise<void> {
   await waitForFooterHydrated(page);
-  await button.click();
+  const steps = page.locator('[data-test-step-kind]');
+  const total = await steps.count();
+  for (let index = 0; index < total; index++) {
+    if ((await steps.nth(index).getAttribute('data-test-step-state')) !== 'completed') {
+      await completeInteractiveStep(page, index);
+    }
+  }
   await page.getByTestId(testIds.markComplete.completed).first().waitFor({ state: 'visible', timeout: 30_000 });
 }
 
