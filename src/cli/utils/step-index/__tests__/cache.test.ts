@@ -534,7 +534,7 @@ describe('startup failure backoff', () => {
     expect(catalogCalls(fetchMock)).toBe(4);
   });
 
-  it('recovers within seconds of a frozen startup whose first fetches time out (F1/F4)', async () => {
+  it('recovers within seconds of a frozen startup whose first fetches time out', async () => {
     const fetchMock = flaky(
       (url) => isHealth(url) || isCatalog(url),
       2,
@@ -708,6 +708,21 @@ describe('warmStepIndex', () => {
     const { message } = log.mock.calls[0]![0] as { message: string };
     expect(message).not.toMatch(/https?:\/\//);
     expect(message).not.toContain('Not retried before');
+  });
+
+  it('scrubs URLs from the message logged when the warm itself throws', async () => {
+    global.fetch = mockStepIndexFetch() as unknown as typeof fetch;
+    const entries: unknown[] = [];
+    let first = true;
+    await warmStepIndex((entry) => {
+      if (first) {
+        first = false;
+        throw new Error('boom at https://cdn.example.com/x?token=abc');
+      }
+      entries.push(entry);
+    });
+    expect(entries).toHaveLength(1);
+    expect(JSON.stringify(entries[0])).not.toMatch(/https?:\/\/|token=abc/);
   });
 
   it('never rejects, even when the logger throws', async () => {

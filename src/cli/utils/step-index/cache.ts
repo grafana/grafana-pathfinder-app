@@ -90,7 +90,7 @@ const backoffFor = (failures: number) =>
 const isTransient = (result: { code?: string; status?: number }) =>
   result.code === 'NETWORK_ERROR' || (result.code === 'HTTP_ERROR' && result.status !== 404);
 
-/** Retries only transient failures, and only when a whole further attempt (delay plus fetch timeout) fits the budget. */
+/** Retries transient failures while a whole further attempt fits the budget. */
 async function fetchWithRetry<T extends { ok: boolean; code?: string; status?: number }>(
   run: () => Promise<T>
 ): Promise<T> {
@@ -124,6 +124,9 @@ export function getStepIndex(): Promise<StepIndexResult> {
   return inFlight;
 }
 
+const scrubMessage = (message: string) =>
+  message.replace(/\s*Not retried before .*$/, '').replace(/https?:\/\/\S+/g, '<url>');
+
 export type StepIndexWarmLog = (entry: Record<string, unknown>) => void;
 
 const stderrLog: StepIndexWarmLog = (entry) => {
@@ -145,7 +148,7 @@ export async function warmStepIndex(log: StepIndexWarmLog = stderrLog): Promise<
         outcome: 'failed',
         stage: failed?.stage,
         code: result.code,
-        message: result.message.replace(/\s*Not retried before .*$/, '').replace(/https?:\/\/\S+/g, '<url>'),
+        message: scrubMessage(result.message),
         retryAt: failed ? new Date(failed.at + failed.backoffMs).toISOString() : undefined,
         durationMs,
       });
@@ -155,7 +158,7 @@ export async function warmStepIndex(log: StepIndexWarmLog = stderrLog): Promise<
       log({
         event: 'step_index_warm',
         outcome: 'failed',
-        message: error instanceof Error ? error.message : String(error),
+        message: scrubMessage(error instanceof Error ? error.message : String(error)),
         durationMs: Date.now() - started,
       });
     } catch {
@@ -211,7 +214,7 @@ async function resolveIndex(): Promise<StepIndexResult> {
     held = { ...previous!, checkedAt: Date.now() };
     return { ok: true, snapshot: previous!.snapshot };
   };
-  // With nothing held, remember the failure with exponential backoff (30 s doubling to 10 min per consecutive failure) so calls do not hammer a failing origin.
+  // With nothing held, remember the failure with exponential backoff so calls do not hammer a failing origin.
   const fail = (result: Exclude<StepIndexResult, { ok: true }>, stage: FailedStage): StepIndexResult => {
     if (previous) {
       return keepHeld();
