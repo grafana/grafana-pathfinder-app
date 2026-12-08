@@ -20,6 +20,7 @@ import { test, expect } from '@playwright/test';
 import { testIds } from '../src/constants/testIds';
 import { TIMEOUTS } from './constants';
 import { dismissWhatsNewOnInteraction } from './helpers/grafana.helpers';
+import { openReaderActionsMenu } from './helpers/reader-menu.helpers';
 import {
   ALL_FIXTURES,
   APP_PLATFORM_GUIDE,
@@ -472,7 +473,7 @@ test.describe('completion tracking', () => {
     const checkpoint = earned[0]!.id;
     await waitForWriteAttemptAfter(recorder, 0);
 
-    await page.getByTestId(testIds.docsPanel.milestoneMoreActionsButton).click();
+    await openReaderActionsMenu(page, page.getByTestId(testIds.docsPanel.resetGuideButton));
     await page.getByTestId(testIds.docsPanel.resetGuideButton).click();
     await expect(page.getByTestId(testIds.markComplete.button)).toBeVisible();
     await expect.poll(() => storedGuidePercentage(page, guide), { timeout: TIMEOUTS.UI_READY }).toBe(0);

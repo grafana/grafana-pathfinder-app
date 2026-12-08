@@ -369,8 +369,24 @@ export async function launchDoc(page: Page, docParam: string, options?: { asPath
   if (options?.asPath) {
     params.set('type', 'learning-journey');
   }
+  const priorTabId = await readActiveTabId(page);
   await page.goto(`/?${params.toString()}`);
-  await waitForActiveGuide(page, docParam);
+  await waitForActiveGuide(page, docParam, { replacingTabId: priorTabId });
+}
+
+/**
+ * The active tab's id on the page as it stands, or null when there is no panel
+ * to read (a fresh page, or one mid-navigation).
+ */
+async function readActiveTabId(page: Page): Promise<string | null> {
+  try {
+    return await page.evaluate(
+      (testId) => document.querySelector(`[data-testid="${testId}"]`)?.getAttribute('data-test-active-tab-id') ?? null,
+      testIds.docsPanel.container
+    );
+  } catch {
+    return null;
+  }
 }
 
 /** The tab URL a `?doc=` value opens under; mirrors `findDocPage`'s `api:` normalization. */
@@ -383,13 +399,25 @@ function tabUrlForDocParam(docParam: string): string {
  * Wait until the docs panel's active tab is the linked guide. The panel mounts
  * showing the restored tab and opens the deep-linked one after a delay, so the
  * container being visible says nothing about which guide is on screen.
+ *
+ * Opening a guide always adds a new tab, and tabs survive a reload, so
+ * relaunching the guide that is already active shows the right guide from the
+ * restored tab alone. Pass `replacingTabId`, the active tab's id from before
+ * the navigation, to also wait for a different tab to take over. The `doc=`
+ * param is no help: the deep-link handler strips it before the tab opens.
  */
-export async function waitForActiveGuide(page: Page, docParam: string): Promise<void> {
-  await expect(page.getByTestId(testIds.docsPanel.container)).toHaveAttribute(
-    'data-test-active-guide',
-    tabUrlForDocParam(docParam),
-    { timeout: 30_000 }
-  );
+export async function waitForActiveGuide(
+  page: Page,
+  docParam: string,
+  options?: { replacingTabId?: string | null }
+): Promise<void> {
+  const container = page.getByTestId(testIds.docsPanel.container);
+  await expect(container).toHaveAttribute('data-test-active-guide', tabUrlForDocParam(docParam), { timeout: 30_000 });
+  if (options?.replacingTabId) {
+    await expect(container).not.toHaveAttribute('data-test-active-tab-id', options.replacingTabId, {
+      timeout: 30_000,
+    });
+  }
 }
 
 /**
