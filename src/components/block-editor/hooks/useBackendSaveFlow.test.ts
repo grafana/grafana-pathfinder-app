@@ -18,8 +18,19 @@ import {
 import { trackBlockEditorSave } from '../block-editor-analytics';
 
 jest.mock('@grafana/runtime', () => ({ getAppEvents: jest.fn() }));
+const overwritePromptShown = jest.fn();
+const spans: string[] = [];
 jest.mock('../block-editor-analytics', () => ({
-  trackBlockEditorSave: jest.fn((_action, _context, work) => work()),
+  saveSpanOutcome: jest.fn(),
+  trackBlockEditorSave: jest.fn((_action, _context, work) =>
+    work({
+      request: (phase: string, run: () => Promise<unknown>) => {
+        spans.push(phase);
+        return run();
+      },
+      overwritePromptShown,
+    })
+  ),
 }));
 const trackSave = jest.mocked(trackBlockEditorSave);
 
@@ -30,6 +41,8 @@ beforeEach(() => {
   localStorage.clear();
   publish.mockClear();
   trackSave.mockClear();
+  overwritePromptShown.mockClear();
+  spans.length = 0;
   (getAppEvents as jest.Mock).mockReturnValue({ publish });
 });
 
@@ -547,6 +560,7 @@ describe('recovering a deleted guide', () => {
     expect(backendGuides.readGuide).toHaveBeenCalledTimes(1);
     expect(backendGuides.saveGuide).not.toHaveBeenCalled();
     expect(result.current.canSaveAsNew).toBe(true);
+    await expect(trackSave.mock.results.at(-1)!.value).resolves.toEqual({ outcome: 'guide_deleted' });
   });
 
   it('stops on the first missing read during a save and handles a reclaimed name without overwriting', async () => {
@@ -1018,5 +1032,62 @@ describe('useBackendSaveFlow — save tracking', () => {
       expect.any(Function)
     );
     await expect(lastResult()).resolves.toEqual({ outcome: 'ok' });
+  });
+
+  it('keeps the wait on the overwrite prompt outside both spans', async () => {
+    const editor = { getGuide: () => guide() };
+    const backendGuides = makeBackendGuides([makeGuideEntry('g1', 'Existing')]);
+    const { result } = renderHook(() => useBackendSaveFlow({ editor, backendGuides }));
+
+    let save!: Promise<void>;
+    await act(async () => {
+      save = result.current.performSaveDraft();
+    });
+    expect(spans).toEqual(['save']);
+    expect(overwritePromptShown).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      result.current.confirmModal.onConfirm();
+      await save;
+    });
+
+    expect(spans).toEqual(['save', 'overwrite']);
+    await expect(lastResult()).resolves.toEqual({ outcome: 'ok' });
+  });
+
+  it('settles and frees the editor when reporting an overwrite failure throws', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation();
+    publish.mockImplementation((event: { type: string }) => {
+      if (event.type === 'alert-error') {
+        throw new Error('event bus down');
+      }
+    });
+    const editor = { getGuide: () => guide() };
+    const backendGuides = makeBackendGuides([makeGuideEntry('g1', 'Existing')], {
+      saveGuide: jest.fn().mockRejectedValueOnce(new Error('write failed')).mockResolvedValue(undefined),
+    });
+    const { result } = renderHook(() => useBackendSaveFlow({ editor, backendGuides }));
+
+    let save!: Promise<void>;
+    await act(async () => {
+      save = result.current.performSaveDraft();
+    });
+    await act(async () => {
+      result.current.confirmModal.onConfirm();
+      await expect(save).rejects.toThrow('event bus down');
+    });
+    expect(result.current.isBusy).toBe(false);
+
+    publish.mockReset();
+    await act(async () => {
+      save = result.current.performSaveDraft();
+    });
+    await act(async () => {
+      result.current.confirmModal.onConfirm();
+      await save;
+    });
+    expect(backendGuides.saveGuide).toHaveBeenCalledTimes(2);
+    await expect(lastResult()).resolves.toEqual({ outcome: 'ok' });
+    errSpy.mockRestore();
   });
 });

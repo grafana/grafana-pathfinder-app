@@ -1,7 +1,7 @@
-import { createInteractionName, reportAppInteraction, UserInteraction } from '../../lib/analytics';
+import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
 import { toAnalyticsValue } from '../../lib/analytics-values';
-import { USER_ACTION_TIMEOUT_LONG_MS, withFaroUserAction } from '../../lib/faro';
-import type { UserActionOutcome } from '../../lib/telemetry/types';
+import { setFaroUserActionAttributes, withFaroUserAction } from '../../lib/faro';
+import { TELEMETRY_ACTIONS, type UserActionOutcome } from '../../lib/telemetry/types';
 import { isConditionalBlock, isSectionBlock } from '../../types/json-guide.types';
 import type { EditorBlock, ViewMode } from './types';
 
@@ -120,41 +120,74 @@ function toUserActionOutcome({ outcome }: SaveResult): UserActionOutcome {
   return outcome === 'ok' || outcome === 'cancelled' ? outcome : 'error';
 }
 
+export interface SaveTracker {
+  /**
+   * Runs one stretch of backend work as a critical Faro span. Only time spent
+   * here counts towards the save's `duration_ms`, so a wait on the author must
+   * stay outside it.
+   */
+  request: <T>(
+    phase: 'save' | 'overwrite',
+    work: () => Promise<T>,
+    outcomeOf: (result: T) => UserActionOutcome
+  ) => Promise<T>;
+  /** Call inside the `save` span when it stops to ask the author about an overwrite. */
+  overwritePromptShown: () => void;
+}
+
+export const saveSpanOutcome = toUserActionOutcome;
+
 /**
- * Runs a backend save as one Faro user action and reports its analytics event
- * inside it. The duration includes any wait on the overwrite prompt.
+ * Reports one analytics event per save, after its Faro spans have ended, so the
+ * mirror is never attached to a span that already timed out.
  */
-export function trackBlockEditorSave(
+export async function trackBlockEditorSave(
   action: SaveAction,
   context: SaveContext,
-  work: () => Promise<SaveResult>
+  work: (tracker: SaveTracker) => Promise<SaveResult>
 ): Promise<SaveResult> {
-  return withFaroUserAction(
-    createInteractionName(UserInteraction.BlockEditorSave),
-    { action, phase: 'save' },
-    async () => {
-      const started = performance.now();
-      let result: SaveResult = { outcome: 'error' };
-      try {
-        result = await work();
-        return result;
-      } finally {
-        reportAppInteraction(
-          UserInteraction.BlockEditorSave,
-          defined({
-            action,
-            outcome: result.outcome,
-            previous_status: toAnalyticsValue(context.previousStatus),
-            block_count: context.blockCount,
-            duration_ms: Math.round(performance.now() - started),
-            http_status: result.httpStatus,
-          })
-        );
-      }
+  let backendMs = 0;
+  let overwritePrompt = false;
+  const tracker: SaveTracker = {
+    request: (phase, run, outcomeOf) =>
+      withFaroUserAction(
+        TELEMETRY_ACTIONS.blockEditorSaveRequest,
+        { action, phase },
+        async () => {
+          const started = performance.now();
+          try {
+            return await run();
+          } finally {
+            backendMs += performance.now() - started;
+          }
+        },
+        undefined,
+        { critical: true, outcomeFrom: outcomeOf }
+      ),
+    overwritePromptShown: () => {
+      overwritePrompt = true;
+      setFaroUserActionAttributes({ phase: 'check' });
     },
-    USER_ACTION_TIMEOUT_LONG_MS,
-    { critical: true, outcomeFrom: toUserActionOutcome }
-  );
+  };
+
+  let result: SaveResult = { outcome: 'error' };
+  try {
+    result = await work(tracker);
+    return result;
+  } finally {
+    reportAppInteraction(
+      UserInteraction.BlockEditorSave,
+      defined({
+        action,
+        outcome: result.outcome,
+        previous_status: toAnalyticsValue(context.previousStatus),
+        block_count: context.blockCount,
+        overwrite_prompt: overwritePrompt,
+        duration_ms: Math.round(backendMs),
+        http_status: result.httpStatus,
+      })
+    );
+  }
 }
 
 export function rootBlockType(blocks: EditorBlock[], blockId: string): string | undefined {

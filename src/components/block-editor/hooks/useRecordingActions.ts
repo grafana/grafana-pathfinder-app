@@ -113,6 +113,8 @@ export interface UseRecordingActionsReturn {
   toggleConditionalRecording: (conditionalId: string, branch: 'whenTrue' | 'whenFalse') => void;
   /** Stop any active recording */
   stopRecording: () => void;
+  /** Reports the active recording, if any, as discarded. Call before clearing it from outside this hook. */
+  reportDiscardedRecording: () => void;
   /** Submit a section block and immediately start recording into it */
   submitAndStartRecording: (block: JsonBlock, insertAtIndex?: number) => void;
   /** Ref for pending section ID (exposed for special cases) */
@@ -364,6 +366,7 @@ export function useRecordingActions(deps: RecordingActionsDependencies): UseReco
     toggleSectionRecording,
     toggleConditionalRecording,
     stopRecording,
+    reportDiscardedRecording,
     submitAndStartRecording,
     pendingSectionIdRef,
     poorStepReview: poorStepReview

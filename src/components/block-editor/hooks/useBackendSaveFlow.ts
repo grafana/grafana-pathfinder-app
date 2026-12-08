@@ -15,7 +15,13 @@ import { extractFetchErrorStatus } from '../../../lib/fetch-error';
 import { logger } from '../../../lib/logging';
 import { notify } from '../notify';
 import { detailsDifferFromAuthor, type DefaultedAuthor, type GuideDetails } from '../utils/derive-manifest';
-import { trackBlockEditorSave, type SaveAction, type SaveResult } from '../block-editor-analytics';
+import {
+  saveSpanOutcome,
+  trackBlockEditorSave,
+  type SaveAction,
+  type SaveResult,
+  type SaveTracker,
+} from '../block-editor-analytics';
 
 /**
  * Normalize a guide id or title into a Kubernetes-style resource name:
@@ -97,6 +103,8 @@ export interface BackendSaveFlowConfirmModal {
   onCancel: () => void;
 }
 
+type PreparedSave = SaveResult | { overwrite: BackendSaveFlowGuideEntry; guide: JsonGuide };
+
 const CLOSED_CONFIRM_MODAL: BackendSaveFlowConfirmModal = {
   isOpen: false,
   resourceName: '',
@@ -162,10 +170,12 @@ export function useBackendSaveFlow({
   const readSeq = useRef(0);
   const restoreRead = useRef<ReturnType<typeof readGuide> | null>(null);
   const syncedName = useRef<string | null>(null);
+  const forgottenName = useRef<string | null>(null);
   const [deletedGuideName, setDeletedGuideName] = useState<string | null>(null);
   const handleClearBackendTracking = useCallback(() => {
     readSeq.current++;
     syncedName.current = null;
+    forgottenName.current = null;
     restoreRead.current = null;
     setStoredGuide(undefined);
     setCurrentGuideResourceName(null);
@@ -176,6 +186,7 @@ export function useBackendSaveFlow({
     (resourceName: string) => {
       if (syncedName.current === resourceName) {
         handleClearBackendTracking();
+        forgottenName.current = resourceName;
         setDeletedGuideName(resourceName);
         notify(
           'info',
@@ -190,6 +201,7 @@ export function useBackendSaveFlow({
   const adoptStored = useCallback((resourceName: string, entry: BackendSaveFlowGuideEntry) => {
     readSeq.current++;
     syncedName.current = resourceName;
+    forgottenName.current = null;
     restoreRead.current = null;
     setDeletedGuideName(null);
     setStoredGuide(entry);
@@ -349,8 +361,8 @@ export function useBackendSaveFlow({
    * Orchestrates the save flow: validates, checks for conflicts, and calls performBackendSave.
    * Shared by both draft and published save operations.
    */
-  const orchestrateSave = useCallback(
-    async (status: 'draft' | 'published'): Promise<SaveResult> => {
+  const attemptSave = useCallback(
+    async (status: 'draft' | 'published', onOverwritePrompt: () => void): Promise<PreparedSave> => {
       try {
         const guide = editor.getGuide();
 
@@ -372,6 +384,10 @@ export function useBackendSaveFlow({
         if (isUpdate && !tracked?.metadata.resourceVersion) {
           // A draft save must not unpublish a guide whose version the editor never loaded.
           tracked = await (restoreRead.current ?? backendGuides.readGuide(resourceName));
+          // A shared restore read that found the guide gone has already forgotten it.
+          if (!tracked && forgottenName.current === resourceName) {
+            return { outcome: 'guide_deleted' };
+          }
           if (syncedName.current !== resourceName) {
             return { outcome: 'cancelled' };
           }
@@ -390,38 +406,8 @@ export function useBackendSaveFlow({
         if (!isUpdate && resourceName !== deletedGuideName) {
           const existingGuide = await backendGuides.readGuide(resourceName);
           if (existingGuide) {
-            return new Promise<SaveResult>((resolve) => {
-              setConfirmModal({
-                isOpen: true,
-                resourceName,
-                existingTitle: existingGuide.spec.title,
-                onConfirm: async () => {
-                  setConfirmModal((prev) => ({ ...prev, isOpen: false }));
-                  // This runs after orchestrateSave's try/catch has already returned, so it owns its
-                  // own reporting — and must settle either way or the caller awaits forever.
-                  try {
-                    // Tracking is NOT set here. performBackendSave sets it once the write landed, so
-                    // a failed overwrite leaves this guide untracked and the next save re-asks
-                    // rather than inheriting the foreign resource's manifest and provenance.
-                    await performBackendSave(
-                      guide,
-                      existingGuide.metadata.name,
-                      existingGuide.metadata,
-                      true,
-                      status,
-                      existingGuide.spec.status ?? 'draft',
-                      true
-                    );
-                    resolve({ outcome: 'ok' });
-                  } catch (error) {
-                    logger.error('[BlockEditor] Failed to overwrite guide', { error });
-                    notify('error', 'Save failed', error instanceof Error ? error.message : 'Unknown error');
-                    resolve({ outcome: 'error', httpStatus: extractFetchErrorStatus(error) });
-                  }
-                },
-                onCancel: () => resolve({ outcome: 'cancelled' }),
-              });
-            });
+            onOverwritePrompt();
+            return { overwrite: existingGuide, guide };
           }
         }
 
@@ -462,6 +448,76 @@ export function useBackendSaveFlow({
     ]
   );
 
+  const confirmOverwrite = useCallback(
+    (existing: BackendSaveFlowGuideEntry) =>
+      new Promise<boolean>((resolve) => {
+        setConfirmModal({
+          isOpen: true,
+          resourceName: existing.metadata.name,
+          existingTitle: existing.spec.title,
+          onConfirm: () => {
+            setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+            resolve(true);
+          },
+          onCancel: () => resolve(false),
+        });
+      }),
+    []
+  );
+
+  // Tracking is NOT set before the write. performBackendSave sets it once the write landed, so a failed
+  // overwrite leaves this guide untracked and the next save re-asks rather than inheriting the foreign
+  // resource's manifest and provenance.
+  const overwriteGuide = useCallback(
+    async (
+      guide: JsonGuide,
+      existing: BackendSaveFlowGuideEntry,
+      status: 'draft' | 'published'
+    ): Promise<SaveResult> => {
+      try {
+        await performBackendSave(
+          guide,
+          existing.metadata.name,
+          existing.metadata,
+          true,
+          status,
+          existing.spec.status ?? 'draft',
+          true
+        );
+        return { outcome: 'ok' };
+      } catch (error) {
+        logger.error('[BlockEditor] Failed to overwrite guide', { error });
+        notify('error', 'Save failed', error instanceof Error ? error.message : 'Unknown error');
+        return { outcome: 'error', httpStatus: extractFetchErrorStatus(error) };
+      }
+    },
+    [performBackendSave]
+  );
+
+  // The wait on the overwrite prompt sits between the two spans, never inside one. A throw from either
+  // span rejects this promise, so the caller's busy flag always clears.
+  const orchestrateSave = useCallback(
+    async (status: 'draft' | 'published', tracker: SaveTracker): Promise<SaveResult> => {
+      const prepared = await tracker.request(
+        'save',
+        () => attemptSave(status, tracker.overwritePromptShown),
+        (result) => ('overwrite' in result ? 'ok' : saveSpanOutcome(result))
+      );
+      if (!('overwrite' in prepared)) {
+        return prepared;
+      }
+      if (!(await confirmOverwrite(prepared.overwrite))) {
+        return { outcome: 'cancelled' };
+      }
+      return tracker.request(
+        'overwrite',
+        () => overwriteGuide(prepared.guide, prepared.overwrite, status),
+        saveSpanOutcome
+      );
+    },
+    [attemptSave, confirmOverwrite, overwriteGuide]
+  );
+
   // Busy until tracking settles, not just until the write returns: a second save or unpublish in that
   // window would act on the status and version from before the first one.
   const [isBusy, setIsBusy] = useState(false);
@@ -481,7 +537,7 @@ export function useBackendSaveFlow({
   }, []);
 
   const runTracked = useCallback(
-    (action: SaveAction, work: () => Promise<SaveResult>) =>
+    (action: SaveAction, work: (tracker: SaveTracker) => Promise<SaveResult>) =>
       exclusive(async () => {
         await trackBlockEditorSave(
           action,
@@ -494,7 +550,7 @@ export function useBackendSaveFlow({
 
   /** Save the current guide as a draft — not visible to users */
   const performSaveDraft = useCallback(
-    () => runTracked('save_draft', () => orchestrateSave('draft')),
+    () => runTracked('save_draft', (tracker) => orchestrateSave('draft', tracker)),
     [runTracked, orchestrateSave]
   );
 
@@ -524,11 +580,14 @@ export function useBackendSaveFlow({
   }, [backendGuides, currentGuideResourceName, editor, forgetDeletedGuide, trackWrite]);
 
   /** Unpublish a published guide — sets it back to draft, removing it from the docs panel */
-  const performUnpublish = useCallback(() => runTracked('unpublish', unpublishTracked), [runTracked, unpublishTracked]);
+  const performUnpublish = useCallback(
+    () => runTracked('unpublish', (tracker) => tracker.request('save', unpublishTracked, saveSpanOutcome)),
+    [runTracked, unpublishTracked]
+  );
 
   // Publish/update guide to backend handler
   const handlePostToBackend = useCallback(
-    () => runTracked('publish', () => orchestrateSave('published')),
+    () => runTracked('publish', (tracker) => orchestrateSave('published', tracker)),
     [runTracked, orchestrateSave]
   );
 

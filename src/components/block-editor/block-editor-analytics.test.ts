@@ -1,11 +1,12 @@
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
-import { withFaroUserAction } from '../../lib/faro';
+import { setFaroUserActionAttributes, withFaroUserAction } from '../../lib/faro';
 import {
   branchBlockType,
   reportBlockAction,
   reportGuideAction,
   reportRecording,
   rootBlockType,
+  saveSpanOutcome,
   sectionBlockType,
   trackBlockEditorSave,
 } from './block-editor-analytics';
@@ -16,7 +17,7 @@ jest.mock('../../lib/analytics', () => ({
   reportAppInteraction: jest.fn(),
 }));
 jest.mock('../../lib/faro', () => ({
-  USER_ACTION_TIMEOUT_LONG_MS: 600_000,
+  setFaroUserActionAttributes: jest.fn(),
   withFaroUserAction: jest.fn((_name, _attributes, work) => work()),
 }));
 
@@ -77,24 +78,51 @@ it('reports a zero step count when a recording stops empty', () => {
 describe('trackBlockEditorSave', () => {
   const context = { previousStatus: 'not-saved' as const, blockCount: 2 };
 
-  it('runs the save as a critical Faro user action and reports its outcome', async () => {
-    const result = await trackBlockEditorSave('publish', context, async () => ({ outcome: 'ok' }));
+  it('runs backend work as a critical Faro span under its own name and reports one event after it', async () => {
+    const result = await trackBlockEditorSave('publish', context, (tracker) =>
+      tracker.request('save', async () => ({ outcome: 'ok' as const }), saveSpanOutcome)
+    );
 
     expect(result).toEqual({ outcome: 'ok' });
     expect(faroAction).toHaveBeenCalledWith(
-      'pathfinder_block_editor_save',
+      'pathfinder_block_editor_save_request',
       { action: 'publish', phase: 'save' },
       expect.any(Function),
-      600_000,
-      expect.objectContaining({ critical: true })
+      undefined,
+      { critical: true, outcomeFrom: saveSpanOutcome }
     );
+    expect(report).toHaveBeenCalledTimes(1);
     expect(report).toHaveBeenCalledWith(UserInteraction.BlockEditorSave, {
       action: 'publish',
       outcome: 'ok',
       previous_status: 'not_saved',
       block_count: 2,
+      overwrite_prompt: false,
       duration_ms: expect.any(Number),
     });
+  });
+
+  it('counts only time inside spans, so a wait on the author is left out of the duration', async () => {
+    const now = jest.spyOn(performance, 'now');
+    // save span 0→40, prompt wait, overwrite span 5000→5060
+    now.mockReturnValueOnce(0).mockReturnValueOnce(40).mockReturnValueOnce(5000).mockReturnValueOnce(5060);
+
+    await trackBlockEditorSave('save_draft', context, async (tracker) => {
+      await tracker.request(
+        'save',
+        async () => tracker.overwritePromptShown(),
+        () => 'ok'
+      );
+      return tracker.request('overwrite', async () => ({ outcome: 'ok' as const }), saveSpanOutcome);
+    });
+
+    expect(setFaroUserActionAttributes).toHaveBeenCalledWith({ phase: 'check' });
+    expect(faroAction.mock.calls.map(([, attributes]) => attributes.phase)).toEqual(['save', 'overwrite']);
+    expect(report).toHaveBeenCalledWith(
+      UserInteraction.BlockEditorSave,
+      expect.objectContaining({ overwrite_prompt: true, duration_ms: 100 })
+    );
+    now.mockRestore();
   });
 
   it('adds the HTTP status of a failed save', async () => {
@@ -125,11 +153,8 @@ describe('trackBlockEditorSave', () => {
     ['rejected', 'error'],
     ['guide_deleted', 'error'],
     ['name_conflict', 'error'],
-  ] as const)('stamps a %s save as %s on the Faro action', async (outcome, expected) => {
-    await trackBlockEditorSave('publish', context, async () => ({ outcome }));
-
-    const options = faroAction.mock.calls[0]![4]!;
-    expect(options.outcomeFrom!({ outcome })).toBe(expected);
+  ] as const)('stamps a %s result as %s on its span', (outcome, expected) => {
+    expect(saveSpanOutcome({ outcome })).toBe(expected);
   });
 });
 

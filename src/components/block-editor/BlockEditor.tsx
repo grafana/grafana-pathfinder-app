@@ -281,13 +281,15 @@ function BlockEditorInner({
   // draft has been restored — otherwise the default guide can overwrite it.
   // Flipped by the restore below, or already open when there is nothing to restore.
   const [isContentReady, setIsContentReady] = useState(() => Boolean(initialGuide) || !readStoredEditorGuide());
-  const [openedWith] = useState(() => ({
-    embedded: Boolean(embedded),
-    restoredDraft: !initialGuide && Boolean(readStoredEditorGuide()),
-  }));
+  // Reported once the mount-time restore has settled, so a draft that failed to load is not counted as restored.
+  const restoredDraftRef = useRef(false);
+  const reportedOpenRef = useRef(false);
   useEffect(() => {
-    reportBlockEditorOpened(openedWith);
-  }, [openedWith]);
+    if (isContentReady && !reportedOpenRef.current) {
+      reportedOpenRef.current = true;
+      reportBlockEditorOpened({ embedded: Boolean(embedded), restoredDraft: restoredDraftRef.current });
+    }
+  }, [isContentReady, embedded]);
 
   // Block editor context - replaces window globals for section/conditional editing
   const { sectionContext, conditionalContext, setGuideLintResult } = useBlockEditorContext();
@@ -737,6 +739,7 @@ function BlockEditorInner({
             jsonMode.restoreJsonMode(savedGuide, savedBlockIds, savedJsonModeState);
           }
           editor.markSaved();
+          restoredDraftRef.current = true;
         }
       } finally {
         // A stored guide missing its `blocks` array throws in `loadGuide`, and
@@ -871,6 +874,17 @@ function BlockEditorInner({
     backendGuides.refreshGuides();
   }, [backendGuides]);
 
+  const { reportDiscardedRecording } = recordingActions;
+  const { handleNewGuide } = guideOps;
+  const startNewGuide = useCallback(
+    (confirmed: boolean) => {
+      reportGuideAction('new_guide', { confirmed });
+      reportDiscardedRecording();
+      handleNewGuide();
+    },
+    [reportDiscardedRecording, handleNewGuide]
+  );
+
   // Handle new guide with smart warning logic
   const handleNewGuideClick = useCallback(() => {
     const currentGuide = editor.getGuide();
@@ -881,10 +895,9 @@ function BlockEditorInner({
     if (hasChanges) {
       modals.open('newGuideConfirm');
     } else {
-      reportGuideAction('new_guide', { confirmed: false });
-      guideOps.handleNewGuide();
+      startNewGuide(false);
     }
-  }, [editor, publishedStatus, hasUnsyncedChanges, modals, guideOps]);
+  }, [editor, publishedStatus, hasUnsyncedChanges, modals, startNewGuide]);
 
   // Modified form submit to handle section insertions, nested block edits, and conditional branch blocks
   const handleBlockFormSubmitWithSection = useCallback(
@@ -1131,10 +1144,7 @@ function BlockEditorInner({
         guide={editor.getGuide()}
         isDirty={state.isDirty}
         hasBlocks={hasBlocks}
-        onNewGuideConfirm={() => {
-          reportGuideAction('new_guide', { confirmed: true });
-          guideOps.handleNewGuide();
-        }}
+        onNewGuideConfirm={() => startNewGuide(true)}
         onImportGuide={(guide) => {
           reportGuideAction('import', { blockCount: guide.blocks?.length ?? 0 });
           guideOps.handleImportGuide(guide);

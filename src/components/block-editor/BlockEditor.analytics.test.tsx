@@ -88,4 +88,45 @@ describe('BlockEditor analytics', () => {
 
     expect(reportedModes()).toEqual(['json', 'edit']);
   });
+
+  it('does not count a stored draft that failed to restore', () => {
+    localStorage.setItem(
+      StorageKeys.BLOCK_EDITOR_STATE,
+      JSON.stringify({ guide: { id: 'broken-guide', title: 'Broken guide' }, version: 2 })
+    );
+    const errSpy = jest.spyOn(console, 'error').mockImplementation();
+
+    render(<BlockEditor />);
+
+    const opened = report.mock.calls.filter(([type]) => type === UserInteraction.BlockEditorOpened);
+    expect(opened).toEqual([[UserInteraction.BlockEditorOpened, { embedded: false, restored_draft: false }]]);
+    errSpy.mockRestore();
+  });
+
+  it('reports the active recording as discarded when a new guide clears it', async () => {
+    localStorage.setItem(
+      StorageKeys.BLOCK_EDITOR_RECORDING_STATE,
+      JSON.stringify({
+        recordingIntoSection: 'section-1',
+        recordingIntoConditionalBranch: null,
+        recordingStartUrl: 'http://localhost/',
+        recordedSteps: [
+          { action: 'button', selector: '[data-testid="a"]', description: 'A' },
+          { action: 'button', selector: '[data-testid="b"]', description: 'B' },
+        ],
+        savedAt: new Date().toISOString(),
+      })
+    );
+    render(<BlockEditor />);
+    report.mockClear();
+
+    fireEvent.click(screen.getByTestId(testIds.blockEditor.moreActionsButton));
+    fireEvent.click(await screen.findByTestId(testIds.blockEditor.newGuideButton));
+
+    expect(report.mock.calls).toEqual([
+      [UserInteraction.BlockEditorGuideAction, { action: 'new_guide', confirmed: false }],
+      [UserInteraction.BlockEditorRecording, { action: 'discarded', target: 'section', step_count: 2 }],
+    ]);
+    expect(localStorage.getItem(StorageKeys.BLOCK_EDITOR_RECORDING_STATE)).toBeNull();
+  });
 });
