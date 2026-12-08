@@ -8,7 +8,7 @@
  * `content.url` carries a `/content.json` suffix the rest of the progress
  * system does not use.
  *
- * Lives here rather than in either caller because the Mark complete control and
+ * Lives here rather than in either caller because the completion footer and
  * the renderer that hosts it must agree on the key: they react to the same
  * reset signal, and a disagreement would re-arm one without the other.
  */

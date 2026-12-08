@@ -17,7 +17,7 @@ export function useGuideProgressState(activeTab: ActiveTabSummary | null | undef
 
   // The guide-level mark counts as progress too, and it is the only progress a
   // prose-only guide can carry — without it the reset affordance would be
-  // hidden on exactly the guides the Mark complete control exists for.
+  // hidden on exactly the guides that complete by their end being viewed.
   const readHasProgress = useCallback(async (): Promise<boolean> => {
     if (!progressKey) {
       return false;
