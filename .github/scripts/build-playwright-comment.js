@@ -1,63 +1,67 @@
 const fs = require('fs');
-const path = require('path');
 
-const reportsDir = 'all-reports';
+const JOB_NAME = /^e2e test (.+)@(.+) \(shard (\d+)\)$/;
 
-function readSummary(file) {
-  const content = fs.readFileSync(file, 'utf8');
-  const value = (key) => (content.match(new RegExp(`^${key}=(.*)$`, 'm')) || [])[1]?.trim() || '';
-  return {
-    image: value('GRAFANA_IMAGE'),
-    version: value('GRAFANA_VERSION'),
-    outcome: value('OUTPUT'),
-  };
+function parseJobs(content) {
+  return content
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line) => JSON.parse(line));
 }
 
-function findSummaries(dir) {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      return findSummaries(full);
-    }
-    return entry.name === 'summary.txt' ? [full] : [];
-  });
-}
-
-function main() {
-  if (!fs.existsSync(reportsDir) || !fs.statSync(reportsDir).isDirectory()) {
-    console.error(`No reports directory found at "${reportsDir}"`);
-    process.exit(1);
-  }
-
-  // A cancelled or timed-out shard uploads no summary, so an image passes only when
-  // every expected shard reported success.
-  const shardTotal = Number(process.env.E2E_SHARD_TOTAL || 1);
+function buildRows(jobs, shardTotal) {
   const byImage = new Map();
-  for (const summary of findSummaries(reportsDir).map(readSummary)) {
-    const key = `${summary.image}@${summary.version}`;
-    const seen = byImage.get(key) ?? { ...summary, successes: 0, failed: false };
-    byImage.set(key, {
-      ...seen,
-      successes: seen.successes + (summary.outcome === 'success' ? 1 : 0),
-      failed: seen.failed || summary.outcome !== 'success',
-    });
+  for (const job of jobs) {
+    const match = JOB_NAME.exec(job.name || '');
+    if (!match) {
+      continue;
+    }
+    const [, image, version, shard] = match;
+    const key = `${image}@${version}`;
+    const seen = byImage.get(key) ?? { image, version, passedShards: new Set() };
+    if (job.conclusion === 'success') {
+      seen.passedShards.add(Number(shard));
+    }
+    byImage.set(key, seen);
   }
 
-  const rows = [...byImage.values()]
+  // A cancelled, skipped, or missing shard is a failure: an image passes only when every shard succeeded.
+  return [...byImage.values()]
     .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))
-    .map(({ image, version, successes, failed }) => {
-      const passed = !failed && successes >= shardTotal;
+    .map(({ image, version, passedShards }) => {
+      const passed = passedShards.size >= shardTotal;
       return `| ${image} | ${version} | ${passed ? '✅' : '❌'} |`;
     });
+}
 
-  const table = [
+function buildTable(jobs, shardTotal) {
+  const rows = buildRows(jobs, shardTotal);
+  if (rows.length === 0) {
+    return '';
+  }
+  return [
     '### Playwright test results',
     '| Image name | Version | Result |',
     '|:---------- |:------- |:------: |',
     ...rows,
   ].join('\n');
-
-  console.log(table);
 }
 
-main();
+function main() {
+  const jobsFile = process.env.E2E_JOBS_FILE;
+  if (!jobsFile || !fs.existsSync(jobsFile)) {
+    console.error(`No jobs file found at "${jobsFile}"`);
+    process.exit(1);
+  }
+  const shardTotal = Number(process.env.E2E_SHARD_TOTAL || 1);
+  const table = buildTable(parseJobs(fs.readFileSync(jobsFile, 'utf8')), shardTotal);
+  if (table) {
+    console.log(table);
+  }
+}
+
+if (require.main === module) {
+  main();
+}
+
+module.exports = { buildTable, parseJobs };

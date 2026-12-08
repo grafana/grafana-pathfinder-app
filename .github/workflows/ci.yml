@@ -307,6 +307,7 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
+          cache: false
 
       - name: Build backend
         uses: magefile/mage-action@07f03e200d4d168576899f4d31ffebfa8fb195ff
@@ -347,6 +348,21 @@ jobs:
           pattern: backend-*
           path: dist
           merge-multiple: true
+
+      # The download succeeds with no matches, so a rerun of only this job after the backend
+      # artifacts expired would otherwise archive a plugin with just the fresh linux/amd64 binary.
+      - name: Verify all backend binaries
+        if: needs.build-e2e.outputs.has-backend == 'true'
+        run: |
+          exe=$(jq -r .executable dist/plugin.json)
+          missing=()
+          for target in linux_amd64 linux_arm linux_arm64 darwin_amd64 darwin_arm64 windows_amd64.exe; do
+            [ -f "dist/${exe}_${target}" ] || missing+=("${exe}_${target}")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing backend binaries: ${missing[*]}. The backend artifacts may have expired; use \"Re-run all jobs\" to rebuild them."
+            exit 1
+          fi
 
       # Artifacts drop the executable bit, and the archive must ship executable binaries.
       - name: Restore executable permissions
@@ -808,25 +824,27 @@ jobs:
     permissions:
       contents: read # Checkout to access the comment-generation script
       pull-requests: write # Comment on PRs with the e2e results table
+      actions: read # required to read each e2e shard's latest job conclusion
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
-      - name: Download report summaries
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          path: all-reports
-          pattern: gf-playwright-report-*
-
+      # Job conclusions reflect the latest attempt, so a rerun shard needs no sibling artifact.
       - name: Generate results table
         id: results
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
         run: |
-          if [ ! -d all-reports ]; then
-            echo "No report artifacts found; skipping summary."
+          export E2E_JOBS_FILE="${RUNNER_TEMP}/e2e-jobs.ndjson"
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100" \
+            --jq '.jobs[] | {name, conclusion}' > "$E2E_JOBS_FILE"
+          table=$(node .github/scripts/build-playwright-comment.js)
+          if [ -z "$table" ]; then
+            echo "No e2e jobs found; skipping summary."
             exit 0
           fi
-          table=$(node .github/scripts/build-playwright-comment.js)
           {
             echo "table<<EOF"
             echo "$table"
