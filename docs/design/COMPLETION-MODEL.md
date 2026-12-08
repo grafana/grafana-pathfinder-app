@@ -12,7 +12,7 @@
 
 ## Completion evidence
 
-Opening a guide starts observing its active branch, including collapsed sections. For interactive, guided, and multistep blocks, every authored objective must return a satisfied verdict before completion, whether the reader acts independently or uses assistance. Existing outcomes count. With no objectives, ordered action evidence and authored verification determine completion. A top-level `button` or `highlight` step with no objectives also completes when its control already holds its authored `targetstate`, saved as `objectives`. Section objectives retain their child-completion authority; quizzes, challenges, acknowledgement, and **Mark complete** keep their existing rules.
+Opening a guide starts observing its active branch, including collapsed sections. For interactive, guided, and multistep blocks, every authored objective must return a satisfied verdict before completion, whether the reader acts independently or uses assistance. Existing outcomes count. With no objectives, ordered action evidence and authored verification determine completion. A top-level `button` or `highlight` step with no objectives also completes when its control already holds its authored `targetstate`, saved as `objectives`. Section objectives retain their child-completion authority; quizzes, challenges, and acknowledgement keep their existing rules.
 
 This extends the completion evidence contract without changing the denominator or storage schema. The `observed` reason identifies manual action detection; `objectives` identifies verified outcomes, and `manual` identifies successful assistance. Tokens that are not condition types, such as legacy prose objectives, are dropped at parse time with an authoring warning and never gate completion; a recognised condition that is unsatisfied or unavailable keeps the block incomplete. A tenant opts out with `enableAutoDetection: false` (the **Automatic completion** setting), and the `pathfinder.passive-completion` flag is the fleet kill switch; either one turns passive observation off and returns sections to their previous rules, where steps and acknowledgement complete them and objectives only complete them early.
 
@@ -41,14 +41,14 @@ argument.
 
 ## The model on one page
 
-| Level     | Progress is                                                    | Reaches 100% by                                                                                                          |
-| --------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Guide     | completed interactive steps over the guide's total block count | reaching the final completable block, seeing the end of a guide with no completable block, or clicking **Mark complete** |
-| Milestone | the same as a guide — a milestone _is_ a guide                 | the same, via **Complete milestone** or the legacy combined control                                                      |
-| Path      | the mean of its resolvable milestones' percentages             | every milestone at 100% (decision 9)                                                                                     |
-| Journey   | the mean of its children's percentages, if journeys ever exist | every child at 100% (decision 5 — not built, and not needed to be)                                                       |
+| Level     | Progress is                                                    | Reaches 100% by                                                                              |
+| --------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Guide     | completed interactive steps over the guide's total block count | reaching the final completable block, or seeing the end of a guide with no completable block |
+| Milestone | the same as a guide — a milestone _is_ a guide                 | the same                                                                                     |
+| Path      | the mean of its resolvable milestones' percentages             | every milestone at 100% (decision 9)                                                         |
+| Journey   | the mean of its children's percentages, if journeys ever exist | every child at 100% (decision 5 — not built, and not needed to be)                           |
 
-Since 2026-10-29 a guide is complete at its **final completable block**, not at its final block, and a guide with no completable block is complete when the end of its content is visible. A guide's percentage reads 100 when complete, and otherwise `position / totalBlockCount`, capped at 99. **Mark complete** stays as an optional shortcut. See [issue #2258](https://github.com/grafana/grafana-pathfinder-app/issues/2258) and the dated notes under decisions 1 to 3, 6 and 7.
+Since 2026-10-29 a guide is complete at its **final completable block**, not at its final block, and a guide with no completable block is complete when the end of its content is visible. A guide's percentage reads 100 when complete, and otherwise `position / totalBlockCount`, capped at 99. The **Mark complete** button was removed in [#2259](https://github.com/grafana/grafana-pathfinder-app/issues/2259). See [issue #2258](https://github.com/grafana/grafana-pathfinder-app/issues/2258) and the dated notes under decisions 1 to 3, 6 and 7.
 
 In the sidebar, floating and full-screen readers, completion and continuation are separate actions. The shared reader records completion immediately and presents a named next milestone or authored follow-up content. It advances only after the reader chooses Continue. The controller overlay keeps the legacy footer because sidebar destinations would open behind its opaque overlay.
 
