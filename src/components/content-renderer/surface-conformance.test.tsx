@@ -302,6 +302,7 @@ describe('block preview', () => {
   it('is untracked: no identity and no completion record', async () => {
     render(<BlockPreview guide={previewGuide} />);
     await screen.findByTestId(testIds.markComplete.footer);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
     await act(async () => {
       dispatchProgress({ kind: 'guide', contentKey: previewKey, percentage: 100, hasProgress: true, origin: 'change' });
       await new Promise((resolve) => setTimeout(resolve, 50));

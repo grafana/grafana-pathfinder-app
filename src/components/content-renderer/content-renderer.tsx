@@ -203,12 +203,7 @@ interface ContentRendererProps {
   milestoneScrollReader?: string;
   onContentReady?: () => void;
   completion: ContentRendererCompletion;
-  /**
-   * Advance to the next milestone, for the milestone form of the Mark complete
-   * control. Surfaces that cannot navigate — or that are on the last milestone
-   * — leave it unset, which downgrades the label to "Mark complete"; the
-   * control itself is never conditional.
-   */
+  /** Advance to the next milestone from the completion panel. */
   onContinueToNextMilestone?: () => void | Promise<void>;
   completionSequence?: { currentMilestone: number; milestones: Milestone[]; baseUrl?: string };
   completionPanelEnabled?: boolean;
