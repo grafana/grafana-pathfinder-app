@@ -3,28 +3,30 @@ import type { Page } from '@playwright/test';
 import { installDiagnosticSdkReadShim, sdkReadStub } from '../auth/sdk-read-shim';
 
 const target = 'https://pfe2eprodproduction123abc.grafana.net';
-const sdk = `${target}/apis/pathfinderbackend.ext.grafana.app/v1alpha1/namespaces/stacks-123/backend`;
+const ciTarget = 'https://pfe2edevci0123456789.grafana-dev.net';
+const sdkPath = '/apis/pathfinderbackend.ext.grafana.app/v1alpha1/namespaces/stacks-123/backend';
+const sdk = `${target}${sdkPath}`;
 
 describe('diagnostic SDK read stub', () => {
-  it('returns only the health and explicitly absent settings responses', () => {
-    expect(sdkReadStub(`${sdk}/health`, target, 'GET')).toBe('{"status":"ok"}');
-    expect(sdkReadStub(`${sdk}/pathfinder-settings?absence=explicit`, target, 'GET')).toBe(
+  it.each([target, ciTarget])('stubs startup reads on %s', (origin) => {
+    expect(sdkReadStub(`${origin}${sdkPath}/health`, origin, 'GET')).toBe('{"status":"ok"}');
+    expect(sdkReadStub(`${origin}${sdkPath}/pathfinder-settings?absence=explicit`, origin, 'GET')).toBe(
       '{"state":"not-configured"}'
     );
   });
 
-  it('installs only when explicitly enabled for a disposable pool stack with a token', async () => {
+  it.each([target, ciTarget])('requires opt-in and a token to install on %s', async (origin) => {
     const previous = process.env.PATHFINDER_E2E_STUB_SDK_READS;
     const page = { route: jest.fn() } as unknown as Page;
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       delete process.env.PATHFINDER_E2E_STUB_SDK_READS;
-      await installDiagnosticSdkReadShim(page, target, 'test-token');
+      await installDiagnosticSdkReadShim(page, origin, 'test-token');
       process.env.PATHFINDER_E2E_STUB_SDK_READS = '1';
-      await installDiagnosticSdkReadShim(page, target);
+      await installDiagnosticSdkReadShim(page, origin);
       await installDiagnosticSdkReadShim(page, 'https://customer.grafana.net', 'test-token');
       expect(page.route).not.toHaveBeenCalled();
-      await installDiagnosticSdkReadShim(page, target, 'test-token');
+      await installDiagnosticSdkReadShim(page, origin, 'test-token');
       expect(page.route).toHaveBeenCalledTimes(1);
     } finally {
       if (previous === undefined) {
@@ -47,6 +49,14 @@ describe('diagnostic SDK read stub', () => {
     [`${target}/apis/pathfinderbackend.ext.grafana.app/v1alpha1/namespaces/other/backend/health`, target, 'GET'],
     [`${sdk}/health`, 'http://pfe2eprodproduction123abc.grafana.net', 'GET'],
     [`${sdk}/health`, 'https://customer.grafana.net', 'GET'],
+    [`${sdk}/health`, ciTarget, 'GET'],
+    [`${ciTarget}${sdkPath}/pathfinder-settings`, ciTarget, 'POST'],
+    ...[
+      'https://pfe2edevdevelop0123456789.grafana-dev.net',
+      'https://pfe2edevci0123456789.grafana.net',
+      'https://pfe2edevci0123456789.grafana-dev.net.example.com',
+      'https://pfe2edevci012345678g.grafana-dev.net',
+    ].map((origin) => [`${origin}${sdkPath}/health`, origin, 'GET']),
   ])('does not stub other requests: %s', (url, stack, method) => {
     expect(sdkReadStub(url, stack, method)).toBeUndefined();
   });
