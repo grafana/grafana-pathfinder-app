@@ -9,9 +9,7 @@ const SCRIPT_PATH = path.resolve(__dirname, '..', '..', 'scripts', 'upsert-learn
 // when content uses a block field the InteractiveGuide CRD does not declare,
 // because the API server prunes it with a 200 and no message. The allowlist in
 // the script is a hand transcription of `_blockFields` / `#Block` /
-// `#NestedBlock` / `#Step` in grafana-pathfinder-backend's
-// kinds/interactiveguide.cue, which lives in another repo and cannot be read
-// from here.
+// `#NestedBlock` / `#Step` in kinds/interactiveguide.cue.
 //
 // Both drift directions are silent and this test makes them loud:
 //   - a field the app gains that the transcription lacks reads as a false
@@ -23,7 +21,7 @@ const SCRIPT_PATH = path.resolve(__dirname, '..', '..', 'scripts', 'upsert-learn
 // Fields the app accepts that the CRD really does not declare. Verified
 // against kinds/interactiveguide.cue; each one is silently dropped on upload.
 //
-// The `dataCheck*` family landed in #1612 and the backend CUE has not caught up
+// The `dataCheck*` family landed in #1612 and the CUE has not caught up
 // yet, so an `input` block uploaded through the scripts loses its data check
 // entirely — the picker renders, the check does not run. This entry is what made
 // that visible; remove it when `#Block` declares them.

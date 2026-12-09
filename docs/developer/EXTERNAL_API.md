@@ -144,8 +144,9 @@ The gap is currently `defaultValue` on the `input` block, which costs the
 input its prefilled value; the whole `dataCheck*` family (`dataCheckQuery`,
 `dataCheckBlocking`, `dataCheckFailureMessage`, `dataCheckTimeFrom`,
 `dataCheckTimeTo`), which lands the picker without its data check — it
-renders, and the check simply never runs. Terminal `credentials` requires the schema in
-[grafana-pathfinder-backend#92](https://github.com/grafana/grafana-pathfinder-backend/pull/92).
+renders, and the check simply never runs. Terminal `credentials` is declared in
+[`kinds/interactiveguide.cue`](../../kinds/interactiveguide.cue), so it survives
+only on a stack that serves that version of the schema.
 
 It has been much wider, and it moves in both directions. At one point
 the CUE was missing twenty-six fields including `autoCollapse`,
@@ -164,7 +165,7 @@ Two things keep it honest instead:
   `PRUNED_BY_CRD` and fails when the app's `KNOWN_FIELDS` gains a block
   field the script's `BLOCK` allowlist lacks, so drift cannot land silently.
 
-Neither can see the backend repo. When the CUE changes, update the
+Neither reads `kinds/interactiveguide.cue`. When the CUE changes, update the
 `BLOCK` / `STEP` arrays in `upsert-learning-path.sh` and the
 `PRUNED_BY_CRD` set in that test together. A stack running an older
 backend prunes more than the current CUE implies, so a warning-free dry
@@ -317,19 +318,19 @@ The wire format is the standard Kubernetes envelope:
 }
 ```
 
-| Field                      | Required | Description                                                                                                                                                                                                                                                        |
-| -------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `apiVersion`               | yes      | Always `pathfinderbackend.ext.grafana.app/v1alpha1`.                                                                                                                                                                                                               |
-| `kind`                     | yes      | Always `InteractiveGuide`.                                                                                                                                                                                                                                         |
-| `metadata.name`            | yes      | Resource name, typically a slug — see [Resource-name slug rule](#resource-name-slug-rule).                                                                                                                                                                         |
-| `metadata.namespace`       | yes      | Must match the namespace in the URL (`stacks-<id>` in Cloud).                                                                                                                                                                                                      |
-| `metadata.resourceVersion` | on PUT   | Echoed from a prior GET. Required for updates so the server can detect concurrent writes (you'll get 409 on a stale value — re-GET and retry).                                                                                                                     |
-| `spec.id`                  | yes      | Stable identifier for the guide. Persisted alongside the resource name.                                                                                                                                                                                            |
-| `spec.title`               | yes      | Human-readable title shown in the editor library and docs panel.                                                                                                                                                                                                   |
-| `spec.schemaVersion`       | no       | Optional content-format version (e.g. `"1.0"`).                                                                                                                                                                                                                    |
-| `spec.status`              | no       | Publication state. Valid values: `"draft"` (visible only in the editor library) and `"published"` (live in the docs panel). Omitted = treated as draft.                                                                                                            |
-| `spec.blocks`              | yes      | Array of content blocks. The full schema is owned by the CUE definition in [grafana-pathfinder-backend/kinds/interactiveguide.cue](https://github.com/grafana/grafana-pathfinder-backend/blob/main/kinds/interactiveguide.cue) — that file is the source of truth. |
-| `spec.manifest`            | no       | Package metadata: grouping, sequencing, dependencies. Absent for content-only guides. See [Manifest](#manifest).                                                                                                                                                   |
+| Field                      | Required | Description                                                                                                                                                                     |
+| -------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiVersion`               | yes      | Always `pathfinderbackend.ext.grafana.app/v1alpha1`.                                                                                                                            |
+| `kind`                     | yes      | Always `InteractiveGuide`.                                                                                                                                                      |
+| `metadata.name`            | yes      | Resource name, typically a slug — see [Resource-name slug rule](#resource-name-slug-rule).                                                                                      |
+| `metadata.namespace`       | yes      | Must match the namespace in the URL (`stacks-<id>` in Cloud).                                                                                                                   |
+| `metadata.resourceVersion` | on PUT   | Echoed from a prior GET. Required for updates so the server can detect concurrent writes (you'll get 409 on a stale value — re-GET and retry).                                  |
+| `spec.id`                  | yes      | Stable identifier for the guide. Persisted alongside the resource name.                                                                                                         |
+| `spec.title`               | yes      | Human-readable title shown in the editor library and docs panel.                                                                                                                |
+| `spec.schemaVersion`       | no       | Optional content-format version (e.g. `"1.0"`).                                                                                                                                 |
+| `spec.status`              | no       | Publication state. Valid values: `"draft"` (visible only in the editor library) and `"published"` (live in the docs panel). Omitted = treated as draft.                         |
+| `spec.blocks`              | yes      | Array of content blocks. The full schema is owned by the CUE definition in [`kinds/interactiveguide.cue`](../../kinds/interactiveguide.cue) — that file is the source of truth. |
+| `spec.manifest`            | no       | Package metadata: grouping, sequencing, dependencies. Absent for content-only guides. See [Manifest](#manifest).                                                                |
 
 The CRD validates declared fields. A required declared field that is missing,
 or a declared value with an invalid type or value, returns a
@@ -610,4 +611,4 @@ Common cases:
 - [`TERRAFORM.md`](TERRAFORM.md) — provisioning guides with Terraform: worked example, path ordering, and the CRD-shape caveat.
 - [`scripts/upsert-guide.sh`](../../scripts/upsert-guide.sh) — the bash helper.
 - [`src/components/block-editor/hooks/useBackendGuides.ts`](../../src/components/block-editor/hooks/useBackendGuides.ts) — the editor's frontend client (calls the same endpoints from the browser via the user's session).
-- [`grafana-pathfinder-backend/kinds/interactiveguide.cue`](https://github.com/grafana/grafana-pathfinder-backend/blob/main/kinds/interactiveguide.cue) — authoritative CUE schema for the spec.
+- [`kinds/interactiveguide.cue`](../../kinds/interactiveguide.cue) — authoritative CUE schema for the spec. [`KINDS_AUTHORING.md`](KINDS_AUTHORING.md) covers changing it.

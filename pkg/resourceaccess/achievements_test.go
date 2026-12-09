@@ -47,9 +47,8 @@ var (
 // create or a stale resourceVersion, and allows only create-only verbs on
 // AchievementAward. It prunes spec fields a kind does not declare, as a CRD host
 // does; with rejectUndeclared it answers Grafana's 422 for them instead.
-// testdata/achievements holds the CRDs generated at
-// grafana-pathfinder-backend 84c582fdae1916910e5197a44bd0078018315135, plus
-// the required points and optional eventIds fields on AchievementProgress.
+// testdata/achievements holds the kinds' schemas as kinds/ generates them;
+// TestAchievementStoreFixturesMatchKinds in pkg/crdvalidation keeps them equal.
 type fakeAchievementAPI struct {
 	mu               sync.Mutex
 	rv               int

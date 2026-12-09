@@ -287,6 +287,27 @@ jobs:
         if: steps.check-for-backend.outputs.has-backend == 'true'
         run: python3 scripts/sdk-fidelity/run.py
 
+  # Regenerates from kinds/ with the CLI pinned in .config/app-sdk/generate-kinds.mjs and fails
+  # when the committed outputs differ. The generator formats Go output with the Go toolchain.
+  kinds-drift:
+    name: Generated kinds drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - name: Check generated kinds against kinds/
+        run: npm run check:kinds
+
   # One job per platform: compiling all six on one 4-vCPU runner takes about six minutes.
   build-backend:
     name: Build backend ${{ matrix.target }}
@@ -471,7 +492,20 @@ jobs:
   # CI gate job for branch protection - aggregates all required checks
   ci-gate:
     name: CI Gate
-    needs: [lint, typecheck, prettier, test, validate-packages, build, lint-backend, test-backend, test-scripts, i18n]
+    needs:
+      [
+        lint,
+        typecheck,
+        prettier,
+        test,
+        validate-packages,
+        build,
+        lint-backend,
+        test-backend,
+        kinds-drift,
+        test-scripts,
+        i18n,
+      ]
     if: always()
     runs-on: ubuntu-latest
     permissions: {} # No permissions needed - only checks job results
@@ -486,6 +520,7 @@ jobs:
           echo "Build: ${{ needs.build.result }}"
           echo "Lint backend: ${{ needs.lint-backend.result }}"
           echo "Test backend: ${{ needs.test-backend.result }}"
+          echo "Generated kinds drift: ${{ needs.kinds-drift.result }}"
           echo "Test scripts: ${{ needs.test-scripts.result }}"
           echo "Translation parity: ${{ needs.i18n.result }}"
 
@@ -523,6 +558,15 @@ jobs:
             echo ""
             echo "    npm run test:go"
             echo ""
+            exit 1
+          fi
+
+          if [[ "${{ needs.kinds-drift.result }}" != "success" ]]; then
+            echo "Generated kind outputs differ from kinds/. Reproduce and fix locally with:"
+            echo ""
+            echo "    npm run check:kinds"
+            echo ""
+            echo "It regenerates in place; commit the result."
             exit 1
           fi
 

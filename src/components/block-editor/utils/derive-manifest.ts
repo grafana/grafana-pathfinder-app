@@ -14,7 +14,7 @@
  * untouched.
  *
  * **The CRD accepts nine keys and silently prunes the rest.** `#Manifest` in
- * grafana-pathfinder-backend's `kinds/interactiveguide.cue` declares `type`,
+ * `kinds/interactiveguide.cue` declares `type`,
  * `repository`, `description`, `milestones`, `tracks`, `author`, `category`,
  * `depends` and `additionalFields`. An undeclared key is dropped with a 201
  * and a `Warning:` header `getBackendSrv()` never surfaces — so `stats` and

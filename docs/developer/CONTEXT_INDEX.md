@@ -87,6 +87,7 @@ Load these files **only when working in the relevant domain**.
 - `coda.mdc` — Coda terminal integration — the client side of the `grafana-coda-app` v1 API
 - `CODA.md` — Coda terminal integration (comprehensive). Backend contract lives in the `grafana-coda-app` repo's `docs/API.md`
 - `docs/design/ACHIEVEMENTS_RFC_DEPARTURES.md` — Draft record of where `pkg/achievements` departs from the achievements RFC, with the reason for each and whether an amendment is intended. Load before changing achievement grammar, evaluation or the kinds
+- `KINDS_AUTHORING.md` — Load before changing a file in `kinds/`. Covers `npm run generate:kinds` and `npm run check:kinds`, the `pkg/crdvalidation` schema guard tests, silent pruning of undeclared block fields, and the CUE constructs the generator cannot express (two-type disjunctions, non-empty lists, `>=0` bounds, `#Track` scoping)
 - [SDK backend route pattern](../design/BACKEND_PROXY_PATTERN.md#how-to-add-or-change-a-route) — Load before adding or changing a route in `pkg/`, `kinds/manifest.cue`, `src/lib/backend-routes.ts`, or a frontend `backendRoute(` call site. Follow the worked completion route. Its [route invariants](../design/BACKEND_PROXY_PATTERN.md#route-invariants) table names the test that guards each rule.
 
 ## History and onboarding
