@@ -434,7 +434,7 @@ It is checked at boot, on every SPA navigation, and when a hidden tab becomes vi
 
 **Measurement.** Experiment ID `pathfinder-auto-open-guide-v1`, group `matched-page-closed-panel`. Each offer emits `pathfinder_auto_open_guide_eligible` in both arms, with `experiment_auto_open_guide`, `exposure_id`, `event_id`, `experience_index` (0–2), and `opened` (false for control, and for treatment when the panel could no longer pop out by the time activation resolved). The SDK owns that event's Faro mirror. Once activated, the arm also rides `getActiveExperiments` enrichment and the Faro session cohorts, so `docs_panel_interaction`, `guide_progress`, and `guide_completed` carry it — those are the outcome. Guide tabs opened by treatment use the `auto_open_guide_experiment` `LaunchSource` (aligned by construction, no alignment prompt). The closed-surface Faro gate admits this experiment's exposure and eligible event, because control users never open Pathfinder.
 
-**Interaction with the Help button nudge.** Treatment opens Pathfinder, which makes that page load ineligible for `pathfinder.help-button-nudge-experiment`. Don't target the same stacks with both.
+**Interaction with the Help button nudge.** Treatment opens Pathfinder, which makes that page load ineligible for `pathfinder.cohort-help-button-nudge-experiment` and dismisses its attention for that user. Don't target the same stacks with both.
 
 **Code**: [`src/utils/experiments/auto-open-guide/`](../../src/utils/experiments/auto-open-guide/), with constants in `src/constants/auto-open-guide-experiment.ts`.
 

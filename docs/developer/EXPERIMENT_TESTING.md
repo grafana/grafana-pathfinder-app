@@ -40,7 +40,7 @@ Disable **Open panel on launch** in the test stack's plugin configuration before
 and set `pathfinder.auto-open-sidebar` to `false`. The plugin setting and feature flag are
 independent auto-open triggers: overriding the flag alone does not disable the plugin setting.
 Avoid auto-open guide experiment payloads and deep links that open the panel. Any opening dismisses
-the nudge for the tab, so clear the experiment's persistent attention and SDK state after disabling those triggers.
+the nudge for that user in that browser, across tabs and restarts, so clear the experiment's persistent attention and SDK state after disabling those triggers.
 Changing plugin configuration affects the whole stack; use a dedicated QA stack.
 
 Before each fresh run, clear only this experiment's persistent attention and SDK state:

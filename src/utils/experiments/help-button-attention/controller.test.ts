@@ -53,14 +53,21 @@ async function frame() {
 const learnButton = () => document.querySelector<HTMLButtonElement>('[data-testid="learn"]');
 
 let stop: () => void;
-function setup(variant: Variant = 'treatment', { enrolled = false, attentionDismissed = false } = {}) {
+function setup(
+  variant: Variant = 'treatment',
+  {
+    enrolled = false,
+    attentionDismissed = false,
+    eligible = true,
+    entrance = undefined as Promise<void> | undefined,
+  } = {}
+) {
   let state: ExperimentState = { status: 'inactive' };
   let open = false;
-  let eligible = true;
   let eligibilityChanged = () => {};
   let openListener = () => {};
   const flags = { enrolled, attentionDismissed, tooltipDismissed: false };
-  const activate = jest.fn(async () => {
+  const activate = jest.fn(async (_options?: { signal?: AbortSignal }) => {
     state = active(variant);
     return state;
   });
@@ -75,13 +82,14 @@ function setup(variant: Variant = 'treatment', { enrolled = false, attentionDism
   const dismissTooltip = jest.fn(() => {
     flags.tooltipDismissed = true;
   });
-  const showLearnButton = jest.fn((help: HTMLButtonElement, onClick: () => void): LearnButton => {
+  const showLearnButton = jest.fn((help: HTMLButtonElement, onClick: () => void, _animate: boolean): LearnButton => {
     const element = document.createElement('button');
     element.dataset.testid = 'learn';
     element.addEventListener('click', onClick);
     help.before(element);
     return {
       element,
+      ready: entrance,
       setAttention: (attention) => {
         element.dataset.attention = String(attention);
       },
@@ -402,4 +410,79 @@ it('ignores the small-screen Help dropdown, whose trigger also carries aria-expa
   } finally {
     window.innerWidth = width;
   }
+});
+
+it('stays idle while ineligible and enrolls once eligibility is confirmed', async () => {
+  addButton();
+  const runtime = setup('treatment', { eligible: false });
+  await frame();
+  await frame();
+  expect(runtime.activate).not.toHaveBeenCalled();
+  expect(learnButton()).toBeNull();
+  runtime.setEligible(true);
+  await frame();
+  await frame();
+  expect(runtime.activate).toHaveBeenCalledTimes(1);
+  expect(learnButton()).not.toBeNull();
+});
+
+it('ignores toolbar clicks and removes Learn once eligibility is lost', async () => {
+  const help = addButton();
+  const runtime = setup();
+  await frame();
+  await frame();
+  const learn = learnButton()!;
+  runtime.setEligible(false);
+  learn.click();
+  help.click();
+  expect(runtime.openLearning).not.toHaveBeenCalled();
+  expect(runtime.reportClick).not.toHaveBeenCalled();
+  expect(runtime.flags.attentionDismissed).toBe(false);
+  await frame();
+  expect(learnButton()).toBeNull();
+  expect(runtime.removeTooltip).toHaveBeenCalledTimes(1);
+  help.click();
+  expect(runtime.reportClick).not.toHaveBeenCalled();
+});
+
+it('aborts a pending activation when eligibility is lost', async () => {
+  addButton();
+  const runtime = setup();
+  let signal: AbortSignal | undefined;
+  runtime.activate.mockImplementationOnce((options) => {
+    signal = options?.signal;
+    return new Promise(() => {});
+  });
+  await frame();
+  expect(signal?.aborted).toBe(false);
+  runtime.setEligible(false);
+  expect(signal?.aborted).toBe(true);
+  await frame();
+  expect(learnButton()).toBeNull();
+});
+
+it('holds the hint until the Learn entrance finishes', async () => {
+  addButton();
+  let finishEntrance = () => {};
+  const runtime = setup('treatment', { entrance: new Promise<void>((resolve) => (finishEntrance = resolve)) });
+  await frame();
+  await frame();
+  expect(learnButton()).not.toBeNull();
+  expect(runtime.showTooltip).not.toHaveBeenCalled();
+  finishEntrance();
+  await frame();
+  await frame();
+  expect(runtime.showTooltip).toHaveBeenCalledTimes(1);
+});
+
+it('animates only the first appearance of Learn', async () => {
+  addButton();
+  const runtime = setup();
+  await frame();
+  await frame();
+  learnButton()!.remove();
+  await frame();
+  await frame();
+  expect(learnButton()).not.toBeNull();
+  expect(runtime.showLearnButton.mock.calls.map((call) => call[2])).toEqual([true, false]);
 });
