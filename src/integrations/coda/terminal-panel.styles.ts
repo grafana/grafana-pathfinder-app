@@ -169,6 +169,9 @@ export const getTerminalPanelStyles = (theme: GrafanaTheme2) => ({
     minWidth: 0,
     minHeight: 0,
     padding: theme.spacing(1),
+    // xterm's fit addon sizes the terminal from this element's computed height,
+    // which under border-box includes the padding and clips the last row.
+    boxSizing: 'content-box',
     overflow: 'hidden',
     backgroundColor: theme.colors.background.canvas,
     '& .xterm': {
