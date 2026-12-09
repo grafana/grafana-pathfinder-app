@@ -57,9 +57,11 @@ const mockOpenTerminal = jest.fn();
 let mockTerminalStatus = 'disconnected';
 let mockSessionId: string | null = null;
 let mockIsTerminalRegistered = true;
+let mockScenario: unknown = undefined;
 
 jest.mock('../../integrations/coda/TerminalContext', () => ({
   useTerminalContext: () => ({
+    scenario: mockScenario,
     status: mockTerminalStatus,
     sessionId: mockSessionId,
     openTerminal: mockOpenTerminal,
@@ -96,6 +98,7 @@ beforeEach(() => {
   mockTerminalStatus = 'disconnected';
   mockSessionId = null;
   mockIsTerminalRegistered = true;
+  mockScenario = undefined;
   mockSandboxUnavailable = null;
   mockCheckerStatusOverride = null;
 });
@@ -276,5 +279,78 @@ describe('a section reset', () => {
     });
 
     expect(mockResetStep).toHaveBeenCalledWith(STEP_ID, undefined);
+  });
+});
+
+describe('a pinned scenario', () => {
+  const pinned = `grafana/alloy-scenarios@${'0123456789abcdef'.repeat(2)}01234567:mysql-monitoring`;
+  const preparing = { state: 'preparing', step: 'pull', index: 2, total: 4 };
+  const ready = { state: 'ready', step: 'ready', index: 4, total: 4 };
+
+  it('is passed to the sandbox without a template', async () => {
+    connectResolves();
+    renderStep({ vmScenario: pinned });
+    fireEvent.click(screen.getByText('Try in terminal'));
+    await waitFor(() =>
+      expect(mockOpenTerminal).toHaveBeenCalledWith({ template: undefined, app: undefined, scenario: pinned })
+    );
+  });
+
+  it('completes the step when the workload is ready, not when the terminal connects', async () => {
+    const onStepComplete = jest.fn();
+    connectResolves();
+    const { rerender } = render(
+      <TerminalConnectStep stepId={STEP_ID} vmScenario={pinned} onStepComplete={onStepComplete} />
+    );
+    fireEvent.click(screen.getByText('Try in terminal'));
+    await waitFor(() => expect(mockOpenTerminal).toHaveBeenCalled());
+
+    // Connected, and the sandbox has not been looked up yet.
+    rerender(<TerminalConnectStep stepId={STEP_ID} vmScenario={pinned} onStepComplete={onStepComplete} />);
+    mockScenario = preparing;
+    rerender(<TerminalConnectStep stepId={STEP_ID} vmScenario={pinned} onStepComplete={onStepComplete} />);
+    expect(onStepComplete).not.toHaveBeenCalled();
+
+    mockScenario = ready;
+    rerender(<TerminalConnectStep stepId={STEP_ID} vmScenario={pinned} onStepComplete={onStepComplete} />);
+    await waitFor(() => expect(onStepComplete).toHaveBeenCalledWith(STEP_ID));
+  });
+
+  it('does not complete the step when the scenario fails', async () => {
+    const onStepComplete = jest.fn();
+    connectResolves();
+    const { rerender } = render(
+      <TerminalConnectStep stepId={STEP_ID} vmScenario={pinned} onStepComplete={onStepComplete} />
+    );
+    fireEvent.click(screen.getByText('Try in terminal'));
+    await waitFor(() => expect(mockOpenTerminal).toHaveBeenCalled());
+    mockScenario = { state: 'failed', step: 'pull', index: 2, total: 4, code: 'pull_failed' };
+    rerender(<TerminalConnectStep stepId={STEP_ID} vmScenario={pinned} onStepComplete={onStepComplete} />);
+    await act(async () => {});
+    expect(onStepComplete).not.toHaveBeenCalled();
+  });
+
+  it('does not wait on a sandbox that has no scenario', async () => {
+    const onStepComplete = jest.fn();
+    connectResolves();
+    mockScenario = null;
+    render(<TerminalConnectStep stepId={STEP_ID} vmScenario={pinned} onStepComplete={onStepComplete} />);
+    fireEvent.click(screen.getByText('Try in terminal'));
+    await waitFor(() => expect(onStepComplete).toHaveBeenCalledWith(STEP_ID));
+  });
+
+  it('leaves a legacy scenario name completing on connect', async () => {
+    const onStepComplete = jest.fn();
+    connectResolves();
+    render(
+      <TerminalConnectStep
+        stepId={STEP_ID}
+        vmTemplate="vm-aws-alloy-scenario"
+        vmScenario="mysql-monitoring"
+        onStepComplete={onStepComplete}
+      />
+    );
+    fireEvent.click(screen.getByText('Try in terminal'));
+    await waitFor(() => expect(onStepComplete).toHaveBeenCalledWith(STEP_ID));
   });
 });

@@ -342,14 +342,14 @@ a **new** session; the backend reuses the underlying VM when template, app, and 
 }
 ```
 
-| Field         | Type   | Default             | Description                                                                |
-| ------------- | ------ | ------------------- | -------------------------------------------------------------------------- |
-| `content`     | string | (required)          | Markdown shown above the button                                            |
-| `buttonText`  | string | `"Try in terminal"` | Button label                                                               |
-| `vmTemplate`  | string | `""` (→ `vm-aws`)   | VM template to provision                                                   |
-| `vmApp`       | string | `""`                | App name for `vm-aws-sample-app`                                           |
-| `vmScenario`  | string | `""`                | Scenario ID for `vm-aws-alloy-scenario` (may contain `/`)                  |
-| `credentials` | array  | omitted             | Accepted for compatibility with published guides. The terminal ignores it. |
+| Field         | Type   | Default             | Description                                                                                                                                                                                                                            |
+| ------------- | ------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content`     | string | (required)          | Markdown shown above the button                                                                                                                                                                                                        |
+| `buttonText`  | string | `"Try in terminal"` | Button label                                                                                                                                                                                                                           |
+| `vmTemplate`  | string | `""` (→ `vm-aws`)   | VM template to provision                                                                                                                                                                                                               |
+| `vmApp`       | string | `""`                | App name for `vm-aws-sample-app`                                                                                                                                                                                                       |
+| `vmScenario`  | string | `""`                | On an SDK stack: `grafana/<repository>@<full commit hash>:<directory>`, a workload at a pinned commit, with no `vmTemplate` needed. The step completes when the workload is ready. Otherwise a scenario ID for `vm-aws-alloy-scenario` |
+| `credentials` | array  | omitted             | Accepted for compatibility with published guides. The terminal ignores it.                                                                                                                                                             |
 
 Defined in `src/types/json-guide.types.ts` and validated by `src/types/json-guide.schema.ts`. The
 block editor populates the app and scenario dropdowns from `capabilities.sampleApps` and

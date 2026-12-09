@@ -40,6 +40,7 @@ import { WorkspaceLink } from './WorkspaceLink';
 import { logger } from '../../lib/logging';
 import { assertExhaustive } from '../../lib/assert-exhaustive';
 import { SandboxRecovery } from './SandboxRecovery';
+import { ScenarioProgress, useScenarioProgress } from './ScenarioProgress';
 import { VmExpiryIndicator } from './VmExpiryIndicator';
 
 interface TerminalPanelProps {
@@ -91,6 +92,12 @@ export function TerminalPanel({ onClose }: TerminalPanelProps) {
   useEffect(() => {
     terminalCtx?._register({ status, sessionId, error, connect, disconnect, sendCommand });
   }, [terminalCtx, status, sessionId, error, connect, disconnect, sendCommand]);
+
+  // A sandbox started with a scenario prepares its workload after the terminal
+  // connects. Guide steps that need the workload wait on this.
+  const scenario = useScenarioProgress(lifetimeVM, status === 'connected' ? vmId : null);
+  const setScenario = terminalCtx?._setScenario;
+  useEffect(() => setScenario?.(scenario), [setScenario, scenario]);
 
   // Sync: when something calls context.openTerminal, the context sets its
   // isExpanded flag. Mirror that into the panel's local state so we actually
@@ -698,6 +705,8 @@ export function TerminalPanel({ onClose }: TerminalPanelProps) {
         )}
 
         {/* Search bar */}
+        <ScenarioProgress status={scenario} />
+
         {showSearch && (
           <div className={styles.searchBar}>
             <Input
