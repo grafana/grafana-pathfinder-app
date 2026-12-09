@@ -99,6 +99,28 @@ describe('golden translation fixture package: compile on build', () => {
     expect(JSON.parse(fs.readFileSync(out, 'utf-8'))['translation-golden'].translations).toEqual(['ja']);
   });
 
+  it('replaces committed content.<locale>.json symlinks instead of writing through them', async () => {
+    const out = path.join(work, 'repository.json');
+    const dir = path.join(work, 'translation-golden');
+    const outside = path.join(work, 'outside.json');
+    const staleOutside = path.join(work, 'stale-outside.json');
+    fs.writeFileSync(outside, 'untouched');
+    fs.writeFileSync(staleOutside, 'untouched');
+    fs.symlinkSync(outside, path.join(dir, 'content.ja.json'));
+    fs.symlinkSync(staleOutside, path.join(dir, 'content.fr.json'));
+
+    const outcome = await runBuildRepository({ root: work, output: out, exclude: [] });
+    expect(outcome.status).toBe('ok');
+
+    expect(fs.readFileSync(outside, 'utf-8')).toBe('untouched');
+    expect(fs.readFileSync(staleOutside, 'utf-8')).toBe('untouched');
+    expect(fs.lstatSync(path.join(dir, 'content.ja.json')).isSymbolicLink()).toBe(false);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'content.ja.json'), 'utf-8'))).toEqual(
+      readExpected('content.ja.json')
+    );
+    expect(fs.lstatSync(path.join(dir, 'content.fr.json'), { throwIfNoEntry: false })).toBeUndefined();
+  });
+
   it('reports an unreadable sidecar as an error naming the package and locale, and writes nothing', async () => {
     const dir = path.join(work, 'translation-golden');
     fs.writeFileSync(path.join(dir, 'i18n', 'ja.json'), '{ not json');

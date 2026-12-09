@@ -7,6 +7,7 @@
  */
 
 import { z } from 'zod';
+import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -475,16 +476,28 @@ function writeCompiledLocales(compiled: readonly CompiledPackageOutput[]): numbe
   let written = 0;
   for (const output of compiled) {
     for (const entry of fs.readdirSync(output.packageDir, { withFileTypes: true })) {
-      if (entry.isFile() && parseContentFileUrl(entry.name)?.locale && !output.files.has(entry.name)) {
+      if ((entry.isFile() || entry.isSymbolicLink()) && parseContentFileUrl(entry.name)?.locale && !output.files.has(entry.name)) {
         fs.rmSync(path.join(output.packageDir, entry.name));
       }
     }
     for (const [fileName, text] of output.files) {
-      fs.writeFileSync(path.join(output.packageDir, fileName), text, 'utf-8');
+      writeReplacingLink(path.join(output.packageDir, fileName), text);
       written++;
     }
   }
   return written;
+}
+
+function writeReplacingLink(filePath: string, text: string): void {
+  // Rename replaces a link at the destination instead of writing through it.
+  const tempPath = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${randomUUID()}.tmp`);
+  try {
+    fs.writeFileSync(tempPath, text, { encoding: 'utf-8', flag: 'wx' });
+    fs.renameSync(tempPath, filePath);
+  } catch (err) {
+    fs.rmSync(tempPath, { force: true });
+    throw err;
+  }
 }
 
 export const BuildRepositoryCommand = z.object({
