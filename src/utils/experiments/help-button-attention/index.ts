@@ -96,7 +96,7 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   const tooltipDismissed = createPersistentFlag(`${dismissalKey}:tooltip`, persist);
   const enrolled = createPersistentFlag(`${dismissalKey}:enrolled`, persist);
   const smallScreenReported = createPersistentFlag(`${dismissalKey}:small-screen`, persist);
-  if (attentionDismissed.get() && !enrolled.get()) {
+  if (!previewVariant && attentionDismissed.get() && !enrolled.get()) {
     return () => {};
   }
   const sdk = createPathfinderExperiments({
@@ -250,20 +250,36 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   }
   let stop = observe();
   refreshEligibility();
+  let cancelPreviewReset = () => {};
   const removePreview = previewVariant
     ? showHelpPreviewControls(
         config.theme2,
         previewVariant,
         (variant) => {
+          cancelPreviewReset();
           stop();
-          attentionDismissed.set(false);
-          tooltipDismissed.set(false);
-          enrolled.set(false);
-          sdk.development!.setOverride(HELP_BUTTON_EXPERIMENT_ID, {
-            variant,
-            cohort: 'preview',
-          } as HelpButtonExperimentConfig);
-          stop = observe();
+          const restart = () => {
+            cancelPreviewReset();
+            cancelPreviewReset = () => {};
+            attentionDismissed.set(false);
+            tooltipDismissed.set(false);
+            enrolled.set(false);
+            sdk.development!.setOverride(HELP_BUTTON_EXPERIMENT_ID, {
+              variant,
+              cohort: 'preview',
+            } as HelpButtonExperimentConfig);
+            stop = observe();
+          };
+          if (isPathfinderOpen()) {
+            cancelPreviewReset = onPathfinderSurfaceChange(() => {
+              if (!isPathfinderOpen()) {
+                restart();
+              }
+            });
+            sidebarState.requestCloseSidebar();
+          } else {
+            restart();
+          }
         },
         () => {
           if (!enrolled.get() && isPathfinderOpen()) {
@@ -289,6 +305,7 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
     : undefined;
   return () => {
     disposed = true;
+    cancelPreviewReset();
     removePreview?.();
     document.removeEventListener('visibilitychange', refreshEligibility);
     membership?.dispose();

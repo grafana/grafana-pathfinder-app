@@ -40,9 +40,13 @@ const mockFaro = {
 };
 jest.mock('../../../lib/telemetry/faro-adapter', () => ({ getPathfinderFaro: () => mockFaro }));
 let mockSurfaceOpen = false;
+const mockSurfaceListeners = new Set<() => void>();
 jest.mock('../../../lib/telemetry/surface', () => ({
   isPathfinderOpen: () => mockSurfaceOpen,
-  onPathfinderSurfaceChange: () => () => {},
+  onPathfinderSurfaceChange: (listener: () => void) => {
+    mockSurfaceListeners.add(listener);
+    return () => mockSurfaceListeners.delete(listener);
+  },
 }));
 jest.mock('../../../lib/analytics', () => ({
   reportAppInteraction: jest.fn(),
@@ -105,6 +109,7 @@ beforeEach(() => {
   sessionStorage.clear();
   localStorage.clear();
   mockSurfaceOpen = false;
+  mockSurfaceListeners.clear();
   mockCohorts = new Set(['learn-test']);
   mockMembershipChanged = () => {};
   config.bootData.user.email = 'member@example.com';
@@ -517,4 +522,32 @@ it('preserves preview enrollment across reload with the sidebar restored without
   ).toBeNull();
   expect(reportExperimentView).not.toHaveBeenCalled();
   expect(mockPushEvent).not.toHaveBeenCalled();
+});
+
+it('waits for the open sidebar to close before resetting the preview', async () => {
+  window.history.replaceState(null, '', '/?featureControl=true&pathfinderHelpPreview=treatment');
+  await flag({ variant: 'excluded' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  mockSurfaceOpen = true;
+  button.setAttribute('aria-expanded', 'true');
+  document.querySelector<HTMLButtonElement>('[data-testid="help-experiment-preview"] button')!.click();
+  expect(sidebarState.requestCloseSidebar).toHaveBeenCalledTimes(1);
+  await settle();
+  mockSurfaceOpen = false;
+  button.setAttribute('aria-expanded', 'false');
+  [...mockSurfaceListeners].forEach((listener) => listener());
+  await settle();
+  expect(learn()).not.toBeNull();
+  expect(learn()?.dataset.attention).toBe('true');
+  expect(document.querySelector('[data-testid="help-button-learning-hint"]')).not.toBeNull();
+});
+
+it('keeps reset controls available for a dismissed unenrolled preview', async () => {
+  window.history.replaceState(null, '', '/?featureControl=true&pathfinderHelpPreview=treatment');
+  localStorage.setItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}preview:stacks-123:42`, 'true');
+  await flag({ variant: 'excluded' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(document.querySelector('[data-testid="help-experiment-preview"]')).not.toBeNull();
 });
