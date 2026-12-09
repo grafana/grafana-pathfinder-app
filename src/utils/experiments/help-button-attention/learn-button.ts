@@ -108,7 +108,7 @@ export function showLearnButton(
         { marginInlineStart: `${-width - gap}px`, opacity: 0, transform: 'translateX(6px)' },
         { marginInlineStart: '0px', opacity: 1, transform: 'translateX(0)' },
       ],
-      { duration: 240, easing: 'cubic-bezier(0.2, 0, 0, 1)' }
+      { duration: 400, easing: 'cubic-bezier(0.2, 0, 0, 1)' }
     );
   }
   return {

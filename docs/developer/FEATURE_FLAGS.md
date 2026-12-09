@@ -579,7 +579,7 @@ recommender's `/api/v1/cohorts` endpoint with a SHA-256 email hash and the exist
 Cloud, URL validation, timeout, and retry protections.
 
 Control leaves the toolbar unchanged. Treatment inserts Learn immediately before Help after
-membership is confirmed. Its first appearance expands the toolbar space and fades in over 240 ms;
+membership is confirmed. Its first appearance expands the toolbar space and fades in over 400 ms;
 reduced-motion users see it immediately. Toolbar remounts do not repeat the animation. The hint
 waits until the entrance completes. The button uses Grafana orange (`#FF780A`); the hint has a
 neutral background and orange icon. Neither sparkles nor pulses.
