@@ -339,6 +339,44 @@ describe('a pinned scenario', () => {
     await waitFor(() => expect(onStepComplete).toHaveBeenCalledWith(STEP_ID));
   });
 
+  it('acts only on the session it asked for, not on one the context still describes', async () => {
+    const onStepComplete = jest.fn();
+    let resolveOpen: (sessionId: string) => void = () => {};
+    mockOpenTerminal.mockImplementation(() => new Promise<string>((resolve) => (resolveOpen = resolve)));
+    // A new element each time: React skips a rerender of the same one.
+    const step = () => <TerminalConnectStep stepId={STEP_ID} vmScenario={pinned} onStepComplete={onStepComplete} />;
+    const { rerender } = render(step());
+    fireEvent.click(screen.getByText('Try in terminal'));
+    await waitFor(() => expect(mockOpenTerminal).toHaveBeenCalled());
+
+    // Another step's sandbox, with no scenario, is what the context reports
+    // while this step's request is still in flight.
+    mockTerminalStatus = 'connected';
+    mockSessionId = 's_other';
+    mockScenario = null;
+    rerender(step());
+    await act(async () => {});
+    expect(onStepComplete).not.toHaveBeenCalled();
+
+    // Switching sandboxes disconnects that one first. The step keeps waiting.
+    mockTerminalStatus = 'disconnected';
+    mockSessionId = null;
+    mockScenario = undefined;
+    rerender(step());
+    await act(async () => {});
+
+    mockTerminalStatus = 'connected';
+    mockSessionId = 's_new';
+    mockScenario = preparing;
+    await act(async () => resolveOpen('s_new'));
+    rerender(step());
+    expect(onStepComplete).not.toHaveBeenCalled();
+
+    mockScenario = ready;
+    rerender(step());
+    await waitFor(() => expect(onStepComplete).toHaveBeenCalledWith(STEP_ID));
+  });
+
   it('leaves a legacy scenario name completing on connect', async () => {
     const onStepComplete = jest.fn();
     connectResolves();

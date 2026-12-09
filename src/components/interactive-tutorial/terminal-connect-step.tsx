@@ -141,6 +141,11 @@ export const TerminalConnectStep = forwardRef<
     const renderedStepId = stepId ?? generatedStepIdRef.current;
 
     const [isConnecting, setIsConnecting] = useState(false);
+    // Set once `openTerminal` resolves with the session this step asked for.
+    // Until then the context still describes whatever was connected before:
+    // switching sandboxes disconnects the old one first, and its status and
+    // scenario are not this step's to act on.
+    const [sessionEstablished, setSessionEstablished] = useState(false);
     // grafana/<repository>@<full commit hash>:<directory>, as against a legacy scenario's name.
     const pinnedScenario = !!vmScenario && !!parseCodaScenario(vmScenario);
 
@@ -182,9 +187,15 @@ export const TerminalConnectStep = forwardRef<
       }
 
       setIsConnecting(true);
+      setSessionEstablished(false);
       // A pinned scenario runs on the default sandbox, so it needs no template.
       const vmOpts = vmTemplate || vmScenario ? { template: vmTemplate, app: vmApp, scenario: vmScenario } : undefined;
-      await terminalCtx.openTerminal(vmOpts);
+      const sessionId = await terminalCtx.openTerminal(vmOpts);
+      if (sessionId) {
+        setSessionEstablished(true);
+      } else {
+        setIsConnecting(false);
+      }
     }, [terminalCtx, vmTemplate, vmApp, vmScenario]);
 
     const persistReset = useCallback(() => {
@@ -198,6 +209,7 @@ export const TerminalConnectStep = forwardRef<
       if (resetTrigger && resetTrigger > 0) {
         persistReset();
         setIsConnecting(false);
+        setSessionEstablished(false);
         if (checker.resetStep) {
           checker.resetStep({ skipStoreWrite: true });
         }
@@ -205,7 +217,7 @@ export const TerminalConnectStep = forwardRef<
     }, [resetTrigger, renderedStepId, sectionId]); // eslint-disable-line react-hooks/exhaustive-deps -- checker.resetStep and persistReset are stable but including checker rebuilds every render
 
     useEffect(() => {
-      if (!isConnecting) {
+      if (!isConnecting || !sessionEstablished) {
         return;
       }
 
@@ -218,13 +230,15 @@ export const TerminalConnectStep = forwardRef<
           return;
         }
         setIsConnecting(false);
+        setSessionEstablished(false);
         if (scenario?.state !== 'failed') {
           markComplete();
         }
       } else if (terminalCtx?.status === 'error' || terminalCtx?.status === 'disconnected') {
         setIsConnecting(false);
+        setSessionEstablished(false);
       }
-    }, [isConnecting, terminalCtx?.status, terminalCtx?.scenario, pinnedScenario, markComplete]);
+    }, [isConnecting, sessionEstablished, terminalCtx?.status, terminalCtx?.scenario, pinnedScenario, markComplete]);
 
     useImperativeHandle(
       ref,
