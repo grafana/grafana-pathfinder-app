@@ -27,21 +27,20 @@ A verified `@grafana.com` address proves control of that address, not current em
    docker compose up -d --build grafana private-cdn
    ```
 
-4. For this **isolated local demo only**, seed a simulated verified user email in Grafana's database.
+4. For this **isolated local demo only**, seed a simulated verified user email after Grafana creates its database.
    Grafana's default `admin@localhost` account is not eligible.
-   Stop Grafana before you edit its SQLite database:
+   Run this command from the repository root:
 
    ```bash
-   docker compose stop grafana
-   db=$(mktemp)
-   docker compose cp grafana:/var/lib/grafana/grafana.db "$db"
-   sqlite3 "$db" "UPDATE user SET email='demo@grafana.com', email_verified=1 WHERE login='admin'; SELECT changes();"
-   docker compose cp "$db" grafana:/var/lib/grafana/grafana.db
-   rm "$db"
-   docker compose start grafana
+   bash demo/private-cdn/seed-demo-email.bash --seed
    ```
 
-   The SQL command must print `1`.
+   The command stops Grafana before it edits a copy of the SQLite database.
+   It updates exactly one local Admin with an expected email, checks database integrity, and restarts Grafana.
+   If the row or integrity check fails, Grafana stays stopped and the original database is unchanged.
+   The command removes its temporary file when it exits.
+   The `grafana-data` volume keeps this fixture across restarts, so run the command once per new volume.
+
    This fixture does **not** verify ownership of `demo@grafana.com`.
    Never use this procedure on a real stack.
 
@@ -77,7 +76,10 @@ The backend requests the catalogue through a short-lived signed URL and never se
 The optional `private_cdn_origin_url` sets the internal origin when the CDN URL is not reachable from the plugin container.
 The local demo uses `http://private-cdn:8765` internally and `http://localhost:8765` in the browser.
 
-The mock CDN listens on `127.0.0.1:8765`.
+Docker Compose publishes the mock CDN on host `127.0.0.1:8765`.
+The containers use plaintext HTTP inside the local Docker network.
+Do not serve private material with this mock.
+Production uses HTTPS Fastly.
 It refuses unsigned URLs and URLs with changed paths or expired signatures.
 Signed URLs expire after 55 seconds.
 Treat a signed URL as a temporary bearer secret.

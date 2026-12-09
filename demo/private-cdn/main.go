@@ -29,6 +29,9 @@ func main() {
 	if len(secret) < 32 {
 		log.Fatal("set a signing key of at least 32 bytes")
 	}
+	// The local Docker mock serves repo-visible fixtures through a loopback-published port.
+	// Production uses HTTPS Fastly.
+	// nosemgrep: go.lang.security.audit.net.use-tls.use-tls
 	log.Fatal(http.ListenAndServe(":8765", privateCDNHandler([]byte(secret), os.DirFS("/demo/guides"), time.Now)))
 }
 

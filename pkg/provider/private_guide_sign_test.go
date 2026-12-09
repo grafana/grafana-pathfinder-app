@@ -1,9 +1,11 @@
 package provider
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,8 +14,56 @@ import (
 	"time"
 
 	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-app-sdk/resource"
 )
+
+func TestPrivateGuideMissingKeyLogsAndFailsClosed(t *testing.T) {
+	t.Setenv("GF_PLUGIN_PRIVATE_CDN_BASE_URL", "https://interactive-learning-private.grafana-dev.net")
+	t.Setenv("GF_PLUGIN_PRIVATE_CDN_KEY_ID", "key1")
+	t.Setenv("GF_PLUGIN_PRIVATE_CDN_SIGNING_KEY", "")
+	t.Setenv("GF_PLUGIN_PRIVATE_CDN_ORIGIN_URL", "")
+
+	var output bytes.Buffer
+	previous := logging.DefaultLogger
+	logging.DefaultLogger = logging.NewSLogLogger(slog.NewTextHandler(&output, nil))
+	t.Cleanup(func() { logging.DefaultLogger = previous })
+	if _, err := appConfig(app.Config{}, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "private guide signing configuration rejected") || !strings.Contains(output.String(), "private CDN signing key is absent") {
+		t.Fatalf("missing key was not logged: %s", output.String())
+	}
+
+	signer, configErr := privateGuideSignConfig()
+	if signer != nil || configErr == nil {
+		t.Fatalf("signer=%v error=%v", signer, configErr)
+	}
+	catalogue, err := privateGuideCatalogueConfig(signer)
+	if err != nil || catalogue != nil {
+		t.Fatalf("catalogue=%v error=%v", catalogue, err)
+	}
+	ctx := guideCaller("user:1", "stacks-1", "jack@grafana.com", "verified-token", true)
+	for _, tc := range []struct {
+		name    string
+		handler func(context.Context, app.CustomRouteResponseWriter, *app.CustomRouteRequest) error
+		method  string
+	}{
+		{name: "catalogue", handler: privateGuideCatalogueHandler(catalogue, err), method: http.MethodGet},
+		{name: "sign", handler: privateGuideSignHandler(catalogue, err, signer), method: http.MethodPost},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			request := &app.CustomRouteRequest{Method: tc.method, Body: io.NopCloser(strings.NewReader(`{"guide":"guide-a"}`)), ResourceIdentifier: resource.FullIdentifier{Namespace: "stacks-1"}}
+			if err := tc.handler(ctx, response, request); err != nil {
+				t.Fatal(err)
+			}
+			if response.Code != http.StatusServiceUnavailable || strings.Contains(response.Body.String(), "https://") {
+				t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+			}
+		})
+	}
+}
 
 func TestPrivateGuideSignRequiresVerifiedEmailAndListedGuide(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
