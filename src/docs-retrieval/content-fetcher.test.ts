@@ -51,6 +51,11 @@ describe('private guide content', () => {
     expect(signPrivateGuide).toHaveBeenCalledTimes(2);
     expect(signPrivateGuide).toHaveBeenCalledWith('guide-a');
     expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(mockRecordContentFetch).toHaveBeenCalledTimes(2);
+    for (const [measurement] of mockRecordContentFetch.mock.calls) {
+      expect(measurement).toMatchObject({ url: reference, tier: 'content-json', outcome: 'ok' });
+    }
+    expect(JSON.stringify(mockRecordContentFetch.mock.calls)).not.toContain(signed);
   });
 
   it('does not return a signed URL when the CDN denies a request', async () => {
@@ -60,6 +65,8 @@ describe('private guide content', () => {
     expect(result.content).toBeNull();
     expect(result.error).toBe('Private guide unavailable');
     expect(JSON.stringify(result)).not.toContain(signed);
+    expect(mockRecordContentFetch).toHaveBeenCalledTimes(1);
+    expect(mockRecordContentFetch).toHaveBeenCalledWith(expect.objectContaining({ url: reference, outcome: 'error' }));
   });
 
   it('does not sign a malformed private reference', async () => {
@@ -75,6 +82,8 @@ describe('private guide content', () => {
     expect(result.content).toBeNull();
     expect(result.error).toBe('Failed to load guide content.');
     expect(global.fetch).not.toHaveBeenCalled();
+    expect(mockRecordContentFetch).toHaveBeenCalledTimes(1);
+    expect(mockRecordContentFetch).toHaveBeenCalledWith(expect.objectContaining({ url: reference, outcome: 'error' }));
   });
 });
 

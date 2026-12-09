@@ -76,7 +76,7 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
   identifyGuideLoad(options.loadContext, url);
   const fetchStart = performance.now();
   let tier: ContentFetchTier = 'other';
-  const execute = async (): Promise<ContentFetchResult> => {
+  const execute = async (url: string): Promise<ContentFetchResult> => {
     try {
       if (!url || typeof url !== 'string' || url.trim() === '') {
         logger.error('fetchContent called with invalid URL', { url });
@@ -99,7 +99,7 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
       }
       const privateGuideId = privateGuideIdFromReference(url);
       if (privateGuideId !== undefined) {
-        const result = await fetchContent(await signPrivateGuide(privateGuideId), options);
+        const result = await execute(await signPrivateGuide(privateGuideId));
         return result.content
           ? { ...result, content: { ...result.content, url } }
           : { ...result, error: 'Private guide unavailable' };
@@ -327,7 +327,7 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
       };
     }
   };
-  const result = await execute();
+  const result = await execute(url);
   if (!result.content && !result.diagnostic) {
     result.diagnostic = {
       source: guideSource(url),
