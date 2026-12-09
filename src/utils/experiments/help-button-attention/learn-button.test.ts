@@ -5,7 +5,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-it('renders a labelled Learn button before Help, toggles its sparkle, and cleans up', () => {
+it('renders a labelled Learn button before Help, toggles its states without sparkles, and cleans up', () => {
   const help = document.createElement('button');
   document.body.append(help);
   const onClick = jest.fn();
@@ -13,8 +13,8 @@ it('renders a labelled Learn button before Help, toggles its sparkle, and cleans
   expect(learn.element.nextElementSibling).toBe(help);
   expect(learn.element.type).toBe('button');
   expect(learn.element.textContent).toBe('Learn');
-  expect(learn.element.querySelectorAll('[data-sparkle]')).toHaveLength(3);
-  expect(learn.element.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(4);
+  expect(learn.element.querySelectorAll('[data-sparkle]')).toHaveLength(0);
+  expect(learn.element.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(1);
   learn.setAttention(true);
   expect(learn.element.dataset.attention).toBe('true');
   learn.setAttention(false);
