@@ -4,7 +4,9 @@ const SDK_READ_PATH =
   /^\/apis\/pathfinderbackend\.ext\.grafana\.app\/v1alpha1\/namespaces\/stacks-[0-9]+\/backend\/(health|pathfinder-settings)$/;
 const POOL_STACK_HOST = /^(?:pfe2eprodproduction[a-z0-9]+\.grafana\.net|pfe2edevci[0-9a-f]{10}\.grafana-dev\.net)$/;
 
-/** Diagnostic workaround for disposable production and CI E2E stacks. Never use as a product health check. */
+// These simulated reads do not test SDK health. Remove the shim with the worker opt-ins
+// after both real reads pass with pool JWTs and the shim off on CI and scheduled stacks:
+// https://github.com/grafana/grafana-pathfinder-app/issues/2692
 export function sdkReadStub(requestUrl: string, targetUrl: string, method: string): string | undefined {
   let target: URL;
   let request: URL;
