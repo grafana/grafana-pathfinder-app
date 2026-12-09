@@ -86,7 +86,8 @@ export function showLearnButton(
   help: HTMLButtonElement,
   theme: GrafanaTheme2,
   label: string,
-  onClick: () => void
+  onClick: () => void,
+  animate = true
 ): LearnButton {
   const button = document.createElement('button');
   button.type = 'button';
@@ -98,8 +99,24 @@ export function showLearnButton(
   button.append(icon, text);
   button.addEventListener('click', onClick);
   help.before(button);
+  let entrance: Animation | undefined;
+  if (animate && button.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const width = button.getBoundingClientRect().width;
+    const gap = parseFloat(getComputedStyle(help.parentElement!).columnGap) || 0;
+    entrance = button.animate(
+      [
+        { marginInlineStart: `${-width - gap}px`, opacity: 0, transform: 'translateX(6px)' },
+        { marginInlineStart: '0px', opacity: 1, transform: 'translateX(0)' },
+      ],
+      { duration: 240, easing: 'cubic-bezier(0.2, 0, 0, 1)' }
+    );
+  }
   return {
     element: button,
+    ready: entrance?.finished.then(
+      () => {},
+      () => {}
+    ),
     setAttention: (attention) => {
       const value = String(attention);
       if (button.dataset.attention !== value) {
@@ -113,6 +130,7 @@ export function showLearnButton(
       }
     },
     remove: () => {
+      entrance?.cancel();
       button.removeEventListener('click', onClick);
       button.remove();
     },

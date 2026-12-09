@@ -11,11 +11,26 @@ import {
 } from '../../../constants/help-button-experiment';
 import { StorageKeys } from '../../../lib/storage-keys';
 import { sidebarState } from '../../../global-state/sidebar';
-import { startHelpButtonExperiment } from './index';
+import { isHelpButtonExperimentConfig, startHelpButtonExperiment } from './index';
 import { loadTranslatedModule } from '../../../lib/plugin-translations';
 
 jest.mock('../../../lib/plugin-translations', () => ({
   loadTranslatedModule: jest.fn((load: () => Promise<unknown>) => load()),
+}));
+
+let mockCohorts = new Set(['learn-test']);
+let mockMembershipChanged = () => {};
+const mockMembershipDispose = jest.fn();
+const mockMembershipRefresh = jest.fn();
+jest.mock('../auto-open-guide/cohort-membership', () => ({
+  createCohortMembershipReader: (onChange: () => void) => {
+    mockMembershipChanged = onChange;
+    return {
+      has: (cohort: string) => mockCohorts.has(cohort),
+      refresh: mockMembershipRefresh,
+      dispose: mockMembershipDispose,
+    };
+  },
 }));
 
 const mockPushEvent = jest.fn();
@@ -66,6 +81,9 @@ async function settle() {
   }
 }
 async function flag(value: unknown) {
+  if (value && typeof value === 'object' && 'variant' in value && !('cohort' in value)) {
+    value = { ...value, cohort: 'learn-test' };
+  }
   await OpenFeature.setProviderAndWait(
     'help-button-test',
     new TypedInMemoryProvider({
@@ -85,6 +103,9 @@ beforeEach(() => {
   jest.clearAllMocks();
   sessionStorage.clear();
   localStorage.clear();
+  mockCohorts = new Set(['learn-test']);
+  mockMembershipChanged = () => {};
+  config.bootData.user.email = 'member@example.com';
   config.namespace = 'stacks-123';
   config.bootData.user.id = 42;
   mockCoreHelpLabel = 'Help';
@@ -396,4 +417,81 @@ it.each(['user', 'stack'])('does not share dismissal with another %s', async (co
   stop = await startHelpButtonExperiment();
   await settle();
   expect(learn()?.dataset.attention).toBe('true');
+});
+
+it('waits for confirmed membership before showing the button or recording exposure', async () => {
+  mockCohorts.clear();
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()).toBeNull();
+  expect(reportExperimentView).not.toHaveBeenCalled();
+  expect(mockMembershipRefresh).toHaveBeenCalled();
+  mockCohorts.add('learn-test');
+  mockMembershipChanged();
+  await settle();
+  expect(learn()).not.toBeNull();
+  expect(reportExperimentView).toHaveBeenCalledTimes(1);
+});
+
+it.each(['control', 'treatment'])(
+  'does not enroll nonmembers in %s even with persisted enrollment',
+  async (variant) => {
+    const key = `${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42`;
+    localStorage.setItem(`${key}:enrolled`, 'true');
+    mockCohorts = new Set(['another-cohort']);
+    await flag({ variant });
+    stop = await startHelpButtonExperiment();
+    await settle();
+    expect(learn()).toBeNull();
+    expect(reportExperimentView).not.toHaveBeenCalled();
+    expect(reportAppInteraction).not.toHaveBeenCalled();
+  }
+);
+
+it('removes the button when membership becomes invalid', async () => {
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()).not.toBeNull();
+  mockCohorts.clear();
+  mockMembershipChanged();
+  await settle();
+  expect(learn()).toBeNull();
+  expect(document.querySelector('[data-testid="help-button-learning-hint"]')).toBeNull();
+});
+
+it('ignores a late membership response after the signed-in identity changes', async () => {
+  mockCohorts.clear();
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  config.bootData.user.email = 'other@example.com';
+  mockCohorts.add('learn-test');
+  mockMembershipChanged();
+  await settle();
+  expect(learn()).toBeNull();
+  expect(reportExperimentView).not.toHaveBeenCalled();
+});
+
+it('disposes membership and ignores a response after stopping', async () => {
+  mockCohorts.clear();
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  stop();
+  expect(mockMembershipDispose).toHaveBeenCalled();
+  mockCohorts.add('learn-test');
+  mockMembershipChanged();
+  await settle();
+  expect(learn()).toBeNull();
+  expect(reportExperimentView).not.toHaveBeenCalled();
+});
+
+it.each([undefined, null, '', ' ', 42, [], {}])('rejects an enrolled config with invalid cohort %j', (cohort) => {
+  expect(isHelpButtonExperimentConfig({ variant: 'treatment', cohort })).toBe(false);
+  expect(isHelpButtonExperimentConfig({ variant: 'control', cohort })).toBe(false);
+});
+
+it('rejects legacy enrolled payloads and allows an excluded payload without a cohort', () => {
+  expect(isHelpButtonExperimentConfig({ variant: 'treatment' })).toBe(false);
+  expect(isHelpButtonExperimentConfig({ variant: 'excluded' })).toBe(true);
 });

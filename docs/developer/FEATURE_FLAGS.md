@@ -563,67 +563,48 @@ Enrollment also re-stamps the Faro session `experiments` attribute, because `ini
 
 ---
 
-### `pathfinder.help-button-nudge-experiment`
+### `pathfinder.cohort-help-button-nudge-experiment`
 
-Object flag, default `{ "variant": "excluded" }`. `control` leaves the toolbar unchanged.
-`treatment` inserts a separate **Learn** button (lightbulb and label; Grafana's theme-aware orange while it
-seeks attention, then styled like a neutral toolbar button, with Grafana's active highlight and
-underline and `aria-expanded="true"` while the panel is open)
-immediately before the unchanged question-mark Help button; it opens the interactive learning panel
-with open source `help_button_learn`. Until its attention ends, the Learn button shows three small
-twinkling sparkles (static for reduced motion, hidden in forced colors) and the
-dismissible “Try interactive learning” hint sits below it.
+Object flag, default `{ "variant": "excluded" }`. Active payloads require a recommender cohort:
+`{ "variant": "control", "cohort": "<cohort-name>" }` or
+`{ "variant": "treatment", "cohort": "<cohort-name>" }`.
+Keep the legacy `pathfinder.help-button-nudge-experiment` excluded: older plugins do not
+understand cohort gating. The new flag and experiment ID prevent those clients from enrolling.
 
-The Learn button stays for the rest of the tab session once the tab is enrolled, including while the
-panel is open and after a reload. Attention (sparkle and hint) ends for the tab on the first toolbar
-click or when any route opens Pathfinder. Closing the hint, or pressing Escape while focus is on the
-hint or its button, hides only the hint; the sparkle stays and a later toolbar click remains
-attributable. The hint floats over page controls, so it also expires for the tab after ten seconds
-(unless hovered or focused) or on the first pointer press outside the hint and Learn button; expiry
-is not a dismissal and emits no event. State is scoped by namespace and signed-in user.
+Both arms wait for confirmed membership through the same cohort reader used by auto-open guides.
+Unknown membership, errors, nonmembers, identity changes, disabled analytics, and unavailable
+telemetry fail closed: no Learn button or exposure. Membership is page-local, never persisted;
+previous enrollment and dismissal markers cannot bypass eligibility. The reader uses the configured
+recommender's `/api/v1/cohorts` endpoint with a SHA-256 email hash and the existing consent,
+Cloud, URL validation, timeout, and retry protections.
 
-Enrollment happens only when the unique, visible question-mark Help button exposes
-`aria-expanded="false"` while Pathfinder is closed; a tab that opens Pathfinder first is not enrolled. Viewports below
-Grafana's `sm` breakpoint are excluded by width, because the Help dropdown shown there carries
-`aria-expanded` too; an enrolled tab resized below it loses the Learn button until it widens again. A tab skipped for
-width emits `pathfinder_help_button_skipped_small_screen` once, RudderStack only, carrying the arm it
-would have had in `experiment_help_button_nudge`; it has no exposure or `exposure_id`, is not sent
-for `excluded`, and sizes the skipped population rather than joining the denominator. Help dropdowns, hidden tabs, ambiguous matches, anonymous sessions,
-missing namespaces, disabled analytics, and unavailable Pathfinder Faro instances do not enroll.
-The DOM adapter depends on Grafana's question-circle icon test ID, localized Help label (read from
-core's `grafana` namespace), and expanded-state contract, and inserts the Learn button as a sibling in
-Grafana's top bar; unsupported markup fails closed.
+Control leaves the toolbar unchanged. Treatment inserts Learn immediately before Help after
+membership is confirmed. Its first appearance expands the toolbar space and fades in over 240 ms;
+reduced-motion users see it immediately. Toolbar remounts do not repeat the animation. The hint
+waits until the entrance completes. The button uses Grafana orange (`#FF780A`); the hint has a
+neutral background and orange icon. Neither sparkles nor pulses.
 
-This experiment uses `@grafana-experiments/sdk@0.3.0` with Pathfinder's existing OpenFeature client
-and isolated Faro instance. It deliberately has **no `trackingKey`**: the SDK owns the single
-`experiment_viewed` denominator through `reportExperimentView` and Faro. Experiment ID:
-`pathfinder-help-button-nudge-v1`; group: `closed-help-toolbar`. SDK exposure deduplication is per
-Faro session and assignment, with sessionStorage persistence when available. Pathfinder's Faro
-sessions are volatile, so a full reload can create a new session and exposure. Dismissal survives
-reloads within the same tab. Do not interpret exposure rows as unique people or allocation units.
+Attention ends on the first toolbar click or another route opening interactive learning. Hint
+close/Escape dismisses only the hint; it also expires after ten seconds unless hovered/focused.
+Dismissal and enrollment persist in localStorage by namespace and user, including across browser
+restarts, but membership must be confirmed again on each load. The retained storage prefix is
+`pathfinder-help-button-nudge-v1:dismissed:` to preserve existing dismissals.
 
-The primary outcome is `pathfinder_help_button_clicked_toolbar`, once per tab on the first toolbar
-click before Pathfinder opens any other way, in both arms. `toolbar_target` says which button:
-`help` or `learn` (control can only report `help`). Later Learn opens are visible as
-`docs_panel_interaction` opens with source `help_button_learn`. RudderStack properties include
-`experiment_help_button_nudge`, `exposure_id`, `event_id`, and `toolbar_target`; Faro receives the SDK's full assignment snapshot. The SDK owns this event's Faro mirror,
-so `reportAppInteraction` skips its normal mirror for this call. The closed-surface Faro gate admits
-only this experiment's exposure, click, and hint dismissal; it does not activate replay or general page telemetry.
+Enrollment requires a unique visible closed desktop Help button and a closed learning panel.
+Mobile layouts, hidden tabs, anonymous users, and unsupported toolbar markup do not enroll.
+The new experiment ID is `pathfinder-cohort-help-button-nudge-v1`, group `closed-help-toolbar`.
+The SDK owns exposure reporting; there is no `trackingKey`. Exposure deduplication is per Faro
+session/assignment, not per person. Existing click, hint-dismissal, and small-screen outcome names
+and properties remain unchanged. Small-screen skips are reported only for confirmed members.
 
-Remote provisioning is separate: create a public object flag with excluded/control/treatment values,
-excluded outside the chosen population, and the intended two-arm split inside it. Assignment uses
-the existing stack/org OpenFeature context, never client-side user bucketing. Verify the deployed
-bucketing field and allocation before declaring randomized inference. Keep the experiment's allocation
-stable after launch; changing variation weights or ordering can change assignment boundaries.
-This integration declares two variation names, `control` and `treatment`. Verify ingestion for both arms
-before launch. Hint dismissal emits `pathfinder_help_button_dismissed_hint` with the same attribution
-properties as the click. A RudderStack dashboard needs staging models for these outcome events.
+Remote rollout remains separate: configure the same cohort in both active arms, keep excluded
+outside the chosen population, and verify org/stack bucketing and collector delivery before launch.
+Do not enable the legacy flag. Preview mode bypasses membership for visual testing only and emits
+no experiment telemetry.
 
-Retirement removes the flag registry entry, `help-button-attention/`, its bootstrap call, the shared
-constants and dismissal key, the click, hint-dismissal and small-screen events and mirror option (if unused elsewhere), the narrow
-Faro filter exception and getter, the closed-surface experiment note in `TELEMETRY.md`, these documentation
-sections, and the remote flag/experiment. If no other experiment uses it, also remove `@grafana-experiments/sdk`
-and `src/lib/telemetry/experiments.ts`.
+Retirement removes `help-button-attention/`, its bootstrap, constants, registry entries, events,
+closed-surface telemetry exceptions, and remote flags. Keep the cohort reader in `auto-open-guide/`:
+it is shared by both experiments. Remove the SDK only when no remaining experiment uses it.
 
 ### `pathfinder.guide-translations`
 

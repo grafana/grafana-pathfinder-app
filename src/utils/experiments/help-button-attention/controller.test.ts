@@ -56,6 +56,8 @@ let stop: () => void;
 function setup(variant: Variant = 'treatment', { enrolled = false, attentionDismissed = false } = {}) {
   let state: ExperimentState = { status: 'inactive' };
   let open = false;
+  let eligible = true;
+  let eligibilityChanged = () => {};
   let openListener = () => {};
   const flags = { enrolled, attentionDismissed, tooltipDismissed: false };
   const activate = jest.fn(async () => {
@@ -91,6 +93,11 @@ function setup(variant: Variant = 'treatment', { enrolled = false, attentionDism
   });
   stop = observeHelpButton({
     experiment,
+    isEligible: () => eligible,
+    subscribeToEligibility: (listener) => {
+      eligibilityChanged = listener;
+      return () => {};
+    },
     helpLabel: 'Help',
     isOpen: () => open,
     subscribeToOpen: (fn) => {
@@ -115,6 +122,10 @@ function setup(variant: Variant = 'treatment', { enrolled = false, attentionDism
   });
   return {
     flags,
+    setEligible: (next: boolean) => {
+      eligible = next;
+      eligibilityChanged();
+    },
     activate,
     reportClick,
     openLearning,

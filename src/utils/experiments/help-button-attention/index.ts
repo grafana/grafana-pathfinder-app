@@ -8,6 +8,8 @@ import {
   HELP_BUTTON_CLICK_EVENT,
   HELP_BUTTON_DISMISS_EVENT,
 } from '../../../constants/help-button-experiment';
+import { getOnboardingIntentContextKey } from '../../../global-state/onboarding-exploring-intent';
+import { createCohortMembershipReader } from '../auto-open-guide/cohort-membership';
 import { sidebarState } from '../../../global-state/sidebar';
 import { reportAppInteraction, UserInteraction } from '../../../lib/analytics';
 import { StorageKeys } from '../../../lib/storage-keys';
@@ -21,14 +23,20 @@ import { getHelpPreviewVariant, showHelpPreviewControls } from './preview';
 
 export const HELP_BUTTON_VARIANTS = ['control', 'treatment'] as const;
 
-export function isHelpButtonExperimentConfig(value: unknown): value is ExperimentConfig {
+interface HelpButtonExperimentConfig extends ExperimentConfig {
+  cohort?: string;
+}
+
+export function isHelpButtonExperimentConfig(value: unknown): value is HelpButtonExperimentConfig {
   return (
     typeof value === 'object' &&
     value !== null &&
     !Array.isArray(value) &&
     'variant' in value &&
     typeof value.variant === 'string' &&
-    ['excluded', ...HELP_BUTTON_VARIANTS].includes(value.variant)
+    ['excluded', ...HELP_BUTTON_VARIANTS].includes(value.variant) &&
+    (value.variant === 'excluded' ||
+      ('cohort' in value && typeof value.cohort === 'string' && value.cohort.trim().length > 0))
   );
 }
 
@@ -72,6 +80,16 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   let t: typeof import('@grafana/i18n').t;
   const contextKey = `${config.namespace}:${config.bootData.user.id}`;
   const dismissalKey = `${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}${contextKey}`;
+  const identityKey = getOnboardingIntentContextKey();
+  const email = config.bootData.user.email;
+  const listeners = new Set<() => void>();
+  let disposed = false;
+  let membership: ReturnType<typeof createCohortMembershipReader> | undefined;
+  let targeting: HelpButtonExperimentConfig | undefined;
+  const isEligible = () =>
+    identityKey === getOnboardingIntentContextKey() &&
+    email === config.bootData.user.email &&
+    (Boolean(previewVariant) || (typeof targeting?.cohort === 'string' && membership?.has(targeting.cohort) === true));
   const persist = !previewVariant;
   const minWidth = config.theme2.breakpoints.values.sm;
   const attentionDismissed = createPersistentFlag(dismissalKey, persist);
@@ -88,6 +106,7 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
     recordFlagValue: false,
     contextKey,
     isEnabled: () =>
+      isEligible() &&
       config.analytics?.enabled !== false &&
       config.bootData.user.isSignedIn &&
       document.visibilityState === 'visible' &&
@@ -130,9 +149,44 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
     flag: { type: 'object', variants: [...HELP_BUTTON_VARIANTS], validate: isHelpButtonExperimentConfig },
   });
   await sdk.ready;
+  if (!previewVariant) {
+    try {
+      const value = getFeatureFlagClient().getObjectValue(HELP_BUTTON_EXPERIMENT_FLAG, { variant: 'excluded' });
+      if (!isHelpButtonExperimentConfig(value) || value.variant === 'excluded') {
+        sdk.dispose();
+        return () => {};
+      }
+      targeting = value;
+    } catch {
+      sdk.dispose();
+      return () => {};
+    }
+    membership = createCohortMembershipReader(() => {
+      if (disposed) {
+        return;
+      }
+      sdk.refreshSession();
+      listeners.forEach((listener) => listener());
+    });
+  }
+  const refreshEligibility = () => {
+    if (document.visibilityState === 'visible') {
+      membership?.refresh();
+    }
+    sdk.refreshSession();
+    listeners.forEach((listener) => listener());
+  };
+  document.addEventListener('visibilitychange', refreshEligibility);
   const observe = () =>
     observeHelpButton({
       experiment,
+      isEligible,
+      subscribeToEligibility: (listener) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
       minWidth,
       prepareLearnUI: async () => {
         ({ t } = await loadTranslatedModule(() => import('@grafana/i18n')));
@@ -145,7 +199,7 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
       dismissAttention: () => attentionDismissed.set(true),
       reportClick: (target: HelpToolbarTarget) => sdk.reportAnalytics(HELP_BUTTON_CLICK_EVENT, { target }),
       reportSmallScreen: () => {
-        if (previewVariant || smallScreenReported.get()) {
+        if (!isEligible() || previewVariant || smallScreenReported.get()) {
           return;
         }
         // Read without activating: a skipped tab must not emit an exposure.
@@ -168,8 +222,8 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
         sidebarState.setPendingOpenSource('help_button_learn');
         sidebarState.openSidebar('Interactive learning');
       },
-      showLearnButton: (help, onClick) =>
-        showLearnButton(help, config.theme2, t('helpButtonHint.learn', 'Learn'), onClick),
+      showLearnButton: (help, onClick, animate) =>
+        showLearnButton(help, config.theme2, t('helpButtonHint.learn', 'Learn'), onClick, animate),
       showTooltip: (anchor, onDismiss, onExpire) =>
         showHelpButtonTooltip(
           anchor,
@@ -189,9 +243,13 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
       expireTooltip: () => tooltipDismissed.set(true),
     });
   if (previewVariant) {
-    sdk.development!.setOverride(HELP_BUTTON_EXPERIMENT_ID, { variant: previewVariant });
+    sdk.development!.setOverride(HELP_BUTTON_EXPERIMENT_ID, {
+      variant: previewVariant,
+      cohort: 'preview',
+    } as HelpButtonExperimentConfig);
   }
   let stop = observe();
+  refreshEligibility();
   const removePreview = previewVariant
     ? showHelpPreviewControls(
         config.theme2,
@@ -201,7 +259,10 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
           attentionDismissed.set(false);
           tooltipDismissed.set(false);
           enrolled.set(false);
-          sdk.development!.setOverride(HELP_BUTTON_EXPERIMENT_ID, { variant });
+          sdk.development!.setOverride(HELP_BUTTON_EXPERIMENT_ID, {
+            variant,
+            cohort: 'preview',
+          } as HelpButtonExperimentConfig);
           stop = observe();
         },
         () => {
@@ -227,7 +288,11 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
       )
     : undefined;
   return () => {
+    disposed = true;
     removePreview?.();
+    document.removeEventListener('visibilitychange', refreshEligibility);
+    membership?.dispose();
+    listeners.clear();
     stop();
     sdk.dispose();
   };
