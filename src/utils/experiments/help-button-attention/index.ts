@@ -79,7 +79,7 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   }
   let t: typeof import('@grafana/i18n').t;
   const contextKey = `${config.namespace}:${config.bootData.user.id}`;
-  const dismissalKey = `${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}${contextKey}`;
+  const dismissalKey = `${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}${previewVariant ? 'preview:' : ''}${contextKey}`;
   const identityKey = getOnboardingIntentContextKey();
   const email = config.bootData.user.email;
   const listeners = new Set<() => void>();
@@ -90,7 +90,7 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
     identityKey === getOnboardingIntentContextKey() &&
     email === config.bootData.user.email &&
     (Boolean(previewVariant) || (typeof targeting?.cohort === 'string' && membership?.has(targeting.cohort) === true));
-  const persist = !previewVariant;
+  const persist = true;
   const minWidth = config.theme2.breakpoints.values.sm;
   const attentionDismissed = createPersistentFlag(dismissalKey, persist);
   const tooltipDismissed = createPersistentFlag(`${dismissalKey}:tooltip`, persist);

@@ -31,7 +31,7 @@ On older Grafana hosts without local feature-control support, use a remote QA ta
 
 For a quick visual check without remote assignment, open `?featureControl=true&pathfinderHelpPreview=treatment`
 (or `control`). Preview mode forces the variant through the SDK's development override,
-sends no exposure or outcome telemetry, keeps dismissals in memory only, and shows a floating picker
+sends no exposure or outcome telemetry, persists preview state under separate localStorage keys, and shows a floating picker
 to switch variants and reset. It does not verify assignment or attribution; use the flag override for that.
 On a local development build, first run `localStorage.setItem('pathfinder.faro.local', 'true')` and reload:
 the experiment needs Pathfinder's Faro instance, which development builds only create with that override.

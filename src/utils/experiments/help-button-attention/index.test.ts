@@ -39,8 +39,9 @@ const mockFaro = {
   metas: { addListener: jest.fn(), removeListener: jest.fn() },
 };
 jest.mock('../../../lib/telemetry/faro-adapter', () => ({ getPathfinderFaro: () => mockFaro }));
+let mockSurfaceOpen = false;
 jest.mock('../../../lib/telemetry/surface', () => ({
-  isPathfinderOpen: () => false,
+  isPathfinderOpen: () => mockSurfaceOpen,
   onPathfinderSurfaceChange: () => () => {},
 }));
 jest.mock('../../../lib/analytics', () => ({
@@ -103,6 +104,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   sessionStorage.clear();
   localStorage.clear();
+  mockSurfaceOpen = false;
   mockCohorts = new Set(['learn-test']);
   mockMembershipChanged = () => {};
   config.bootData.user.email = 'member@example.com';
@@ -494,4 +496,25 @@ it.each([undefined, null, '', ' ', 42, [], {}])('rejects an enrolled config with
 it('rejects legacy enrolled payloads and allows an excluded payload without a cohort', () => {
   expect(isHelpButtonExperimentConfig({ variant: 'treatment' })).toBe(false);
   expect(isHelpButtonExperimentConfig({ variant: 'excluded' })).toBe(true);
+});
+
+it('preserves preview enrollment across reload with the sidebar restored without enrolling the real experiment', async () => {
+  window.history.replaceState(null, '', '/?featureControl=true&pathfinderHelpPreview=treatment');
+  await flag({ variant: 'excluded' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()).not.toBeNull();
+  learn()!.click();
+  stop();
+  mockSurfaceOpen = true;
+  button.setAttribute('aria-expanded', 'true');
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()).not.toBeNull();
+  expect(learn()?.dataset.attention).toBe('false');
+  expect(
+    localStorage.getItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42:enrolled`)
+  ).toBeNull();
+  expect(reportExperimentView).not.toHaveBeenCalled();
+  expect(mockPushEvent).not.toHaveBeenCalled();
 });
