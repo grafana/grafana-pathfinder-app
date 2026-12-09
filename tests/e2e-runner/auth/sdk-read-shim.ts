@@ -6,7 +6,7 @@ const POOL_STACK_HOST = /^(?:pfe2eprodproduction[a-z0-9]+\.grafana\.net|pfe2edev
 
 // These simulated reads do not test SDK health. Remove the shim and worker opt-ins together
 // after both real SDK startup reads and a guide pass with a normal pool JWT and the shim off
-// on CI and scheduled stacks: https://github.com/grafana/grafana-pathfinder-app/issues/2692
+// in CI and scheduled pools: https://github.com/grafana/grafana-pathfinder-app/issues/2692
 export function sdkReadStub(requestUrl: string, targetUrl: string, method: string): string | undefined {
   let target: URL;
   let request: URL;
