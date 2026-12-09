@@ -1,7 +1,6 @@
 /** Shared Coda client and consumer-specific API helpers. */
 
-import { config, getBackendSrv } from '@grafana/runtime';
-import { lastValueFrom } from 'rxjs';
+import { config } from '@grafana/runtime';
 
 import {
   CodaClient,
@@ -199,32 +198,19 @@ export interface SandboxLifetime {
   unavailableReason: string | null;
 }
 export type LifetimeVM = VM & { lifetime?: SandboxLifetime };
+// Both calls go through the shared client, which sends a legacy VM to the
+// plugin's `/v1/vms` routes and an SDK workspace to its own lifecycle route.
+// Calling `/v1/vms/{id}/extend` directly answered an SDK workspace with
+// "Upstream Coda request failed": that route only knows legacy VMs.
 export const lifetimeClient = {
-  getVM: async (vmId: string): Promise<LifetimeVM> => {
-    const response = await lastValueFrom(
-      getBackendSrv().fetch<LifetimeVM>({
-        method: 'GET',
-        url: `/api/plugins/grafana-coda-app/resources/v1/vms/${encodeURIComponent(vmId)}`,
-        showErrorAlert: false,
-      })
-    );
-    return response.data;
-  },
+  getVM: (vmId: string): Promise<LifetimeVM> => client.getVM(vmId),
   extendVM: async (
     vmId: string,
     requestKey: string,
     expiresAt: string
   ): Promise<Pick<LifetimeVM, 'id' | 'expiresAt' | 'lifetime'>> => {
     try {
-      const response = await lastValueFrom(
-        getBackendSrv().fetch<Pick<LifetimeVM, 'id' | 'expiresAt' | 'lifetime'>>({
-          method: 'POST',
-          url: `/api/plugins/grafana-coda-app/resources/v1/vms/${encodeURIComponent(vmId)}/extend`,
-          data: { requestKey, expiresAt },
-          showErrorAlert: false,
-        })
-      );
-      return response.data;
+      return await client.extendVM(vmId, requestKey, expiresAt);
     } catch (err) {
       throw toCodaError(err);
     }
