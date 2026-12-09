@@ -11,7 +11,7 @@ import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 
-import type { RepositoryEntry, RepositoryJson } from '../../types/package.types';
+import type { ContentJson, RepositoryEntry, RepositoryJson } from '../../types/package.types';
 // ManifestJsonObjectSchema (pre-refinement) is intentional: build-repository
 // applies graceful degradation — a path/journey manifest missing `milestones` produces
 // a repository entry rather than failing. The `validate` command enforces the
@@ -136,7 +136,6 @@ export function discoverPackages(root: string, excludePaths: string[] = []): str
   return packages.sort();
 }
 
-type ParsedContent = z.output<typeof ContentJsonSchema>;
 type ParsedManifest = z.output<typeof ManifestJsonObjectSchema>;
 
 interface PackageReadResult {
@@ -146,7 +145,7 @@ interface PackageReadResult {
   warnings: string[];
   errors: string[];
   info: string[];
-  content?: ParsedContent;
+  content?: ContentJson;
   manifest?: ParsedManifest;
 }
 
@@ -172,6 +171,7 @@ function readPackage(root: string, packageDir: string): PackageReadResult {
   }
 
   const content = contentRead.data;
+  const authoredContent = contentRead.parsed as ContentJson;
   const id = content.id;
 
   const entry: RepositoryEntry = {
@@ -188,7 +188,7 @@ function readPackage(root: string, packageDir: string): PackageReadResult {
           ? `manifest.json validation failed: ${manifestRead.issues?.map((i) => i.message).join('; ')}`
           : `${manifestRead.message}, using content.json only`;
       warnings.push(msg);
-      return { id, dirName, entry, warnings, errors, info, content };
+      return { id, dirName, entry, warnings, errors, info, content: authoredContent };
     }
 
     const manifest = preserveAuthoredStartingLocation(manifestRead.parsed, manifestRead.data);
@@ -234,10 +234,10 @@ function readPackage(root: string, packageDir: string): PackageReadResult {
     if (forwarding.forwarded.length > 0) {
       info.push(`forwarding ${forwarding.forwarded.length} extension field(s): ${forwarding.forwarded.join(', ')}`);
     }
-    return { id, dirName, entry, warnings, errors, info, content, manifest };
+    return { id, dirName, entry, warnings, errors, info, content: authoredContent, manifest };
   }
 
-  return { id, dirName, entry, warnings, errors, info, content };
+  return { id, dirName, entry, warnings, errors, info, content: authoredContent };
 }
 
 /**
@@ -276,7 +276,7 @@ function inheritPathAuthors(repository: RepositoryJson): number {
 
 export interface IndexedPackage {
   dir: string;
-  content: ParsedContent;
+  content: ContentJson;
   manifest?: ParsedManifest;
 }
 
@@ -411,7 +411,7 @@ async function compilePackage(
 
   for (const locale of Object.keys(sidecars).sort()) {
     const fileName = contentFileName(locale);
-    const compiled = await compileLocale(pkg.content as never, manifest, sidecars, locale);
+    const compiled = await compileLocale(pkg.content, manifest, sidecars, locale);
     const annotation = compiled.content.translation;
     const counts = `${annotation?.staleBlockIds?.length ?? 0} stale, ${annotation?.fallbackBlockIds?.length ?? 0} fallback`;
     if (!compiled.available) {
@@ -476,7 +476,11 @@ function writeCompiledLocales(compiled: readonly CompiledPackageOutput[]): numbe
   let written = 0;
   for (const output of compiled) {
     for (const entry of fs.readdirSync(output.packageDir, { withFileTypes: true })) {
-      if ((entry.isFile() || entry.isSymbolicLink()) && parseContentFileUrl(entry.name)?.locale && !output.files.has(entry.name)) {
+      if (
+        (entry.isFile() || entry.isSymbolicLink()) &&
+        parseContentFileUrl(entry.name)?.locale &&
+        !output.files.has(entry.name)
+      ) {
         fs.rmSync(path.join(output.packageDir, entry.name));
       }
     }

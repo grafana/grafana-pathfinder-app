@@ -121,6 +121,22 @@ describe('golden translation fixture package: compile on build', () => {
     expect(fs.lstatSync(path.join(dir, 'content.fr.json'), { throwIfNoEntry: false })).toBeUndefined();
   });
 
+  it('keeps authored fields the content schema does not model in the compiled file', async () => {
+    const dir = path.join(work, 'translation-golden');
+    const contentPath = path.join(dir, 'content.json');
+    const content = JSON.parse(fs.readFileSync(contentPath, 'utf-8'));
+    content.futureTopLevel = { kept: true };
+    content.blocks[0].futureBlockField = 'kept';
+    fs.writeFileSync(contentPath, JSON.stringify(content, null, 2));
+
+    const outcome = await runBuildRepository({ root: work, output: path.join(work, 'repository.json'), exclude: [] });
+    expect(outcome.status).toBe('ok');
+
+    const compiled = JSON.parse(fs.readFileSync(path.join(dir, 'content.ja.json'), 'utf-8'));
+    expect(compiled.futureTopLevel).toEqual({ kept: true });
+    expect(compiled.blocks[0].futureBlockField).toBe('kept');
+  });
+
   it('reports an unreadable sidecar as an error naming the package and locale, and writes nothing', async () => {
     const dir = path.join(work, 'translation-golden');
     fs.writeFileSync(path.join(dir, 'i18n', 'ja.json'), '{ not json');
