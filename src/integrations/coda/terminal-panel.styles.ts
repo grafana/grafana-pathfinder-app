@@ -15,7 +15,9 @@ export const getTerminalPanelStyles = (theme: GrafanaTheme2) => ({
     display: 'flex',
     flexDirection: 'column',
     borderTop: `1px solid ${theme.colors.border.medium}`,
-    backgroundColor: theme.colors.background.primary,
+    // One surface, as in the Coda workspace: the bars are told apart by their
+    // borders, not by grey fills.
+    backgroundColor: theme.colors.background.canvas,
     flexShrink: 0,
     overflow: 'hidden',
   }),
@@ -56,7 +58,7 @@ export const getTerminalPanelStyles = (theme: GrafanaTheme2) => ({
     flexWrap: 'wrap',
     gap: theme.spacing(0.5, 1),
     padding: theme.spacing(0.5, 1),
-    backgroundColor: theme.colors.background.secondary,
+    backgroundColor: theme.colors.background.canvas,
     borderBottom: `1px solid ${theme.colors.border.weak}`,
     flexShrink: 0,
     minHeight: 32,
@@ -84,7 +86,7 @@ export const getTerminalPanelStyles = (theme: GrafanaTheme2) => ({
     padding: theme.spacing(1),
     fontSize: theme.typography.bodySmall.fontSize,
     color: theme.colors.text.secondary,
-    backgroundColor: theme.colors.background.secondary,
+    backgroundColor: theme.colors.background.canvas,
     borderBottom: `1px solid ${theme.colors.border.weak}`,
   }),
 
@@ -166,9 +168,12 @@ export const getTerminalPanelStyles = (theme: GrafanaTheme2) => ({
     flex: 1,
     minWidth: 0,
     minHeight: 0,
-    padding: theme.spacing(0.5),
+    padding: theme.spacing(1),
+    // xterm's fit addon sizes the terminal from this element's computed height,
+    // which under border-box includes the padding and clips the last row.
+    boxSizing: 'content-box',
     overflow: 'hidden',
-    backgroundColor: '#1e1e1e',
+    backgroundColor: theme.colors.background.canvas,
     '& .xterm': {
       height: '100%',
     },
@@ -186,7 +191,7 @@ export const getTerminalPanelStyles = (theme: GrafanaTheme2) => ({
     flexWrap: 'wrap',
     gap: theme.spacing(0.5, 1),
     padding: theme.spacing(0.5, 1),
-    backgroundColor: theme.colors.background.secondary,
+    backgroundColor: theme.colors.background.canvas,
     cursor: 'pointer',
     minHeight: 32,
     '&:hover': {
