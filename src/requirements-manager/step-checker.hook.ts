@@ -1140,6 +1140,7 @@ export function useStepChecker(props: UseStepCheckerProps): UseStepCheckerReturn
     const isFragile = INTERACTIVE_CONFIG.requirements.heartbeat.onlyForFragile
       ? hasConditionToken(requirements, FixedRequirementType.NAVMENU_OPEN) ||
         hasConditionToken(requirements, FixedRequirementType.EXISTS_REFTARGET) ||
+        hasConditionPrefix(requirements, ParameterizedRequirementPrefix.EXISTS) ||
         hasConditionPrefix(requirements, ParameterizedRequirementPrefix.ON_PAGE)
       : reqTokens.length > 0;
 

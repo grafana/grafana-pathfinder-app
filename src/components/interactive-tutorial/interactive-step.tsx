@@ -1061,6 +1061,7 @@ export const InteractiveStep = forwardRef<
         data-openguide={openGuide}
         data-step-id={stepId || renderedStepId}
         data-testid={testIds.interactive.step(renderedStepId)}
+        data-test-skippable={Boolean(skippable) && !isNoopAction}
         data-test-step-state={deriveInteractiveStepState({
           isCompleted: isCompletedWithObjectives,
           isRunning: isShowRunning || isDoRunning,

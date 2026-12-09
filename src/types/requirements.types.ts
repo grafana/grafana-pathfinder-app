@@ -43,6 +43,8 @@ export enum ParameterizedRequirementPrefix {
   RENDERER = 'renderer:',
   /** Coda VM exec check — passes when the command exits 0 against the user's active challenge VM */
   CODA_EXIT_ZERO = 'coda-exit-zero:',
+  /** An element matching the given selector is on the page, independent of the block's own reftarget */
+  EXISTS = 'exists:',
 }
 
 // Helper type for parameterized requirements
@@ -62,6 +64,44 @@ export const isParameterizedRequirement = (req: string): req is ParameterizedReq
 
 export const isValidRequirement = (req: string): req is ValidRequirement => {
   return isFixedRequirement(req) || isParameterizedRequirement(req);
+};
+
+/** Separates the alternatives of one condition expression; any passing alternative passes the expression. */
+export const CONDITION_OR = '||';
+const CONDITION_NOT = '!';
+
+export interface ConditionAlternative {
+  negated: boolean;
+  requirement: string;
+}
+
+/**
+ * Splits one condition token into its alternatives. A plain requirement is a
+ * single, un-negated alternative, so every token goes through the same path.
+ */
+export function conditionAlternatives(token: string): ConditionAlternative[] {
+  return token
+    .split(CONDITION_OR)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) =>
+      part.startsWith(CONDITION_NOT)
+        ? { negated: true, requirement: part.slice(CONDITION_NOT.length).trim() }
+        : { negated: false, requirement: part }
+    );
+}
+
+/** True for a token that uses negation or alternatives, which only a conditional block's `conditions` accept. */
+export const isConditionExpression = (token: string): boolean =>
+  token.includes(CONDITION_OR) || token.trim().startsWith(CONDITION_NOT);
+
+export const isValidConditionExpression = (token: string): boolean => {
+  const alternatives = conditionAlternatives(token);
+  return (
+    alternatives.length > 0 &&
+    alternatives.length === token.split(CONDITION_OR).length &&
+    alternatives.every(({ requirement }) => isValidRequirement(requirement))
+  );
 };
 
 export const LIVE_PAGE_REQUIREMENTS = [
@@ -132,6 +172,7 @@ export const PARAMETERIZED_REQUIREMENT_EXAMPLES: ReadonlyArray<{ prefix: string;
   { prefix: 'var-', example: 'var-policyAccepted:true' },
   { prefix: 'renderer:', example: 'renderer:pathfinder' },
   { prefix: 'coda-exit-zero:', example: 'coda-exit-zero:test -f /etc/myapp.conf' },
+  { prefix: 'exists:', example: "exists:[data-testid='checks empty-state']" },
 ]);
 
 /**
@@ -176,6 +217,7 @@ export const REQUIREMENT_DESCRIPTIONS: Readonly<Record<string, string>> = Object
   'renderer:': 'Renderer context matches (e.g. renderer:pathfinder)',
   'coda-exit-zero:':
     "A command exits 0 against the user's active challenge VM (e.g. coda-exit-zero:curl -sf localhost:9090/-/healthy)",
+  'exists:': "An element matching the selector is on the page (e.g. exists:[data-testid='checks empty-state'])",
 });
 
 /** One requirement token as an authoring surface publishes it. */

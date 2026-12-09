@@ -1069,6 +1069,7 @@ describe('CHECK_HANDLERS routing parity', () => {
     ['coda-exit-zero:echo hi', 'coda-exit-zero:'],
     ['var-policyAccepted:true', 'var-'],
     ['renderer:pathfinder', 'renderer:'],
+    ["exists:[data-testid='empty']", 'exists:'],
   ];
 
   it.each(ROUTING)('routes %s to handler %s', (token, expectedId) => {
@@ -1096,6 +1097,59 @@ describe('condition array execution', () => {
     expect(grafanaApi.fetchDashboardsByName).toHaveBeenCalledWith('CPU, memory', { throwOnError: true });
     expect(result.error).toHaveLength(1);
     expect(result.pass).toBe(true);
+  });
+});
+
+describe('condition expressions', () => {
+  const onPage = (pathname: string) => (locationService.getLocation as jest.Mock).mockReturnValue({ pathname });
+  const check = (requirements: string[]) => checkRequirements({ requirements, maxRetries: 0 });
+
+  it('inverts a settled check with a leading !', async () => {
+    onPage('/dashboards');
+    expect(await check(['!on-page:/explore'])).toMatchObject({ pass: true, verdict: 'satisfied' });
+    expect(await check(['!on-page:/dashboards'])).toMatchObject({ pass: false, verdict: 'unsatisfied' });
+  });
+
+  it('passes when any alternative passes', async () => {
+    onPage('/dashboards');
+    expect(await check(['on-page:/explore || on-page:/dashboards'])).toMatchObject({
+      pass: true,
+      verdict: 'satisfied',
+    });
+    expect(await check(['on-page:/explore || !on-page:/dashboards'])).toMatchObject({
+      pass: false,
+      verdict: 'unsatisfied',
+    });
+  });
+
+  it('still requires every entry of the array', async () => {
+    onPage('/dashboards');
+    expect(await check(['on-page:/dashboards', '!on-page:/dashboards'])).toMatchObject({ pass: false });
+  });
+
+  it('does not invert a check that could not be answered', async () => {
+    jest.mocked(grafanaApi.fetchDashboardsByName).mockRejectedValueOnce(new Error('Offline'));
+    expect(await check(['!has-dashboard-named:Example'])).toMatchObject({ pass: false, verdict: 'unavailable' });
+  });
+
+  it('does not invert an unknown requirement into a pass or a fail', async () => {
+    expect(await checkPostconditions({ requirements: ['!has-dashbord-named:Example'], maxRetries: 0 })).toMatchObject({
+      pass: false,
+      verdict: 'invalid',
+    });
+  });
+
+  it('checks exists: against its own selector and offers no fix', async () => {
+    const { reftargetExistsCheck } = jest.requireMock('../lib/dom');
+    reftargetExistsCheck.mockResolvedValueOnce({ requirement: 'exists-reftarget', pass: false, canFix: true });
+    const result = await checkRequirements({
+      requirements: ["exists:[data-testid='empty']"],
+      refTarget: '#step-target',
+      maxRetries: 0,
+    });
+    expect(reftargetExistsCheck).toHaveBeenCalledWith("[data-testid='empty']", 'highlight');
+    expect(result).toMatchObject({ pass: false, verdict: 'unsatisfied' });
+    expect(result.error?.[0]).not.toHaveProperty('canFix');
   });
 });
 

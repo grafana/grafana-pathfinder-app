@@ -874,6 +874,59 @@ describe('executeStep - skip sync sequential-flow regression', () => {
   });
 });
 
+describe('executeStep - step withdrawn while requirements are checked', () => {
+  const unmet = {
+    requirements: {
+      requirementsMet: false,
+      status: 'unmet',
+      skippable: false,
+      hasFixButton: false,
+      isChecking: false,
+      hasSkipButton: false,
+      hasRetryButton: false,
+      explanationText: 'The target element must be visible and available on the page.',
+    },
+  };
+  const pageFor = (stepLocator: Locator) =>
+    ({
+      getByTestId: jest.fn().mockReturnValue(stepLocator),
+      waitForTimeout: jest.fn().mockResolvedValue(undefined),
+      on: jest.fn(),
+      off: jest.fn(),
+      url: jest.fn().mockReturnValue('http://localhost:3000/'),
+    }) as unknown as Page;
+
+  it('passes a mandatory step that a conditional removes during the requirements wait', async () => {
+    let attached = true;
+    (handleRequirementsWithFix as jest.Mock).mockImplementation(async () => {
+      attached = false;
+      return unmet;
+    });
+    const stepLocator = createLocator({ count: jest.fn(async () => (attached ? 1 : 0)) });
+
+    const result = await executeStep(
+      pageFor(stepLocator),
+      createTestableStep({ stepKind: 'plain', actionCount: 0 }),
+      {}
+    );
+
+    expect(result.status).toBe('passed');
+  });
+
+  it('still fails a mandatory step that stays on the page with unmet requirements', async () => {
+    (handleRequirementsWithFix as jest.Mock).mockResolvedValue(unmet);
+
+    const result = await executeStep(
+      pageFor(createLocator()),
+      createTestableStep({ stepKind: 'plain', actionCount: 0 }),
+      {}
+    );
+
+    expect(result.status).toBe('failed');
+    expect(result.error).toMatch(/Requirements not met/);
+  });
+});
+
 describe('executeStep - late completion/detachment precheck', () => {
   it('propagates a genuine query failure instead of treating it as pre-completion', async () => {
     const stepLocator = createLocator({ count: jest.fn().mockRejectedValue(new Error('Target closed')) });

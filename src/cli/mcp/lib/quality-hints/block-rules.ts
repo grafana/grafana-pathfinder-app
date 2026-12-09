@@ -1,4 +1,5 @@
 import type { JsonBlock } from '../../../../types/json-guide.types';
+import { conditionAlternatives } from '../../../../types/requirements.types';
 import { containsSelector } from '../../../utils/step-index/normalize-selector';
 import {
   actionUnits,
@@ -343,6 +344,27 @@ export const BLOCK_SUITES: BlockSuite[] = [
         check: (_block, ctx) => ctx.siblings[ctx.index + 1]?.type === 'section',
         steer:
           'Sections render as long vertical runs of steps, so two in a row read as one wall of steps with no visual break. Put a `markdown` block between them that recaps what the last section achieved and sets up the next. Sequential phases of one procedure are exactly where this bridge belongs; that is not a reason to keep them adjacent.',
+      },
+    ]
+  ),
+  suite(
+    'conditional',
+    ['conditional'],
+    [
+      {
+        code: 'CONDITIONAL_NO_REFTARGET',
+        check: (block) =>
+          !block.reftarget &&
+          (block.conditions ?? []).some((condition) =>
+            conditionAlternatives(condition).some(({ requirement }) => requirement === 'exists-reftarget')
+          ),
+        steer:
+          "An `exists-reftarget` condition checks the conditional's own `reftarget`, and this one has none, so the condition can never pass. Add the `reftarget` to test, or use `exists:<selector>` in the condition.",
+      },
+      {
+        code: 'CONDITIONAL_EMPTY_BRANCHES',
+        check: (block) => (block.whenTrue ?? []).length === 0 && (block.whenFalse ?? []).length === 0,
+        steer: 'Both branches are empty, so this conditional never shows anything. Fill a branch or remove the block.',
       },
     ]
   ),

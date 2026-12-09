@@ -1,0 +1,51 @@
+import { JsonConditionalBlockSchema, JsonInteractiveBlockSchema } from './json-guide.schema';
+import { conditionAlternatives, isConditionExpression, isValidConditionExpression } from './requirements.types';
+
+const conditional = (conditions: string[]) =>
+  JsonConditionalBlockSchema.safeParse({ type: 'conditional', conditions, whenTrue: [], whenFalse: [] });
+
+describe('condition expressions', () => {
+  it('splits a token into negated and plain alternatives', () => {
+    expect(conditionAlternatives("!exists:[data-testid='a'] || on-page:/x")).toEqual([
+      { negated: true, requirement: "exists:[data-testid='a']" },
+      { negated: false, requirement: 'on-page:/x' },
+    ]);
+    expect(conditionAlternatives('is-admin')).toEqual([{ negated: false, requirement: 'is-admin' }]);
+  });
+
+  it('recognizes only tokens that negate or offer alternatives', () => {
+    expect(isConditionExpression('!is-admin')).toBe(true);
+    expect(isConditionExpression('is-admin || is-editor')).toBe(true);
+    expect(isConditionExpression('has-dashboard-named:Up! time')).toBe(false);
+  });
+
+  it.each(['is-admin', '!is-admin', 'is-admin || !on-page:/x', "exists:[data-testid='a']"])('accepts %s', (token) => {
+    expect(isValidConditionExpression(token)).toBe(true);
+    expect(conditional([token]).success).toBe(true);
+  });
+
+  it.each(['!', 'is-admin ||', '|| is-admin', '!is-amdin', 'is-admin || nope'])('rejects %s', (token) => {
+    expect(isValidConditionExpression(token)).toBe(false);
+    expect(conditional([token]).success).toBe(false);
+  });
+
+  it('names the unknown requirement inside an expression', () => {
+    const result = conditional(['is-admin || is-amdin']);
+    expect(result.success).toBe(false);
+    expect(JSON.stringify(result.error?.issues)).toContain('is-amdin');
+  });
+
+  it('keeps step requirements to plain requirements', () => {
+    const step = (requirements: string[]) =>
+      JsonInteractiveBlockSchema.safeParse({
+        type: 'interactive',
+        action: 'button',
+        reftarget: 'Save',
+        content: 'Save',
+        requirements,
+      });
+    expect(step(["exists:[data-testid='a']"]).success).toBe(true);
+    expect(step(['!is-admin']).success).toBe(false);
+    expect(step(['is-admin || is-editor']).success).toBe(false);
+  });
+});
