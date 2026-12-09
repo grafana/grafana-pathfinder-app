@@ -32,7 +32,7 @@ export function isHelpButtonExperimentConfig(value: unknown): value is Experimen
   );
 }
 
-function createTabFlag(key: string, persist: boolean) {
+function createPersistentFlag(key: string, persist: boolean) {
   let value = false;
   return {
     get: () => {
@@ -40,7 +40,7 @@ function createTabFlag(key: string, persist: boolean) {
         return value;
       }
       try {
-        value = sessionStorage.getItem(key) === 'true';
+        value = localStorage.getItem(key) === 'true';
       } catch {
         // Blocked storage keeps the flag for this page load only.
       }
@@ -53,9 +53,9 @@ function createTabFlag(key: string, persist: boolean) {
       }
       try {
         if (next) {
-          sessionStorage.setItem(key, 'true');
+          localStorage.setItem(key, 'true');
         } else {
-          sessionStorage.removeItem(key);
+          localStorage.removeItem(key);
         }
       } catch {
         // Blocked storage keeps the flag for this page load only.
@@ -74,10 +74,10 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   const dismissalKey = `${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}${contextKey}`;
   const persist = !previewVariant;
   const minWidth = config.theme2.breakpoints.values.sm;
-  const attentionDismissed = createTabFlag(dismissalKey, persist);
-  const tooltipDismissed = createTabFlag(`${dismissalKey}:tooltip`, persist);
-  const enrolled = createTabFlag(`${dismissalKey}:enrolled`, persist);
-  const smallScreenReported = createTabFlag(`${dismissalKey}:small-screen`, persist);
+  const attentionDismissed = createPersistentFlag(dismissalKey, persist);
+  const tooltipDismissed = createPersistentFlag(`${dismissalKey}:tooltip`, persist);
+  const enrolled = createPersistentFlag(`${dismissalKey}:enrolled`, persist);
+  const smallScreenReported = createPersistentFlag(`${dismissalKey}:small-screen`, persist);
   if (attentionDismissed.get() && !enrolled.get()) {
     return () => {};
   }
