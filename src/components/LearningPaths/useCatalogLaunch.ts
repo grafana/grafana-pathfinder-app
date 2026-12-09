@@ -5,7 +5,6 @@ import { getPathsData, type CatalogProgress } from '../../learning-paths';
 import { resolvePackageNavLinks } from '../../docs-retrieval';
 import { AppPlatformPackageResolver } from '../../package-engine';
 import { beginGuideLoad, finishGuideLoad } from '../../lib/telemetry/guide-load';
-import { signPrivateGuide } from '../../lib/private-guide-client';
 import type { GuideLoadContext } from '../../types/guide-diagnostics.types';
 import { prepareGuideLaunch, type PreparedGuideLaunch } from '../docs-panel/utils/prepare-guide-launch';
 import { openGuideInSidebar } from '../docs-panel/utils/open-prepared-guide';
@@ -66,9 +65,6 @@ export function useCatalogLaunch(
       let url = item.url;
       let title = item.title;
       let packageInfo = item.packageInfo;
-      if (item.source === 'private-cdn') {
-        url = await signPrivateGuide(item.id);
-      }
       if (item.source === 'organization') {
         const result = await new AppPlatformPackageResolver().resolve(item.id, { loadContent: 'metadata-only' });
         if (!result.ok) {

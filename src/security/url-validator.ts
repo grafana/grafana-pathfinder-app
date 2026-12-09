@@ -12,6 +12,7 @@
 
 import { isDevModeEnabledGlobal } from '../utils/dev-mode';
 import { parseContentFileUrl } from '../lib/guide-content-file';
+import { privateGuideIdFromReference } from '../lib/private-guide-reference';
 import { ALLOWED_GRAFANA_DOCS_HOSTNAMES, ALLOWED_INTERACTIVE_LEARNING_HOSTNAMES } from '../constants';
 
 /**
@@ -111,6 +112,10 @@ function isPrivateGuideContentUrl(urlString: string): boolean {
  */
 export function isAllowedContentUrl(urlString: string): boolean {
   if (isPrivateGuideContentUrl(urlString)) {
+    return true;
+  }
+
+  if (privateGuideIdFromReference(urlString) !== undefined) {
     return true;
   }
 

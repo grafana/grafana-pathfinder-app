@@ -3,13 +3,11 @@ import { useCatalogLaunch } from './useCatalogLaunch';
 import { prepareGuideLaunch } from '../docs-panel/utils/prepare-guide-launch';
 import { openGuideInSidebar } from '../docs-panel/utils/open-prepared-guide';
 import { finishGuideLoad } from '../../lib/telemetry/guide-load';
-import { signPrivateGuide } from '../../lib/private-guide-client';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
 import type { CatalogPackage } from '../../types/package-catalog.types';
 
 jest.mock('../docs-panel/utils/prepare-guide-launch', () => ({ prepareGuideLaunch: jest.fn() }));
 jest.mock('../docs-panel/utils/open-prepared-guide', () => ({ openGuideInSidebar: jest.fn() }));
-jest.mock('../../lib/private-guide-client', () => ({ signPrivateGuide: jest.fn() }));
 jest.mock('../../lib/telemetry/guide-load', () => ({
   beginGuideLoad: jest.fn(() => ({ id: 'load' })),
   finishGuideLoad: jest.fn(),
@@ -57,7 +55,7 @@ beforeEach(() => {
   prepareMock.mockResolvedValue({ ok: true, launch });
 });
 
-it('signs a private CDN guide only when launched and does not report the bearer URL', async () => {
+it('launches a private guide by opaque reference without reporting a bearer URL', async () => {
   const privateEntry: CatalogPackage = {
     key: 'private-cdn:guide',
     id: 'guide',
@@ -66,33 +64,28 @@ it('signs a private CDN guide only when launched and does not report the bearer 
     source: 'private-cdn',
     url: 'private-cdn:guide',
   };
-  jest
-    .mocked(signPrivateGuide)
-    .mockResolvedValue('http://localhost:8765/docs/private/guide/content.json?e=123&s=secret');
+  const privateLaunch = { ...launch, url: privateEntry.url };
+  prepareMock.mockResolvedValue({ ok: true, launch: privateLaunch });
   const { result } = renderHook(() => useCatalogLaunch([privateEntry], 'org:1', progress));
-  expect(signPrivateGuide).not.toHaveBeenCalled();
   await act(async () => {
     await result.current.launch(privateEntry);
   });
-  expect(signPrivateGuide).toHaveBeenCalledWith('guide');
-  expect(prepareMock).toHaveBeenCalledWith(
-    'http://localhost:8765/docs/private/guide/content.json?e=123&s=secret',
-    expect.objectContaining({ title: 'Private guide' })
-  );
+  expect(prepareMock).toHaveBeenCalledWith(privateEntry.url, expect.objectContaining({ title: 'Private guide' }));
+  expect(openGuideInSidebar).toHaveBeenCalledWith(privateLaunch);
   expect(reportAppInteraction).toHaveBeenCalledWith(
     UserInteraction.OpenResourceClick,
     expect.not.objectContaining({ content_url: expect.anything() })
   );
 });
 
-it('does not open a private guide if signing is denied', async () => {
+it('does not open a private guide if signing is denied during preparation', async () => {
   const privateEntry: CatalogPackage = { ...entry, source: 'private-cdn', url: 'private-cdn:guide' };
-  jest.mocked(signPrivateGuide).mockRejectedValue(new Error('denied'));
+  prepareMock.mockRejectedValue(new Error('denied'));
   const { result } = renderHook(() => useCatalogLaunch([privateEntry], 'org:1', progress));
   await act(async () => {
     await result.current.launch(privateEntry);
   });
-  expect(prepareMock).not.toHaveBeenCalled();
+  expect(prepareMock).toHaveBeenCalledWith(privateEntry.url, expect.anything());
   expect(openGuideInSidebar).not.toHaveBeenCalled();
   expect(result.current.launchError?.message).toContain('Could not open this guide');
 });

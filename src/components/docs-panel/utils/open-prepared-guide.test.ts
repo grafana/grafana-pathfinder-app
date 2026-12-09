@@ -1,3 +1,4 @@
+import { locationService } from '@grafana/runtime';
 import { reportAppInteraction, UserInteraction } from '../../../lib/analytics';
 import { openGuideInSidebar, openPreparedGuide } from './open-prepared-guide';
 import { panelModeManager } from '../../../global-state/panel-mode';
@@ -107,17 +108,18 @@ it('reports the sidebar override and public attribution with Grafana UI requirem
   });
 });
 
-it.each(['backend-guide:secret', 'https://grafana.example/apis/guides/interactiveguides/secret'])(
-  'omits private launch attribution for %s',
-  (url) => {
-    openGuideInSidebar({ ...launch, url, title: 'Private title' });
-    expect(reportAppInteraction).toHaveBeenCalledWith(UserInteraction.GuideLaunchSurfaceChosen, {
-      surface: 'sidebar',
-      source: 'package_browser',
-      requires_grafana_ui: false,
-    });
-  }
-);
+it.each([
+  'backend-guide:secret',
+  'private-cdn:guide-a',
+  'https://grafana.example/apis/guides/interactiveguides/secret',
+])('omits private launch attribution for %s', (url) => {
+  openGuideInSidebar({ ...launch, url, title: 'Private title' });
+  expect(reportAppInteraction).toHaveBeenCalledWith(UserInteraction.GuideLaunchSurfaceChosen, {
+    surface: 'sidebar',
+    source: 'package_browser',
+    requires_grafana_ui: false,
+  });
+});
 
 it('omits arbitrary and local authoring URLs even with a public-looking repository stamp', () => {
   openGuideInSidebar({
@@ -158,6 +160,13 @@ it.each(['home_page', 'package_browser'] as const)('attributes a new sidebar ope
   );
 });
 
+it('puts only the opaque guide reference in fullscreen browser history', () => {
+  openPreparedGuide({ ...launch, url: 'private-cdn:guide-a' });
+  const route = jest.mocked(locationService.push).mock.calls[0]?.[0];
+  expect(new URL(route!, 'http://localhost').searchParams.get('doc')).toBe('private-cdn:guide-a');
+  expect(route).not.toContain('/internal/packages/');
+});
+
 describe.each(['sidebar', 'floating', 'fullscreen'] as const)('automatic %s launch analytics', (surface) => {
   const open = (overrides: Partial<PreparedGuideLaunch> = {}) => {
     jest.mocked(panelModeManager.getMode).mockReturnValue(surface);
@@ -175,7 +184,7 @@ describe.each(['sidebar', 'floating', 'fullscreen'] as const)('automatic %s laun
     expect(panelModeManager.setModeTransient).toHaveBeenCalledWith(surface);
   });
 
-  it.each(['backend-guide:secret', 'https://custom.example/private-name?secret=token'])(
+  it.each(['backend-guide:secret', 'private-cdn:guide-a', 'https://custom.example/private-name?secret=token'])(
     'omits private attribution for %s',
     (url) => {
       open({ url, title: 'Private title', source: 'home_page' });

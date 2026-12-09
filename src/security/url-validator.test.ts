@@ -201,6 +201,22 @@ describe('Localhost URL validators', () => {
       expect(isAllowedContentUrl('https://interactive-learning.grafana-dev.net/tutorial/')).toBe(true);
     });
 
+    it('accepts only bounded private guide references for tab restoration', () => {
+      expect(isAllowedContentUrl('private-cdn:guide-a')).toBe(true);
+      for (const invalid of [
+        'private-cdn:',
+        'private-cdn:../guide-a',
+        'private-cdn:guide-a?e=1',
+        'private-cdn:guide-a#fragment',
+        'private-cdn://guide-a',
+        'private-cdn:guide%2Da',
+        'PRIVATE-CDN:guide-a',
+        'private-cdn:' + 'a'.repeat(129),
+      ]) {
+        expect(isAllowedContentUrl(invalid)).toBe(false);
+      }
+    });
+
     it('allows only signed guide content on the private dev CDN', () => {
       const signed = `https://interactive-learning-private.grafana-dev.net/internal/packages/guide-a/content.json?e=2000000055&k=key1&s=${'a'.repeat(64)}`;
       expect(isAllowedContentUrl(signed)).toBe(true);

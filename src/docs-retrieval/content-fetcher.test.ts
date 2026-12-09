@@ -2,6 +2,9 @@
  * Tests for content fetcher security validation and JSON-first fetching
  */
 import { fetchContent, simpleMarkdownToHtml } from './content-fetcher';
+import { signPrivateGuide } from '../lib/private-guide-client';
+
+jest.mock('../lib/private-guide-client', () => ({ signPrivateGuide: jest.fn() }));
 
 const mockRecordContentFetch = jest.fn();
 const mockRecordContentFetchFallback = jest.fn();
@@ -19,6 +22,61 @@ if (!AbortSignal.timeout) {
     return controller.signal;
   });
 }
+
+describe('private guide content', () => {
+  const reference = 'private-cdn:guide-a';
+  const signed = `https://interactive-learning-private.grafana-dev.net/internal/packages/guide-a/content.json?e=2000000055&k=key1&s=${'a'.repeat(64)}`;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    global.fetch = jest.fn();
+  });
+
+  it('signs each fetch and keeps the bearer URL out of the returned content', async () => {
+    jest.mocked(signPrivateGuide).mockResolvedValue(signed);
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      status: 200,
+      url: signed,
+      headers: new Headers({ 'Content-Type': 'application/json' }),
+      text: async () =>
+        JSON.stringify({ id: 'guide-a', title: 'Guide A', blocks: [{ type: 'markdown', content: 'Hello' }] }),
+    });
+    const first = await fetchContent(reference);
+    const restored = await fetchContent(reference);
+    expect(first.content?.url).toBe(reference);
+    expect(restored.content?.url).toBe(reference);
+    expect(first.content?.isNativeJson).toBe(true);
+    expect(JSON.stringify(first.content)).not.toContain(signed);
+    expect(signPrivateGuide).toHaveBeenCalledTimes(2);
+    expect(signPrivateGuide).toHaveBeenCalledWith('guide-a');
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not return a signed URL when the CDN denies a request', async () => {
+    jest.mocked(signPrivateGuide).mockResolvedValue(signed);
+    (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 403, statusText: 'Forbidden', url: signed });
+    const result = await fetchContent(reference);
+    expect(result.content).toBeNull();
+    expect(result.error).toBe('Private guide unavailable');
+    expect(JSON.stringify(result)).not.toContain(signed);
+  });
+
+  it('does not sign a malformed private reference', async () => {
+    const result = await fetchContent('private-cdn://guide-a');
+    expect(result.content).toBeNull();
+    expect(signPrivateGuide).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('does not fetch if the backend denies a new signature', async () => {
+    jest.mocked(signPrivateGuide).mockRejectedValue(new Error('denied'));
+    const result = await fetchContent(reference);
+    expect(result.content).toBeNull();
+    expect(result.error).toBe('Failed to load guide content.');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
 
 // JSON-first content fetching — tripwire for the content.json → unstyled.html
 // fallback ladder. These pin the candidate ORDER and the null-signal fallthrough
