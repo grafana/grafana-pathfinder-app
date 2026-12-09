@@ -15,6 +15,7 @@
 ### Fixed
 
 - **Learn button dismissal**: Dismissing the Learn button now persists across browser sessions, scoped to each user and stack. (#2696)
+- **Calmer Learn button and hint**: The Learn button and its hint use a subtle Grafana-orange fill and border with no sparkles or pulsing glow. (#2698)
 - **Signed-out Cloud sessions**: Signed-out visitors on Grafana Cloud no longer probe the SDK backend and retry every five seconds. (#2679)
 - **Import guide from the keyboard**: Enter and Space open the file picker from the Import guide drop zone. (#2671)
 - **Padded grafana selectors**: A padded bare `grafana:` selector now raises the unverified selector hint instead of passing verification. (#2674)
