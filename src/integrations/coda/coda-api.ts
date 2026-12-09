@@ -164,6 +164,15 @@ export function createSession(vmOpts?: TerminalVMOptions) {
   return client.createSession(vmOpts);
 }
 
+/**
+ * How far a sandbox's scenario has got. The sandbox writes its progress to a
+ * file; the client reads it through the file route and accepts only values
+ * from closed sets, so none of the file's text reaches the page.
+ */
+export function scenarioStatus(vmId: string) {
+  return client.scenarioStatus(vmId);
+}
+
 export function listVMs(): Promise<VM[]> {
   return client.listVMs();
 }
