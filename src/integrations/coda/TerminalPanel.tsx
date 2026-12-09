@@ -10,7 +10,7 @@ import { SandboxLifetime } from './SandboxLifetime';
  */
 
 import React, { useEffect, useRef, useCallback, useState } from 'react';
-import { useStyles2, Spinner, Icon, IconButton, Button, Input, Dropdown, Menu } from '@grafana/ui';
+import { useStyles2, useTheme2, Spinner, Icon, IconButton, Button, Input, Dropdown, Menu } from '@grafana/ui';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -22,6 +22,7 @@ import '@xterm/xterm/css/xterm.css';
 import { useTerminalLive, ConnectionStatus } from './useTerminalLive.hook';
 import { useTerminalContext } from './TerminalContext';
 import { getTerminalPanelStyles } from './terminal-panel.styles';
+import { TERMINAL_FONT_FAMILY, xtermTheme } from './xterm-theme';
 import { testIds } from '../../constants/testIds';
 import {
   setTerminalOpen,
@@ -50,8 +51,19 @@ interface TerminalPanelProps {
 
 export function TerminalPanel({ onClose }: TerminalPanelProps) {
   const styles = useStyles2(getTerminalPanelStyles);
-  const terminalRef = useRef<HTMLDivElement>(null);
   const terminalInstanceRef = useRef<Terminal | null>(null);
+  const theme = useTheme2();
+  // The terminal is created once, so it reads the theme through a ref and the
+  // effect below reassigns it when Grafana switches between light and dark.
+  const themeRef = useRef(theme);
+  useEffect(() => {
+    themeRef.current = theme;
+    const terminal = terminalInstanceRef.current;
+    if (terminal) {
+      terminal.options.theme = xtermTheme(theme);
+    }
+  }, [theme]);
+  const terminalRef = useRef<HTMLDivElement>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
   const serializeAddonRef = useRef<SerializeAddon | null>(null);
   const searchAddonRef = useRef<SearchAddon | null>(null);
@@ -176,31 +188,9 @@ export function TerminalPanel({ onClose }: TerminalPanelProps) {
     const terminal = new Terminal({
       cursorBlink: true,
       fontSize: 13,
-      fontFamily: 'JetBrains Mono, Menlo, Monaco, Consolas, monospace',
+      fontFamily: TERMINAL_FONT_FAMILY,
       allowProposedApi: true,
-      theme: {
-        background: '#1e1e1e',
-        foreground: '#d4d4d4',
-        cursor: '#d4d4d4',
-        cursorAccent: '#1e1e1e',
-        selectionBackground: '#264f78',
-        black: '#1e1e1e',
-        red: '#f44747',
-        green: '#6a9955',
-        yellow: '#dcdcaa',
-        blue: '#569cd6',
-        magenta: '#c586c0',
-        cyan: '#4ec9b0',
-        white: '#d4d4d4',
-        brightBlack: '#808080',
-        brightRed: '#f44747',
-        brightGreen: '#6a9955',
-        brightYellow: '#dcdcaa',
-        brightBlue: '#569cd6',
-        brightMagenta: '#c586c0',
-        brightCyan: '#4ec9b0',
-        brightWhite: '#ffffff',
-      },
+      theme: xtermTheme(themeRef.current),
     });
 
     // Core addons
@@ -219,7 +209,7 @@ export function TerminalPanel({ onClose }: TerminalPanelProps) {
     // replies to OSC 10/11/12 through `onData`, and `onData` is piped straight
     // to the PTY, so over a relay the reply lands after the asking program has
     // exited and restored termios ECHO — and the shell echoes it as text. That
-    // is where `11;rgb:1e1e/1e1e/1e1e` came from: our own `theme.background`
+    // is where an `11;rgb:…` line came from: our own `theme.background`
     // read back to us. Returning true pre-empts xterm's built-in handler,
     // because OscParser dispatches last-registered-first and breaks on true.
     for (const code of [10, 11, 12]) {
