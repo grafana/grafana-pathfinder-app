@@ -20,7 +20,7 @@ describe('local cloud catalog from a working checkout', () => {
   let originalFetch: typeof fetch | undefined;
   let fetchSpy: jest.Mock;
 
-  beforeEach(async () => {
+  beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'pathfinder-cloud-catalog-'));
     catalogPath = join(root, 'repository.json');
     rootDir = join(root, 'renamed-directory');
@@ -51,13 +51,13 @@ describe('local cloud catalog from a working checkout', () => {
     stdout = jest.spyOn(console, 'log').mockImplementation(() => undefined);
     stderr = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     originalFetch = global.fetch;
-    fetchSpy = jest.fn(async () => {
+    fetchSpy = jest.fn(() => {
       throw new Error('Remote content requested');
     });
     Object.defineProperty(global, 'fetch', { configurable: true, value: fetchSpy });
   });
 
-  afterEach(async () => {
+  afterEach(() => {
     stdout.mockRestore();
     stderr.mockRestore();
     if (originalFetch) {
