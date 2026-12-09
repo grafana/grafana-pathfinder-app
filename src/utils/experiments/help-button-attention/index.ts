@@ -1,5 +1,5 @@
 import { type ExperimentConfig } from '@grafana-experiments/sdk';
-import { config, reportExperimentView } from '@grafana/runtime';
+import { config, locationService, reportExperimentView } from '@grafana/runtime';
 import { loadTranslatedModule } from '../../../lib/plugin-translations';
 
 import {
@@ -79,7 +79,10 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   }
   let t: typeof import('@grafana/i18n').t;
   const contextKey = `${config.namespace}:${config.bootData.user.id}`;
-  const dismissalKey = `${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}${previewVariant ? 'preview:' : ''}${contextKey}`;
+  const storageScope = `${previewVariant ? 'preview:' : ''}${contextKey}`;
+  const dismissalKey = `${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}${storageScope}`;
+  // Only the dismissal is shared with the legacy experiment: its enrollment must not relax this one's preconditions.
+  const stateKey = `${StorageKeys.HELP_BUTTON_COHORT_STATE_PREFIX}${storageScope}`;
   const identityKey = getOnboardingIntentContextKey();
   const email = config.bootData.user.email;
   const listeners = new Set<() => void>();
@@ -93,9 +96,9 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   const persist = true;
   const minWidth = config.theme2.breakpoints.values.sm;
   const attentionDismissed = createPersistentFlag(dismissalKey, persist);
-  const tooltipDismissed = createPersistentFlag(`${dismissalKey}:tooltip`, persist);
-  const enrolled = createPersistentFlag(`${dismissalKey}:enrolled`, persist);
-  const smallScreenReported = createPersistentFlag(`${dismissalKey}:small-screen`, persist);
+  const tooltipDismissed = createPersistentFlag(`${stateKey}:tooltip`, persist);
+  const enrolled = createPersistentFlag(`${stateKey}:enrolled`, persist);
+  const smallScreenReported = createPersistentFlag(`${stateKey}:small-screen`, persist);
   if (!previewVariant && attentionDismissed.get() && !enrolled.get()) {
     return () => {};
   }
@@ -177,6 +180,21 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
     listeners.forEach((listener) => listener());
   };
   document.addEventListener('visibilitychange', refreshEligibility);
+  // A failed lookup leaves membership unknown; the reader rate-limits and ignores calls once it has an answer.
+  const retryMembership = () => {
+    if (document.visibilityState === 'visible') {
+      membership?.refresh();
+    }
+  };
+  let unlistenLocation = () => {};
+  if (membership) {
+    try {
+      unlistenLocation = locationService.getHistory().listen(retryMembership);
+    } catch {
+      window.addEventListener('popstate', retryMembership);
+      unlistenLocation = () => window.removeEventListener('popstate', retryMembership);
+    }
+  }
   const observe = () =>
     observeHelpButton({
       experiment,
@@ -308,6 +326,7 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
     cancelPreviewReset();
     removePreview?.();
     document.removeEventListener('visibilitychange', refreshEligibility);
+    unlistenLocation();
     membership?.dispose();
     listeners.clear();
     stop();

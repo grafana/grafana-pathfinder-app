@@ -71,8 +71,17 @@ jest.mock('../../../global-state/sidebar', () => ({
     getIsSidebarMounted: jest.fn(() => false),
   },
 }));
+const mockLocationListeners = new Set<() => void>();
 jest.mock('@grafana/runtime', () => ({
   config: { namespace: 'stacks-123', bootData: { user: { id: 42, isSignedIn: true } }, analytics: { enabled: true } },
+  locationService: {
+    getHistory: () => ({
+      listen: (listener: () => void) => {
+        mockLocationListeners.add(listener);
+        return () => mockLocationListeners.delete(listener);
+      },
+    }),
+  },
   reportExperimentView: jest.fn(),
 }));
 
@@ -110,6 +119,7 @@ beforeEach(() => {
   localStorage.clear();
   mockSurfaceOpen = false;
   mockSurfaceListeners.clear();
+  mockLocationListeners.clear();
   mockCohorts = new Set(['learn-test']);
   mockMembershipChanged = () => {};
   config.bootData.user.email = 'member@example.com';
@@ -444,8 +454,7 @@ it('waits for confirmed membership before showing the button or recording exposu
 it.each(['control', 'treatment'])(
   'does not enroll nonmembers in %s even with persisted enrollment',
   async (variant) => {
-    const key = `${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42`;
-    localStorage.setItem(`${key}:enrolled`, 'true');
+    localStorage.setItem(`${StorageKeys.HELP_BUTTON_COHORT_STATE_PREFIX}stacks-123:42:enrolled`, 'true');
     mockCohorts = new Set(['another-cohort']);
     await flag({ variant });
     stop = await startHelpButtonExperiment();
@@ -455,6 +464,56 @@ it.each(['control', 'treatment'])(
     expect(reportAppInteraction).not.toHaveBeenCalled();
   }
 );
+
+it('retries an unresolved membership lookup on navigation and stops listening afterwards', async () => {
+  mockCohorts.clear();
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(mockMembershipRefresh).toHaveBeenCalledTimes(1);
+  expect(learn()).toBeNull();
+  [...mockLocationListeners].forEach((listener) => listener());
+  expect(mockMembershipRefresh).toHaveBeenCalledTimes(2);
+  mockCohorts.add('learn-test');
+  mockMembershipChanged();
+  await settle();
+  expect(learn()).not.toBeNull();
+  expect(reportExperimentView).toHaveBeenCalledTimes(1);
+  stop();
+  stop = undefined;
+  expect(mockLocationListeners.size).toBe(0);
+});
+
+it('does not let legacy enrollment expose a member while the panel is open', async () => {
+  localStorage.setItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42:enrolled`, 'true');
+  mockSurfaceOpen = true;
+  button.setAttribute('aria-expanded', 'true');
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()).toBeNull();
+  expect(reportExperimentView).not.toHaveBeenCalled();
+});
+
+it('keeps a member with a legacy dismissal out of the experiment despite legacy enrollment', async () => {
+  const legacy = `${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42`;
+  localStorage.setItem(legacy, 'true');
+  localStorage.setItem(`${legacy}:enrolled`, 'true');
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()).toBeNull();
+  expect(reportExperimentView).not.toHaveBeenCalled();
+  expect(mockMembershipRefresh).not.toHaveBeenCalled();
+});
+
+it('shows the hint to a member whose legacy hint was dismissed or expired', async () => {
+  localStorage.setItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42:tooltip`, 'true');
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(document.querySelector('[data-testid="help-button-learning-hint"]')).not.toBeNull();
+});
 
 it('removes the button when membership becomes invalid', async () => {
   await flag({ variant: 'treatment' });
@@ -517,9 +576,7 @@ it('preserves preview enrollment across reload with the sidebar restored without
   await settle();
   expect(learn()).not.toBeNull();
   expect(learn()?.dataset.attention).toBe('false');
-  expect(
-    localStorage.getItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42:enrolled`)
-  ).toBeNull();
+  expect(localStorage.getItem(`${StorageKeys.HELP_BUTTON_COHORT_STATE_PREFIX}stacks-123:42:enrolled`)).toBeNull();
   expect(reportExperimentView).not.toHaveBeenCalled();
   expect(mockPushEvent).not.toHaveBeenCalled();
 });

@@ -47,7 +47,11 @@ Before each fresh run, clear only this experiment's persistent attention and SDK
 
 ```js
 Object.keys(localStorage)
-  .filter((key) => key.startsWith('pathfinder-help-button-nudge-v1:dismissed:'))
+  .filter(
+    (key) =>
+      key.startsWith('pathfinder-help-button-nudge-v1:dismissed:') ||
+      key.startsWith('pathfinder-cohort-help-button-nudge-v1:state:')
+  )
   .forEach((key) => localStorage.removeItem(key));
 Object.keys(sessionStorage)
   .filter((key) => key.startsWith('grafana-experiments:v2:') && key.includes('pathfinder-cohort-help-button-nudge-v1'))
