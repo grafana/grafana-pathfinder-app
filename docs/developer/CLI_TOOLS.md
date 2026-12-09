@@ -294,12 +294,12 @@ node dist/cli/cli/index.js build-repository <root> [options]
 
 ### Translated guides
 
-For each package with `i18n/<locale>.json` sidecars, the build compiles every locale and writes `content.<locale>.json` next to `content.json` for each **available** locale (docs/design/I18N.md §6.7, §7.2). Each compiled file is validated like a canonical `content.json`; one that fails is not written, its locale is not listed, and the build errors with the package and locale. An unreadable sidecar is also a build error.
+For each package with `i18n/<locale>.json` sidecars, the build compiles every locale and writes `content.<locale>.json` next to `content.json` for each **available** locale (docs/design/I18N.md §6.7, §7.2). Each compiled file is validated like a canonical `content.json`; one that fails is not written, its locale is not listed, and the build errors with the package and locale. An unreadable sidecar is also a build error, and so is a sidecar whose file name is not a canonical locale tag (`i18n/ja-jp.json` must be renamed `i18n/ja-JP.json`).
 
-- The package's `repository.json` entry gets `translations`: the sorted locales that were written. The key is absent when nothing compiled, and the manifest's advisory `translations` is never copied. A manifest locale that is not available is reported as info.
+- The package's `repository.json` entry gets `translations`: the sorted locales that were written. The key is absent when nothing compiled, and the manifest's advisory `translations` is never copied. A manifest locale that is not available is reported as info, including for packages with no sidecars.
 - The build prints one line per locale: available or not, with stale and fallback block counts. Stale guide titles and manifest entries are reported by `validate`.
 - Files are written only after the error gate. Re-running overwrites with identical bytes and removes `content.<locale>.json` for locales that are no longer available, for packages that have sidecars.
-- Packages without sidecars produce exactly what they did before, and no files are written.
+- Packages without sidecars produce the same `repository.json` entry as before, and no files are written.
 - Compiled files are build artifacts. Never commit them.
 
 ### Examples

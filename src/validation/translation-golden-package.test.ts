@@ -109,6 +109,17 @@ describe('golden translation fixture package: compile on build', () => {
     expect(fs.existsSync(out)).toBe(false);
   });
 
+  it('reports a sidecar whose file name is not a canonical locale tag as an error, and compiles only canonical tags', async () => {
+    const i18n = path.join(work, 'translation-golden', 'i18n');
+    fs.renameSync(path.join(i18n, 'ja-JP.json'), path.join(i18n, 'ja-jp.json'));
+    const { errors, repository, compiled } = await buildRepository(work);
+    expect(errors).toEqual([
+      'translation-golden: locale ja-jp: cannot compile, rename i18n/ja-jp.json to i18n/ja-JP.json',
+    ]);
+    expect(repository['translation-golden']?.translations).toEqual(['ja']);
+    expect(compiled.flatMap((output) => [...output.files.keys()])).toEqual(['content.ja.json']);
+  });
+
   it('reports advisory manifest locales that are not available as info, not errors', async () => {
     const manifestPath = path.join(work, 'translation-golden', 'manifest.json');
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));

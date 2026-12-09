@@ -505,7 +505,7 @@ describe('buildRepository', () => {
     expect(info).toEqual([]);
   });
 
-  it('should not copy the advisory manifest translations list into the entry', async () => {
+  it('should not copy the advisory manifest translations list into the entry, and report it as info', async () => {
     writeJson(path.join(tmpDir, 'guide-with-translations', 'content.json'), {
       id: 'guide-with-translations',
       title: 'Guide with translations',
@@ -521,7 +521,9 @@ describe('buildRepository', () => {
     expect(errors).toHaveLength(0);
     expect(repository['guide-with-translations']).not.toHaveProperty('translations');
     expect(compiled).toEqual([]);
-    expect(info).toEqual([]);
+    expect(info).toEqual([
+      'guide-with-translations: manifest translations lists "ja", which is not available; the build is authoritative',
+    ]);
   });
 
   it('should carry a well-formed stats stamp onto the entry as a named field', async () => {

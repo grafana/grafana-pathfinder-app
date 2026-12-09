@@ -21,7 +21,7 @@ import {
   RepositoryEntrySchema,
   RepositoryJsonSchema,
 } from '../../types/package.schema';
-import { contentFileName, parseContentFileUrl } from '../../lib/guide-content-file';
+import { canonicalLocaleTag, contentFileName, parseContentFileUrl } from '../../lib/guide-content-file';
 import { compileLocale, type SidecarSet } from '../../lib/guide-translation/compile-locale';
 import { readJsonFile } from '../../validation/package-io';
 import { validateGuide } from '../../validation/validate-guide';
@@ -135,6 +135,9 @@ export function discoverPackages(root: string, excludePaths: string[] = []): str
   return packages.sort();
 }
 
+type ParsedContent = z.output<typeof ContentJsonSchema>;
+type ParsedManifest = z.output<typeof ManifestJsonObjectSchema>;
+
 interface PackageReadResult {
   id: string | null;
   dirName: string;
@@ -142,6 +145,8 @@ interface PackageReadResult {
   warnings: string[];
   errors: string[];
   info: string[];
+  content?: ParsedContent;
+  manifest?: ParsedManifest;
 }
 
 function readPackage(root: string, packageDir: string): PackageReadResult {
@@ -182,7 +187,7 @@ function readPackage(root: string, packageDir: string): PackageReadResult {
           ? `manifest.json validation failed: ${manifestRead.issues?.map((i) => i.message).join('; ')}`
           : `${manifestRead.message}, using content.json only`;
       warnings.push(msg);
-      return { id, dirName, entry, warnings, errors, info };
+      return { id, dirName, entry, warnings, errors, info, content };
     }
 
     const manifest = preserveAuthoredStartingLocation(manifestRead.parsed, manifestRead.data);
@@ -228,9 +233,10 @@ function readPackage(root: string, packageDir: string): PackageReadResult {
     if (forwarding.forwarded.length > 0) {
       info.push(`forwarding ${forwarding.forwarded.length} extension field(s): ${forwarding.forwarded.join(', ')}`);
     }
+    return { id, dirName, entry, warnings, errors, info, content, manifest };
   }
 
-  return { id, dirName, entry, warnings, errors, info };
+  return { id, dirName, entry, warnings, errors, info, content };
 }
 
 /**
@@ -267,6 +273,12 @@ function inheritPathAuthors(repository: RepositoryJson): number {
   return inherited;
 }
 
+export interface IndexedPackage {
+  dir: string;
+  content: ParsedContent;
+  manifest?: ParsedManifest;
+}
+
 export interface RepositoryIndex {
   repository: RepositoryJson;
   warnings: string[];
@@ -274,8 +286,8 @@ export interface RepositoryIndex {
   info: string[];
   duplicateIds: readonly string[];
   errorsByReference: ReadonlyMap<string, readonly string[]>;
-  /** Directories of the packages that made it into `repository`, by package ID. */
-  packageDirs: ReadonlyMap<string, string>;
+  /** The packages that made it into `repository`, by package ID. */
+  packages: ReadonlyMap<string, IndexedPackage>;
 }
 
 /**
@@ -283,7 +295,7 @@ export interface RepositoryIndex {
  * on entries. For loaders that must not write; `buildRepository` is the build.
  */
 export function indexRepository(root: string, options?: { exclude?: string[] }): RepositoryIndex {
-  const packageDirs = new Map<string, string>();
+  const packages = new Map<string, IndexedPackage>();
   const warnings: string[] = [];
   const errors: string[] = [];
   const info: string[] = [];
@@ -297,7 +309,7 @@ export function indexRepository(root: string, options?: { exclude?: string[] }):
 
   if (discovered.length === 0) {
     warnings.push(`No package directories with manifest.json found under ${root}`);
-    return { repository, warnings, errors, info, duplicateIds: [], errorsByReference, packageDirs };
+    return { repository, warnings, errors, info, duplicateIds: [], errorsByReference, packages };
   }
 
   for (const packageDir of discovered) {
@@ -330,7 +342,9 @@ export function indexRepository(root: string, options?: { exclude?: string[] }):
         duplicateIds.add(result.id);
       } else {
         repository[result.id] = result.entry;
-        packageDirs.set(result.id, packageDir);
+        if (result.content) {
+          packages.set(result.id, { dir: packageDir, content: result.content, manifest: result.manifest });
+        }
       }
     }
   }
@@ -346,7 +360,7 @@ export function indexRepository(root: string, options?: { exclude?: string[] }):
     errors.push(`Generated repository.json is invalid: ${messages}`);
   }
 
-  return { repository, warnings, errors, info, duplicateIds: [...duplicateIds].sort(), errorsByReference, packageDirs };
+  return { repository, warnings, errors, info, duplicateIds: [...duplicateIds].sort(), errorsByReference, packages };
 }
 
 /** The compiled locale files of one package, written by the command after the error gate. */
@@ -361,10 +375,10 @@ export interface BuildRepositoryResult extends RepositoryIndex {
 }
 
 async function compilePackage(
-  packageDir: string,
+  pkg: IndexedPackage,
   label: string
 ): Promise<{ files: Map<string, string>; info: string[]; errors: string[]; locales: string[] } | undefined> {
-  const reads = readPackageSidecars(packageDir);
+  const reads = readPackageSidecars(pkg.dir);
   if (reads.length === 0) {
     return undefined;
   }
@@ -374,31 +388,29 @@ async function compilePackage(
     errors: [] as string[],
     locales: [] as string[],
   };
-  const contentRead = readJsonFile(path.join(packageDir, 'content.json'), ContentJsonSchema);
-  if (!contentRead.ok) {
-    return out;
-  }
-  const manifestRead = readJsonFile(path.join(packageDir, 'manifest.json'), ManifestJsonObjectSchema);
-  const manifest = manifestRead.ok ? manifestRead.data : {};
+  const manifest = pkg.manifest ?? {};
 
   const sidecars: Record<string, SidecarSet[string]> = {};
   for (const read of reads) {
-    if (read.ok) {
-      sidecars[read.tag] = read.sidecar;
-    } else {
+    if (!read.ok) {
       out.errors.push(`${label}: locale ${read.tag ?? '(unknown)'}: cannot compile, ${read.message}`);
+      continue;
     }
+    const canonical = canonicalLocaleTag(read.tag);
+    if (canonical !== read.tag) {
+      out.errors.push(
+        canonical === undefined
+          ? `${label}: locale ${read.tag}: cannot compile, i18n/${read.tag}.json is not named for a BCP 47 locale tag`
+          : `${label}: locale ${read.tag}: cannot compile, rename i18n/${read.tag}.json to i18n/${canonical}.json`
+      );
+      continue;
+    }
+    sidecars[read.tag] = read.sidecar;
   }
 
   for (const locale of Object.keys(sidecars).sort()) {
-    let fileName: string;
-    try {
-      fileName = contentFileName(locale);
-    } catch (err) {
-      out.errors.push(`${label}: locale ${locale}: ${err instanceof Error ? err.message : String(err)}`);
-      continue;
-    }
-    const compiled = await compileLocale(contentRead.data as never, manifest, sidecars, locale);
+    const fileName = contentFileName(locale);
+    const compiled = await compileLocale(pkg.content as never, manifest, sidecars, locale);
     const annotation = compiled.content.translation;
     const counts = `${annotation?.staleBlockIds?.length ?? 0} stale, ${annotation?.fallbackBlockIds?.length ?? 0} fallback`;
     if (!compiled.available) {
@@ -428,30 +440,29 @@ export async function buildRepository(root: string, options?: { exclude?: string
   const index = indexRepository(root, options);
   const compiled: CompiledPackageOutput[] = [];
 
-  for (const [id, packageDir] of index.packageDirs) {
+  for (const [id, pkg] of index.packages) {
     const entry = index.repository[id];
     if (!entry) {
       continue;
     }
     const label = entry.path.replace(/\/$/, '');
-    const result = await compilePackage(packageDir, label);
-    if (!result) {
-      continue;
+    const result = await compilePackage(pkg, label);
+    const written = result?.locales ?? [];
+    if (result) {
+      index.errors.push(...result.errors);
+      index.info.push(...result.info);
+      if (written.length > 0) {
+        entry.translations = [...written].sort();
+      }
+      compiled.push({ packageDir: pkg.dir, files: result.files });
     }
-    index.errors.push(...result.errors);
-    index.info.push(...result.info);
-    if (result.locales.length > 0) {
-      entry.translations = [...result.locales].sort();
-    }
-    const advisory = readJsonFile(path.join(packageDir, 'manifest.json'), ManifestJsonObjectSchema);
-    for (const locale of advisory.ok ? (advisory.data.translations ?? []) : []) {
-      if (!result.locales.includes(locale)) {
+    for (const locale of pkg.manifest?.translations ?? []) {
+      if (!written.includes(locale)) {
         index.info.push(
           `${label}: manifest translations lists "${locale}", which is not available; the build is authoritative`
         );
       }
     }
-    compiled.push({ packageDir, files: result.files });
   }
   return { ...index, compiled };
 }
