@@ -292,6 +292,16 @@ node dist/cli/cli/index.js build-repository <root> [options]
 - `-o, --output <file>`: Output file path. If omitted, writes to stdout.
 - `-e, --exclude <paths...>`: Path(s) to exclude from the scan, relative to `<root>`. Excluded trees are not descended into. Use this when the root contains another repo (e.g. pathfinder-app) and you want to index only your packages.
 
+### Translated guides
+
+For each package with `i18n/<locale>.json` sidecars, the build compiles every locale and writes `content.<locale>.json` next to `content.json` for each **available** locale (docs/design/I18N.md §6.7, §7.2). Each compiled file is validated like a canonical `content.json`; one that fails is not written, its locale is not listed, and the build errors with the package and locale. An unreadable sidecar is also a build error.
+
+- The package's `repository.json` entry gets `translations`: the sorted locales that were written. The key is absent when nothing compiled, and the manifest's advisory `translations` is never copied. A manifest locale that is not available is reported as info.
+- The build prints one line per locale: available or not, with stale and fallback block counts. Stale guide titles and manifest entries are reported by `validate`.
+- Files are written only after the error gate. Re-running overwrites with identical bytes and removes `content.<locale>.json` for locales that are no longer available, for packages that have sidecars.
+- Packages without sidecars produce exactly what they did before, and no files are written.
+- Compiled files are build artifacts. Never commit them.
+
 ### Examples
 
 **Build and write to file:**
