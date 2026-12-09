@@ -107,3 +107,14 @@ it('says how long this sandbox is extended by', async () => {
   render(<SandboxLifetime client={client() as unknown as typeof lifetimeClient} vmId="vm-test" vm={short} />);
   expect(screen.getByRole('button', { name: 'Extend by 15 minutes' })).toHaveTextContent('+15 min');
 });
+it('does not offer the extension again when the reply carries no lifetime', async () => {
+  const api = client();
+  api.extendVM.mockResolvedValueOnce({
+    id: 'vm-test',
+    expiresAt: new Date(Date.parse(expiry) + 30 * 60000).toISOString(),
+  });
+  render(<SandboxLifetime client={api as unknown as typeof lifetimeClient} vmId="vm-test" vm={vm} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Extend by 30 minutes' }));
+  await waitFor(() => expect(screen.queryByRole('button')).not.toBeInTheDocument());
+  expect(api.extendVM).toHaveBeenCalledTimes(1);
+});

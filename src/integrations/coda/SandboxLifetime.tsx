@@ -49,7 +49,9 @@ export function SandboxLifetime({
     request.current ??= { key: crypto.randomUUID(), expiresAt: vm.expiresAt };
     try {
       const result = await client.extendVM(vmId, request.current.key, request.current.expiresAt);
-      setVM({ ...vm, ...result });
+      // The reply's lifetime replaces the old one. A reply without one hides the
+      // control until the next snapshot, so a spent extension is not offered again.
+      setVM({ ...vm, ...result, lifetime: result.lifetime });
       onExtended?.(result.expiresAt);
       request.current = undefined;
       setRetryPending(false);
