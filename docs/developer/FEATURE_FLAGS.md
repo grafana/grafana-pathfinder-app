@@ -434,7 +434,7 @@ It is checked at boot, on every SPA navigation, and when a hidden tab becomes vi
 
 **Measurement.** Experiment ID `pathfinder-auto-open-guide-v1`, group `matched-page-closed-panel`. Each offer emits `pathfinder_auto_open_guide_eligible` in both arms, with `experiment_auto_open_guide`, `exposure_id`, `event_id`, `experience_index` (0–2), and `opened` (false for control, and for treatment when the panel could no longer pop out by the time activation resolved). The SDK owns that event's Faro mirror. Once activated, the arm also rides `getActiveExperiments` enrichment and the Faro session cohorts, so `docs_panel_interaction`, `guide_progress`, and `guide_completed` carry it — those are the outcome. Guide tabs opened by treatment use the `auto_open_guide_experiment` `LaunchSource` (aligned by construction, no alignment prompt). The closed-surface Faro gate admits this experiment's exposure and eligible event, because control users never open Pathfinder.
 
-**Interaction with the Help button nudge.** Treatment opens Pathfinder, which makes that page load ineligible for `pathfinder.cohort-help-button-nudge-experiment` and dismisses its attention for that user. Don't target the same stacks with both.
+**Interaction with the Help button nudge.** Treatment opens Pathfinder, which suppresses Help-button attention for confirmed cohort members without preventing their enrollment or neutral Learn button. Don't target the same stacks with both.
 
 **Code**: [`src/utils/experiments/auto-open-guide/`](../../src/utils/experiments/auto-open-guide/), with constants in `src/constants/auto-open-guide-experiment.ts`.
 
@@ -565,13 +565,13 @@ Enrollment also re-stamps the Faro session `experiments` attribute, because `ini
 
 ### `pathfinder.cohort-help-button-nudge-experiment`
 
-Object flag, default `{ "variant": "excluded" }`. Active payloads require a recommender cohort:
-`{ "variant": "control", "cohort": "<cohort-name>" }` or
-`{ "variant": "treatment", "cohort": "<cohort-name>" }`.
+Object flag, default `{ "variant": "excluded" }`. Active payloads require a nonempty list of recommender cohorts:
+`{ "variant": "control", "cohorts": ["<cohort-name>"] }` or
+`{ "variant": "treatment", "cohorts": ["<cohort-name>"] }`.
 Keep the legacy `pathfinder.help-button-nudge-experiment` excluded: older plugins do not
 understand cohort gating. The new flag and experiment ID prevent those clients from enrolling.
 
-Both arms wait for confirmed membership through the same cohort reader used by auto-open guides.
+Both arms wait for confirmed membership in any configured cohort through the same cohort reader used by auto-open guides. Missing, empty, malformed, and singular `cohort` targeting payloads are rejected; this experiment never defaults to an unrestricted audience.
 Unknown membership, errors, nonmembers, identity changes, disabled analytics, and unavailable
 telemetry fail closed: no Learn button or exposure. Membership is page-local, never persisted;
 previous enrollment and dismissal markers cannot bypass eligibility. The reader uses the configured
@@ -585,26 +585,37 @@ immediately. Toolbar remounts do not repeat the animation. The hint fades in onc
 The highlight uses the theme's `badge/orange/border` and `accent/subtleBackground` tokens; the hint has a
 neutral background and orange icon. Neither sparkles nor pulses. After 6 s the hint and the highlight fade out together.
 
-Attention ends on the first toolbar click or another route opening interactive learning. Hint
-close/Escape dismisses only the hint; it also expires after ten seconds unless hovered/focused.
+The first toolbar click or another route opening interactive learning ends attention and future click
+attribution. Hint close/Escape dismisses only the hint. After six seconds, unless hovered/focused,
+or on an outside pointer press, the hint and highlight fade without ending click attribution.
+A Help pointer press can expire the hint before its click; that click is still attributed. Visual
+expiry persists separately, so reloading keeps the neutral button while retaining the first-click outcome.
 Dismissal and enrollment persist in localStorage by namespace and user, including across browser
 restarts, but membership must be confirmed again on each load. Only the attention dismissal keeps
 the legacy key (`pathfinder-help-button-nudge-v1:dismissed:<namespace>:<user>`), so a user who
-already dismissed the nudge sees a neutral button without the hint after membership is confirmed. Enrollment, hint dismissal, and the
+already dismissed the nudge sees a neutral button without the hint after membership is confirmed. Enrollment, hint dismissal, visual expiry (`:attention-expired`), and the
 small-screen marker live under `pathfinder-cohort-help-button-nudge-v1:state:`; legacy enrollment
 cannot relax this experiment's enrollment preconditions. A lookup that fails or times out is
 retried on the next in-app navigation or tab re-show, at most once every 30 seconds.
 
 Enrollment requires a unique visible desktop Help button. Opening learning before enrollment
 suppresses attention and the hint, but treatment members still enroll and see the neutral button.
+Openings while membership is unresolved are remembered only in memory, then persisted after membership
+is confirmed. Nonmembers and changed identities do not acquire new dismissal or enrollment state.
 Mobile layouts, hidden tabs, anonymous users, and unsupported toolbar markup do not enroll.
 The new experiment ID is `pathfinder-cohort-help-button-nudge-v1`, group `closed-help-toolbar`.
 The SDK owns exposure reporting; there is no `trackingKey`. Exposure deduplication is per Faro
 session/assignment, not per person. Existing click, hint-dismissal, and small-screen outcome names
 and properties remain unchanged. Small-screen skips are reported only for confirmed members.
+Each new SDK exposure also emits `pathfinder_help_button_enrolled` to RudderStack with `experiment_id`,
+`experiment_help_button_nudge`, `exposure_id`, and the boolean `attention_dismissed_at_enrollment`.
+The same boolean enriches Faro's `experiment_viewed`. It identifies already-dismissed users even when
+they never click; join by exposure ID and segment both arms consistently. SDK deduplication prevents
+repeat enrollment events on reload within the same assignment/session. No cohort names are sent.
 
-Remote rollout remains separate: configure the same cohort in both active arms, keep excluded
+Remote rollout remains separate: configure the same `cohorts` list in both active arms, keep excluded
 outside the chosen population, and verify org/stack bucketing and collector delivery before launch.
+Deploy this plural-contract client before activating the rollout.
 Do not enable the legacy flag. Preview mode bypasses membership for visual testing only and emits
 no experiment telemetry.
 

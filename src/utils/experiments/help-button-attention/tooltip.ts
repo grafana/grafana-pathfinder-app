@@ -180,7 +180,6 @@ export function showHelpButtonTooltip(
       anchor.removeAttribute('aria-describedby');
     }
     if (animated) {
-      // Fade out together with the Learn highlight, then remove.
       container.style.pointerEvents = 'none';
       const remove = () => container.remove();
       container

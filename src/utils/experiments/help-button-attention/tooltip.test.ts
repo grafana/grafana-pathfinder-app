@@ -156,7 +156,7 @@ it('expires when the user reaches for the page, but not for its own buttons', ()
   expect(expire).toHaveBeenCalledTimes(1);
 });
 
-it('expires after ten seconds unless the hint holds focus', () => {
+it('expires after six seconds unless the hint holds focus', () => {
   jest.useFakeTimers();
   try {
     const anchor = document.createElement('button');

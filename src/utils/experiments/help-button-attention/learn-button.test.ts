@@ -106,3 +106,18 @@ it('skips the entrance when asked not to animate', () => {
   expect(animate).not.toHaveBeenCalled();
   expect(learn.ready).toBeUndefined();
 });
+
+it.each([true, false])(
+  'provides static ring and sheen fallbacks without property registration (reduced motion: %s)',
+  (reducedMotion) => {
+    stubAnimation({ reducedMotion });
+    const learn = mount();
+    learn.setAttention(true);
+    const rules = Array.from(document.styleSheets)
+      .flatMap((sheet) => Array.from(sheet.cssRules, (rule) => rule.cssText))
+      .join('\n');
+    expect(rules).toContain('var(--learn-ring-angle, 360deg)');
+    expect(rules).toContain('var(--learn-sheen, 150%)');
+    learn.remove();
+  }
+);

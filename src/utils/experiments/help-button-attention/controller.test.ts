@@ -66,7 +66,7 @@ function setup(
   let open = false;
   let eligibilityChanged = () => {};
   let openListener = () => {};
-  const flags = { enrolled, attentionDismissed, tooltipDismissed: false };
+  const flags = { enrolled, attentionDismissed, attentionExpired: false, tooltipDismissed: false };
   const activate = jest.fn(async (_options?: { signal?: AbortSignal }) => {
     state = active(variant);
     return state;
@@ -77,6 +77,7 @@ function setup(
   const removeTooltip = jest.fn();
   const showTooltip = jest.fn((_anchor: HTMLButtonElement, _dismiss: () => void, _expire: () => void) => removeTooltip);
   const expireTooltip = jest.fn(() => {
+    flags.attentionExpired = true;
     flags.tooltipDismissed = true;
   });
   const dismissTooltip = jest.fn(() => {
@@ -116,6 +117,7 @@ function setup(
     markEnrolled: () => {
       flags.enrolled = true;
     },
+    isAttentionExpired: () => flags.attentionExpired,
     isAttentionDismissed: () => flags.attentionDismissed,
     dismissAttention: () => {
       flags.attentionDismissed = true;
@@ -177,7 +179,7 @@ it('tracks one Help click in control without adding a Learn button or changing t
 });
 
 it.each(['treatment'] as const)(
-  'adds a sparkling Learn button before Help in %s that stays after it is used',
+  'adds a highlighted Learn button before Help in %s that stays after it is used',
   async (variant) => {
     const help = addButton();
     const runtime = setup(variant);
@@ -252,7 +254,7 @@ it('shows a neutral button after learning opened before the Help button was foun
   expect(runtime.showTooltip).not.toHaveBeenCalled();
 });
 
-it('ends the sparkle when another route opens Pathfinder and never reports a toolbar click', async () => {
+it('ends attention when another route opens Pathfinder and never reports a toolbar click', async () => {
   const help = addButton();
   const runtime = setup();
   await frame();
@@ -267,7 +269,7 @@ it('ends the sparkle when another route opens Pathfinder and never reports a too
   expect(runtime.openLearning).toHaveBeenCalledTimes(1);
 });
 
-it('restores the Learn button without sparkle for a tab that already used it', async () => {
+it('restores the Learn button without attention for a tab that already used it', async () => {
   const help = addButton('true');
   const runtime = setup('treatment', { enrolled: true, attentionDismissed: true });
   await frame();
@@ -348,7 +350,8 @@ it('ends the attention highlight with the hint when it expires, without reportin
   expect(runtime.dismissTooltip).not.toHaveBeenCalled();
   expect(runtime.reportClick).not.toHaveBeenCalled();
   expect(runtime.showTooltip).toHaveBeenCalledTimes(1);
-  expect(runtime.flags.attentionDismissed).toBe(true);
+  expect(runtime.flags.attentionDismissed).toBe(false);
+  expect(runtime.flags.attentionExpired).toBe(true);
   expect(learnButton()?.dataset.attention).toBe('false');
 });
 

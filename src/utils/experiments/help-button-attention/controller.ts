@@ -21,6 +21,7 @@ interface Options {
   subscribeToOpen: (listener: () => void) => () => void;
   isEnrolled: () => boolean;
   markEnrolled: () => void;
+  isAttentionExpired: () => boolean;
   isAttentionDismissed: () => boolean;
   dismissAttention: () => void;
   reportClick: (target: HelpToolbarTarget) => void;
@@ -68,6 +69,7 @@ export function findHelpButton(helpLabel?: string, requireClosed = true, minWidt
 
 export function observeHelpButton(options: Options): () => void {
   let stopped = false;
+  let learningOpened = options.isOpen();
   let uiReady = !options.prepareLearnUI;
   let uiRequested = false;
   let frame: number | undefined;
@@ -96,12 +98,16 @@ export function observeHelpButton(options: Options): () => void {
     button?.removeEventListener('click', onHelpClick, true);
     button = undefined;
   };
+  const hasAttention = () => !options.isAttentionDismissed() && !options.isAttentionExpired();
+  const fadeAttention = () => {
+    hideTooltip();
+    learn?.setAttention(false);
+  };
   const endAttention = () => {
     if (!options.isAttentionDismissed()) {
       options.dismissAttention();
     }
-    hideTooltip();
-    learn?.setAttention(false);
+    fadeAttention();
   };
   const toolbarClick = (target: HelpToolbarTarget) => {
     if (!options.isEligible()) {
@@ -129,15 +135,16 @@ export function observeHelpButton(options: Options): () => void {
     if (stopped) {
       return;
     }
-    if (options.isOpen()) {
-      endAttention();
-    }
+    learningOpened ||= options.isOpen();
     if (!options.isEligible()) {
       pending?.abort();
       pending = undefined;
       attempted = undefined;
       detach();
       return;
+    }
+    if (learningOpened) {
+      endAttention();
     }
     const next = findTarget();
     if (next !== button) {
@@ -187,7 +194,7 @@ export function observeHelpButton(options: Options): () => void {
       }
       if (!learn || !learn.element.isConnected || learn.element.nextElementSibling !== button) {
         removeLearn();
-        learn = options.showLearnButton(button, onLearnClick, !hasShownLearn && !options.isAttentionDismissed());
+        learn = options.showLearnButton(button, onLearnClick, !hasShownLearn && hasAttention());
         hasShownLearn = true;
         entranceReady = !learn.ready;
         const shown = learn;
@@ -198,20 +205,23 @@ export function observeHelpButton(options: Options): () => void {
           }
         });
       }
-      const attention = !options.isAttentionDismissed();
+      const attention = hasAttention();
       learn.setAttention(attention);
       learn.setActive(button.getAttribute('aria-expanded') === 'true');
       if (entranceReady && attention && !options.isTooltipDismissed() && !removeTooltip) {
         removeTooltip = options.showTooltip(
           learn.element,
           () => {
-            options.dismissTooltip();
+            if (options.isEligible()) {
+              options.dismissTooltip();
+            }
             hideTooltip();
           },
           () => {
-            // The hint timing out ends the attention too: the highlight fades back to a normal button.
-            options.expireTooltip();
-            endAttention();
+            if (options.isEligible()) {
+              options.expireTooltip();
+            }
+            fadeAttention();
           }
         );
       }
@@ -250,7 +260,8 @@ export function observeHelpButton(options: Options): () => void {
   const observer = new MutationObserver(schedule);
   const unsubscribeEligibility = options.subscribeToEligibility(schedule);
   const unsubscribeOpen = options.subscribeToOpen(() => {
-    if (options.isOpen()) {
+    learningOpened ||= options.isOpen();
+    if (learningOpened && options.isEligible()) {
       endAttention();
     }
     schedule();

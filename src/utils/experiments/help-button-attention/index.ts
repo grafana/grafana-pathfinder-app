@@ -24,7 +24,7 @@ import { getHelpPreviewVariant, showHelpPreviewControls } from './preview';
 export const HELP_BUTTON_VARIANTS = ['control', 'treatment'] as const;
 
 interface HelpButtonExperimentConfig extends ExperimentConfig {
-  cohort?: string;
+  cohorts?: string[];
 }
 
 export function isHelpButtonExperimentConfig(value: unknown): value is HelpButtonExperimentConfig {
@@ -36,15 +36,19 @@ export function isHelpButtonExperimentConfig(value: unknown): value is HelpButto
     typeof value.variant === 'string' &&
     ['excluded', ...HELP_BUTTON_VARIANTS].includes(value.variant) &&
     (value.variant === 'excluded' ||
-      ('cohort' in value && typeof value.cohort === 'string' && value.cohort.trim().length > 0))
+      (!('cohort' in value) &&
+        'cohorts' in value &&
+        Array.isArray(value.cohorts) &&
+        value.cohorts.length > 0 &&
+        value.cohorts.every((cohort) => typeof cohort === 'string' && cohort.trim().length > 0)))
   );
 }
 
-function createPersistentFlag(key: string, persist: boolean) {
+function createPersistentFlag(key: string) {
   let value = false;
   return {
     get: () => {
-      if (value || !persist) {
+      if (value) {
         return value;
       }
       try {
@@ -56,9 +60,6 @@ function createPersistentFlag(key: string, persist: boolean) {
     },
     set: (next: boolean) => {
       value = next;
-      if (!persist) {
-        return;
-      }
       try {
         if (next) {
           localStorage.setItem(key, 'true');
@@ -92,13 +93,13 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   const isEligible = () =>
     identityKey === getOnboardingIntentContextKey() &&
     email === config.bootData.user.email &&
-    (Boolean(previewVariant) || (typeof targeting?.cohort === 'string' && membership?.has(targeting.cohort) === true));
-  const persist = true;
+    (Boolean(previewVariant) || targeting?.cohorts?.some((cohort) => membership?.has(cohort) === true) === true);
   const minWidth = config.theme2.breakpoints.values.sm;
-  const attentionDismissed = createPersistentFlag(dismissalKey, persist);
-  const tooltipDismissed = createPersistentFlag(`${stateKey}:tooltip`, persist);
-  const enrolled = createPersistentFlag(`${stateKey}:enrolled`, persist);
-  const smallScreenReported = createPersistentFlag(`${stateKey}:small-screen`, persist);
+  const attentionDismissed = createPersistentFlag(dismissalKey);
+  const attentionExpired = createPersistentFlag(`${stateKey}:attention-expired`);
+  const tooltipDismissed = createPersistentFlag(`${stateKey}:tooltip`);
+  const enrolled = createPersistentFlag(`${stateKey}:enrolled`);
+  const smallScreenReported = createPersistentFlag(`${stateKey}:small-screen`);
   const sdk = createPathfinderExperiments({
     scope: 'grafana-pathfinder-app',
     development: Boolean(previewVariant),
@@ -112,8 +113,23 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
       document.visibilityState === 'visible' &&
       Boolean(findHelpButton(undefined, false, minWidth)) &&
       contextKey === `${config.namespace}:${config.bootData.user.id}`,
-    reportExposure: ({ experiment_id, experiment_group, variant }) =>
-      reportExperimentView(experiment_id, experiment_group, variant),
+    reportExposure: ({ experiment_id, experiment_group, variant, exposure_id }) => {
+      reportExperimentView(experiment_id, experiment_group, variant);
+      reportAppInteraction(
+        UserInteraction.HelpButtonEnrolled,
+        {
+          experiment_id,
+          experiment_help_button_nudge: variant,
+          exposure_id,
+          attention_dismissed_at_enrollment: attentionDismissed.get(),
+        },
+        { mirrorToFaro: false }
+      );
+    },
+    transformFaroProperties: (name, properties) =>
+      name === 'experiment_viewed'
+        ? { ...properties, attention_dismissed_at_enrollment: attentionDismissed.get() }
+        : properties,
     reportAnalytics: (name, properties) => {
       const assignment = sdk?.getActiveAssignments().find((entry) => entry.experiment_id === HELP_BUTTON_EXPERIMENT_ID);
       if (!assignment) {
@@ -210,6 +226,7 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
       subscribeToOpen: (listener) => onPathfinderSurfaceChange(listener),
       isEnrolled: enrolled.get,
       markEnrolled: () => enrolled.set(true),
+      isAttentionExpired: attentionExpired.get,
       isAttentionDismissed: attentionDismissed.get,
       dismissAttention: () => attentionDismissed.set(true),
       reportClick: (target: HelpToolbarTarget) => sdk.reportAnalytics(HELP_BUTTON_CLICK_EVENT, { target }),
@@ -255,12 +272,15 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
         sdk.reportAnalytics(HELP_BUTTON_DISMISS_EVENT);
         tooltipDismissed.set(true);
       },
-      expireTooltip: () => tooltipDismissed.set(true),
+      expireTooltip: () => {
+        tooltipDismissed.set(true);
+        attentionExpired.set(true);
+      },
     });
   if (previewVariant) {
     sdk.development!.setOverride(HELP_BUTTON_EXPERIMENT_ID, {
       variant: previewVariant,
-      cohort: 'preview',
+      cohorts: ['preview'],
     } as HelpButtonExperimentConfig);
   }
   let stop = observe();
@@ -277,11 +297,12 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
             cancelPreviewReset();
             cancelPreviewReset = () => {};
             attentionDismissed.set(false);
+            attentionExpired.set(false);
             tooltipDismissed.set(false);
             enrolled.set(false);
             sdk.development!.setOverride(HELP_BUTTON_EXPERIMENT_ID, {
               variant,
-              cohort: 'preview',
+              cohorts: ['preview'],
             } as HelpButtonExperimentConfig);
             stop = observe();
           };
