@@ -36,6 +36,10 @@ const getStyles = (theme: GrafanaTheme2) => ({
       flexDirection: 'column',
       gap: theme.spacing(1.5),
     },
+    '&& > li': {
+      margin: 0,
+      lineHeight: 'inherit',
+    },
     '&& p': {
       margin: theme.spacing(1, 0, 0),
       color: theme.colors.text.secondary,
