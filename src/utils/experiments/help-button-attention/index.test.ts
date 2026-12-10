@@ -329,14 +329,15 @@ it('keeps tooltip dismissal separate from a click and preserves its assignment',
   expect(reportExperimentView).toHaveBeenCalledTimes(1);
 });
 
-it('does not load translations for a dismissed, unenrolled user', async () => {
+it('shows a neutral button for a dismissed, unenrolled treatment member', async () => {
   localStorage.setItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42`, 'true');
   await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
   await settle();
-  expect(loadTranslatedModule).not.toHaveBeenCalled();
-  expect(reportExperimentView).not.toHaveBeenCalled();
-  expect(learn()).toBeNull();
+  expect(loadTranslatedModule).toHaveBeenCalledTimes(1);
+  expect(reportExperimentView).toHaveBeenCalledTimes(1);
+  expect(learn()?.dataset.attention).toBe('false');
+  expect(document.querySelector('[data-testid="help-button-learning-hint"]')).toBeNull();
 });
 
 it('does not render delayed translated UI after stopping', async () => {
@@ -406,7 +407,7 @@ it.each([
   }
 );
 
-it('keeps Learn dismissed after a fresh browser session', async () => {
+it('keeps Learn visible without attention after a fresh browser session', async () => {
   await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
   await settle();
@@ -484,27 +485,28 @@ it('retries an unresolved membership lookup on navigation and stops listening af
   expect(mockLocationListeners.size).toBe(0);
 });
 
-it('does not let legacy enrollment expose a member while the panel is open', async () => {
+it('shows a neutral button to a treatment member while learning is already open', async () => {
   localStorage.setItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42:enrolled`, 'true');
   mockSurfaceOpen = true;
   button.setAttribute('aria-expanded', 'true');
   await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
   await settle();
-  expect(learn()).toBeNull();
-  expect(reportExperimentView).not.toHaveBeenCalled();
+  expect(learn()?.dataset.attention).toBe('false');
+  expect(learn()?.getAttribute('aria-expanded')).toBe('true');
+  expect(reportExperimentView).toHaveBeenCalledTimes(1);
 });
 
-it('keeps a member with a legacy dismissal out of the experiment despite legacy enrollment', async () => {
+it('preserves legacy attention dismissal while enrolling a confirmed treatment member', async () => {
   const legacy = `${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42`;
   localStorage.setItem(legacy, 'true');
   localStorage.setItem(`${legacy}:enrolled`, 'true');
   await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
   await settle();
-  expect(learn()).toBeNull();
-  expect(reportExperimentView).not.toHaveBeenCalled();
-  expect(mockMembershipRefresh).not.toHaveBeenCalled();
+  expect(learn()?.dataset.attention).toBe('false');
+  expect(reportExperimentView).toHaveBeenCalledTimes(1);
+  expect(mockMembershipRefresh).toHaveBeenCalled();
 });
 
 it('shows the hint to a member whose legacy hint was dismissed or expired', async () => {
@@ -612,3 +614,52 @@ it('keeps reset controls available for a dismissed unenrolled preview', async ()
   await settle();
   expect(document.querySelector('[data-testid="help-experiment-preview"]')).not.toBeNull();
 });
+
+it.each(['already open', 'opened while membership pending'])(
+  'shows neutral treatment after learning was %s before enrollment',
+  async (scenario) => {
+    mockCohorts.clear();
+    mockSurfaceOpen = scenario === 'already open';
+    button.setAttribute('aria-expanded', mockSurfaceOpen ? 'true' : 'false');
+    await flag({ variant: 'treatment' });
+    stop = await startHelpButtonExperiment();
+    await settle();
+    expect(learn()).toBeNull();
+    expect(reportExperimentView).not.toHaveBeenCalled();
+    if (scenario === 'opened while membership pending') {
+      mockSurfaceOpen = true;
+      mockSurfaceListeners.forEach((listener) => listener());
+      mockSurfaceOpen = false;
+      mockSurfaceListeners.forEach((listener) => listener());
+    }
+    mockCohorts.add('learn-test');
+    mockMembershipChanged();
+    await settle();
+    expect(learn()).not.toBeNull();
+    expect(learn()?.dataset.attention).toBe('false');
+    expect(document.querySelector('[data-testid="help-button-learning-hint"]')).toBeNull();
+    expect(reportExperimentView).toHaveBeenCalledTimes(1);
+    learn()!.click();
+    expect(reportAppInteraction).not.toHaveBeenCalled();
+    stop();
+    sessionStorage.clear();
+    stop = await startHelpButtonExperiment();
+    await settle();
+    expect(learn()?.dataset.attention).toBe('false');
+    expect(document.querySelector('[data-testid="help-button-learning-hint"]')).toBeNull();
+  }
+);
+
+it.each(['control', 'excluded'])(
+  'does not show a button for %s after learning opened before enrollment',
+  async (variant) => {
+    mockSurfaceOpen = true;
+    button.setAttribute('aria-expanded', 'true');
+    await flag({ variant });
+    stop = await startHelpButtonExperiment();
+    await settle();
+    expect(learn()).toBeNull();
+    expect(reportExperimentView).toHaveBeenCalledTimes(variant === 'control' ? 1 : 0);
+    expect(reportAppInteraction).not.toHaveBeenCalled();
+  }
+);

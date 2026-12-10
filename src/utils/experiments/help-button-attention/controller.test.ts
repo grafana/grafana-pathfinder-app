@@ -216,7 +216,7 @@ it('attributes a first Help click in a treatment arm and keeps the Learn button'
   expect(learnButton()?.dataset.attention).toBe('false');
 });
 
-it.each([null, 'true'])('does not enroll dropdown or already-open buttons (%s)', async (expanded) => {
+it.each([null])('does not enroll unsupported toolbar buttons (%s)', async (expanded) => {
   addButton(expanded);
   const runtime = setup();
   await frame();
@@ -239,7 +239,7 @@ it('does not enroll hidden, offscreen or ambiguous buttons', async () => {
   expect(runtime.activate).not.toHaveBeenCalled();
 });
 
-it('never enrolls a tab that opened Pathfinder before the Help button was found', async () => {
+it('shows a neutral button after learning opened before the Help button was found', async () => {
   const runtime = setup();
   runtime.setOpen(true);
   await frame();
@@ -247,8 +247,9 @@ it('never enrolls a tab that opened Pathfinder before the Help button was found'
   addButton();
   await frame();
   await frame();
-  expect(runtime.activate).not.toHaveBeenCalled();
-  expect(learnButton()).toBeNull();
+  expect(runtime.activate).toHaveBeenCalledTimes(1);
+  expect(learnButton()?.dataset.attention).toBe('false');
+  expect(runtime.showTooltip).not.toHaveBeenCalled();
 });
 
 it('ends the sparkle when another route opens Pathfinder and never reports a toolbar click', async () => {

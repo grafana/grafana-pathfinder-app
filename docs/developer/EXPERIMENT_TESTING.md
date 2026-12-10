@@ -36,11 +36,11 @@ to switch variants and reset. It does not verify assignment or attribution; use 
 On a local development build, first run `localStorage.setItem('pathfinder.faro.local', 'true')` and reload:
 the experiment needs Pathfinder's Faro instance, which development builds only create with that override.
 
-Disable **Open panel on launch** in the test stack's plugin configuration before this test,
+To test the initial attention and hint, disable **Open panel on launch** in the test stack's plugin configuration,
 and set `pathfinder.auto-open-sidebar` to `false`. The plugin setting and feature flag are
 independent auto-open triggers: overriding the flag alone does not disable the plugin setting.
 Avoid auto-open guide experiment payloads and deep links that open the panel. Any opening dismisses
-the nudge for that user in that browser, across tabs and restarts, so clear the experiment's persistent attention and SDK state after disabling those triggers.
+the attention and hint for that user in that browser, across tabs and restarts; treatment members still see the neutral button. Clear the experiment's persistent attention and SDK state after disabling those triggers.
 Changing plugin configuration affects the whole stack; use a dedicated QA stack.
 
 Before each fresh run, clear only this experiment's persistent attention and SDK state:
