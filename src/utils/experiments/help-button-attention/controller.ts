@@ -209,8 +209,9 @@ export function observeHelpButton(options: Options): () => void {
             hideTooltip();
           },
           () => {
+            // The hint timing out ends the attention too: the highlight fades back to a normal button.
             options.expireTooltip();
-            hideTooltip();
+            endAttention();
           }
         );
       }

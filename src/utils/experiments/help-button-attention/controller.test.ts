@@ -336,7 +336,7 @@ it('anchors the hint on Learn, dismisses just the hint, and still attributes a l
   expect(runtime.reportClick).toHaveBeenCalledWith('learn');
 });
 
-it('expires the hint without reporting a dismissal and keeps the sparkle', async () => {
+it('ends the attention highlight with the hint when it expires, without reporting a click', async () => {
   addButton();
   const runtime = setup('treatment');
   await frame();
@@ -346,8 +346,10 @@ it('expires the hint without reporting a dismissal and keeps the sparkle', async
   expect(runtime.removeTooltip).toHaveBeenCalledTimes(1);
   expect(runtime.expireTooltip).toHaveBeenCalledTimes(1);
   expect(runtime.dismissTooltip).not.toHaveBeenCalled();
+  expect(runtime.reportClick).not.toHaveBeenCalled();
   expect(runtime.showTooltip).toHaveBeenCalledTimes(1);
-  expect(learnButton()?.dataset.attention).toBe('true');
+  expect(runtime.flags.attentionDismissed).toBe(true);
+  expect(learnButton()?.dataset.attention).toBe('false');
 });
 
 it('removes the hint immediately when another route opens Pathfinder', async () => {

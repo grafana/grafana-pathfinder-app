@@ -55,13 +55,26 @@ it('renders a labelled Learn button before Help, toggles its states without spar
   expect(onClick).toHaveBeenCalledTimes(1);
 });
 
-it('fades and expands in over 400 ms and reports when the entrance finishes', async () => {
+it('opens space for 400 ms, then reveals the button, and reports when the border is drawn', async () => {
   const { animate, finish } = stubAnimation();
   const learn = mount();
-  expect(animate).toHaveBeenCalledTimes(1);
-  const [keyframes, options] = animate.mock.calls[0]!;
-  expect(keyframes.map((keyframe) => keyframe.opacity)).toEqual([0, 1]);
-  expect(options.duration).toBe(400);
+  expect(animate).toHaveBeenCalledTimes(7);
+  const calls = animate.mock.calls.map(([keyframes, options]) => ({ keyframes, options }));
+  const space = calls.find((c) => c.keyframes.some((k) => k.marginInlineStart))!;
+  expect([space.options.delay, space.options.duration]).toEqual([undefined, 400]);
+  const others = calls.filter((c) => c !== space);
+  others.forEach((c) => expect(c.options.delay).toBeGreaterThanOrEqual(400));
+  const ring = calls.find((c) => c.keyframes.some((k) => k['--learn-ring-angle'] !== undefined))!;
+  expect([ring.options.pseudoElement, ring.options.delay, ring.options.duration]).toEqual(['::after', 400, 200]);
+  const sheen = calls.find((c) => c.keyframes.some((k) => k['--learn-sheen'] !== undefined))!;
+  expect([sheen.options.delay, sheen.options.duration]).toEqual([400, 800]);
+  const background = calls.find((c) => c.keyframes.some((k) => k.backgroundColor))!;
+  expect((background.options.delay as number) + (background.options.duration as number)).toBe(1200);
+  // A lone keyframe must sit at offset 0: it is the start, and the end is the styled value.
+  for (const c of [ring, sheen, background]) {
+    expect(c.keyframes).toHaveLength(1);
+    expect(c.keyframes[0]!.offset).toBe(0);
+  }
   let ready = false;
   void learn.ready!.then(() => (ready = true));
   await Promise.resolve();
@@ -75,7 +88,7 @@ it('cancels the entrance on removal without rejecting', async () => {
   const { cancel } = stubAnimation();
   const learn = mount();
   learn.remove();
-  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(cancel).toHaveBeenCalledTimes(7);
   await expect(learn.ready).resolves.toBeUndefined();
 });
 

@@ -23,8 +23,8 @@ Use a signed-in Cloud QA stack with analytics and Pathfinder frontend telemetry 
 `pathfinder.cohort-help-button-nudge-experiment` through feature control to `{ "variant": "control", "cohort": "<cohort-name>" }`,
 `{ "variant": "treatment", "cohort": "<cohort-name>" }`, or `{ "variant": "excluded" }`, then reload with the sidebar closed.
 Confirm the signed-in user belongs to that cohort in `/api/v1/cohorts`. Delay the response:
-there must be no button or exposure while pending, followed by a single 400 ms entrance for a
-treatment member and then the hint. Empty membership, failures, malformed payloads, and an identity
+there must be no button or exposure while pending, followed by a single entrance (about 1.2 s) for a
+treatment member, with the hint fading in as it ends. Empty membership, failures, malformed payloads, and an identity
 change during the request must produce neither UI nor exposure, including with saved enrollment.
 Keep the legacy flag excluded throughout testing.
 On older Grafana hosts without local feature-control support, use a remote QA targeting rule.
