@@ -2,6 +2,39 @@
 
 This document explains how feature flags are implemented in the grafana-pathfinder-app plugin using the OpenFeature SDK and Grafana's Multi-Tenant Feature Flag Service (MTFF).
 
+## Optional cohort targeting for experiments
+
+Every experiment supports `cohorts?: string[]` in its OpenFeature object payload, for example
+`{ "variant": "treatment", "cohorts": ["billing", "new-users"] }`. A user must belong to at least
+one listed cohort. Omission and `[]` both mean no cohort restriction. Invalid arrays, non-string
+entries and blank names reject the payload. The retired top-level button `cohort` field also rejects
+the payload; migrate it to `cohorts: ["name"]` so its restriction cannot be silently lost. Unknown membership and failed lookups exclude the
+user until a successful retry; existing page, consent and visibility requirements still apply.
+
+Use `createPathfinderExperiments` from `utils/experiments/create-experiments`, never the telemetry
+constructor directly. It validates targeting before SDK activation, including saved assignments,
+and pins the configuration used for eligibility and activation. Consumers subscribe to
+`experiment.subscribeToEligibility` and call `refreshEligibility` at their enrollment seam.
+Unrestricted experiments make no cohort request. Restricted experiments share the identity-scoped
+membership reader; requests use the existing consent and URL checks and hashed email endpoint.
+Cohort names and membership results are not recorded in exposure payloads.
+
+In deployment tools, experiment flag definitions accept an optional `cohorts` argument:
+`cohortHelpButton.Flag(wave, cohorts=['billing', 'new-users'])`. The shared
+`experiment-targeting.libsonnet` helper adds the same array to each active variation. Leaving the
+argument out leaves the payload unchanged. Individual auto-open experiences may still declare
+`cohort` to select the appropriate guide; that is separate from experiment-wide eligibility.
+
+Configuration changes take effect on the next page load; membership is cached in memory while
+subscribed experiments use it. Deploy frontend support before adding restrictions to existing
+flags: older clients ignore `cohorts`. Where older versions remain, use a new flag key and leave
+the old flag excluded. The new button flag remains disabled until its audience and allocation are
+reviewed separately. No source-code cohort allowlist or fallback is used.
+
+Flag evaluation alone never records exposure. SDK experiments report on activation; the legacy
+banner explicitly reports only after its panel-open and cohort checks pass. Cached analytics
+readers and debug inspections do not enroll users.
+
 ## Overview
 
 The plugin uses the [OpenFeature](https://openfeature.dev/) standard with the OFREP Web Provider to evaluate feature flags dynamically at runtime via Grafana Cloud's MTFF service. This approach:
@@ -10,7 +43,7 @@ The plugin uses the [OpenFeature](https://openfeature.dev/) standard with the OF
 - Supports boolean, string, number, and object-valued flags
 - Enables A/B experiments with variant assignment and targeting
 - Provides domain-isolated evaluation (does not conflict with Grafana core or other plugins)
-- Includes automatic analytics tracking via `TrackingHook`
+- Reports experiment exposure at successful enrollment, after cohort eligibility
 
 ## Current feature flags
 
@@ -534,7 +567,7 @@ interface InteractiveLearningBannerConfig {
 
 A rejected payload (not an object, missing `variant`, or an unknown arm) falls back to `excluded`, so a fat-fingered MTFF value enrolls nobody.
 
-**Exposure timing.** This flag is read lazily by `enrollInteractiveLearningBannerExperiment` when a Pathfinder surface first opens, because "entered the experiment" should mean "had the chance to see the banner". Evaluating the flag is what emits the exposure, so the call site is the timing contract — `src/utils/experiments/enrollment-boundary.test.ts` pins the allowed call sites for that reason. `getActiveExperiments` reads the memoised arm rather than evaluating, so analytics enrichment can never enroll a user who has not opened Pathfinder.
+**Exposure timing.** This flag is read lazily by `enrollInteractiveLearningBannerExperiment` when a Pathfinder surface first opens, because "entered the experiment" should mean "had the chance to see the banner". Successful enrollment emits the exposure after optional cohort checks, so the call site is the timing contract — `src/utils/experiments/enrollment-boundary.test.ts` pins the allowed call sites for that reason. `getActiveExperiments` reads the memoised arm rather than evaluating, so analytics enrichment can never enroll a user who has not opened Pathfinder.
 
 **Two placements, three surfaces.** The banner renders in two places, and `surface-coverage.test.ts` pins both against the enrollment seams:
 
@@ -565,13 +598,13 @@ Enrollment also re-stamps the Faro session `experiments` attribute, because `ini
 
 ### `pathfinder.cohort-help-button-nudge-experiment`
 
-Object flag, default `{ "variant": "excluded" }`. Active payloads require a recommender cohort:
-`{ "variant": "control", "cohort": "<cohort-name>" }` or
-`{ "variant": "treatment", "cohort": "<cohort-name>" }`.
+Object flag, default `{ "variant": "excluded" }`. Active payloads may restrict enrollment to recommender cohorts:
+`{ "variant": "control", "cohorts": ["<cohort-name>"] }` or
+`{ "variant": "treatment", "cohorts": ["<cohort-name>"] }`.
 Keep the legacy `pathfinder.help-button-nudge-experiment` excluded: older plugins do not
 understand cohort gating. The new flag and experiment ID prevent those clients from enrolling.
 
-Both arms wait for confirmed membership through the same cohort reader used by auto-open guides.
+When cohorts are configured, both arms wait for confirmed membership through the shared cohort reader.
 Unknown membership, errors, nonmembers, identity changes, disabled analytics, and unavailable
 telemetry fail closed: no Learn button or exposure. Membership is page-local, never persisted;
 previous enrollment and dismissal markers cannot bypass eligibility. The reader uses the configured
@@ -607,7 +640,7 @@ Do not enable the legacy flag. Preview mode bypasses membership for visual testi
 no experiment telemetry.
 
 Retirement removes `help-button-attention/`, its bootstrap, constants, registry entries, events,
-closed-surface telemetry exceptions, and remote flags. Keep the cohort reader in `auto-open-guide/`:
+closed-surface telemetry exceptions, and remote flags. Keep the shared cohort reader in `utils/experiments/`:
 it is shared by both experiments. Remove the SDK only when no remaining experiment uses it.
 
 ### `pathfinder.guide-translations`
@@ -730,11 +763,11 @@ const autoOpen = await evaluateFeatureFlag('pathfinder.auto-open-sidebar');
 
 `pathfinder_feature_flag_evaluated` fires **once per (hostname, flag, variant) combination per browser**, persisted in localStorage under `grafana-pathfinder-experiment-exposure-reported-{hostname}:{flagKey}:{variant}`. Subsequent page loads where the user is still in the same arm produce zero events; variant reassignment (e.g. control → treatment) yields a new key and re-fires, which is what downstream A/B tools expect for fresh-arm exposures.
 
-The hook keeps an in-memory `Set` as a fast path so the same flag never fires twice within a single page load, even when localStorage is unavailable.
+The legacy exposure reporter keeps an in-memory `Set` as a fast path so the same flag never fires twice within a single page load, even when localStorage is unavailable.
 
 ### Analytics tracking
 
-All flag evaluations are automatically tracked via `TrackingHook` (added during initialization). Flags with a `trackingKey` defined in `pathfinderFeatureFlags` are reported to analytics using that key.
+Raw flag evaluations do not emit experiment exposures. New experiments use the shared cohort-aware SDK factory. The legacy banner explicitly calls its exposure reporter after eligibility; its `trackingKey` identifies that event.
 
 ## Adding a new feature flag
 
@@ -750,7 +783,6 @@ const pathfinderFeatureFlags = {
     valueType: 'boolean',
     values: [true, false],
     defaultValue: false,
-    trackingKey: 'my_new_feature', // Optional: enables analytics tracking
   },
 } as const satisfies Record<`pathfinder.${string}`, FeatureFlag>;
 ```

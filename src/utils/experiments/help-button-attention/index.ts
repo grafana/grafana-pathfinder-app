@@ -1,5 +1,5 @@
 import { type ExperimentConfig } from '@grafana-experiments/sdk';
-import { config, locationService, reportExperimentView } from '@grafana/runtime';
+import { config, reportExperimentView } from '@grafana/runtime';
 import { loadTranslatedModule } from '../../../lib/plugin-translations';
 
 import {
@@ -9,11 +9,12 @@ import {
   HELP_BUTTON_DISMISS_EVENT,
 } from '../../../constants/help-button-experiment';
 import { getOnboardingIntentContextKey } from '../../../global-state/onboarding-exploring-intent';
-import { createCohortMembershipReader } from '../auto-open-guide/cohort-membership';
+import { isExperimentTargeting } from '../cohort-targeting';
+import type { ExperimentTargeting } from '../../../types/openfeature.types';
 import { sidebarState } from '../../../global-state/sidebar';
 import { reportAppInteraction, UserInteraction } from '../../../lib/analytics';
 import { StorageKeys } from '../../../lib/storage-keys';
-import { createPathfinderExperiments } from '../../../lib/telemetry/experiments';
+import { createPathfinderExperiments } from '../create-experiments';
 import { isPathfinderOpen, onPathfinderSurfaceChange } from '../../../lib/telemetry/surface';
 import { getFeatureFlagClient } from '../../openfeature';
 import { findHelpButton, observeHelpButton, type HelpToolbarTarget } from './controller';
@@ -23,9 +24,7 @@ import { getHelpPreviewVariant, showHelpPreviewControls } from './preview';
 
 export const HELP_BUTTON_VARIANTS = ['control', 'treatment'] as const;
 
-interface HelpButtonExperimentConfig extends ExperimentConfig {
-  cohort?: string;
-}
+interface HelpButtonExperimentConfig extends ExperimentConfig, ExperimentTargeting {}
 
 export function isHelpButtonExperimentConfig(value: unknown): value is HelpButtonExperimentConfig {
   return (
@@ -35,8 +34,7 @@ export function isHelpButtonExperimentConfig(value: unknown): value is HelpButto
     'variant' in value &&
     typeof value.variant === 'string' &&
     ['excluded', ...HELP_BUTTON_VARIANTS].includes(value.variant) &&
-    (value.variant === 'excluded' ||
-      ('cohort' in value && typeof value.cohort === 'string' && value.cohort.trim().length > 0))
+    isExperimentTargeting(value)
   );
 }
 
@@ -85,14 +83,8 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   const stateKey = `${StorageKeys.HELP_BUTTON_COHORT_STATE_PREFIX}${storageScope}`;
   const identityKey = getOnboardingIntentContextKey();
   const email = config.bootData.user.email;
-  const listeners = new Set<() => void>();
-  let disposed = false;
-  let membership: ReturnType<typeof createCohortMembershipReader> | undefined;
-  let targeting: HelpButtonExperimentConfig | undefined;
   const isEligible = () =>
-    identityKey === getOnboardingIntentContextKey() &&
-    email === config.bootData.user.email &&
-    (Boolean(previewVariant) || (typeof targeting?.cohort === 'string' && membership?.has(targeting.cohort) === true));
+    identityKey === getOnboardingIntentContextKey() && email === config.bootData.user.email && experiment.isEligible();
   const persist = true;
   const minWidth = config.theme2.breakpoints.values.sm;
   const attentionDismissed = createPersistentFlag(dismissalKey, persist);
@@ -102,6 +94,7 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   if (!previewVariant && attentionDismissed.get() && !enrolled.get()) {
     return () => {};
   }
+  let enrollmentEligible = () => false;
   const sdk = createPathfinderExperiments({
     scope: 'grafana-pathfinder-app',
     development: Boolean(previewVariant),
@@ -109,7 +102,7 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
     recordFlagValue: false,
     contextKey,
     isEnabled: () =>
-      isEligible() &&
+      enrollmentEligible() &&
       config.analytics?.enabled !== false &&
       config.bootData.user.isSignedIn &&
       document.visibilityState === 'visible' &&
@@ -152,59 +145,12 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
     flag: { type: 'object', variants: [...HELP_BUTTON_VARIANTS], validate: isHelpButtonExperimentConfig },
   });
   await sdk.ready;
-  if (!previewVariant) {
-    try {
-      const value = getFeatureFlagClient().getObjectValue(HELP_BUTTON_EXPERIMENT_FLAG, { variant: 'excluded' });
-      if (!isHelpButtonExperimentConfig(value) || value.variant === 'excluded') {
-        sdk.dispose();
-        return () => {};
-      }
-      targeting = value;
-    } catch {
-      sdk.dispose();
-      return () => {};
-    }
-    membership = createCohortMembershipReader(() => {
-      if (disposed) {
-        return;
-      }
-      sdk.refreshSession();
-      listeners.forEach((listener) => listener());
-    });
-  }
-  const refreshEligibility = () => {
-    if (document.visibilityState === 'visible') {
-      membership?.refresh();
-    }
-    sdk.refreshSession();
-    listeners.forEach((listener) => listener());
-  };
-  document.addEventListener('visibilitychange', refreshEligibility);
-  // A failed lookup leaves membership unknown; the reader rate-limits and ignores calls once it has an answer.
-  const retryMembership = () => {
-    if (document.visibilityState === 'visible') {
-      membership?.refresh();
-    }
-  };
-  let unlistenLocation = () => {};
-  if (membership) {
-    try {
-      unlistenLocation = locationService.getHistory().listen(retryMembership);
-    } catch {
-      window.addEventListener('popstate', retryMembership);
-      unlistenLocation = () => window.removeEventListener('popstate', retryMembership);
-    }
-  }
+  enrollmentEligible = isEligible;
   const observe = () =>
     observeHelpButton({
       experiment,
       isEligible,
-      subscribeToEligibility: (listener) => {
-        listeners.add(listener);
-        return () => {
-          listeners.delete(listener);
-        };
-      },
+      subscribeToEligibility: experiment.subscribeToEligibility,
       minWidth,
       prepareLearnUI: async () => {
         ({ t } = await loadTranslatedModule(() => import('@grafana/i18n')));
@@ -221,7 +167,7 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
           return;
         }
         // Read without activating: a skipped tab must not emit an exposure.
-        const value = getFeatureFlagClient().getObjectValue(HELP_BUTTON_EXPERIMENT_FLAG, { variant: 'excluded' });
+        const value = experiment.getConfig();
         if (!isHelpButtonExperimentConfig(value) || value.variant === 'excluded') {
           return;
         }
@@ -263,11 +209,10 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   if (previewVariant) {
     sdk.development!.setOverride(HELP_BUTTON_EXPERIMENT_ID, {
       variant: previewVariant,
-      cohort: 'preview',
     } as HelpButtonExperimentConfig);
   }
   let stop = observe();
-  refreshEligibility();
+  experiment.refreshEligibility();
   let cancelPreviewReset = () => {};
   const removePreview = previewVariant
     ? showHelpPreviewControls(
@@ -284,7 +229,6 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
             enrolled.set(false);
             sdk.development!.setOverride(HELP_BUTTON_EXPERIMENT_ID, {
               variant,
-              cohort: 'preview',
             } as HelpButtonExperimentConfig);
             stop = observe();
           };
@@ -322,13 +266,8 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
       )
     : undefined;
   return () => {
-    disposed = true;
     cancelPreviewReset();
     removePreview?.();
-    document.removeEventListener('visibilitychange', refreshEligibility);
-    unlistenLocation();
-    membership?.dispose();
-    listeners.clear();
     stop();
     sdk.dispose();
   };

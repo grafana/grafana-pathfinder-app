@@ -103,3 +103,21 @@ describe('auto-open guide enrollment boundary', () => {
     expect(referencingFiles(symbol)).toEqual([...allowed].sort());
   });
 });
+
+it('requires experiment consumers to use the common cohort-aware factory', () => {
+  const allowed = new Set(['lib/telemetry/experiments.ts', 'utils/experiments/create-experiments.ts']);
+  const offenders = referencingFiles('createPathfinderExperiments').filter((file) => {
+    if (allowed.has(file)) {
+      return false;
+    }
+    const source = fs.readFileSync(path.join(__dirname, '../..', file), 'utf8');
+    return /from ['"][^'"]*lib\/telemetry\/experiments['"]/.test(source);
+  });
+  expect(offenders).toEqual([]);
+  expect(
+    referencingFiles('createExperiments').filter((file) => {
+      const source = fs.readFileSync(path.join(__dirname, '../..', file), 'utf8');
+      return /import\s*\{[^}]*\bcreateExperiments\b[^}]*\}\s*from\s*['"]@grafana-experiments\/sdk['"]/.test(source);
+    })
+  ).toEqual(['lib/telemetry/experiments.ts']);
+});

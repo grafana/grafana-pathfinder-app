@@ -24,7 +24,7 @@ import { startSavedIntentBridge } from './saved-intent-bridge';
 import { sidebarState } from '../../../global-state/sidebar';
 import { reportAppInteraction, UserInteraction } from '../../../lib/analytics';
 import { logger } from '../../../lib/logging';
-import { createPathfinderExperiments } from '../../../lib/telemetry/experiments';
+import { createPathfinderExperiments } from '../create-experiments';
 import { canPopOutSidebar as canPopOut } from '../../can-pop-out';
 import { findDocPage } from '../../find-doc-page';
 import { getFeatureFlagClient, warnExperimentRejection } from '../../openfeature';
@@ -35,7 +35,7 @@ import { isAutoOpenGuideConfig, matchesExperience, type AutoOpenGuideConfig } fr
 import { hasAutoOpenGuideShown, markAutoOpenGuideShown, readConsumedVisit, writeConsumedVisit } from './markers';
 import { setAutoOpenGuideEnrollment } from './state';
 import { isCohortAutoOpenConfig, type CohortAutoOpenExperience } from './cohort-config';
-import { createCohortMembershipReader } from './cohort-membership';
+import { createCohortMembershipReader } from '../cohort-membership';
 
 type EnrolledVariant = 'control' | 'treatment';
 
@@ -101,8 +101,8 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
   }
   const requiresExploring = exploringTargeting !== null;
   const requiresCohort = cohortTargeting !== null;
-  const requiresEligibility = requiresExploring || requiresCohort;
   const pageTargeting = cohortTargeting ?? exploringTargeting ?? legacyTargeting;
+  const requiresEligibility = requiresExploring || requiresCohort || !!pageTargeting?.cohorts?.length;
   const experimentId = requiresCohort
     ? COHORT_AUTO_OPEN_EXPERIMENT_ID
     : requiresExploring
@@ -137,26 +137,28 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
     hasAutoOpenGuideShown(exploringScope, guide) ||
     hasAutoOpenGuideShown(cohortScope, guide);
   const intentEligible = () =>
-    requiresCohort
+    experiment.isEligible() &&
+    (requiresCohort
       ? !!cohortTargeting?.experiences.some(experienceEligible)
-      : !requiresExploring || hasSavedExploringIntent();
+      : !requiresExploring || hasSavedExploringIntent());
   let pendingOffer: { offer: Offer; targeting: AutoOpenGuideConfig } | undefined;
   const currentOfferEligible = () =>
     !pendingOffer ||
     (experienceEligible(pendingOffer.targeting.experiences[pendingOffer.offer.index]!) &&
       matchesExperience(pendingOffer.targeting.experiences[pendingOffer.offer.index]!, getCurrentPath()) &&
       canPopOut());
+  let enrollmentEligible = () => false;
   const sdk = createPathfinderExperiments({
     scope: 'grafana-pathfinder-app',
     client: getFeatureFlagClient(),
     recordFlagValue: false,
     contextKey,
     isEnabled: () =>
+      enrollmentEligible() &&
       document.visibilityState === 'visible' &&
       config.analytics?.enabled !== false &&
       config.bootData.user.isSignedIn &&
       contextKey === getOnboardingIntentContextKey() &&
-      intentEligible() &&
       (!requiresEligibility || currentOfferEligible()),
     reportExposure: ({ experiment_id, experiment_group, variant }) =>
       reportExperimentView(experiment_id, experiment_group, variant),
@@ -198,21 +200,23 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
   if (!sdk) {
     return () => {};
   }
-  const experiment = sdk.defineExperiment<AutoOpenGuideConfig>({
-    id: experimentId,
-    flagKey: experimentFlag,
-    group: experimentGroup,
-    flag: { type: 'object', validate: requiresCohort ? isCohortAutoOpenConfig : isAutoOpenGuideConfig },
-  });
+  const experiment = sdk.defineExperiment<AutoOpenGuideConfig>(
+    {
+      id: experimentId,
+      flagKey: experimentFlag,
+      group: experimentGroup,
+      flag: { type: 'object', validate: requiresCohort ? isCohortAutoOpenConfig : isAutoOpenGuideConfig },
+    },
+    pageTargeting ?? undefined
+  );
   await sdk.ready;
+  enrollmentEligible = intentEligible;
 
   let stopped = false;
   let pending: AbortController | undefined;
   let activationTimer: ReturnType<typeof setTimeout> | undefined;
   let recheck = false;
   let consumedVisit = readConsumedVisit(markerScope);
-  // Held in memory from activation start; persisted only once an offer applies, so a reload
-  // mid-activation or after a failed one gets its own attempt.
   const consumeVisit = (visit: string | undefined) => {
     consumedVisit = visit;
     if (visit === undefined) {
@@ -238,7 +242,7 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
       experiences: eligibleExperiences(targeting),
       offeredGuide: offer.guide,
       flag: experimentFlag,
-      ...(requiresCohort ? { isCurrent: membership!.isCurrent } : {}),
+      isCurrent: () => experiment.isEligible() && (!requiresCohort || membership!.isCurrent()),
     });
     notifyEnrollment();
     markAutoOpenGuideShown(markerScope, offer.guide);
@@ -290,9 +294,7 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
       if (stopped || pending !== activation || activation.signal.aborted) {
         return;
       }
-      if (requiresEligibility) {
-        sdk.refreshSession();
-      }
+      sdk.refreshSession();
       void experiment
         .activate({ signal: activation.signal })
         .then((state) => {
@@ -331,10 +333,23 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
     }
   };
 
-  // Each visit gets at most one activation, whatever it resolves to, so a result that
-  // offers nothing can never re-trigger itself.
   const check = () => {
     if (stopped) {
+      return;
+    }
+    if (!experiment.isEligible()) {
+      pending?.abort();
+      clearTimeout(activationTimer);
+      pending = undefined;
+      pendingOffer = undefined;
+      consumeVisit(undefined);
+      cancelAutoLaunch();
+      cancelAutoOpen();
+      if (restored) {
+        restored = false;
+        setAutoOpenGuideEnrollment(null);
+        notifyEnrollment();
+      }
       return;
     }
     if (
@@ -420,7 +435,7 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
         variant: bootTargeting.variant,
         experiences: eligibleExperiences(bootTargeting),
         flag: experimentFlag,
-        ...(requiresCohort ? { isCurrent: membership!.isCurrent } : {}),
+        isCurrent: () => experiment.isEligible() && (!requiresCohort || membership!.isCurrent()),
       });
       notifyEnrollment();
     }
@@ -432,6 +447,8 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
         check();
       })
     : undefined;
+  const unsubscribeCohorts = experiment.subscribeToEligibility(check);
+  experiment.refreshEligibility();
   check();
 
   let unlisten = () => {};
@@ -462,6 +479,7 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
 
   return () => {
     stopped = true;
+    unsubscribeCohorts();
     pending?.abort();
     clearTimeout(activationTimer);
     cancelAutoLaunch();

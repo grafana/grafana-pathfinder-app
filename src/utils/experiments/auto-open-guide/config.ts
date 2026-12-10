@@ -1,3 +1,5 @@
+import { isExperimentTargeting } from '../cohort-targeting';
+import type { ExperimentTargeting } from '../../../types/openfeature.types';
 import { AUTO_OPEN_GUIDE_MAX_EXPERIENCES } from '../../../constants/auto-open-guide-experiment';
 import { findDocPage } from '../../find-doc-page';
 import { matchPathPattern, parseExperimentVariant, type ExperimentConfig } from '../../openfeature';
@@ -7,7 +9,7 @@ export interface AutoOpenGuideExperience {
   pages: string[];
 }
 
-export interface AutoOpenGuideConfig {
+export interface AutoOpenGuideConfig extends ExperimentTargeting {
   variant: ExperimentConfig['variant'];
   experiences: AutoOpenGuideExperience[];
 }
@@ -28,7 +30,7 @@ function isExperience(value: unknown): value is AutoOpenGuideExperience {
 
 export function isAutoOpenGuideConfig(value: unknown): value is AutoOpenGuideConfig {
   const variant = parseExperimentVariant(value);
-  if (!variant) {
+  if (!variant || !isExperimentTargeting(value)) {
     return false;
   }
   if (variant === 'excluded') {

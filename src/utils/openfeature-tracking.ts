@@ -1,4 +1,4 @@
-import type { Hook, HookContext, EvaluationDetails, JsonValue } from '@openfeature/web-sdk';
+import type { JsonValue } from '@openfeature/web-sdk';
 
 import { reportAppInteraction, UserInteraction } from '../lib/analytics';
 import { StorageKeys } from '../lib/storage-keys';
@@ -83,7 +83,7 @@ function stringifyValue(value: JsonValue): string {
 /**
  * Report a `pathfinder_feature_flag_evaluated` exposure for a flag value.
  *
- * Called from the real OpenFeature client path via `TrackingHook.after`.
+ * Called only after successful experiment enrollment.
  *
  * Fires the event at most once per (hostname, flag, variant) per browser,
  * persisted via localStorage. Variant reassignment (e.g. control → treatment)
@@ -134,26 +134,15 @@ export function reportFeatureFlagExposure(flagKey: string, value: JsonValue): vo
 
   reportAppInteraction(UserInteraction.FeatureFlagEvaluated, {
     flag_key: flagKey,
-    flag_value: stringifyValue(value),
+    flag_value: stringifyValue(
+      value && typeof value === 'object' && !Array.isArray(value) && 'cohorts' in value
+        ? (Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'cohorts')) as JsonValue)
+        : value
+    ),
     tracking_key: flagDef.trackingKey,
     variant,
   });
 
   reportedFlagsThisPageLoad.add(sessionKey);
   markReportedExposure(typedFlagKey, variant);
-}
-
-/**
- * OpenFeature hook that tracks experiment exposures to analytics.
- *
- * Thin wrapper that delegates to `reportFeatureFlagExposure` so the local
- * override path can share the same filtering + dedup logic.
- *
- * @example
- * OpenFeature.addHooks(new TrackingHook());
- */
-export class TrackingHook implements Hook {
-  after(hookContext: HookContext, evaluationDetails: EvaluationDetails<JsonValue>): void {
-    reportFeatureFlagExposure(hookContext.flagKey, evaluationDetails.value);
-  }
 }

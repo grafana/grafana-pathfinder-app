@@ -20,8 +20,8 @@ A related pre-post change — **PLG Onboarding Flow Revamp** — auto-opens Path
 ## Help-button attention
 
 Use a signed-in Cloud QA stack with analytics and Pathfinder frontend telemetry enabled. Set
-`pathfinder.cohort-help-button-nudge-experiment` through feature control to `{ "variant": "control", "cohort": "<cohort-name>" }`,
-`{ "variant": "treatment", "cohort": "<cohort-name>" }`, or `{ "variant": "excluded" }`, then reload with the sidebar closed.
+`pathfinder.cohort-help-button-nudge-experiment` through feature control to `{ "variant": "control", "cohorts": ["<cohort-name>"] }`,
+`{ "variant": "treatment", "cohorts": ["<cohort-name>"] }`, or `{ "variant": "excluded" }`, then reload with the sidebar closed.
 Confirm the signed-in user belongs to that cohort in `/api/v1/cohorts`. Delay the response:
 there must be no button or exposure while pending, followed by a single 400 ms entrance for a
 treatment member and then the hint. Empty membership, failures, malformed payloads, and an identity
@@ -367,3 +367,21 @@ Join `setup-guide.onboarding-plg` separately if you need the parent A/B populati
 - **The Featured card still appears after closing the auto-launched guide.** Intentional in treatment — the card is the way back to the guide.
 - **Demos: floating-mode leftovers from older builds.** Pathfinder used to switch to floating mode for highlighted guides. If your `localStorage.grafana-pathfinder-app-panel-mode` is stuck on `'floating'`, run step 4 of the reset snippet.
 - **MTFF in production.** Feature-control values are local browser overrides for development and QA. Production MTFF values come from the Grafana Cloud feature-flag service and are evaluated once per page load on boot.
+
+## Shared cohort gate
+
+For every experiment, test both control and treatment with no `cohorts` field, `[]`, a matching
+array, and a nonmatching array. Multiple entries match any one cohort. The first two cases make
+no membership request; nonmembers must produce neither treatment UI nor an exposure. A malformed
+array (including null, a scalar, or a blank name) rejects the entire payload.
+
+Delay the cohort response and confirm there is no enrollment while it is pending. Navigate or
+re-show the tab after a failed request to retry (at most once every 30 seconds). Close the panel
+before the banner response arrives and confirm it waits until the next panel open. Change the
+signed-in identity during a request and confirm its late response is ignored. Reload after adding
+cohort targeting to a previously enrolled experiment and confirm saved state does not bypass it.
+
+Changing targeting in deployment tools applies after reloading Grafana; it does not reassign an
+open page. Keep existing production allocation and disabled flags unchanged when validating the
+configuration plumbing. Explicit Learn preview mode still bypasses membership without reporting
+production experiment telemetry.

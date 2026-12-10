@@ -22,7 +22,7 @@ jest.mock('@openfeature/ofrep-web-provider', () => ({
   })),
 }));
 
-// Mock the TrackingHook and the exposure helper
+// Enrollment owns exposure reporting.
 const mockReportFeatureFlagExposure = jest.fn();
 jest.mock('./openfeature-tracking', () => ({
   TrackingHook: jest.fn().mockImplementation(() => ({
@@ -384,7 +384,7 @@ describe('openfeature', () => {
       });
     });
 
-    it('should add TrackingHook at API level after provider is ready', async () => {
+    it('does not register exposure hooks on raw flag evaluation', async () => {
       await jest.isolateModulesAsync(async () => {
         const mockOF = createMockOpenFeature();
         const mockReact = createMockReactSdk();
@@ -394,8 +394,7 @@ describe('openfeature', () => {
         const { initializeOpenFeature } = require('./openfeature');
         await initializeOpenFeature();
 
-        // TrackingHook should be added at API level (not client level) during initialization
-        expect(mockOF.apiAddHooks).toHaveBeenCalledTimes(1);
+        expect(mockOF.apiAddHooks).not.toHaveBeenCalled();
       });
     });
 
@@ -560,7 +559,6 @@ describe('openfeature', () => {
         const { evaluateFeatureFlag } = require('./openfeature');
         const result = await evaluateFeatureFlag('pathfinder.auto-open-sidebar');
 
-        // TrackingHook is added during initializeOpenFeature, not during evaluate
         expect(mockOF.mockClient.getBooleanValue).toHaveBeenCalledWith('pathfinder.auto-open-sidebar', false);
         expect(result).toBe(true);
       });

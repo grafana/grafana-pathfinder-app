@@ -1,18 +1,18 @@
 import { config } from '@grafana/runtime';
 
-import { ALLOWED_RECOMMENDER_DOMAINS, getConfigWithDefaults } from '../../../constants';
-import { getOnboardingIntentContextKey } from '../../../global-state/onboarding-exploring-intent';
-import { hashString } from '../../../lib/hash.util';
-import { isExperimentTelemetryAvailable } from '../../../lib/telemetry/experiments';
-import { isGrafanaCloud } from '../../../lib/telemetry/filtering';
-import pluginJson from '../../../plugin.json';
-import { resolveDevModeOptIn } from '../../dev-mode';
-import { resolveTenantSettings } from '../../resolve-tenant-settings';
+import { ALLOWED_RECOMMENDER_DOMAINS, getConfigWithDefaults } from '../../constants';
+import { getOnboardingIntentContextKey } from '../../global-state/onboarding-exploring-intent';
+import { hashString } from '../../lib/hash.util';
+import { isExperimentTelemetryAvailable } from '../../lib/telemetry/experiments';
+import { isGrafanaCloud } from '../../lib/telemetry/filtering';
+import pluginJson from '../../plugin.json';
+import { resolveDevModeOptIn } from '../dev-mode';
+import { resolveTenantSettings } from '../resolve-tenant-settings';
 
 const LOOKUP_TIMEOUT_MS = 5000;
 const RETRY_DELAY_MS = 30000;
 
-export function createCohortMembershipReader(onChange: () => void) {
+function createReader(onChange: () => void) {
   const contextKey = getOnboardingIntentContextKey();
   const email = config.bootData.user.email;
   let memberships: ReadonlySet<string> | undefined;
@@ -20,15 +20,22 @@ export function createCohortMembershipReader(onChange: () => void) {
   let retryAfter = 0;
   let disposed = false;
 
-  const isCurrent = () =>
-    !disposed &&
-    isGrafanaCloud() &&
-    isExperimentTelemetryAvailable() &&
-    !!config.namespace &&
-    config.bootData.user.isSignedIn &&
-    config.analytics?.enabled !== false &&
-    contextKey === getOnboardingIntentContextKey() &&
-    email === config.bootData.user.email;
+  const isCurrent = () => {
+    const current =
+      !disposed &&
+      isGrafanaCloud() &&
+      isExperimentTelemetryAvailable() &&
+      !!config.namespace &&
+      config.bootData.user.isSignedIn &&
+      config.analytics?.enabled !== false &&
+      contextKey === getOnboardingIntentContextKey() &&
+      email === config.bootData.user.email;
+    if (!current) {
+      memberships = undefined;
+      pending?.abort();
+    }
+    return current;
+  };
 
   const refresh = () => {
     if (!isCurrent() || !email || memberships || pending || Date.now() < retryAfter) {
@@ -112,6 +119,42 @@ export function createCohortMembershipReader(onChange: () => void) {
       memberships = undefined;
       pending?.abort();
       pending = undefined;
+    },
+  };
+}
+
+let shared: { identity: string; reader: ReturnType<typeof createReader>; listeners: Set<() => void> } | undefined;
+
+export function createCohortMembershipReader(onChange: () => void) {
+  const identity = JSON.stringify([getOnboardingIntentContextKey(), config.bootData.user.email]);
+  if (shared && shared.identity !== identity) {
+    shared.reader.dispose();
+    shared = undefined;
+  }
+  if (!shared) {
+    const listeners = new Set<() => void>();
+    shared = { identity, reader: createReader(() => [...listeners].forEach((listener) => listener())), listeners };
+  }
+  const entry = shared;
+  entry.listeners.add(onChange);
+  let disposed = false;
+  return {
+    isCurrent: () => !disposed && entry.reader.isCurrent(),
+    has: (cohort: string) => !disposed && entry.reader.has(cohort),
+    refresh: () => {
+      if (!disposed) {
+        entry.reader.refresh();
+      }
+    },
+    dispose: () => {
+      disposed = true;
+      entry.listeners.delete(onChange);
+      if (entry.listeners.size === 0) {
+        entry.reader.dispose();
+        if (shared === entry) {
+          shared = undefined;
+        }
+      }
     },
   };
 }

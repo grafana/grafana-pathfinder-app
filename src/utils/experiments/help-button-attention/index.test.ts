@@ -22,7 +22,7 @@ let mockCohorts = new Set(['learn-test']);
 let mockMembershipChanged = () => {};
 const mockMembershipDispose = jest.fn();
 const mockMembershipRefresh = jest.fn();
-jest.mock('../auto-open-guide/cohort-membership', () => ({
+jest.mock('../cohort-membership', () => ({
   createCohortMembershipReader: (onChange: () => void) => {
     mockMembershipChanged = onChange;
     return {
@@ -89,14 +89,14 @@ let stop: (() => void) | undefined;
 const learn = () => document.querySelector<HTMLButtonElement>('[data-testid="help-button-learn"]');
 let button: HTMLButtonElement;
 async function settle() {
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 24; i++) {
     await Promise.resolve();
     jest.advanceTimersByTime(20);
   }
 }
 async function flag(value: unknown) {
-  if (value && typeof value === 'object' && 'variant' in value && !('cohort' in value)) {
-    value = { ...value, cohort: 'learn-test' };
+  if (value && typeof value === 'object' && 'variant' in value && !('cohorts' in value)) {
+    value = { ...value, cohorts: ['learn-test'] };
   }
   await OpenFeature.setProviderAndWait(
     'help-button-test',
@@ -543,6 +543,7 @@ it('disposes membership and ignores a response after stopping', async () => {
   mockCohorts.clear();
   await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
+  await settle();
   stop();
   expect(mockMembershipDispose).toHaveBeenCalled();
   mockCohorts.add('learn-test');
@@ -552,13 +553,16 @@ it('disposes membership and ignores a response after stopping', async () => {
   expect(reportExperimentView).not.toHaveBeenCalled();
 });
 
-it.each([undefined, null, '', ' ', 42, [], {}])('rejects an enrolled config with invalid cohort %j', (cohort) => {
-  expect(isHelpButtonExperimentConfig({ variant: 'treatment', cohort })).toBe(false);
-  expect(isHelpButtonExperimentConfig({ variant: 'control', cohort })).toBe(false);
-});
+it.each([undefined, null, '', ' ', 42, [null], [''], [' '], {}])(
+  'rejects an enrolled config with invalid cohorts %j',
+  (cohorts) => {
+    expect(isHelpButtonExperimentConfig({ variant: 'treatment', cohorts })).toBe(false);
+    expect(isHelpButtonExperimentConfig({ variant: 'control', cohorts })).toBe(false);
+  }
+);
 
-it('rejects legacy enrolled payloads and allows an excluded payload without a cohort', () => {
-  expect(isHelpButtonExperimentConfig({ variant: 'treatment' })).toBe(false);
+it('allows payloads without cohort restrictions', () => {
+  expect(isHelpButtonExperimentConfig({ variant: 'treatment' })).toBe(true);
   expect(isHelpButtonExperimentConfig({ variant: 'excluded' })).toBe(true);
 });
 

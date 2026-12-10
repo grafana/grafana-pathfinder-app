@@ -1,3 +1,20 @@
+import { config } from '@grafana/runtime';
+
+let mockMember = false;
+let mockPanelOpen = true;
+let mockMembershipChanged = () => {};
+const mockMembershipRefresh = jest.fn();
+jest.mock('./cohort-membership', () => ({
+  createCohortMembershipReader: (changed: () => void) => {
+    mockMembershipChanged = changed;
+    return { has: () => mockMember, refresh: mockMembershipRefresh, dispose: jest.fn() };
+  },
+}));
+jest.mock('../../lib/telemetry/surface', () => ({
+  isPathfinderOpen: () => mockPanelOpen,
+  onPathfinderSurfaceChange: () => () => {},
+}));
+
 /**
  * Tests for the interactive-learning banner experiment.
  *
@@ -5,7 +22,9 @@
  * the whole point of these tests is when that memo is populated.
  */
 
-jest.mock('@grafana/runtime', () => ({ config: { namespace: 'stacks-12345' } }));
+jest.mock('@grafana/runtime', () => ({
+  config: { namespace: 'stacks-12345', bootData: { user: { id: 42, isSignedIn: true } } },
+}));
 
 jest.mock('@openfeature/ofrep-web-provider', () => ({
   OFREPWebProvider: jest.fn().mockImplementation((config) => ({ name: 'ofrep', config })),
@@ -212,5 +231,54 @@ describe('interactive-learning banner experiment', () => {
 
       expect(enrollInteractiveLearningBannerExperiment()).toEqual({ variant: 'treatment' });
     });
+  });
+});
+
+const settleMembership = async () => {
+  for (let i = 0; i < 20; i++) {
+    await Promise.resolve();
+  }
+};
+
+it('keeps the banner unexposed until membership resolves while a panel is open', async () => {
+  await jest.isolateModulesAsync(async () => {
+    mockMember = false;
+    mockPanelOpen = true;
+    setup({ variant: 'treatment', cohorts: ['billing'] });
+    mockReportFeatureFlagExposure.mockClear();
+    const banner = require('./interactive-learning-banner');
+    expect(banner.enrollInteractiveLearningBannerExperiment()).toEqual({ variant: 'excluded' });
+    await settleMembership();
+    expect(banner.getEnrolledInteractiveLearningBannerConfig()).toBeNull();
+    expect(mockReportFeatureFlagExposure).not.toHaveBeenCalled();
+    mockPanelOpen = false;
+    mockMember = true;
+    mockMembershipChanged();
+    expect(mockReportFeatureFlagExposure).not.toHaveBeenCalled();
+    mockPanelOpen = true;
+    banner.enrollInteractiveLearningBannerExperiment();
+    expect(banner.getEnrolledInteractiveLearningBannerConfig()?.variant).toBe('treatment');
+    expect(mockReportFeatureFlagExposure).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('rejects malformed targeting before reporting an exposure', () => {
+  jest.isolateModules(() => {
+    setup({ variant: 'treatment', cohorts: 'billing' });
+    mockReportFeatureFlagExposure.mockClear();
+    const banner = require('./interactive-learning-banner');
+    expect(banner.enrollInteractiveLearningBannerExperiment()).toEqual({ variant: 'excluded' });
+    expect(mockReportFeatureFlagExposure).not.toHaveBeenCalled();
+  });
+});
+
+it('does not attribute a cached banner assignment after the identity changes', () => {
+  jest.isolateModules(() => {
+    setup({ variant: 'treatment' });
+    const banner = require('./interactive-learning-banner');
+    banner.enrollInteractiveLearningBannerExperiment();
+    config.bootData.user.id = 99;
+    expect(banner.getEnrolledInteractiveLearningBannerConfig()).toBeNull();
+    config.bootData.user.id = 42;
   });
 });

@@ -1,8 +1,8 @@
 import { config } from '@grafana/runtime';
 
-import { writeDevModeOptIn } from '../../../lib/dev-mode-opt-in';
-import { hashString } from '../../../lib/hash.util';
-import { resolveTenantSettings } from '../../resolve-tenant-settings';
+import { writeDevModeOptIn } from '../../lib/dev-mode-opt-in';
+import { hashString } from '../../lib/hash.util';
+import { resolveTenantSettings } from '../resolve-tenant-settings';
 import { createCohortMembershipReader } from './cohort-membership';
 
 jest.mock('@grafana/runtime', () => ({
@@ -16,11 +16,11 @@ jest.mock('@grafana/runtime', () => ({
   },
 }));
 let mockTelemetryAvailable = true;
-jest.mock('../../../lib/telemetry/faro-adapter', () => ({
+jest.mock('../../lib/telemetry/faro-adapter', () => ({
   getPathfinderFaro: () => (mockTelemetryAvailable ? {} : null),
 }));
-jest.mock('../../../lib/hash.util', () => ({ hashString: jest.fn() }));
-jest.mock('../../resolve-tenant-settings', () => ({ resolveTenantSettings: jest.fn() }));
+jest.mock('../../lib/hash.util', () => ({ hashString: jest.fn() }));
+jest.mock('../resolve-tenant-settings', () => ({ resolveTenantSettings: jest.fn() }));
 
 const mockFetch = jest.fn();
 const onChange = jest.fn();
@@ -289,4 +289,32 @@ it.each([false, true])('requires a browser opt-in for custom endpoints (opt-in: 
   await settle();
   expect(mockFetch).toHaveBeenCalledTimes(optedIn ? 1 : 0);
   localStorage.clear();
+});
+
+it('shares the request and cached answer until the last subscriber disposes', async () => {
+  const otherChanged = jest.fn();
+  const other = createCohortMembershipReader(otherChanged);
+  reader.refresh();
+  other.refresh();
+  await settle();
+  expect(mockFetch).toHaveBeenCalledTimes(1);
+  expect(other.has('billing')).toBe(true);
+  expect(otherChanged).toHaveBeenCalled();
+  reader.dispose();
+  expect(other.has('billing')).toBe(true);
+  other.dispose();
+  expect(other.has('billing')).toBe(false);
+});
+
+it('does not invalidate another subscriber while telemetry is temporarily unavailable', async () => {
+  mockTelemetryAvailable = false;
+  const other = createCohortMembershipReader(jest.fn());
+  other.refresh();
+  expect(mockFetch).not.toHaveBeenCalled();
+  mockTelemetryAvailable = true;
+  reader.refresh();
+  await settle();
+  expect(reader.has('billing')).toBe(true);
+  expect(other.has('billing')).toBe(true);
+  other.dispose();
 });

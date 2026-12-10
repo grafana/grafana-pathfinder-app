@@ -1118,3 +1118,28 @@ describe('remote cohort child experiment', () => {
     expect(JSON.stringify(mockPushEvent.mock.calls)).not.toContain('a'.repeat(64));
   });
 });
+
+it.each([
+  ['billing', true],
+  ['missing', false],
+])('applies generic cohort %s to the original auto-open experiment', async (cohort, eligible) => {
+  await start('/explore', { variant: 'treatment', experiences: EXPERIENCES, cohorts: [cohort] });
+  await settle();
+  await settle();
+  expect(reportExperimentView).toHaveBeenCalledTimes(eligible ? 1 : 0);
+  expect(attemptAutoOpen).toHaveBeenCalledTimes(eligible ? 1 : 0);
+  expect(mockCohortFetch).toHaveBeenCalledTimes(1);
+});
+
+it('does not restore an auto-open assignment after adding a nonmatching cohort', async () => {
+  await start('/explore', { variant: 'treatment', experiences: EXPERIENCES });
+  expect(getAutoOpenGuideEnrollment()).not.toBeNull();
+  stop!();
+  setAutoOpenGuideEnrollment(null);
+  jest.clearAllMocks();
+  await start('/explore', { variant: 'treatment', experiences: EXPERIENCES, cohorts: ['missing'] });
+  await settle();
+  expect(getAutoOpenGuideEnrollment()).toBeNull();
+  expect(reportExperimentView).not.toHaveBeenCalled();
+  expect(attemptAutoOpen).not.toHaveBeenCalled();
+});

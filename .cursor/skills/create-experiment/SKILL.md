@@ -39,13 +39,12 @@ Add to `pathfinderFeatureFlags` in `src/utils/openfeature.ts`. This is the one p
   valueType: 'object',
   values: EXPERIMENT_VARIANTS.map((variant) => ({ variant })),
   defaultValue: { variant: 'excluded' },
-  trackingKey: '<experiment_name>_experiment',
 },
 ```
 
 - Name in kebab-case under the `pathfinder.` prefix (compile-time enforced).
 - **Default to `excluded`.** A missing or broken flag must enroll nobody.
-- A `trackingKey` is required for exposure events to fire at all.
+- New experiments use the shared cohort-aware SDK factory; do not add a legacy `trackingKey`.
 - Keep `defaultValue` an inline literal so the registry does not import your experiment module — that import direction causes a cycle (see step 3).
 
 Three arms, always: `excluded` (not in the experiment), `control` (in it, current behaviour), `treatment` (in it, new behaviour). `excluded` and `control` must render identically; the difference is only whether the user is counted.
@@ -58,7 +57,19 @@ The compiler does not cover runtime arm gates (`variant === 'treatment'` checks 
 
 Everything else goes in `src/utils/experiments/<experiment-name>.ts` so retirement is a directory delete.
 
-The module owns: the config interface, the runtime default, the validator, the reader, and the enrollment memo.
+The module owns its config interface, safe default, validator, and presentation timing. Extend
+`ExperimentTargeting` from `src/types/openfeature.types.ts`. Create the SDK through
+`createPathfinderExperiments` in `src/utils/experiments/create-experiments.ts`, not the telemetry
+constructor. The common factory validates and checks optional `cohorts` before activation;
+subscribe to `experiment.subscribeToEligibility` so pending membership can retry the UI seam.
+Call `experiment.refreshEligibility()` when that seam becomes eligible.
+
+`cohorts` omitted or `[]` means unrestricted; a nonempty array matches any listed cohort. Invalid
+arrays reject the payload. Use the deployment-tools `experiment-targeting.libsonnet` helper and
+pass the experiment's optional array to its `Flag(wave, cohorts=...)` definition, identically for
+control and treatment. Do not hardcode cohorts in the frontend. Preserve per-experience guide
+selection rules. Deploy compatible clients before configuring restrictions on existing keys;
+use a new key while older clients remain and keep the old key excluded.
 
 **Validate the whole payload, reject the whole payload.** Reuse `parseExperimentVariant` and `warnExperimentRejection` from `src/utils/openfeature.ts` — do not hand-roll variant checking. On rejection fall back to `excluded`.
 
@@ -73,7 +84,7 @@ Warnings must carry a low-cardinality classification, never the raw payload — 
 
 ### 3. Choose the enrollment seam — the decision that matters most
 
-**Evaluating the flag is what emits the exposure event.** `TrackingHook` is registered at the OpenFeature API level, so wherever the flag is first read is when the user counts as enrolled. This is a design decision, not an implementation detail.
+**Activation after eligibility emits the exposure event.** Raw flag reads never enroll. The common factory checks cohorts before SDK activation and before restoring a saved assignment. Choose the UI seam where an eligible user can experience the treatment.
 
 Ask: _what must be true for a user to have had a fair chance to experience the treatment?_ Enroll there.
 
@@ -82,22 +93,10 @@ Two shapes to choose between:
 - **Eager (boot).** Read at module scope in `src/module.tsx`. Right when the treatment can affect the very first paint. Enrolls everyone who loads Grafana, including users who never open Pathfinder.
 - **Lazy (on panel open).** Memoise behind an `enroll…` function called from the panel-mount effect. Right when the treatment only exists inside Pathfinder — enrolling a user who never opened it would dilute the readout with people who could not have seen it.
 
-For a lazy experiment, expose two functions and keep them distinct:
-
-```typescript
-let enrolledConfig: MyConfig | null = null;
-
-// Evaluates — and therefore enrolls. Call only from the chosen seam.
-export function enrollMyExperiment(): MyConfig {
-  enrolledConfig ??= readConfig();
-  return enrolledConfig;
-}
-
-// Cache read only. Never evaluates, so it cannot enroll anyone.
-export function getEnrolledMyExperimentConfig(): MyConfig | null {
-  return enrolledConfig;
-}
-```
+For a lazy experiment, call `experiment.activate()` only at the panel-open seam. Keep reads
+separate: `experiment.getSnapshot()` and `sdk.getActiveAssignments()` inspect cached state without
+evaluating the flag. Subscribe to eligibility changes so a delayed membership response can retry
+activation while that panel is still open. Abort pending activation when the seam disappears.
 
 Then add a call-site tripwire: a test that walks `src/` for the `enroll…` symbol and asserts the set of callers matches an explicit allowlist. The timing contract is invisible at the call site — a stray early call silently invalidates the experiment and nothing else in the suite notices.
 
@@ -124,7 +123,7 @@ Put the UI in its own directory (`src/components/<Experiment>/`) and gate it on 
 
 ### 6. Add behaviour analytics
 
-Enrollment reuses the existing `pathfinder_feature_flag_evaluated` exposure event — do **not** invent a second enrollment event; the warehouse already consumes that one.
+The SDK owns exposure reporting for new experiments. The legacy banner retains its explicit `pathfinder_feature_flag_evaluated` event after cohort eligibility. Do not report both for one experiment.
 
 Add `UserInteraction` members in `src/lib/analytics.ts` for the arm's own interactions (impression, the CTA, dismissal, completion). Points to hold:
 
@@ -137,7 +136,7 @@ Add `UserInteraction` members in `src/lib/analytics.ts` for the arm's own intera
 
 Use Grafana's feature-control UI with `?featureControl=true` to set registered flags during QA. Beyond that:
 
-- Keep flag evaluation on the OpenFeature client so `TrackingHook` records the exposure normally.
+- Keep flag evaluation on the OpenFeature client through the common factory; only activation reports exposure.
 - For a lazy experiment, add a **getter** to `src/utils/experiments/experiment-debug.ts`, following whichever lazy experiment is current. A captured snapshot would always read as not-enrolled, and a getter that evaluates would enroll the tester by opening DevTools.
 
 ### 8. Test
@@ -171,9 +170,9 @@ Leaving a retired arm in the registry means a future operator can re-enroll user
 
 ## Traps
 
-- **A boolean flag never emits exposures.** Object-valued with a `variant` field, or no readout.
+- **Experiments use object flags.** The common factory requires a `variant` field and an experiment-specific validator.
 - **`excluded` is skipped by design.** Only `control` and `treatment` produce exposure events. A missing event for an excluded user is correct, not a bug.
-- **Exposure dedup is per `(hostname, flag, variant)` and permanent.** Once fired, it never fires again for that arm on that browser. Use `__pathfinderExperiment.clearExposures()` when re-testing, or you will conclude the event is broken.
+- **Exposure dedup depends on the enrollment owner.** SDK experiments use Faro session/assignment deduplication; the legacy banner uses `(hostname, flag, variant)` markers. Clear the relevant markers when testing.
 - **Variant reassignment re-fires.** The marker key includes the variant, which is what downstream A/B tools expect.
 - **A rejected override falls back to remote, not to the default.** Locally that looks like silence; on a Cloud stack you get the remote arm's behaviour instead of the one you asked for.
 - **Enrichment must never evaluate.** `getActiveExperiments` runs on every analytics event.

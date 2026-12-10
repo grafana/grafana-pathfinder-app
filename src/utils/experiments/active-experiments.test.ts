@@ -1,4 +1,6 @@
-jest.mock('@grafana/runtime', () => ({ config: { namespace: 'stacks-12345' } }));
+jest.mock('@grafana/runtime', () => ({
+  config: { namespace: 'stacks-12345', bootData: { user: { id: 42, isSignedIn: true } } },
+}));
 
 jest.mock('@openfeature/ofrep-web-provider', () => ({
   OFREPWebProvider: jest.fn().mockImplementation((config) => ({ name: 'ofrep', config })),

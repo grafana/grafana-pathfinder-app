@@ -10,7 +10,6 @@ import { useBooleanFlagValue, useStringFlagValue, useNumberFlagValue } from '@op
 import { OFREPWebProvider } from '@openfeature/ofrep-web-provider';
 import { config, createOpenFeatureLocalStorageProvider, createOpenFeatureOFREPWebProvider } from '@grafana/runtime';
 
-import { TrackingHook } from './openfeature-tracking';
 import { logger } from '../lib/logging';
 import { EXPERIMENT_VARIANTS, type ExperimentConfig } from '../types/openfeature.types';
 
@@ -329,7 +328,7 @@ export const featureFlagTrackingKeys = Object.fromEntries(
 );
 
 /**
- * Export the flag definitions for use by TrackingHook
+ * Export the flag definitions for experiment enrollment reporting
  */
 export { pathfinderFeatureFlags };
 
@@ -357,7 +356,6 @@ export const OPENFEATURE_DOMAIN = 'grafana-pathfinder-app';
  *
  * Call this once at plugin initialization (in module.tsx) before React components mount.
  * Uses setProviderAndWait to ensure flags are ready before evaluation.
- * Adds TrackingHook once to track all flag evaluations to analytics.
  *
  * @returns Promise that resolves when provider is ready
  *
@@ -401,10 +399,6 @@ export async function initializeOpenFeature(): Promise<void> {
       }
     );
   }
-
-  // Add TrackingHook at API level (not client level) so it applies to ALL clients
-  // This is necessary because OpenFeature.getClient() may return different instances
-  OpenFeature.addHooks(new TrackingHook());
 }
 
 // ============================================================================
@@ -449,8 +443,7 @@ export const getFeatureFlagClient = () => {
  *
  * This is the primary async function for evaluating flags with guaranteed
  * client readiness. It waits for the provider to be ready before evaluation.
- * TrackingHook is added once during initializeOpenFeature(), so all evaluations
- * (including this one) are automatically tracked.
+ * Evaluation does not enroll users or report experiment exposures.
  *
  * @param flagName - The name of the feature flag to evaluate
  * @returns The value of the feature flag
@@ -494,16 +487,12 @@ export async function evaluateFeatureFlag<T extends FeatureFlagName>(flagName: T
 // ============================================================================
 // BACKWARDS COMPATIBLE SYNC FUNCTIONS
 // ============================================================================
-// Note: All sync functions below are automatically tracked by the TrackingHook
-// that was added during initializeOpenFeature(). The hook fires for ALL
-// flag evaluations on the client, including sync getBooleanValue, etc.
 
 /**
  * Synchronously get a boolean feature flag value (for non-React code)
  *
  * Note: With async initialization, the provider should be ready by the time
  * this is called. Returns the default value on error.
- * Automatically tracked by TrackingHook if the flag has a trackingKey defined.
  *
  * @param flagName - The feature flag name
  * @param defaultValue - Default value if flag evaluation fails

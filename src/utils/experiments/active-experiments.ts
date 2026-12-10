@@ -28,7 +28,7 @@ export const getActiveExperiments = (): ExperimentAnalyticsEntry[] => {
 
   const banner = getEnrolledInteractiveLearningBannerConfig();
   if (banner && banner.variant !== 'excluded') {
-    entries.push({ flag: INTERACTIVE_LEARNING_BANNER_FLAG, ...banner });
+    entries.push({ flag: INTERACTIVE_LEARNING_BANNER_FLAG, variant: banner.variant });
   }
 
   return entries;

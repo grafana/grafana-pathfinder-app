@@ -74,10 +74,12 @@ describe('enrollment notifier', () => {
     const offenders = fs
       .readdirSync(__dirname)
       .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
+      // These modules load only when an SDK experiment or restricted cohort lookup starts.
+      .filter((name) => !['cohort-membership.ts', 'create-experiments.ts'].includes(name))
       // Matches both import forms. The dynamic one is the case that matters: it looks
       // like it defers the cost, but the chunk still ships and still gets fetched.
       .filter((name) =>
-        /(?:\bfrom\b|\bimport\b)\s*\(?\s*'[^']*lib\/(?:telemetry|faro)/.test(
+        /(?:\bfrom\b|\bimport\b)\s*\(?\s*'[^']*lib\/(?:telemetry\/(?!surface['"])|faro)/.test(
           fs.readFileSync(path.join(__dirname, name), 'utf8')
         )
       );
