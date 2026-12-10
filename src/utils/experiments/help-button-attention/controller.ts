@@ -89,9 +89,7 @@ export function observeHelpButton(options: Options): () => void {
     learn = undefined;
   };
   const findTarget = () =>
-    document.visibilityState === 'visible'
-      ? findHelpButton(options.helpLabel, !options.isEnrolled(), options.minWidth)
-      : undefined;
+    document.visibilityState === 'visible' ? findHelpButton(options.helpLabel, false, options.minWidth) : undefined;
 
   const detach = () => {
     removeLearn();
@@ -131,18 +129,14 @@ export function observeHelpButton(options: Options): () => void {
     if (stopped) {
       return;
     }
+    if (options.isOpen()) {
+      endAttention();
+    }
     if (!options.isEligible()) {
       pending?.abort();
       pending = undefined;
       attempted = undefined;
       detach();
-      return;
-    }
-    if (options.isOpen()) {
-      endAttention();
-    }
-    if (!options.isEnrolled() && options.isAttentionDismissed()) {
-      stop();
       return;
     }
     const next = findTarget();
@@ -193,7 +187,7 @@ export function observeHelpButton(options: Options): () => void {
       }
       if (!learn || !learn.element.isConnected || learn.element.nextElementSibling !== button) {
         removeLearn();
-        learn = options.showLearnButton(button, onLearnClick, !hasShownLearn);
+        learn = options.showLearnButton(button, onLearnClick, !hasShownLearn && !options.isAttentionDismissed());
         hasShownLearn = true;
         entranceReady = !learn.ready;
         const shown = learn;
@@ -245,13 +239,7 @@ export function observeHelpButton(options: Options): () => void {
       });
   };
   const schedule = () => {
-    if (
-      pending &&
-      (!options.isEligible() ||
-        document.visibilityState !== 'visible' ||
-        (!options.isEnrolled() && options.isOpen()) ||
-        button !== findTarget())
-    ) {
+    if (pending && (!options.isEligible() || document.visibilityState !== 'visible' || button !== findTarget())) {
       pending.abort();
     }
     if (!stopped && frame === undefined) {

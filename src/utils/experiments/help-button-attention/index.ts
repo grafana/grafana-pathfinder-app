@@ -99,9 +99,6 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   const tooltipDismissed = createPersistentFlag(`${stateKey}:tooltip`, persist);
   const enrolled = createPersistentFlag(`${stateKey}:enrolled`, persist);
   const smallScreenReported = createPersistentFlag(`${stateKey}:small-screen`, persist);
-  if (!previewVariant && attentionDismissed.get() && !enrolled.get()) {
-    return () => {};
-  }
   const sdk = createPathfinderExperiments({
     scope: 'grafana-pathfinder-app',
     development: Boolean(previewVariant),
@@ -113,7 +110,7 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
       config.analytics?.enabled !== false &&
       config.bootData.user.isSignedIn &&
       document.visibilityState === 'visible' &&
-      (enrolled.get() || (!isPathfinderOpen() && Boolean(findHelpButton(undefined, true, minWidth)))) &&
+      Boolean(findHelpButton(undefined, false, minWidth)) &&
       contextKey === `${config.namespace}:${config.bootData.user.id}`,
     reportExposure: ({ experiment_id, experiment_group, variant }) =>
       reportExperimentView(experiment_id, experiment_group, variant),
@@ -300,20 +297,14 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
           }
         },
         () => {
-          if (!enrolled.get() && isPathfinderOpen()) {
-            return 'Close interactive learning, then reset the preview.';
-          }
-          if (!enrolled.get() && attentionDismissed.get()) {
-            return 'Dismissed. Reset the preview to show it again.';
-          }
           if (document.visibilityState !== 'visible') {
             return 'Waiting for this tab to become visible.';
           }
           if (window.innerWidth < minWidth) {
             return 'Screen too small: the experiment skips this viewport.';
           }
-          if (!findHelpButton(undefined, !enrolled.get(), minWidth)) {
-            return 'Waiting for the closed desktop Help button.';
+          if (!findHelpButton(undefined, false, minWidth)) {
+            return 'Waiting for the desktop Help button.';
           }
           const state = sdk.inspect()[0];
           const attention = enrolled.get() && attentionDismissed.get() ? ' (attention dismissed)' : '';

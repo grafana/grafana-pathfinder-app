@@ -589,12 +589,13 @@ close/Escape dismisses only the hint; it also expires after ten seconds unless h
 Dismissal and enrollment persist in localStorage by namespace and user, including across browser
 restarts, but membership must be confirmed again on each load. Only the attention dismissal keeps
 the legacy key (`pathfinder-help-button-nudge-v1:dismissed:<namespace>:<user>`), so a user who
-already dismissed the nudge is never enrolled or exposed here. Enrollment, hint dismissal, and the
+already dismissed the nudge sees a neutral button without the hint after membership is confirmed. Enrollment, hint dismissal, and the
 small-screen marker live under `pathfinder-cohort-help-button-nudge-v1:state:`; legacy enrollment
 cannot relax this experiment's enrollment preconditions. A lookup that fails or times out is
 retried on the next in-app navigation or tab re-show, at most once every 30 seconds.
 
-Enrollment requires a unique visible closed desktop Help button and a closed learning panel.
+Enrollment requires a unique visible desktop Help button. Opening learning before enrollment
+suppresses attention and the hint, but treatment members still enroll and see the neutral button.
 Mobile layouts, hidden tabs, anonymous users, and unsupported toolbar markup do not enroll.
 The new experiment ID is `pathfinder-cohort-help-button-nudge-v1`, group `closed-help-toolbar`.
 The SDK owns exposure reporting; there is no `trackingKey`. Exposure deduplication is per Faro
