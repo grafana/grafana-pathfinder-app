@@ -69,7 +69,7 @@ describe('Phase 0 tripwire: pathfinder-auto-open-docs CustomEvent contract', () 
   it.each<[string, boolean]>([
     ['https://grafana.com/docs/learning-paths/x/', true],
     ['https://grafana.com/learning-paths/x/', true],
-    ['https://grafana.com/docs/learning-hub/x/', false],
+    ['https://grafana.com/docs/learning-hub/x/', true],
     ['https://grafana.com/docs/foo/?ref=/learning-paths/x', false],
   ])('the shared routing predicate routes %s as a journey: %s', (url, expected) => {
     expect(isLearningJourneyUrl(url)).toBe(expected);

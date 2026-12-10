@@ -20,12 +20,12 @@ beforeEach(() => {
 });
 
 describe('isLearnJourneyModeEnabled', () => {
-  it('names the registered flag and is off by default', () => {
+  it('names the registered flag and is on by default', () => {
     flag.mockImplementation((_name, defaultValue) => defaultValue);
 
     expect(LEARN_JOURNEY_MODE_FLAG).toBe('pathfinder.learn-journey-mode');
-    expect(isLearnJourneyModeEnabled()).toBe(false);
-    expect(flag).toHaveBeenCalledWith(LEARN_JOURNEY_MODE_FLAG, false);
+    expect(isLearnJourneyModeEnabled()).toBe(true);
+    expect(flag).toHaveBeenCalledWith(LEARN_JOURNEY_MODE_FLAG, true);
   });
 
   it('reads the flag each time, so a value that arrives after startup is honoured', () => {

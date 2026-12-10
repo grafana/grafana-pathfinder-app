@@ -2,7 +2,7 @@
 
 Design authority for the epic [#2518](https://github.com/grafana/grafana-pathfinder-app/issues/2518). It extends the existing docs-embedding pattern (fetch trusted Grafana docs through the `content.json` to `unstyled.html` ladder, parse the semantic HTML, route learning paths through the journey reader). It is not a new design and needs no RFC. Each implementation issue updates this note when reality changes.
 
-Status: the classifier ([#2511](https://github.com/grafana/grafana-pathfinder-app/issues/2511)), journey resolution ([#2512](https://github.com/grafana/grafana-pathfinder-app/issues/2512)), completion identity ([#2513](https://github.com/grafana/grafana-pathfinder-app/issues/2513)), the presentation work in section 9 ([#2514](https://github.com/grafana/grafana-pathfinder-app/issues/2514)) and Mermaid diagrams ([#2515](https://github.com/grafana/grafana-pathfinder-app/issues/2515)) are implemented. The `pathfinder.learn-journey-mode` flag controls journey resolution and defaults to off. The remaining sections describe design intent. Verify them against the code before making changes.
+Status: the classifier ([#2511](https://github.com/grafana/grafana-pathfinder-app/issues/2511)), journey resolution ([#2512](https://github.com/grafana/grafana-pathfinder-app/issues/2512)), completion identity ([#2513](https://github.com/grafana/grafana-pathfinder-app/issues/2513)), the presentation work in section 9 ([#2514](https://github.com/grafana/grafana-pathfinder-app/issues/2514)) and Mermaid diagrams ([#2515](https://github.com/grafana/grafana-pathfinder-app/issues/2515)) are implemented. The `pathfinder.learn-journey-mode` flag controls journey resolution and defaults to on. The remaining sections describe design intent. Verify them against the code before making changes.
 
 ## 1. Scope
 
@@ -184,9 +184,9 @@ Mermaid renders on Grafana Learn pages only, decided on 2026-12-01. Ordinary pub
 The issues, in order:
 
 1. [#2511](https://github.com/grafana/grafana-pathfinder-app/issues/2511): the classifier, its ratchet, and this note. No behavior change beyond the two deltas in section 3.
-2. [#2512](https://github.com/grafana/grafana-pathfinder-app/issues/2512): journey resolution behind `pathfinder.learn-journey-mode`, which defaults to off, per `docs/developer/FEATURE_FLAGS.md`. Merged with the flag off.
+2. [#2512](https://github.com/grafana/grafana-pathfinder-app/issues/2512): journey resolution behind `pathfinder.learn-journey-mode`, per `docs/developer/FEATURE_FLAGS.md`. Merged with the flag off; it now defaults to on.
 3. [#2513](https://github.com/grafana/grafana-pathfinder-app/issues/2513): completion identity (done).
 4. [#2514](https://github.com/grafana/grafana-pathfinder-app/issues/2514) and [#2515](https://github.com/grafana/grafana-pathfinder-app/issues/2515): presentation and Mermaid (done). Neither gates journey correctness. Mermaid must merge, after its security review, before the manual launch pass.
 5. After the main line, [#2516](https://github.com/grafana/grafana-pathfinder-app/issues/2516) fetches Learn's `unstyled.html` directly, skipping the canonical page download (about 136 KB per step), with a fallback to the canonical-first path on a 404 or a browser network error (done). [#2517](https://github.com/grafana/grafana-pathfinder-app/issues/2517) adds same-journey navigation in the active tab (done).
 
-Turning the flag on is the launch. The flag stays off until the manual launch pass over every journey, [#2598](https://github.com/grafana/grafana-pathfinder-app/issues/2598), is done, as `docs/developer/FEATURE_FLAGS.md` says.
+Turning the flag on was the launch. It shipped on after the manual launch pass over every journey, [#2598](https://github.com/grafana/grafana-pathfinder-app/issues/2598), as `docs/developer/FEATURE_FLAGS.md` says.
