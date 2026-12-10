@@ -218,6 +218,41 @@ describe('useLinkClickHandler', () => {
       fireEvent.click(startButton);
       expect(mockModel.loadTab).toHaveBeenCalledTimes(2);
     });
+
+    it.each([
+      ['Up next', 'navigateToNextMilestone'],
+      ['Preview the stack', 'navigateToPreviousMilestone'],
+    ] as const)(
+      'loads only the clicked milestone when a journey row labelled "%s" sits in the content area',
+      (label, sideNavigation) => {
+        renderHook(() =>
+          useLinkClickHandler({
+            contentRef,
+            activeTab: mockModel.getActiveTab(),
+            theme: mockTheme,
+            model: mockModel,
+          })
+        );
+
+        const contentArea = document.createElement('div');
+        contentArea.className = 'journey-content';
+        const row = document.createElement('button');
+        row.setAttribute('data-journey-start', 'true');
+        row.setAttribute('data-milestone-url', 'https://grafana.com/docs/test-journey/milestone3');
+        row.textContent = label;
+        contentArea.appendChild(row);
+        contentDiv.appendChild(contentArea);
+
+        fireEvent.click(row);
+
+        expect(mockModel.loadTab).toHaveBeenCalledWith(
+          'tab1',
+          'https://grafana.com/docs/test-journey/milestone3',
+          expect.anything()
+        );
+        expect(mockModel[sideNavigation]).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe('Grafana Documentation Links', () => {

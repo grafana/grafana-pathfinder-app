@@ -28,11 +28,22 @@ export function LearnDirectoryItem({ title, href, description, duration }: Learn
 
 const getStyles = (theme: GrafanaTheme2) => ({
   list: css({
-    listStyle: 'none',
-    margin: theme.spacing(2, 0),
-    padding: 0,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: theme.spacing(1.5),
+    '&&': {
+      listStyle: 'none',
+      margin: theme.spacing(2, 0),
+      padding: 0,
+      display: 'flex',
+      flexDirection: 'column',
+      gap: theme.spacing(1.5),
+    },
+    '&& p': {
+      margin: theme.spacing(1, 0, 0),
+      color: theme.colors.text.secondary,
+      lineHeight: theme.typography.base.lineHeight,
+    },
+    '&& a, && a:hover': {
+      color: 'inherit',
+      textDecoration: 'none',
+    },
   }),
 });
