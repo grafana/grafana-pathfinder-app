@@ -11,12 +11,24 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: 'false'
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_PATHS_CONFIG: /root/grafana-pathfinder-app/.config/local-private-cdn.ini
+      GF_PLUGIN_PRIVATE_CDN_SIGNING_KEY: ${PATHFINDER_DEMO_SIGNING_KEY:-}
     # Persist Grafana's data directory (SQLite DB with plugin settings, users,
     # dashboards, etc.) across container recreations. Without this, every
     # `docker compose up -d --build` wipes the Coda enrollment key and other
     # plugin settings.
     volumes:
       - grafana-data:/var/lib/grafana
+
+  private-cdn:
+    image: golang:1.25-alpine
+    environment:
+      PATHFINDER_DEMO_SIGNING_KEY: ${PATHFINDER_DEMO_SIGNING_KEY:-}
+    volumes:
+      - ./demo/private-cdn:/demo:ro
+    command: go run /demo/main.go
+    ports:
+      - 127.0.0.1:8765:8765/tcp
 
   prometheus:
     image: prom/prometheus:${PROMETHEUS_VERSION:-v3.5.0}

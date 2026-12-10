@@ -55,6 +55,41 @@ beforeEach(() => {
   prepareMock.mockResolvedValue({ ok: true, launch });
 });
 
+it('launches a private guide by opaque reference without reporting a bearer URL', async () => {
+  const privateEntry: CatalogPackage = {
+    key: 'private-cdn:guide',
+    id: 'guide',
+    title: 'Private guide',
+    format: 'guide',
+    source: 'private-cdn',
+    url: 'private-cdn:guide',
+  };
+  const privateLaunch = { ...launch, url: privateEntry.url };
+  prepareMock.mockResolvedValue({ ok: true, launch: privateLaunch });
+  const { result } = renderHook(() => useCatalogLaunch([privateEntry], 'org:1', progress));
+  await act(async () => {
+    await result.current.launch(privateEntry);
+  });
+  expect(prepareMock).toHaveBeenCalledWith(privateEntry.url, expect.objectContaining({ title: 'Private guide' }));
+  expect(openGuideInSidebar).toHaveBeenCalledWith(privateLaunch);
+  expect(reportAppInteraction).toHaveBeenCalledWith(
+    UserInteraction.OpenResourceClick,
+    expect.not.objectContaining({ content_url: expect.anything() })
+  );
+});
+
+it('does not open a private guide if signing is denied during preparation', async () => {
+  const privateEntry: CatalogPackage = { ...entry, source: 'private-cdn', url: 'private-cdn:guide' };
+  prepareMock.mockRejectedValue(new Error('denied'));
+  const { result } = renderHook(() => useCatalogLaunch([privateEntry], 'org:1', progress));
+  await act(async () => {
+    await result.current.launch(privateEntry);
+  });
+  expect(prepareMock).toHaveBeenCalledWith(privateEntry.url, expect.anything());
+  expect(openGuideInSidebar).not.toHaveBeenCalled();
+  expect(result.current.launchError?.message).toContain('Could not open this guide');
+});
+
 it('prepares once and hands the prepared result directly to the sidebar', async () => {
   const pending = deferred();
   prepareMock.mockReturnValue(pending.promise);

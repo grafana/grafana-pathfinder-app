@@ -763,7 +763,7 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
               kind="guide"
               preview={item.source === 'grafana' ? getLearningPreview(item.id) : undefined}
               topic={catalogTopic(item)}
-              organization={item.source === 'organization'}
+              organization={item.source === 'organization' || item.source === 'private-cdn'}
               progress={catalogProgress.get(item.key)?.percent}
               estimatedMinutes={item.estimatedMinutes}
               effort={

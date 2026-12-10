@@ -11,6 +11,8 @@
  */
 
 import { isDevModeEnabledGlobal } from '../utils/dev-mode';
+import { parseContentFileUrl } from '../lib/guide-content-file';
+import { privateGuideIdFromReference } from '../lib/private-guide-reference';
 import { ALLOWED_GRAFANA_DOCS_HOSTNAMES, ALLOWED_INTERACTIVE_LEARNING_HOSTNAMES } from '../constants';
 
 /**
@@ -73,6 +75,32 @@ export function isLocalhostUrl(urlString: string): boolean {
   );
 }
 
+function isPrivateGuideContentUrl(urlString: string): boolean {
+  const url = parseUrlSafely(urlString);
+  const file = url && parseContentFileUrl(url.pathname);
+  if (!file || file.locale || !/^\/internal\/packages\/[a-z0-9][a-z0-9-]{0,127}$/.test(file.base)) {
+    return false;
+  }
+  if (
+    url.username ||
+    url.password ||
+    url.hash ||
+    url.searchParams.size !== 3 ||
+    url.searchParams.getAll('e').length !== 1 ||
+    url.searchParams.getAll('k').length !== 1 ||
+    url.searchParams.getAll('s').length !== 1 ||
+    !/^\d+$/.test(url.searchParams.get('e') ?? '') ||
+    !/^[a-zA-Z0-9_-]+$/.test(url.searchParams.get('k') ?? '') ||
+    !/^[0-9a-f]{64}$/.test(url.searchParams.get('s') ?? '')
+  ) {
+    return false;
+  }
+  return (
+    (url.protocol === 'https:' && url.hostname === 'interactive-learning-private.grafana-dev.net' && !url.port) ||
+    (isDevModeEnabledGlobal() && isLocalhostUrl(urlString))
+  );
+}
+
 /**
  * Check if URL is allowed based on security rules and dev mode
  *
@@ -83,6 +111,14 @@ export function isLocalhostUrl(urlString: string): boolean {
  * @returns true if URL is allowed, false otherwise
  */
 export function isAllowedContentUrl(urlString: string): boolean {
+  if (isPrivateGuideContentUrl(urlString)) {
+    return true;
+  }
+
+  if (privateGuideIdFromReference(urlString) !== undefined) {
+    return true;
+  }
+
   // Bundled content is always allowed
   if (urlString.startsWith('bundled:')) {
     return true;

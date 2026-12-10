@@ -404,7 +404,7 @@ function PackageBrowserContent({
       description={item.description}
       effort={effort(item)}
       estimatedMinutes={page ? item.estimatedMinutes : undefined}
-      organization={item.source === 'organization'}
+      organization={item.source === 'organization' || item.source === 'private-cdn'}
       progress={progress.get(item.key)?.percent}
       courseCompletion={page ? progress.get(item.key)?.completion : undefined}
       onLaunch={() => launch(item)}
