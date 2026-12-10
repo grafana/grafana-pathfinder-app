@@ -18,6 +18,7 @@ import type { ContentJson, DependencyList, ManifestJson } from '../types/package
 import { SEMVER_PATTERN } from './condition-validator';
 import type { ValidationError, ValidationWarning } from './errors';
 import { readJsonFile } from './package-io';
+import { schemaVersionMismatchMessage } from './schema-version-match';
 import type { SidecarFindingCode } from './sidecar/codes';
 import { validateSidecars } from './sidecar';
 import { validateGuide, type ValidationResult } from './validate-guide';
@@ -177,6 +178,15 @@ export function validatePackage(packageDir: string, options: PackageValidationOp
           path: ['id'],
           code: 'id_mismatch',
         });
+      }
+
+      // The raw manifest value, so a schemaVersion filled in by the schema default is not compared.
+      const schemaVersionMismatch = schemaVersionMismatchMessage(
+        content.schemaVersion,
+        (manifestRead.parsed as Record<string, unknown>).schemaVersion
+      );
+      if (schemaVersionMismatch !== undefined) {
+        errors.push({ message: schemaVersionMismatch, path: ['schemaVersion'], code: 'SCHEMA_VERSION_MISMATCH' });
       }
 
       emitManifestMessages(manifestRead.parsed as Record<string, unknown>, manifest, messages);
