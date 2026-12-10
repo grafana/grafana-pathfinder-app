@@ -521,19 +521,6 @@ export const getMyLearningStyles = (theme: GrafanaTheme2, hideSectionIcons = fal
       overflow: 'hidden',
       textOverflow: 'ellipsis',
     }),
-    completedDoneBadge: css({
-      flexShrink: 0,
-      display: 'flex',
-      alignItems: 'center',
-      gap: theme.spacing(0.5),
-      padding: `${theme.spacing(0.25)} ${theme.spacing(1)}`,
-      borderRadius: theme.shape.radius.pill,
-      fontSize: theme.typography.bodySmall.fontSize,
-      fontWeight: theme.typography.fontWeightMedium,
-      color: successGreen,
-      border: `1px solid ${successGreen}`,
-      backgroundColor: isDark ? 'rgba(34, 197, 94, 0.1)' : 'rgba(34, 197, 94, 0.08)',
-    }),
 
     // Footer
     footer: css({

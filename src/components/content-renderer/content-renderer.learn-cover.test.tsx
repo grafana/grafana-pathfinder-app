@@ -5,7 +5,8 @@ import type { RawContent } from '../../types/content.types';
 import { testIds } from '../../constants/testIds';
 import { ContentRenderer } from './content-renderer';
 import { UNTRACKED_COMPLETION } from '../../test-utils/content-renderer-completion';
-import { readLearnFixture } from '../../test-utils/learn-presentation-fixtures';
+import { LEARN_HOME_URL, readLearnFixture } from '../../test-utils/learn-presentation-fixtures';
+import { renderLearnHomeDirectoryHtml } from '../../docs-retrieval/content-fetcher/learn-home';
 
 // The cover pages are published Learn unstyled.html files (SOURCES.json in the fixture directory names each URL).
 // The journey wrapper is built here, so the presentation is checked without the Learn journey flag.
@@ -151,15 +152,25 @@ describe('Learn step callouts', () => {
     });
   }
 
-  it('renders Caution and Note as admonitions with their labels as titles', () => {
+  it('renders Caution and Note as Alerts with their labels as titles', () => {
     const { container } = renderStep('step-caution-and-note.unstyled.html');
 
-    const caution = container.querySelector('.admonition-caution blockquote');
-    const note = container.querySelector('.admonition-note blockquote');
-    expect(caution?.querySelector('.admonition-title')).toHaveTextContent('Caution');
+    const caution = container.querySelector('[data-learn-callout="caution"]');
+    const note = container.querySelector('[data-learn-callout="note"]');
+    expect(caution).toHaveAttribute('aria-label', 'Caution');
     expect(caution).toHaveTextContent(/Avoid exporting the same call/);
-    expect(note?.querySelector('.admonition-title')).toHaveTextContent('Note');
+    expect(caution?.querySelector('[data-testid="data-testid Alert warning"]')).toBeInTheDocument();
+    expect(note).toHaveAttribute('aria-label', 'Note');
+    expect(note?.querySelector('[data-testid="data-testid Alert info"]')).toBeInTheDocument();
     expect(note?.querySelector('a')).toBeInTheDocument();
+    expect(container.querySelector('blockquote')).not.toBeInTheDocument();
+  });
+
+  it('announces callouts as notes rather than as assertive alerts', () => {
+    renderStep('step-caution-and-note.unstyled.html');
+
+    expect(screen.getAllByRole('note')).toHaveLength(2);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('renders the callouts when the fixture arrives wrapped as a JSON guide, as fetchContent delivers it', () => {
@@ -177,14 +188,14 @@ describe('Learn step callouts', () => {
     });
 
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(container.querySelector('.admonition-caution')).toBeInTheDocument();
+    expect(container.querySelector('[data-learn-callout="caution"]')).toBeInTheDocument();
   });
 
   it('keeps prompt examples and bold lead-ins as ordinary quotations', () => {
     for (const fixture of ['step-prompt-quotes.unstyled.html', 'step-bold-lead-in-tip.unstyled.html']) {
       const { container, unmount } = renderStep(fixture);
 
-      expect(container.querySelector('.admonition')).not.toBeInTheDocument();
+      expect(container.querySelector('[data-learn-callout]')).not.toBeInTheDocument();
       expect(container.querySelectorAll('blockquote').length).toBeGreaterThan(0);
       unmount();
     }
@@ -193,7 +204,54 @@ describe('Learn step callouts', () => {
   it('leaves the same markup alone outside Learn', () => {
     const { container } = renderStep('step-caution-and-note.unstyled.html', 'https://grafana.com/docs/grafana/latest/');
 
-    expect(container.querySelector('.admonition')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-learn-callout]')).not.toBeInTheDocument();
     expect(container.querySelectorAll('blockquote')).toHaveLength(2);
+  });
+});
+
+describe('Learn home directory', () => {
+  const journey = (slug: string, title: string, description?: string, duration?: string) => ({
+    title,
+    url: `https://grafana.com/docs/learning-hub/${slug}/`,
+    description,
+    duration,
+  });
+
+  function renderHome(url = LEARN_HOME_URL) {
+    const html = `<h1>Grafana Learn</h1>${renderLearnHomeDirectoryHtml([
+      journey('one', 'First journey', 'Start here.', '25 min'),
+      journey('two', 'Second journey'),
+    ])}`;
+    return renderCover({
+      content: html,
+      type: 'single-doc',
+      url,
+      lastFetched: '2026-11-30T00:00:00.000Z',
+      metadata: { title: 'Grafana Learn' },
+    });
+  }
+
+  it('lists each journey as a card inside an ordered list, linking to the journey', () => {
+    const { container } = renderHome();
+
+    const list = container.querySelector('ol');
+    expect(list).toBeInTheDocument();
+    const items = within(list as HTMLElement).getAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    expect(within(items[0]!).getByRole('link', { name: 'First journey' })).toHaveAttribute(
+      'href',
+      'https://grafana.com/docs/learning-hub/one/'
+    );
+    expect(items[0]).toHaveTextContent('Start here.');
+    expect(items[0]).toHaveTextContent('25 min');
+    expect(within(items[1]!).getByRole('link', { name: 'Second journey' })).toBeInTheDocument();
+    expect(screen.getAllByTestId('data-testid Card heading')).toHaveLength(2);
+  });
+
+  it('keeps the plain list outside the Learn home', () => {
+    renderHome('https://grafana.com/docs/grafana/latest/');
+
+    expect(screen.queryByTestId('data-testid Card heading')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'First journey' })).toBeInTheDocument();
   });
 });

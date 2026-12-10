@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { Icon } from '@grafana/ui';
+import { Badge, Icon } from '@grafana/ui';
 import { t } from '@grafana/i18n';
 
 import { testIds } from '../../../constants/testIds';
@@ -52,10 +52,7 @@ export function CompletedSection({ completed, learnJourneys = [], styles }: Comp
                 <Icon name="check" size="sm" />
               </span>
               <span className={styles.completedTitle}>{item.title}</span>
-              <span className={styles.completedDoneBadge}>
-                <Icon name="check" size="xs" />
-                {t('myLearning.completedDone', 'Done')}
-              </span>
+              <Badge color="green" icon="check" text={t('myLearning.completedDone', 'Done')} />
             </div>
           ))}
         </div>

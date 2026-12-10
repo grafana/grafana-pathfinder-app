@@ -8,7 +8,8 @@ import { sanitizeDocumentationHTML } from '../security';
 import {
   LEARN_COVER_META_CLASS,
   detectLearnCallout,
-  learnCalloutClassName,
+  detectLearnDirectory,
+  learnCalloutSeverity,
   learnLocationOf,
 } from './learn-presentation';
 
@@ -599,7 +600,7 @@ export function parseHTMLToComponents(html: string, baseUrl?: string): ContentPa
         // (json-parser.ts). HTML containing these attributes falls through to the generic
         // element handler below and renders as plain HTML. See REMOVE-HTML-DYNAMICS.md.
 
-        // LEARN CALLOUT: a blockquote led by a bold-only label paragraph, rendered with the docs admonition styles
+        // LEARN CALLOUT: a blockquote led by a bold-only label paragraph, rendered as an Alert titled with the label
         const callout = learn && tag === 'blockquote' ? detectLearnCallout(el) : null;
         if (callout) {
           const body: Array<ParsedElement | string> = [];
@@ -610,15 +611,28 @@ export function parseHTMLToComponents(html: string, baseUrl?: string): ContentPa
             }
           });
           return {
-            type: 'div',
-            props: { className: learnCalloutClassName(callout.type), 'data-learn-callout': callout.type ?? 'custom' },
-            children: [
-              {
-                type: 'blockquote',
-                props: {},
-                children: [{ type: 'p', props: { className: 'admonition-title' }, children: [callout.label] }, ...body],
-              },
-            ],
+            type: 'learn-callout',
+            props: {
+              'data-learn-callout': callout.type ?? 'custom',
+              severity: learnCalloutSeverity(callout.type),
+              title: callout.label,
+            },
+            children: body,
+            originalHTML: el.outerHTML,
+          };
+        }
+
+        // LEARN HOME DIRECTORY: the journey list appended to the home, rendered as one Card per journey
+        const directory = learn?.kind === 'home' && tag === 'ol' ? detectLearnDirectory(el) : null;
+        if (directory) {
+          return {
+            type: 'learn-directory',
+            props: {},
+            children: directory.map((entry) => ({
+              type: 'learn-directory-item',
+              props: { ...entry },
+              children: [],
+            })),
             originalHTML: el.outerHTML,
           };
         }
