@@ -1,2 +1,2 @@
 export { MarkCompleteFooter } from './MarkCompleteFooter';
-export type { MarkCompleteContext, MarkCompleteFooterProps } from './MarkCompleteFooter';
+export type { MarkCompleteFooterProps } from './MarkCompleteFooter';

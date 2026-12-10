@@ -1,71 +1,26 @@
 /**
- * The universal "Mark complete" control at the foot of every guide and every
- * milestone.
- *
- * Unconditional by design (`docs/design/COMPLETION-MODEL.md`, decision 2): it
- * renders whether or not the guide has interactive content, so a reader who
- * does not see it can tell that from a bug. A guide whose only completion
- * evidence is this click is the majority of the published library, and until
- * this control shipped those guides could not reach 100% at all.
- *
- * Clicking it produces two separate things, and the split is deliberate:
- *   - `mark-guide-complete` evidence, persisted per content key, which the
- *     arithmetic in `lib/guide-stats/progress.ts` already understands.
- *   - the durable completion record, via the surface-neutral emitter the
- *     auto-complete route uses (`onMarkComplete`), so a marked guide records
- *     the same fact as a finished one.
- *
- * The `markCompleteClicked` analytics event is a third, distinct thing: a
- * completion rate that stays high while clicks stay near zero is the failure
- * mode this model has to be able to see, and it is invisible without an event
- * of its own.
+ * The footer of every guide and milestone. It shows the "Completed" state (or
+ * the completion panel) once the guide is complete and renders nothing else:
+ * there is no manual "Mark complete" button (`docs/design/COMPLETION-MODEL.md`,
+ * decision 2). Marks written by earlier versions are still read, so a guide a
+ * reader marked before the button was removed stays completed.
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Button, Icon, useStyles2 } from '@grafana/ui';
+import React, { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { Icon, useStyles2 } from '@grafana/ui';
 import { GrafanaTheme2 } from '@grafana/data';
-import { css, keyframes } from '@emotion/css';
+import { css } from '@emotion/css';
 import { t } from '@grafana/i18n';
 
-import { guideIdentityAnalyticsProperties, pathAnalytics } from '../../completion-records';
-import { useGuideResponsesOptional, type AnalyticsCompletionIdentity } from '../../docs-retrieval';
-import {
-  getGuideIndex,
-  getHiddenGuideSections,
-  isGuideChoiceProgressReady,
-} from '../../global-state/active-guide-index';
-import { choicePathCompletionKeys, choicePathHasUnansweredRequiredInput } from '../../lib/guide-stats/choice-progress';
-import {
-  BLOCK_PROGRESS_RULE_VERSION,
-  getGuideBlockCountProperties,
-  reportAppInteraction,
-  UserInteraction,
-} from '../../lib/analytics';
-import { guideCompletionMarkStorage, interactiveCompletionStorage } from '../../lib/user-storage';
-import { isPrTestUrl } from '../../lib/pr-test-marker';
+import { getGuideIndex } from '../../global-state/active-guide-index';
+import { guideCompletionMarkStorage } from '../../lib/user-storage';
 import { logger } from '../../lib/logging';
 import { StorageEvents } from '../../lib/event-names';
 import { useResolvedGuideContentKey } from '../../global-state/guide-content-key';
-import {
-  isBlockEditorPreviewUrl,
-  peekGuidePercentage,
-  refreshAndNotifyGuideProgress,
-  subscribeProgress,
-} from '../../global-state/completion-store';
-import { dispatchProgress } from '../../global-state/progress-events';
+import { peekGuidePercentage, subscribeProgress } from '../../global-state/completion-store';
 import { testIds } from '../../constants/testIds';
 
-/**
- * Whether the reader is at the foot of a standalone guide or of a milestone
- * inside a path. It changes the label and the analytics discriminator; it never
- * changes whether the control renders.
- */
-export type MarkCompleteContext = 'guide' | 'milestone';
-
 export interface MarkCompleteFooterProps {
-  context: MarkCompleteContext;
-  completionIdentity?: AnalyticsCompletionIdentity;
-  guideTitle?: string;
   /**
    * The rendered content's URL. Not itself the storage key — a journey's
    * `content.url` carries a `/content.json` suffix the rest of the progress
@@ -73,37 +28,15 @@ export interface MarkCompleteFooterProps {
    * re-resolves the key even when the footer is not remounted.
    */
   contentUrl?: string;
-  currentMilestone?: number;
-  totalMilestones?: number;
-  /**
-   * The surface's completion emitter — the same callback the auto-complete
-   * route fires when a guide reaches 100%. Deduplicated by the caller, so a
-   * marked guide that later auto-completes still records once.
-   */
-  onMarkComplete?: () => void;
-  onContinue?: () => void;
-  renderCompleted?: (celebrating: boolean) => React.ReactNode;
+  renderCompleted?: () => React.ReactNode;
   onCompletionPanelVisibilityChange?: (visible: boolean) => void;
 }
-
-const CELEBRATION_MS = 1400;
 
 /** No key resolved yet, so there is nothing to subscribe to. */
 const NO_SUBSCRIPTION = () => undefined;
 
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-}
-
 export function MarkCompleteFooter({
-  context,
   contentUrl,
-  completionIdentity,
-  guideTitle,
-  currentMilestone,
-  totalMilestones,
-  onMarkComplete,
-  onContinue,
   renderCompleted,
   onCompletionPanelVisibilityChange,
 }: MarkCompleteFooterProps) {
@@ -114,17 +47,12 @@ export function MarkCompleteFooter({
   // rather than by resetting state in an effect.
   const [mark, setMark] = useState<{ readFor: string | undefined; key: string; marked: boolean } | null>(null);
   const [markRevision, setMarkRevision] = useState(0);
-  const [celebrating, setCelebrating] = useState(false);
-  const celebrationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const completedRef = useRef<HTMLDivElement>(null);
-  const claimFocusRef = useRef(false);
 
   // `hydrated` is what makes "never twice" structural rather than a race: until
   // the stored mark has been read, a return visit cannot be told from a first
   // one.
   const hydrated = mark !== null && mark.readFor === contentUrl;
   const storedMarked = hydrated && mark.marked;
-  const responses = useGuideResponsesOptional();
   const contentKey = hydrated ? mark.key : undefined;
 
   const percentage = useSyncExternalStore(
@@ -142,13 +70,6 @@ export function MarkCompleteFooter({
     onCompletionPanelVisibilityChange?.(completionPanelVisible);
     return () => onCompletionPanelVisibilityChange?.(false);
   }, [completionPanelVisible, onCompletionPanelVisibilityChange]);
-  const unansweredChoices =
-    activeGuide?.choiceModel &&
-    choicePathHasUnansweredRequiredInput(
-      activeGuide.choiceModel,
-      responses?.responses ?? {},
-      getHiddenGuideSections(contentKey!)
-    );
 
   // Both producers of the content key publish it from a layout effect — the
   // panel's active tab URL and this renderer's own override — so resolving it
@@ -171,12 +92,7 @@ export function MarkCompleteFooter({
     };
     guideCompletionMarkStorage
       .get(key)
-      .then((existing) =>
-        settle(
-          existing === true ||
-            (isBlockEditorPreviewUrl(key) && getGuideIndex(key)?.previewChoiceCompletionKeys !== undefined)
-        )
-      )
+      .then((existing) => settle(existing === true))
       .catch((error) => {
         logger.warn('Failed to read guide completion mark', { error });
         settle(false);
@@ -203,136 +119,9 @@ export function MarkCompleteFooter({
     };
   }, [contentUrl, resolveGuideContentKey]);
 
-  useEffect(
-    () => () => {
-      if (celebrationTimer.current) {
-        clearTimeout(celebrationTimer.current);
-        celebrationTimer.current = null;
-      }
-    },
-    [contentUrl]
-  );
-
-  useEffect(() => {
-    if (claimFocusRef.current && completedRef.current) {
-      claimFocusRef.current = false;
-      completedRef.current.focus();
-    }
-  });
-
-  const handleClick = useCallback(() => {
-    if (
-      contentKey === undefined ||
-      completed ||
-      unansweredChoices ||
-      responses?.isLoading ||
-      !isGuideChoiceProgressReady(contentKey)
-    ) {
-      return;
-    }
-    // Only a click transfers focus when the button unmounts; hydration must not steal it.
-    const active = getGuideIndex(contentKey);
-    const choiceCompletionKeys =
-      active?.choiceModel && responses
-        ? [
-            ...new Set([
-              ...(isBlockEditorPreviewUrl(contentKey)
-                ? (active.previewChoiceCompletionKeys ?? [])
-                : guideCompletionMarkStorage.getChoiceCompletionKeys(contentKey)),
-              ...choicePathCompletionKeys(active.choiceModel, responses.responses, getHiddenGuideSections(contentKey)),
-            ]),
-          ]
-        : undefined;
-    claimFocusRef.current = true;
-    setMark({ readFor: contentUrl, key: contentKey, marked: true });
-    if (isBlockEditorPreviewUrl(contentKey) && active && choiceCompletionKeys) {
-      active.previewChoiceCompletionKeys = choiceCompletionKeys;
-      refreshAndNotifyGuideProgress(contentKey);
-    }
-
-    // Editor previews must not persist completions or report learner activity.
-    if (!isBlockEditorPreviewUrl(contentKey)) {
-      // Record before the celebration in case the reader navigates away.
-      onMarkComplete?.();
-
-      if (!isPrTestUrl(contentKey)) {
-        const path = pathAnalytics(completionIdentity?.pathIdentity);
-        reportAppInteraction(
-          UserInteraction.MarkCompleteClicked,
-          {
-            ...(completionIdentity &&
-              guideIdentityAnalyticsProperties({ kind: 'guide', ...completionIdentity, guideTitle })),
-            ...path.properties,
-            interaction_location: 'content_footer',
-            completion_context: context,
-            completion_percentage_before: percentage,
-            block_progress_rule_version: BLOCK_PROGRESS_RULE_VERSION,
-            ...(context === 'milestone' && currentMilestone !== undefined && { current_milestone: currentMilestone }),
-            ...(context === 'milestone' && totalMilestones !== undefined && { total_milestones: totalMilestones }),
-            ...getGuideBlockCountProperties(contentKey),
-          },
-          path.options
-        );
-      }
-      void (
-        choiceCompletionKeys === undefined
-          ? guideCompletionMarkStorage.set(contentKey, true)
-          : guideCompletionMarkStorage.set(contentKey, true, choiceCompletionKeys)
-      ).catch((error) => {
-        logger.warn('Failed to persist guide completion mark', { error });
-      });
-      // Publish after persistence so listeners can reread the saved percentage.
-      void (async () => {
-        try {
-          await interactiveCompletionStorage.set(contentKey, 100);
-        } catch (error) {
-          logger.warn('Failed to persist guide completion percentage', { error });
-        }
-        dispatchProgress({ kind: 'guide', contentKey, percentage: 100, hasProgress: true });
-      })();
-    }
-
-    if (prefersReducedMotion()) {
-      if (!renderCompleted) {
-        onContinue?.();
-      }
-      return;
-    }
-
-    setCelebrating(true);
-    celebrationTimer.current = setTimeout(() => {
-      setCelebrating(false);
-      if (!renderCompleted) {
-        onContinue?.();
-      }
-    }, CELEBRATION_MS);
-  }, [
-    contentKey,
-    completionIdentity,
-    guideTitle,
-    completed,
-    unansweredChoices,
-    responses,
-    context,
-    percentage,
-    contentUrl,
-    currentMilestone,
-    totalMilestones,
-    onMarkComplete,
-    onContinue,
-    renderCompleted,
-  ]);
-
-  const label =
-    context === 'milestone' && onContinue
-      ? renderCompleted
-        ? t('markComplete.completeMilestone', 'Complete milestone')
-        : t('markComplete.milestoneButton', 'Mark complete and continue')
-      : t('markComplete.guideButton', 'Mark complete');
-
   return (
     <div
-      className={renderCompleted && completed ? styles.panelFooter : styles.footer}
+      className={completed ? (renderCompleted ? styles.panelFooter : styles.footer) : undefined}
       data-testid={testIds.markComplete.footer}
       data-test-progress-state={hydrated ? 'ready' : 'pending'}
     >
@@ -341,17 +130,16 @@ export function MarkCompleteFooter({
           {t('markComplete.completed', 'Completed')}
         </span>
       )}
-      {completed ? (
+      {completed && (
         <div
-          ref={completedRef}
           role={renderCompleted ? 'group' : 'status'}
           aria-label={renderCompleted ? t('markComplete.completed', 'Completed') : undefined}
           tabIndex={-1}
-          className={renderCompleted ? styles.panelContent : celebrating ? styles.celebration : styles.completed}
+          className={renderCompleted ? styles.panelContent : styles.completed}
           data-testid={testIds.markComplete.completed}
         >
           {renderCompleted ? (
-            renderCompleted(celebrating)
+            renderCompleted()
           ) : (
             <>
               <Icon name="check-circle" />
@@ -359,32 +147,10 @@ export function MarkCompleteFooter({
             </>
           )}
         </div>
-      ) : (
-        <Button
-          variant="primary"
-          icon="check"
-          size="md"
-          disabled={
-            !hydrated ||
-            Boolean(unansweredChoices) ||
-            Boolean(responses?.isLoading) ||
-            (contentKey !== undefined && !isGuideChoiceProgressReady(contentKey))
-          }
-          onClick={handleClick}
-          data-testid={testIds.markComplete.button}
-        >
-          {label}
-        </Button>
       )}
     </div>
   );
 }
-
-const pop = keyframes`
-  0% { transform: scale(0.85); opacity: 0.4; }
-  55% { transform: scale(1.12); }
-  100% { transform: scale(1); opacity: 1; }
-`;
 
 function getStyles(theme: GrafanaTheme2) {
   const completedBase = {
@@ -427,12 +193,6 @@ function getStyles(theme: GrafanaTheme2) {
       '&:focus-visible': {
         outline: `2px solid ${theme.colors.primary.border}`,
         outlineOffset: theme.spacing(0.5),
-      },
-    }),
-    celebration: css(completedBase, {
-      animation: `${pop} 500ms ease-out`,
-      '@media (prefers-reduced-motion: reduce)': {
-        animation: 'none',
       },
     }),
   };

@@ -136,9 +136,7 @@
     "stepFallbackTitle": ""
   },
   "markComplete": {
-    "completed": "Concluído",
-    "guideButton": "Marcar como concluído",
-    "milestoneButton": "Marcar como concluído e continuar"
+    "completed": "Concluído"
   },
   "myLearning": {
     "welcome": "Bem-vindo",

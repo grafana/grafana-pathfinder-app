@@ -12,7 +12,7 @@
 
 ## Completion evidence
 
-Opening a guide starts observing its active branch, including collapsed sections. For interactive, guided, and multistep blocks, every authored objective must return a satisfied verdict before completion, whether the reader acts independently or uses assistance. Existing outcomes count. With no objectives, ordered action evidence and authored verification determine completion. A top-level `button` or `highlight` step with no objectives also completes when its control already holds its authored `targetstate`, saved as `objectives`. Section objectives retain their child-completion authority; quizzes, challenges, acknowledgement, and **Mark complete** keep their existing rules.
+Opening a guide starts observing its active branch, including collapsed sections. For interactive, guided, and multistep blocks, every authored objective must return a satisfied verdict before completion, whether the reader acts independently or uses assistance. Existing outcomes count. With no objectives, ordered action evidence and authored verification determine completion. A top-level `button` or `highlight` step with no objectives also completes when its control already holds its authored `targetstate`, saved as `objectives`. Section objectives retain their child-completion authority; quizzes, challenges, and acknowledgement keep their existing rules.
 
 This extends the completion evidence contract without changing the denominator or storage schema. The `observed` reason identifies manual action detection; `objectives` identifies verified outcomes, and `manual` identifies successful assistance. Tokens that are not condition types, such as legacy prose objectives, are dropped at parse time with an authoring warning and never gate completion; a recognised condition that is unsatisfied or unavailable keeps the block incomplete. A tenant opts out with `enableAutoDetection: false` (the **Automatic completion** setting), and the `pathfinder.passive-completion` flag is the fleet kill switch; either one turns passive observation off and returns sections to their previous rules, where steps and acknowledgement complete them and objectives only complete them early.
 
@@ -41,14 +41,14 @@ argument.
 
 ## The model on one page
 
-| Level     | Progress is                                                    | Reaches 100% by                                                                                                          |
-| --------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Guide     | completed interactive steps over the guide's total block count | reaching the final completable block, seeing the end of a guide with no completable block, or clicking **Mark complete** |
-| Milestone | the same as a guide — a milestone _is_ a guide                 | the same, via **Complete milestone** or the legacy combined control                                                      |
-| Path      | the mean of its resolvable milestones' percentages             | every milestone at 100% (decision 9)                                                                                     |
-| Journey   | the mean of its children's percentages, if journeys ever exist | every child at 100% (decision 5 — not built, and not needed to be)                                                       |
+| Level     | Progress is                                                    | Reaches 100% by                                                                              |
+| --------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Guide     | completed interactive steps over the guide's total block count | reaching the final completable block, or seeing the end of a guide with no completable block |
+| Milestone | the same as a guide — a milestone _is_ a guide                 | the same                                                                                     |
+| Path      | the mean of its resolvable milestones' percentages             | every milestone at 100% (decision 9)                                                         |
+| Journey   | the mean of its children's percentages, if journeys ever exist | every child at 100% (decision 5 — not built, and not needed to be)                           |
 
-Since 2026-10-29 a guide is complete at its **final completable block**, not at its final block, and a guide with no completable block is complete when the end of its content is visible. A guide's percentage reads 100 when complete, and otherwise `position / totalBlockCount`, capped at 99. **Mark complete** stays as an optional shortcut. See [issue #2258](https://github.com/grafana/grafana-pathfinder-app/issues/2258) and the dated notes under decisions 1 to 3, 6 and 7.
+Since 2026-10-29 a guide is complete at its **final completable block**, not at its final block, and a guide with no completable block is complete when the end of its content is visible. A guide's percentage reads 100 when complete, and otherwise `position / totalBlockCount`, capped at 99. The **Mark complete** button was removed in [#2259](https://github.com/grafana/grafana-pathfinder-app/issues/2259). See [issue #2258](https://github.com/grafana/grafana-pathfinder-app/issues/2258) and the dated notes under decisions 1 to 3, 6 and 7.
 
 In the sidebar, floating and full-screen readers, completion and continuation are separate actions. The shared reader records completion immediately and presents a named next milestone or authored follow-up content. It advances only after the reader chooses Continue. The controller overlay keeps the legacy footer because sidebar destinations would open behind its opaque overlay.
 
@@ -255,16 +255,26 @@ is always the same (a stale value reads too high, never too low), which is
 what makes a path or journey able to read complete off a member that has not
 actually recomputed.
 
-### Decision 2 — every guide and every milestone ends in a Mark complete button
+### Decision 2 — every guide and every milestone ends in a Mark complete button (removed)
 
-> **Reopened 2026-10-29 (issue #2258).** The button stays, unconditional, on every
-> guide and milestone. It is no longer the only path to 100%: a guide now
-> completes at its last completable block, or when its end is visible if it has
-> none. The button is an optional shortcut. Removing it is follow-up
-> [#2259](https://github.com/grafana/grafana-pathfinder-app/issues/2259), which
-> must first handle a final completable block after an id-less `snippet-ref`
-> sibling (the index cannot key it, so the button is its only route to 100%).
-> The reasoning below is the original argument for the button.
+> **Removed (issue [#2259](https://github.com/grafana/grafana-pathfinder-app/issues/2259)).**
+> The button is gone from every guide and milestone, with no fallback. A guide
+> now completes at its last completable block, or when its end is visible if it
+> has none. Most completions already came from that rule, and the clicks that
+> remained mostly came from readers who had not reached the last step, so the
+> button worked as a dismiss control that still awarded badges, moved path
+> progress and counted toward assignments.
+>
+> **Known limit.** A guide whose last completable block is blocked and not
+> `skippable` can no longer reach 100%; authors mark the block `skippable`. A
+> guide whose last completable block follows an id-less `snippet-ref` sibling
+> also cannot reach 100%: the block index cannot key that block, and we accepted
+> that rare case rather than change the block index or the end-viewed rule.
+> Authors avoid it by giving the block a keyed position
+> (`src/lib/guide-stats/progress.test.ts` pins the behavior).
+>
+> Marks written before the removal are still read, so a guide a reader marked
+> stays completed. The text below is the original argument for the button.
 
 **Decision.** Every guide and every milestone ends in a button that takes the
 reader to 100%. No predicate. No special cases. Labels differ by context only:
@@ -983,7 +993,7 @@ has no equivalent entry in the old store, so reverting mid-journey would
 make that work invisible to the pre-migration model until the reader marks
 those milestones again.
 
-The Mark complete control writes two things: the mark itself, in the per-guide
+The removed Mark complete control wrote two things: the mark itself, in the per-guide
 `guide-complete-mark-*` namespace this model introduced, and a 100 in
 `interactiveCompletionStorage`, the percentage namespace that predates it and
 that `context.service.ts` reads for recommendation cards and context.
@@ -1001,7 +1011,7 @@ reset affordance is itself gated on the mark counting as progress.
 
 **A bottom-visible completion also writes a 100 that survives a revert** (added
 2026-10-29). Seeing the end of a guide with no completable block writes the same
-mark and the same 100 as a Mark complete click, with `{ method: 'viewed' }` in
+mark and the same 100 as a Mark complete click did, with `{ method: 'viewed' }` in
 the mark. The durable completion record carries source `objectives`, which the
 backend already accepts (the `CompletionRecord` schema allows `objectives`,
 `manual` and `skipped`), so the backend needs nothing and nothing has to be
@@ -1031,17 +1041,14 @@ cost the exact-key cross-tab match the store's storage listener depends on.
 
 **Safe:**
 
-- The button labels. "Mark complete" and "Mark complete and continue" are context
-  labels, not contract.
 - The nudge's copy and frequency — both open, both expected to move.
 - Anything about `rollUpGuideStats` other than the claim that it is not a
   completion denominator.
 
 **Load-bearing — changing these re-opens a decision:**
 
-- **The button renders unconditionally** (decision 2). It is no longer the only
-  path to 100% (2026-10-29), but any predicate on whether it renders still
-  reintroduces the failure the measurements above document. Removal is #2259.
+- **There is no Mark complete button** (decision 2, removed in #2259). Re-adding one,
+  even conditionally, reopens the dismiss-click problem described in the decision note.
 - **Viewed only applies at `completableBlockCount === 0`, or when there is no
   block index.** The producer guard in `markGuideEndViewed`
   (`src/global-state/completion-store.ts`) enforces it. Without it, a reader

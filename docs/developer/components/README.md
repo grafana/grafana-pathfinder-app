@@ -23,7 +23,7 @@ The components are organized into logical groups with clear responsibilities:
 
 - **LearningPaths/**: Learning path tracking with badges, streaks, and progress visualization
 - **MyLearningTab/**: User's personal learning dashboard
-- **mark-complete/**: The universal "Mark complete" control rendered at the foot of every guide and milestone
+- **mark-complete/**: The completed-state footer rendered at the foot of every guide and milestone (there is no Mark complete button)
 
 ### Collaboration Features
 

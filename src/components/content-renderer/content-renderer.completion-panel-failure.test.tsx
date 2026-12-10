@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import type { RawContent } from '../../types/content.types';
 import { guideCompletionMarkStorage } from '../../lib/user-storage';
@@ -45,12 +45,9 @@ it('preserves completion and usable home navigation after the real lazy import r
     onContinueToNextMilestone: onContinue,
     onCompletionPanelVisibilityChange: onVisibility,
   };
+  await guideCompletionMarkStorage.set(content.url, true);
   const { unmount } = render(<ContentRenderer {...props} />);
-  const complete = await screen.findByRole('button', { name: 'Mark complete' });
-  await waitFor(() => expect(complete).toBeEnabled());
-  fireEvent.click(complete);
   expect(await screen.findByText('Completed. Next steps could not be loaded.')).toBeInTheDocument();
-  expect(await guideCompletionMarkStorage.get(content.url)).toBe(true);
   expect(onContinue).not.toHaveBeenCalled();
   const home = screen.getByRole('button', { name: 'My learning' });
   fireEvent.click(home);

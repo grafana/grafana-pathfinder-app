@@ -257,7 +257,7 @@ const pathfinderFeatureFlags = {
   },
   /**
    * Fleet kill switch for passive guide completion. Off, guides complete steps
-   * only through their own objective checks, Show me, Do it, and Mark complete.
+   * only through their own objective checks, Show me, and Do it.
    */
   'pathfinder.passive-completion': {
     valueType: 'boolean',

@@ -129,9 +129,7 @@
     "stepFallbackTitle": ""
   },
   "markComplete": {
-    "completed": "",
-    "guideButton": "",
-    "milestoneButton": ""
+    "completed": ""
   },
   "sidebarHub": {
     "actionLabel": "",

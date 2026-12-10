@@ -158,9 +158,7 @@
     "stepFallbackTitle": ""
   },
   "markComplete": {
-    "completed": "완료됨",
-    "guideButton": "완료로 표시",
-    "milestoneButton": "완료로 표시하고 계속"
+    "completed": "완료됨"
   },
   "myLearning": {
     "assignedBadge": "",

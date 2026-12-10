@@ -381,9 +381,7 @@ function computeGuideProgress(contentKey: string): GuidePercentage | undefined {
       {
         ...active.responses,
         [CHOICE_COMPLETION_VARIABLE]: JSON.stringify(
-          isPreviewContentKey(contentKey)
-            ? (active.previewChoiceCompletionKeys ?? [])
-            : guideCompletionMarkStorage.getChoiceCompletionKeys(contentKey)
+          isPreviewContentKey(contentKey) ? [] : guideCompletionMarkStorage.getChoiceCompletionKeys(contentKey)
         ),
       },
       getHiddenGuideSections(contentKey)
@@ -392,9 +390,7 @@ function computeGuideProgress(contentKey: string): GuidePercentage | undefined {
       active.choiceModel,
       active.responses ?? {},
       getHiddenGuideSections(contentKey),
-      isPreviewContentKey(contentKey)
-        ? (active.previewChoiceCompletionKeys ?? [])
-        : guideCompletionMarkStorage.getChoiceCompletionKeys(contentKey)
+      isPreviewContentKey(contentKey) ? [] : guideCompletionMarkStorage.getChoiceCompletionKeys(contentKey)
     );
     const activeConditionals = Array.from(active.index.conditionalPositions ?? []).filter(([, position]) =>
       activePositions.has(position)
