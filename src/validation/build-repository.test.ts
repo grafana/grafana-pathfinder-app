@@ -34,16 +34,16 @@ const KNOWN_DROPPED_TARGETING_FIELDS: readonly string[] = [];
 describe('buildRepository', () => {
   let tmpDir: string;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     tmpDir = createTmpDir();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it('should return empty repository for empty directory', () => {
-    const { repository, warnings, errors, duplicateIds } = buildRepository(tmpDir);
+  it('should return empty repository for empty directory', async () => {
+    const { repository, warnings, errors, duplicateIds } = await buildRepository(tmpDir);
     expect(Object.keys(repository)).toHaveLength(0);
     expect(warnings.length).toBeGreaterThan(0);
     expect(errors).toHaveLength(0);
@@ -52,7 +52,7 @@ describe('buildRepository', () => {
 
   it.each(['mismatched ID', 'missing content', 'invalid content'] as const)(
     'indexes build errors by declared IDs and capabilities for a package with %s',
-    (failure) => {
+    async (failure) => {
       const packageDir = path.join(tmpDir, 'renamed-directory');
       writeJson(path.join(packageDir, 'manifest.json'), {
         id: 'manifest-id',
@@ -65,7 +65,7 @@ describe('buildRepository', () => {
         fs.writeFileSync(path.join(packageDir, 'content.json'), '{');
       }
 
-      const { repository, errors, errorsByReference } = buildRepository(tmpDir);
+      const { repository, errors, errorsByReference } = await buildRepository(tmpDir);
 
       expect(repository).toEqual({});
       expect(errors).toHaveLength(1);
@@ -81,7 +81,7 @@ describe('buildRepository', () => {
     }
   );
 
-  it('should skip content-only directories without manifest.json', () => {
+  it('should skip content-only directories without manifest.json', async () => {
     writeJson(path.join(tmpDir, 'welcome-to-grafana', 'content.json'), {
       id: 'welcome-to-grafana',
       title: 'Welcome to Grafana',
@@ -94,14 +94,14 @@ describe('buildRepository', () => {
       blocks: [],
     });
 
-    const { repository, warnings, errors } = buildRepository(tmpDir);
+    const { repository, warnings, errors } = await buildRepository(tmpDir);
 
     expect(errors).toHaveLength(0);
     expect(Object.keys(repository)).toHaveLength(0);
     expect(warnings.length).toBeGreaterThan(0);
   });
 
-  it('should build repository from packages with manifest.json', () => {
+  it('should build repository from packages with manifest.json', async () => {
     writeJson(path.join(tmpDir, 'prometheus-101', 'content.json'), {
       id: 'prometheus-101',
       title: 'Prometheus & Grafana 101',
@@ -118,7 +118,7 @@ describe('buildRepository', () => {
       provides: ['datasource-configured'],
     });
 
-    const { repository, errors, duplicateIds } = buildRepository(tmpDir);
+    const { repository, errors, duplicateIds } = await buildRepository(tmpDir);
 
     expect(errors).toHaveLength(0);
     expect(duplicateIds).toEqual([]);
@@ -133,7 +133,7 @@ describe('buildRepository', () => {
     expect(entry!.provides).toEqual(['datasource-configured']);
   });
 
-  it('should round-trip every declared targeting field into repository entries', () => {
+  it('should round-trip every declared targeting field into repository entries', async () => {
     const targeting = Object.fromEntries(
       Object.keys(GuideTargetingSchema.shape).map((field) => [field, { tripwire: field }])
     );
@@ -149,7 +149,7 @@ describe('buildRepository', () => {
       targeting,
     });
 
-    const { repository, errors } = buildRepository(tmpDir);
+    const { repository, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
 
     const emitted = repository['targeting-tripwire']?.targeting as Record<string, unknown> | undefined;
@@ -165,7 +165,7 @@ describe('buildRepository', () => {
     }
   });
 
-  it('should denormalize manifest metadata into repository entries', () => {
+  it('should denormalize manifest metadata into repository entries', async () => {
     writeJson(path.join(tmpDir, 'test-guide', 'content.json'), {
       id: 'test-guide',
       title: 'Test guide',
@@ -186,7 +186,7 @@ describe('buildRepository', () => {
       replaces: ['legacy-test'],
     });
 
-    const { repository, errors } = buildRepository(tmpDir);
+    const { repository, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
 
     const entry = repository['test-guide'];
@@ -202,7 +202,7 @@ describe('buildRepository', () => {
     expect(entry!.replaces).toEqual(['legacy-test']);
   });
 
-  it('preserves omitted and explicit root starting locations', () => {
+  it('preserves omitted and explicit root starting locations', async () => {
     for (const id of ['omitted-location', 'explicit-root']) {
       writeJson(path.join(tmpDir, id, 'content.json'), {
         id,
@@ -220,14 +220,14 @@ describe('buildRepository', () => {
       startingLocation: '/',
     });
 
-    const { repository, errors } = buildRepository(tmpDir);
+    const { repository, errors } = await buildRepository(tmpDir);
 
     expect(errors).toHaveLength(0);
     expect(repository['omitted-location']).not.toHaveProperty('startingLocation');
     expect(repository['explicit-root']?.startingLocation).toBe('/');
   });
 
-  it('should error on ID mismatch between content and manifest', () => {
+  it('should error on ID mismatch between content and manifest', async () => {
     writeJson(path.join(tmpDir, 'mismatched', 'content.json'), {
       id: 'content-id',
       title: 'Test',
@@ -239,11 +239,11 @@ describe('buildRepository', () => {
       type: 'guide',
     });
 
-    const { errors } = buildRepository(tmpDir);
+    const { errors } = await buildRepository(tmpDir);
     expect(errors.some((e) => e.includes('ID mismatch'))).toBe(true);
   });
 
-  it('should error on duplicate package IDs', () => {
+  it('should error on duplicate package IDs', async () => {
     writeJson(path.join(tmpDir, 'pkg-a', 'content.json'), {
       id: 'duplicate-id',
       title: 'Package A',
@@ -274,7 +274,7 @@ describe('buildRepository', () => {
       type: 'guide',
     });
 
-    const { errors, duplicateIds } = buildRepository(tmpDir);
+    const { errors, duplicateIds } = await buildRepository(tmpDir);
     expect(errors).toEqual([
       'Duplicate package ID "duplicate-id" in pkg-b',
       'Duplicate package ID "duplicate-id" in pkg-c',
@@ -282,7 +282,7 @@ describe('buildRepository', () => {
     expect(duplicateIds).toEqual(['duplicate-id']);
   });
 
-  it('should warn on invalid manifest but still include content-only entry', () => {
+  it('should warn on invalid manifest but still include content-only entry', async () => {
     writeJson(path.join(tmpDir, 'bad-manifest', 'content.json'), {
       id: 'bad-manifest',
       title: 'Guide with bad manifest',
@@ -293,13 +293,13 @@ describe('buildRepository', () => {
       type: 'invalid-type',
     });
 
-    const { repository, warnings } = buildRepository(tmpDir);
+    const { repository, warnings } = await buildRepository(tmpDir);
     expect(warnings.length).toBeGreaterThan(0);
     expect(repository['bad-manifest']).toBeDefined();
     expect(repository['bad-manifest']!.type).toBe('guide');
   });
 
-  it('should skip non-directory entries', () => {
+  it('should skip non-directory entries', async () => {
     writeJson(path.join(tmpDir, 'guide-a', 'content.json'), {
       id: 'guide-a',
       title: 'Guide A',
@@ -312,13 +312,13 @@ describe('buildRepository', () => {
 
     fs.writeFileSync(path.join(tmpDir, 'stray-file.json'), '{}', 'utf-8');
 
-    const { repository, errors } = buildRepository(tmpDir);
+    const { repository, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
     expect(Object.keys(repository)).toHaveLength(1);
     expect(repository['guide-a']).toBeDefined();
   });
 
-  it('should skip directories without manifest.json', () => {
+  it('should skip directories without manifest.json', async () => {
     fs.mkdirSync(path.join(tmpDir, 'empty-dir'));
     writeJson(path.join(tmpDir, 'valid-guide', 'content.json'), {
       id: 'valid-guide',
@@ -335,12 +335,12 @@ describe('buildRepository', () => {
       blocks: [],
     });
 
-    const { repository, errors } = buildRepository(tmpDir);
+    const { repository, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
     expect(Object.keys(repository)).toHaveLength(1);
   });
 
-  it('should discover package directories recursively and emit nested relative paths', () => {
+  it('should discover package directories recursively and emit nested relative paths', async () => {
     writeJson(path.join(tmpDir, 'journeys', 'infra-alerting', 'content.json'), {
       id: 'infra-alerting',
       title: 'Infrastructure alerting',
@@ -362,13 +362,13 @@ describe('buildRepository', () => {
       type: 'guide',
     });
 
-    const { repository, errors } = buildRepository(tmpDir);
+    const { repository, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
     expect(repository['infra-alerting']?.path).toBe('journeys/infra-alerting/');
     expect(repository['infra-alerting-find-data']?.path).toBe('journeys/infra-alerting/steps/find-data/');
   });
 
-  it('should not recurse into assets subdirectories when discovering manifests', () => {
+  it('should not recurse into assets subdirectories when discovering manifests', async () => {
     writeJson(path.join(tmpDir, 'guide-a', 'content.json'), {
       id: 'guide-a',
       title: 'Guide A',
@@ -385,13 +385,13 @@ describe('buildRepository', () => {
       type: 'guide',
     });
 
-    const { repository, errors } = buildRepository(tmpDir);
+    const { repository, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
     expect(repository['guide-a']).toBeDefined();
     expect(repository['shadow']).toBeUndefined();
   });
 
-  it('should handle path-type packages with milestones', () => {
+  it('should handle path-type packages with milestones', async () => {
     writeJson(path.join(tmpDir, 'getting-started', 'content.json'), {
       id: 'getting-started',
       title: 'Getting started path',
@@ -404,7 +404,7 @@ describe('buildRepository', () => {
       milestones: ['welcome-to-grafana', 'first-dashboard'],
     });
 
-    const { repository, errors } = buildRepository(tmpDir);
+    const { repository, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
 
     const entry = repository['getting-started'];
@@ -413,7 +413,7 @@ describe('buildRepository', () => {
     expect(entry!.milestones).toEqual(['welcome-to-grafana', 'first-dashboard']);
   });
 
-  it('should omit empty dependency arrays from entries', () => {
+  it('should omit empty dependency arrays from entries', async () => {
     writeJson(path.join(tmpDir, 'no-deps', 'content.json'), {
       id: 'no-deps',
       title: 'No dependencies',
@@ -427,7 +427,7 @@ describe('buildRepository', () => {
       recommends: [],
     });
 
-    const { repository, errors } = buildRepository(tmpDir);
+    const { repository, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
 
     const entry = repository['no-deps'];
@@ -436,7 +436,7 @@ describe('buildRepository', () => {
     expect(entry!.recommends).toBeUndefined();
   });
 
-  it('should forward unknown top-level manifest keys into the repository entry', () => {
+  it('should forward unknown top-level manifest keys into the repository entry', async () => {
     writeJson(path.join(tmpDir, 'guide-with-extensions', 'content.json'), {
       id: 'guide-with-extensions',
       title: 'Guide with extensions',
@@ -450,7 +450,7 @@ describe('buildRepository', () => {
       flags: ['beta', 'internal'],
     });
 
-    const { repository, warnings, errors } = buildRepository(tmpDir);
+    const { repository, warnings, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
 
     const entry = repository['guide-with-extensions'];
@@ -467,7 +467,7 @@ describe('buildRepository', () => {
   // extension forwarding skips them and `build-repository` has to carry them
   // deliberately — the case that silently dropped the stamp from
   // repository.json when only half of that landed.
-  it('should carry a well-formed estimatedMinutes value onto the entry as a named field', () => {
+  it('should carry a well-formed estimatedMinutes value onto the entry as a named field', async () => {
     writeJson(path.join(tmpDir, 'guide-with-estimate', 'content.json'), {
       id: 'guide-with-estimate',
       title: 'Guide with an estimate',
@@ -479,14 +479,14 @@ describe('buildRepository', () => {
       estimatedMinutes: 15,
     });
 
-    const { repository, info, errors } = buildRepository(tmpDir);
+    const { repository, info, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
     expect(repository['guide-with-estimate']?.estimatedMinutes).toBe(15);
     // Named, so it is not announced as a forwarded extension field.
     expect(info).toEqual([]);
   });
 
-  it('should carry minGrafanaVersion onto the entry as a named field', () => {
+  it('should carry minGrafanaVersion onto the entry as a named field', async () => {
     writeJson(path.join(tmpDir, 'guide-with-floor', 'content.json'), {
       id: 'guide-with-floor',
       title: 'Guide with a floor',
@@ -498,14 +498,14 @@ describe('buildRepository', () => {
       minGrafanaVersion: '13.2.0',
     });
 
-    const { repository, info, errors } = buildRepository(tmpDir);
+    const { repository, info, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
     expect(repository['guide-with-floor']?.minGrafanaVersion).toBe('13.2.0');
     // Named, so it is not announced as a forwarded extension field.
     expect(info).toEqual([]);
   });
 
-  it('should keep carrying a manifest translations list now that it is a named field', () => {
+  it('should not copy the advisory manifest translations list into the entry, and report it as info', async () => {
     writeJson(path.join(tmpDir, 'guide-with-translations', 'content.json'), {
       id: 'guide-with-translations',
       title: 'Guide with translations',
@@ -517,13 +517,16 @@ describe('buildRepository', () => {
       translations: ['ja'],
     });
 
-    const { repository, info, errors } = buildRepository(tmpDir);
+    const { repository, info, errors, compiled } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
-    expect(repository['guide-with-translations']?.translations).toEqual(['ja']);
-    expect(info).toEqual([]);
+    expect(repository['guide-with-translations']).not.toHaveProperty('translations');
+    expect(compiled).toEqual([]);
+    expect(info).toEqual([
+      'guide-with-translations: manifest translations lists "ja", which is not available; the build is authoritative',
+    ]);
   });
 
-  it('should carry a well-formed stats stamp onto the entry as a named field', () => {
+  it('should carry a well-formed stats stamp onto the entry as a named field', async () => {
     const stamp = {
       version: 1,
       blockCount: 12,
@@ -542,7 +545,7 @@ describe('buildRepository', () => {
       stats: stamp,
     });
 
-    const { repository, info, errors } = buildRepository(tmpDir);
+    const { repository, info, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
     expect(repository['guide-with-stats-stamp']?.stats).toEqual(stamp);
     // Named, so it is not announced as a forwarded extension field.
@@ -551,7 +554,7 @@ describe('buildRepository', () => {
 
   // The manifest schema catches a malformed stamp, so a wrong denominator never
   // reaches repository.json in the first place.
-  it('should drop a malformed stats stamp rather than publishing a wrong denominator', () => {
+  it('should drop a malformed stats stamp rather than publishing a wrong denominator', async () => {
     writeJson(path.join(tmpDir, 'guide-with-bad-stats', 'content.json'), {
       id: 'guide-with-bad-stats',
       title: 'Guide with a bad stats stamp',
@@ -563,12 +566,12 @@ describe('buildRepository', () => {
       stats: { steps: 4, blocks: 12, sections: 3 },
     });
 
-    const { repository, errors } = buildRepository(tmpDir);
+    const { repository, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
     expect(repository['guide-with-bad-stats']?.stats).toBeUndefined();
   });
 
-  it('should survive a repository.json serialization round-trip with unknown keys intact', () => {
+  it('should survive a repository.json serialization round-trip with unknown keys intact', async () => {
     writeJson(path.join(tmpDir, 'guide-with-stats', 'content.json'), {
       id: 'guide-with-stats',
       title: 'Guide with stats',
@@ -592,7 +595,7 @@ describe('buildRepository', () => {
       owningTeam: { name: 'enablement', slack: '#enablement' },
     });
 
-    const { repository, errors } = buildRepository(tmpDir);
+    const { repository, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
 
     const roundTripped = RepositoryJsonSchema.parse(JSON.parse(JSON.stringify(repository)));
@@ -600,7 +603,7 @@ describe('buildRepository', () => {
     expect(roundTripped['journey-with-stats']?.owningTeam).toEqual({ name: 'enablement', slack: '#enablement' });
   });
 
-  it('should leave the entry free of extension keys when the manifest has none', () => {
+  it('should leave the entry free of extension keys when the manifest has none', async () => {
     writeJson(path.join(tmpDir, 'no-extensions', 'content.json'), {
       id: 'no-extensions',
       title: 'No extensions',
@@ -611,7 +614,7 @@ describe('buildRepository', () => {
       type: 'guide',
     });
 
-    const { repository, errors } = buildRepository(tmpDir);
+    const { repository, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
 
     const entry = repository['no-extensions'];
@@ -622,7 +625,7 @@ describe('buildRepository', () => {
     expect(Object.keys(entry!).filter((key) => !declaredEntryFields.has(key))).toEqual([]);
   });
 
-  it('should report the extension fields it forwarded so a typo is visible in the build log', () => {
+  it('should report the extension fields it forwarded so a typo is visible in the build log', async () => {
     writeJson(path.join(tmpDir, 'noisy', 'content.json'), {
       id: 'noisy',
       title: 'Noisy',
@@ -635,13 +638,13 @@ describe('buildRepository', () => {
       priority: 15,
     });
 
-    const { info, warnings, errors } = buildRepository(tmpDir);
+    const { info, warnings, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
     expect(warnings).toHaveLength(0);
     expect(info).toEqual(['noisy: forwarding 2 extension field(s): owningTeam, priority']);
   });
 
-  it('should surface a misspelled known field as a forwarded extension field', () => {
+  it('should surface a misspelled known field as a forwarded extension field', async () => {
     writeJson(path.join(tmpDir, 'typo', 'content.json'), {
       id: 'typo',
       title: 'Typo',
@@ -653,7 +656,7 @@ describe('buildRepository', () => {
       startingLocaton: '/a/grafana-pathfinder-app/foo',
     });
 
-    const { repository, info } = buildRepository(tmpDir);
+    const { repository, info } = await buildRepository(tmpDir);
 
     // The typo'd key ships as plausible-looking metadata while the real field
     // never lands at all, which is exactly why the info line matters.
@@ -662,7 +665,7 @@ describe('buildRepository', () => {
     expect(info).toEqual(['typo: forwarding 1 extension field(s): startingLocaton']);
   });
 
-  it('should report no info line when the manifest carries no extension fields', () => {
+  it('should report no info line when the manifest carries no extension fields', async () => {
     writeJson(path.join(tmpDir, 'plain', 'content.json'), {
       id: 'plain',
       title: 'Plain',
@@ -673,11 +676,11 @@ describe('buildRepository', () => {
       type: 'guide',
     });
 
-    const { info } = buildRepository(tmpDir);
+    const { info } = await buildRepository(tmpDir);
     expect(info).toEqual([]);
   });
 
-  it('should not let manifest keys named after computed entry fields overwrite them', () => {
+  it('should not let manifest keys named after computed entry fields overwrite them', async () => {
     writeJson(path.join(tmpDir, 'collider', 'content.json'), {
       id: 'collider',
       title: 'Title from content.json',
@@ -691,7 +694,7 @@ describe('buildRepository', () => {
       safeExtension: 'kept',
     });
 
-    const { repository, warnings, errors } = buildRepository(tmpDir);
+    const { repository, warnings, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
 
     const entry = repository['collider'];
@@ -703,7 +706,7 @@ describe('buildRepository', () => {
     expect(warnings.filter((w) => w.includes('"title"'))).toHaveLength(1);
   });
 
-  it('should not let a manifest __proto__ key pollute the entry prototype', () => {
+  it('should not let a manifest __proto__ key pollute the entry prototype', async () => {
     writeJson(path.join(tmpDir, 'proto-manifest', 'content.json'), {
       id: 'proto-manifest',
       title: 'Proto manifest',
@@ -715,7 +718,7 @@ describe('buildRepository', () => {
       'utf-8'
     );
 
-    const { repository, errors } = buildRepository(tmpDir);
+    const { repository, errors } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
 
     const entry = repository['proto-manifest'];
@@ -727,7 +730,7 @@ describe('buildRepository', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 
-  it('should keep known manifest fields validated and their entry mapping unchanged', () => {
+  it('should keep known manifest fields validated and their entry mapping unchanged', async () => {
     writeJson(path.join(tmpDir, 'bad-type', 'content.json'), {
       id: 'bad-type',
       title: 'Bad type',
@@ -739,7 +742,7 @@ describe('buildRepository', () => {
       anythingGoes: 'here',
     });
 
-    const { repository, warnings } = buildRepository(tmpDir);
+    const { repository, warnings } = await buildRepository(tmpDir);
 
     // A known field that fails validation still degrades to content.json only —
     // the loose top level does not make `type` unvalidated.
@@ -748,7 +751,7 @@ describe('buildRepository', () => {
     expect(warnings.some((w) => w.includes('manifest.json validation failed'))).toBe(true);
   });
 
-  it('should still reject invalid nested guide content', () => {
+  it('should still reject invalid nested guide content', async () => {
     writeJson(path.join(tmpDir, 'bad-blocks', 'content.json'), {
       id: 'bad-blocks',
       title: 'Bad blocks',
@@ -760,20 +763,20 @@ describe('buildRepository', () => {
       stats: { steps: 1 },
     });
 
-    const { repository, errors } = buildRepository(tmpDir);
+    const { repository, errors } = await buildRepository(tmpDir);
 
     expect(errors.some((e) => e.includes('content.json validation failed'))).toBe(true);
     expect(repository['bad-blocks']).toBeUndefined();
   });
 
-  it('should handle non-existent root directory', () => {
-    const { repository, warnings } = buildRepository('/nonexistent/path');
+  it('should handle non-existent root directory', async () => {
+    const { repository, warnings } = await buildRepository('/nonexistent/path');
     expect(Object.keys(repository)).toHaveLength(0);
     expect(warnings.length).toBeGreaterThan(0);
   });
 
   describe('exclude option', () => {
-    it('should exclude a subtree so its packages are not discovered', () => {
+    it('should exclude a subtree so its packages are not discovered', async () => {
       writeJson(path.join(tmpDir, 'my-guide', 'content.json'), {
         id: 'my-guide',
         title: 'My guide',
@@ -794,14 +797,14 @@ describe('buildRepository', () => {
         type: 'guide',
       });
 
-      const { repository, errors } = buildRepository(tmpDir, { exclude: ['vendor'] });
+      const { repository, errors } = await buildRepository(tmpDir, { exclude: ['vendor'] });
       expect(errors).toHaveLength(0);
       expect(Object.keys(repository)).toHaveLength(1);
       expect(repository['my-guide']).toBeDefined();
       expect(repository['other']).toBeUndefined();
     });
 
-    it('should allow multiple excludes', () => {
+    it('should allow multiple excludes', async () => {
       writeJson(path.join(tmpDir, 'keep-a', 'content.json'), { id: 'keep-a', title: 'A', blocks: [] });
       writeJson(path.join(tmpDir, 'keep-a', 'manifest.json'), { id: 'keep-a', type: 'guide' });
 
@@ -811,7 +814,7 @@ describe('buildRepository', () => {
       writeJson(path.join(tmpDir, 'skip-two', 'pkg', 'content.json'), { id: 'pkg-two', title: 'Two', blocks: [] });
       writeJson(path.join(tmpDir, 'skip-two', 'pkg', 'manifest.json'), { id: 'pkg-two', type: 'guide' });
 
-      const { repository, errors } = buildRepository(tmpDir, {
+      const { repository, errors } = await buildRepository(tmpDir, {
         exclude: ['skip-one', 'skip-two'],
       });
       expect(errors).toHaveLength(0);
@@ -821,7 +824,7 @@ describe('buildRepository', () => {
       expect(repository['pkg-two']).toBeUndefined();
     });
 
-    it('should avoid duplicate ID when excluding the other tree', () => {
+    it('should avoid duplicate ID when excluding the other tree', async () => {
       writeJson(path.join(tmpDir, 'first-dashboard', 'content.json'), {
         id: 'first-dashboard',
         title: 'First dashboard (local)',
@@ -845,16 +848,16 @@ describe('buildRepository', () => {
         }
       );
 
-      const withoutExclude = buildRepository(tmpDir);
+      const withoutExclude = await buildRepository(tmpDir);
       expect(withoutExclude.errors.some((e) => e.includes('Duplicate package ID'))).toBe(true);
 
-      const withExclude = buildRepository(tmpDir, { exclude: ['pathfinder-app'] });
+      const withExclude = await buildRepository(tmpDir, { exclude: ['pathfinder-app'] });
       expect(withExclude.errors).toHaveLength(0);
       expect(Object.keys(withExclude.repository)).toHaveLength(1);
       expect(withExclude.repository['first-dashboard']?.title).toBe('First dashboard (local)');
     });
 
-    it('should treat exclude as relative to root', () => {
+    it('should treat exclude as relative to root', async () => {
       writeJson(path.join(tmpDir, 'included', 'content.json'), { id: 'included', title: 'Included', blocks: [] });
       writeJson(path.join(tmpDir, 'included', 'manifest.json'), { id: 'included', type: 'guide' });
 
@@ -865,13 +868,13 @@ describe('buildRepository', () => {
       });
       writeJson(path.join(tmpDir, 'nested', 'excluded', 'manifest.json'), { id: 'excluded', type: 'guide' });
 
-      const { repository, errors } = buildRepository(tmpDir, { exclude: ['nested/excluded'] });
+      const { repository, errors } = await buildRepository(tmpDir, { exclude: ['nested/excluded'] });
       expect(errors).toHaveLength(0);
       expect(repository['included']).toBeDefined();
       expect(repository['excluded']).toBeUndefined();
     });
 
-    it('should not descend into excluded directory but may include siblings', () => {
+    it('should not descend into excluded directory but may include siblings', async () => {
       writeJson(path.join(tmpDir, 'sibling-a', 'content.json'), { id: 'sibling-a', title: 'A', blocks: [] });
       writeJson(path.join(tmpDir, 'sibling-a', 'manifest.json'), { id: 'sibling-a', type: 'guide' });
 
@@ -888,7 +891,7 @@ describe('buildRepository', () => {
       writeJson(path.join(tmpDir, 'sibling-b', 'content.json'), { id: 'sibling-b', title: 'B', blocks: [] });
       writeJson(path.join(tmpDir, 'sibling-b', 'manifest.json'), { id: 'sibling-b', type: 'guide' });
 
-      const { repository, errors } = buildRepository(tmpDir, { exclude: ['excluded-tree'] });
+      const { repository, errors } = await buildRepository(tmpDir, { exclude: ['excluded-tree'] });
       expect(errors).toHaveLength(0);
       expect(Object.keys(repository)).toHaveLength(2);
       expect(repository['sibling-a']).toBeDefined();
@@ -939,7 +942,7 @@ describe('buildRepositoryCommand streams', () => {
       errorSpy.mockRestore();
     }
 
-    expect(JSON.parse(stdoutChunks.join(''))).toEqual(buildRepository(tmpDir).repository);
+    expect(JSON.parse(stdoutChunks.join(''))).toEqual((await buildRepository(tmpDir)).repository);
     expect(stdoutLines).toEqual([]);
     expect(stderrLines.join('\n')).toContain('noisy: forwarding 1 extension field(s): owningTeam');
   });

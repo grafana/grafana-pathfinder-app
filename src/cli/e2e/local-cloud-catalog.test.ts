@@ -68,8 +68,8 @@ describe('local cloud catalog from a working checkout', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  function buildCurrentCatalog(): void {
-    const { repository, errors } = buildRepository(root);
+  async function buildCurrentCatalog(): Promise<void> {
+    const { repository, errors } = await buildRepository(root);
     expect(errors).toEqual([]);
     writeJson(catalogPath, repository);
   }
@@ -261,7 +261,7 @@ describe('local cloud catalog from a working checkout', () => {
   });
 
   it('indexes uncommitted root and prerequisite bytes by manifest ID, not directory name or published content', async () => {
-    buildCurrentCatalog();
+    await buildCurrentCatalog();
     const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
     expect(catalog['cloud-root'].path).toBe('renamed-directory/');
     expect(catalog['cloud-root'].depends).toEqual(['prerequisite']);
@@ -301,7 +301,7 @@ describe('local cloud catalog from a working checkout', () => {
       testEnvironment: { tier: 'cloud', minVersion: '12.0.0', plugins: ['required-plugin'] },
     });
 
-    buildCurrentCatalog();
+    await buildCurrentCatalog();
     const resolution = resolveRoot();
     expect(resolution.guides.map((guide) => JSON.parse(guide.content).id)).toEqual([
       'setup',
@@ -317,7 +317,7 @@ describe('local cloud catalog from a working checkout', () => {
   });
 
   it('refuses stale repository metadata rather than falling back to a remote dependency', async () => {
-    buildCurrentCatalog();
+    await buildCurrentCatalog();
     writeJson(join(prerequisiteDir, 'manifest.json'), {
       id: 'prerequisite',
       type: 'guide',
@@ -341,7 +341,7 @@ describe('local cloud catalog from a working checkout', () => {
     }
   });
 
-  it('does not let stale provides metadata redirect the selected prerequisite', () => {
+  it('does not let stale provides metadata redirect the selected prerequisite', async () => {
     const decoyDir = join(root, 'decoy-provider');
     mkdirSync(decoyDir);
     writeJson(join(rootDir, 'manifest.json'), {
@@ -371,7 +371,7 @@ describe('local cloud catalog from a working checkout', () => {
       title: 'Decoy provider',
       blocks: [{ type: 'markdown', content: 'Decoy content' }],
     });
-    buildCurrentCatalog();
+    await buildCurrentCatalog();
     const staleCatalog = JSON.parse(readFileSync(catalogPath, 'utf8')) as Record<string, any>;
     staleCatalog.prerequisite.provides = [];
     staleCatalog['decoy-provider'].provides = ['database-ready'];
@@ -409,7 +409,7 @@ describe('local cloud catalog from a working checkout', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('does not let stale nested path milestones select a different local leaf', () => {
+  it('does not let stale nested path milestones select a different local leaf', async () => {
     const pathDir = join(root, 'selected-path');
     const nestedPathDir = join(root, 'nested-path');
     const decoyDir = join(root, 'stale-leaf');
@@ -444,7 +444,7 @@ describe('local cloud catalog from a working checkout', () => {
       title: 'Stale leaf',
       blocks: [{ type: 'markdown', content: 'Stale content' }],
     });
-    buildCurrentCatalog();
+    await buildCurrentCatalog();
     const staleCatalog = JSON.parse(readFileSync(catalogPath, 'utf8')) as Record<string, any>;
     staleCatalog['nested-path'].milestones = ['stale-leaf'];
     writeJson(catalogPath, staleCatalog);
@@ -464,14 +464,14 @@ describe('local cloud catalog from a working checkout', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('does not let stale startingLocation metadata replace the checkout manifest value', () => {
+  it('does not let stale startingLocation metadata replace the checkout manifest value', async () => {
     writeJson(join(prerequisiteDir, 'manifest.json'), {
       id: 'prerequisite',
       type: 'guide',
       testEnvironment: { tier: 'cloud' },
       startingLocation: '/working-checkout',
     });
-    buildCurrentCatalog();
+    await buildCurrentCatalog();
     const staleCatalog = JSON.parse(readFileSync(catalogPath, 'utf8')) as Record<string, any>;
     staleCatalog.prerequisite.startingLocation = '/stale-index';
     writeJson(catalogPath, staleCatalog);
@@ -628,11 +628,11 @@ describe('local cloud catalog from a working checkout', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('ignores unrelated package build errors when the selected checkout graph is valid', () => {
+  it('ignores unrelated package build errors when the selected checkout graph is valid', async () => {
     const unrelatedDir = join(root, 'unrelated-invalid-package');
     mkdirSync(unrelatedDir);
     writeJson(join(unrelatedDir, 'manifest.json'), { id: 'unrelated-invalid', type: 'guide' });
-    const { repository, errors } = buildRepository(root);
+    const { repository, errors } = await buildRepository(root);
     expect(errors).toHaveLength(1);
     writeJson(catalogPath, repository);
 
@@ -648,7 +648,7 @@ describe('local cloud catalog from a working checkout', () => {
       title: 'Mismatched prerequisite',
       blocks: [],
     });
-    const built = buildRepository(root);
+    const built = await buildRepository(root);
     expect(built.errors).toContain(
       'prerequisite: ID mismatch: content.json has "unexpected-id", manifest.json has "prerequisite"'
     );
