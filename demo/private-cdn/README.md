@@ -6,6 +6,9 @@ The mock CDN checks the path, key ID, expiry, and HMAC before it serves content 
 The guide files are in this repository, so this demo does not protect the source files.
 A verified `@grafana.com` address proves control of that address, not current employment.
 
+The demo is opt-in through `docker-compose.private-cdn.yaml`.
+The default `npm run server` does not start the mock CDN or configure private guide access.
+
 ## Start the demo
 
 1. In the repository root, make a local signing key if `.env` does not contain one:
@@ -24,7 +27,7 @@ A verified `@grafana.com` address proves control of that address, not current em
 3. Start Grafana and the mock CDN:
 
    ```bash
-   docker compose up -d --build grafana private-cdn
+   docker compose -f docker-compose.yaml -f docker-compose.private-cdn.yaml up -d --build grafana private-cdn
    ```
 
 4. For this **isolated local demo only**, seed a simulated verified user email after Grafana creates its database.

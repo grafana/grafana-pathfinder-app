@@ -1,0 +1,15 @@
+services:
+  grafana:
+    environment:
+      GF_PATHS_CONFIG: /root/grafana-pathfinder-app/.config/local-private-cdn.ini
+      GF_PLUGIN_PRIVATE_CDN_SIGNING_KEY: ${PATHFINDER_DEMO_SIGNING_KEY:?Set PATHFINDER_DEMO_SIGNING_KEY in .env}
+
+  private-cdn:
+    image: golang:1.25-alpine
+    environment:
+      PATHFINDER_DEMO_SIGNING_KEY: ${PATHFINDER_DEMO_SIGNING_KEY:?Set PATHFINDER_DEMO_SIGNING_KEY in .env}
+    volumes:
+      - ./demo/private-cdn:/demo:ro
+    command: go run /demo/main.go
+    ports:
+      - 127.0.0.1:8765:8765/tcp
