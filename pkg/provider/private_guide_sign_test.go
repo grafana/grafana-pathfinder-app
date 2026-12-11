@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -17,6 +18,64 @@ import (
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-app-sdk/resource"
 )
+
+func TestPrivateGuideRoutesDistinguishDisabledFromInvalidConfiguration(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		baseURL         string
+		keyID           string
+		secret          string
+		origin          string
+		catalogueStatus int
+	}{
+		{name: "disabled", catalogueStatus: http.StatusOK},
+		{name: "URL only", baseURL: "https://cdn.example.com", catalogueStatus: http.StatusServiceUnavailable},
+		{name: "key ID only", keyID: "key1", catalogueStatus: http.StatusServiceUnavailable},
+		{name: "key only", secret: strings.Repeat("a", 64), catalogueStatus: http.StatusServiceUnavailable},
+		{name: "origin only", origin: "https://cdn.example.com", catalogueStatus: http.StatusServiceUnavailable},
+		{name: "invalid origin", baseURL: "https://cdn.example.com", keyID: "key1", secret: strings.Repeat("a", 64), origin: "http://external.example", catalogueStatus: http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("GF_PLUGIN_PRIVATE_CDN_BASE_URL", tc.baseURL)
+			t.Setenv("GF_PLUGIN_PRIVATE_CDN_KEY_ID", tc.keyID)
+			t.Setenv("GF_PLUGIN_PRIVATE_CDN_SIGNING_KEY", tc.secret)
+			t.Setenv("GF_PLUGIN_PRIVATE_CDN_ORIGIN_URL", tc.origin)
+			if tc.catalogueStatus == http.StatusOK {
+				signer, err := privateGuideSignConfig()
+				if signer != nil || err != nil {
+					t.Fatalf("disabled signer=%v error=%v", signer, err)
+				}
+			}
+			cfg, upstreamRequests := recordingUpstream(t)
+			application, err := newApp(app.Config{KubeConfig: cfg}, nil, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, route := range []struct {
+				method string
+				path   string
+				status int
+			}{
+				{http.MethodGet, "/backend/private-guide-catalogue", tc.catalogueStatus},
+				{http.MethodPost, "/backend/private-guide-sign", http.StatusServiceUnavailable},
+			} {
+				response, err := callRoute(application, callerIn("stacks-1"), "stacks-1", manifestRoute{route.method, route.path})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if response.Code != route.status || response.Header().Get("Cache-Control") != "no-store" {
+					t.Fatalf("%s status=%d body=%s", route.path, response.Code, response.Body.String())
+				}
+				if route.status == http.StatusOK && strings.TrimSpace(response.Body.String()) != `{"entries":[]}` {
+					t.Fatalf("disabled catalogue=%s", response.Body.String())
+				}
+			}
+			if upstreamRequests.Load() != 0 {
+				t.Fatal("private routes reached App Platform")
+			}
+		})
+	}
+}
 
 func TestPrivateGuideMissingKeyLogsAndFailsClosed(t *testing.T) {
 	t.Setenv("GF_PLUGIN_PRIVATE_CDN_BASE_URL", "https://interactive-learning-private.grafana-dev.net")
@@ -49,8 +108,8 @@ func TestPrivateGuideMissingKeyLogsAndFailsClosed(t *testing.T) {
 		handler func(context.Context, app.CustomRouteResponseWriter, *app.CustomRouteRequest) error
 		method  string
 	}{
-		{name: "catalogue", handler: privateGuideCatalogueHandler(catalogue, err), method: http.MethodGet},
-		{name: "sign", handler: privateGuideSignHandler(catalogue, err, signer), method: http.MethodPost},
+		{name: "catalogue", handler: privateGuideCatalogueHandler(catalogue, errors.Join(configErr, err)), method: http.MethodGet},
+		{name: "sign", handler: privateGuideSignHandler(catalogue, errors.Join(configErr, err), signer), method: http.MethodPost},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			response := httptest.NewRecorder()
@@ -195,11 +254,17 @@ func TestPrivateGuideCatalogueTracksCDNAndFailsClosed(t *testing.T) {
 	}
 	for _, invalid := range []string{`{}`, `[{"id":"guide-a","title":"A"},{"id":"guide-a","title":"B"}]`, `[{"id":"../secret","title":"Secret"}]`, `[{"id":"guide-a","title":"Guide A","unknown":true}]`, strings.Repeat("a", 32769)} {
 		body = invalid
+		if got := request(list, http.MethodGet, ""); got.Code != http.StatusServiceUnavailable {
+			t.Fatalf("invalid catalogue status=%d body=%s", got.Code, got.Body.String())
+		}
 		if got := request(sign, http.MethodPost, "guide-a"); got.Code != http.StatusServiceUnavailable || strings.Contains(got.Body.String(), upstream.URL) {
 			t.Fatalf("invalid catalogue status=%d body=%s", got.Code, got.Body.String())
 		}
 	}
 	upstream.Close()
+	if got := request(list, http.MethodGet, ""); got.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unavailable CDN catalogue status=%d body=%s", got.Code, got.Body.String())
+	}
 	if got := request(sign, http.MethodPost, "guide-a"); got.Code != http.StatusServiceUnavailable {
 		t.Fatalf("unavailable CDN status=%d body=%s", got.Code, got.Body.String())
 	}

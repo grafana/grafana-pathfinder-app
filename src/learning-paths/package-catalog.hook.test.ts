@@ -108,6 +108,15 @@ it('does not fetch or expose catalog items when disabled', () => {
   expect(fetchPrivateGuideCatalogue).not.toHaveBeenCalled();
 });
 
+it('reports a private CDN failure without hiding bundled content and clears it after retry', async () => {
+  jest.mocked(fetchPrivateGuideCatalogue).mockRejectedValueOnce({ status: 503 });
+  const { result } = renderHook(usePackageCatalog);
+  await waitFor(() => expect(result.current.privateUnavailable).toBe(true));
+  expect(result.current.items.some((item) => item.id === 'first-dashboard')).toBe(true);
+  act(() => result.current.retry());
+  await waitFor(() => expect(result.current.privateUnavailable).toBe(false));
+});
+
 it('shows stack-granted private CDN guides without a signed URL in the catalogue', async () => {
   jest
     .mocked(fetchPrivateGuideCatalogue)

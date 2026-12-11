@@ -35,6 +35,9 @@ func privateGuideSignConfig() (*privateGuideSigner, error) {
 	baseURL := os.Getenv("GF_PLUGIN_PRIVATE_CDN_BASE_URL")
 	keyID := os.Getenv("GF_PLUGIN_PRIVATE_CDN_KEY_ID")
 	secret := os.Getenv("GF_PLUGIN_PRIVATE_CDN_SIGNING_KEY")
+	if baseURL == "" && keyID == "" && secret == "" && os.Getenv("GF_PLUGIN_PRIVATE_CDN_ORIGIN_URL") == "" {
+		return nil, nil
+	}
 	if baseURL == "" || keyID == "" || strings.ContainsAny(keyID, "&=?/#") {
 		return nil, errors.New("private guide signer requires a CDN URL and key ID")
 	}

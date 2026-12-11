@@ -3,8 +3,8 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/grafana/grafana-app-sdk/app"
@@ -70,7 +70,7 @@ func appConfig(cfg app.Config, online services.PathGuideSource, insightsOnline f
 	assignmentDeps := assignmentDependencies(assignments, completions, guides, online)
 	guideSigner, signConfigErr := privateGuideSignConfig()
 	guideCatalogue, guideConfigErr := privateGuideCatalogueConfig(guideSigner)
-	if signConfigErr != nil && os.Getenv("GF_PLUGIN_PRIVATE_CDN_BASE_URL") != "" {
+	if signConfigErr != nil {
 		logging.DefaultLogger.Error("private guide signing configuration rejected", "error", signConfigErr)
 	}
 	if guideConfigErr != nil {
@@ -86,8 +86,8 @@ func appConfig(cfg app.Config, online services.PathGuideSource, insightsOnline f
 				simple.AppVersionRoute{Namespaced: true, Path: "/backend/api/v1/achievements/definitions", Method: simple.AppCustomRouteMethodGet}: achievementHandler(achievementClients, achievementDefinitions, "definitions"),
 				simple.AppVersionRoute{Namespaced: true, Path: "/backend/package-recommendations", Method: simple.AppCustomRouteMethodGet}:         recommendationsHandler(recommendations),
 				simple.AppVersionRoute{Namespaced: true, Path: "/backend/health", Method: simple.AppCustomRouteMethodGet}:                          healthHandler,
-				simple.AppVersionRoute{Namespaced: true, Path: "/backend/private-guide-catalogue", Method: simple.AppCustomRouteMethodGet}:         privateGuideCatalogueHandler(guideCatalogue, guideConfigErr),
-				simple.AppVersionRoute{Namespaced: true, Path: "/backend/private-guide-sign", Method: simple.AppCustomRouteMethodPost}:             privateGuideSignHandler(guideCatalogue, guideConfigErr, guideSigner),
+				simple.AppVersionRoute{Namespaced: true, Path: "/backend/private-guide-catalogue", Method: simple.AppCustomRouteMethodGet}:         privateGuideCatalogueHandler(guideCatalogue, errors.Join(signConfigErr, guideConfigErr)),
+				simple.AppVersionRoute{Namespaced: true, Path: "/backend/private-guide-sign", Method: simple.AppCustomRouteMethodPost}:             privateGuideSignHandler(guideCatalogue, errors.Join(signConfigErr, guideConfigErr), guideSigner),
 				simple.AppVersionRoute{Namespaced: true, Path: "/backend/custom-guide", Method: simple.AppCustomRouteMethodPost}:                   resourceWriteHandler("InteractiveGuide", resourceaccess.GuidePageMaxBytes, guides.Write, guides.Delete),
 				simple.AppVersionRoute{Namespaced: true, Path: "/backend/custom-guide", Method: simple.AppCustomRouteMethodPut}:                    resourceWriteHandler("InteractiveGuide", resourceaccess.GuidePageMaxBytes, guides.Write, guides.Delete),
 				simple.AppVersionRoute{Namespaced: true, Path: "/backend/custom-guide", Method: simple.AppCustomRouteMethodDelete}:                 resourceWriteHandler("InteractiveGuide", resourceaccess.GuidePageMaxBytes, guides.Write, guides.Delete),

@@ -117,7 +117,7 @@ func privateGuideCatalogueHandler(catalogue *privateGuideCatalogue, initErr erro
 			w.WriteHeader(http.StatusBadRequest)
 			return nil
 		}
-		if !privateGuideEmailAllowed(ctx, namespace) {
+		if !privateGuideEmailAllowed(ctx, namespace) || catalogue == nil && initErr == nil {
 			return json.NewEncoder(w).Encode(map[string]any{"entries": []privateGuideEntry{}})
 		}
 		identity, _ := authlib.AuthInfoFrom(ctx)
