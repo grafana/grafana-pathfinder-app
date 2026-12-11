@@ -27,7 +27,8 @@ jobs:
           persist-credentials: false
 
       - name: Get GCP secrets
-        uses: grafana/shared-workflows/actions/get-vault-secrets@28361cdb22223e5f1e34358c86c20908e7248760 # v1.1.0
+        id: get-secrets
+        uses: grafana/shared-workflows/actions/get-vault-secrets@9db747257befb42b5a69e806d2eb3f722110e0e0 # get-vault-secrets/v2.2.1
         with:
           repo_secrets: |
             SERVICE_ACCOUNT_JSON=pathfinder-bigquery-service-account:'credentials.json'
@@ -36,7 +37,7 @@ jobs:
         id: auth
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          credentials_json: ${{ env.SERVICE_ACCOUNT_JSON }}
+          credentials_json: ${{ fromJSON(steps.get-secrets.outputs.secrets).SERVICE_ACCOUNT_JSON }}
 
       - name: Load data
         run: ./scripts/load-bigquery.bash update
