@@ -28,6 +28,9 @@ import {
   CodeBlock,
   CollapsibleBlock,
   CalloutBlock,
+  LearnCallout,
+  LearnDirectory,
+  LearnDirectoryItem,
   ExpandableTable,
   ImageRenderer,
   ContentParsingError,
@@ -2144,6 +2147,29 @@ function renderParsedElement(
         <CalloutBlock key={key} id={element.props.id} title={sub(element.props.title) ?? ''}>
           {renderChildren(element.children)}
         </CalloutBlock>
+      );
+    case 'learn-callout':
+      return (
+        <LearnCallout
+          key={key}
+          title={element.props.title}
+          severity={element.props.severity}
+          calloutType={element.props['data-learn-callout']}
+        >
+          {renderChildren(element.children)}
+        </LearnCallout>
+      );
+    case 'learn-directory':
+      return <LearnDirectory key={key}>{renderChildren(element.children)}</LearnDirectory>;
+    case 'learn-directory-item':
+      return (
+        <LearnDirectoryItem
+          key={key}
+          title={element.props.title}
+          href={element.props.href}
+          description={element.props.description}
+          duration={element.props.duration}
+        />
       );
     case 'expandable-table':
       return (
