@@ -191,6 +191,7 @@ func ratchetApp(t *testing.T) (app.App, *atomic.Int32) {
 	t.Helper()
 	cfg, upstreamRequests := recordingUpstream(t)
 	cdn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		upstreamRequests.Add(1)
 		_, _ = w.Write([]byte(`[{"id":"guide-a","title":"Guide A"}]`))
 	}))
 	t.Cleanup(cdn.Close)
@@ -226,13 +227,12 @@ func TestEveryTenantRouteRefusesAnUnverifiedCaller(t *testing.T) {
 		namespace := fmt.Sprintf("stacks-%d", 1000+index)
 		recorder, err := callRoute(application, callerIn(namespace), namespace, route)
 		_, publicNoStorage := unprovisionedClientExemptions[route]
-		privateNoStorage := route.path == "/backend/private-guide-catalogue" || route.path == "/backend/private-guide-sign"
 		switch {
 		case err != nil:
 			t.Errorf("%s from a verified caller failed: %v", route, err)
-		case (publicNoStorage || privateNoStorage) && recorder.Code >= 300:
+		case publicNoStorage && recorder.Code >= 300:
 			t.Errorf("%s from a verified caller answered %d %s, so its refusal of an unverified caller proves nothing", route, recorder.Code, recorder.Body.String())
-		case !publicNoStorage && !privateNoStorage && upstreamRequests.Load() == 0:
+		case !publicNoStorage && upstreamRequests.Load() == 0:
 			t.Errorf("%s from a verified caller never reached upstream (%d %s); give it a request in routeRequests that passes validation, or its refusal of an unverified caller proves nothing", route, recorder.Code, recorder.Body.String())
 		}
 	}
