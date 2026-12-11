@@ -90,6 +90,8 @@ Tenant requests and the preferred public-feed request use:
 | `pathfinder-settings`             | GET, POST, PUT         | Read, create, and update the default settings resource |
 | `custom-guide`                    | GET, POST, PUT, DELETE | Guide item access and authoring                        |
 | `custom-guide-repository`         | GET                    | Catalogue metadata                                     |
+| `private-guide-catalogue`         | GET                    | List private CDN guides for eligible callers           |
+| `private-guide-sign`              | POST                   | Sign a private CDN URL for a listed guide              |
 | `completion-records`              | POST                   | Completion creation and attempt progress               |
 | `completion-records/my`           | GET                    | Current caller's collated progress                     |
 | `completion-records/capability`   | GET                    | Completion availability and progress support           |
@@ -107,6 +109,46 @@ wildcard namespaces. Guide/settings URL helpers reject a namespace that differs
 from that runtime configuration. They have no legacy-route or raw-resource CRUD
 fallback. SDK availability requires the SDK registration flags and a concrete
 namespace; the old Cloud aggregation toggle alone is insufficient.
+
+### Private CDN routes
+
+Both private routes require SDK caller identity with an exact namespace match.
+Access requires a user principal with a subject, an ID token, and a verified `@grafana.com` email address.
+This policy proves address control, not current employment.
+The catalogue returns an empty list to authenticated callers outside this email policy.
+The signing route denies them with HTTP 403.
+
+These routes read `/internal/packages/catalogue.json` from the private CDN, not App Platform resources.
+The backend signs each CDN request with its HMAC key and never forwards caller credentials to the CDN.
+Only catalogue-listed guide IDs receive a signed `/internal/packages/<id>/content.json` URL.
+URLs expire after 55 seconds.
+Fastly enforces expiry, independently of the browser clock.
+
+The CDN client has a 3-second timeout, refuses redirects, and limits catalogue responses to 32 KiB.
+The signing route limits request bodies to 1 KiB.
+Each route permits a burst of 20 requests per namespace and subject, with a refill of one request per second.
+Both routes return `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+The backend does not cache private catalogues.
+
+Plugin configuration uses these environment variables:
+
+| Variable                            | Purpose                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------ |
+| `GF_PLUGIN_PRIVATE_CDN_BASE_URL`    | Browser-facing CDN origin. Production requires HTTPS.                    |
+| `GF_PLUGIN_PRIVATE_CDN_KEY_ID`      | Key identifier in signed URLs.                                           |
+| `GF_PLUGIN_PRIVATE_CDN_SIGNING_KEY` | Shared HMAC secret. Never log this value.                                |
+| `GF_PLUGIN_PRIVATE_CDN_ORIGIN_URL`  | Optional backend origin override. Defaults to the browser-facing origin. |
+
+When all four values are empty, the feature is disabled and the catalogue returns HTTP 200 with empty entries.
+Incomplete or invalid configuration returns HTTP 503 to eligible callers, as does a failed CDN request.
+The signing route remains unavailable when the feature is disabled.
+The opt-in [local demo](../../demo/private-cdn/README.md) permits local HTTP origins and explains Grafana's plugin settings.
+
+The private routes have no identity-ratchet exemption.
+`TestEveryTenantRouteRefusesAnUnverifiedCaller` counts CDN and App Platform requests together.
+Missing or cross-namespace identity must produce zero upstream requests.
+The verified-caller phase must reach the CDN.
+Both routes remain unavailable without the SDK caller-exchange transport.
 
 ## Identity and namespace boundaries
 
