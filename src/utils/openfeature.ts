@@ -223,13 +223,14 @@ const pathfinderFeatureFlags = {
   /**
    * Opens Grafana Learn journey, section and step URLs as learning journeys
    * (cover, ordered table of contents, milestone navigation). Off keeps every
-   * Learn URL a flat document. Stays off until the manual launch pass (#2598)
-   * is done.
+   * Learn URL a flat document. Not registered in MTFF, so the default is the
+   * value everywhere; turning it off in Cloud needs MTFF registration or a
+   * code change and release.
    */
   'pathfinder.learn-journey-mode': {
     valueType: 'boolean',
     values: [true, false],
-    defaultValue: false,
+    defaultValue: true,
     trackingKey: 'learn_journey_mode',
   },
   /**

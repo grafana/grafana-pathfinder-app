@@ -193,7 +193,7 @@ describe('openfeature', () => {
       });
     });
 
-    it('pathfinder.learn-journey-mode must default to false until the manual launch pass (#2598) is done', () => {
+    it('pathfinder.learn-journey-mode is a default-on boolean release flag', () => {
       jest.isolateModules(() => {
         const mockOF = createMockOpenFeature();
         const mockReact = createMockReactSdk();
@@ -202,7 +202,7 @@ describe('openfeature', () => {
 
         const { pathfinderFeatureFlags } = require('./openfeature');
         expect(pathfinderFeatureFlags['pathfinder.learn-journey-mode'].valueType).toBe('boolean');
-        expect(pathfinderFeatureFlags['pathfinder.learn-journey-mode'].defaultValue).toBe(false);
+        expect(pathfinderFeatureFlags['pathfinder.learn-journey-mode'].defaultValue).toBe(true);
       });
     });
 
