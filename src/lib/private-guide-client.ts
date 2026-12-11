@@ -48,7 +48,7 @@ export async function signPrivateGuide(guide: string): Promise<string> {
     typeof data?.url !== 'string' ||
     !isAllowedContentUrl(data.url) ||
     typeof data.expiresAt !== 'number' ||
-    data.expiresAt <= Date.now() / 1000
+    !Number.isFinite(data.expiresAt)
   ) {
     throw new Error('Invalid private guide URL');
   }
