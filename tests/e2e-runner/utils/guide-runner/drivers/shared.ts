@@ -62,10 +62,15 @@ export async function inspectCommonStep(
   const hasDoItButton = (await page.getByTestId(testIds.interactive.doItButton(stepId)).count()) > 0;
   const hasShowMeButton = (await page.getByTestId(testIds.interactive.showMeButton(stepId)).count()) > 0;
   const isPreCompleted = await page.getByTestId(testIds.interactive.stepCompleted(stepId)).isVisible();
+  // A step waiting on an earlier one shows no Skip control yet, so the root says whether it is skippable.
+  // Plugin builds without the attribute fall back to the rendered control.
+  const declaredSkippable = await root.getAttribute('data-test-skippable');
   const skippable =
     targetAction !== 'noop' &&
     !isPreCompleted &&
-    (await page.getByTestId(testIds.interactive.skipButton(stepId)).count()) > 0;
+    (declaredSkippable === null
+      ? (await page.getByTestId(testIds.interactive.skipButton(stepId)).count()) > 0
+      : declaredSkippable === 'true');
 
   return {
     skippable,

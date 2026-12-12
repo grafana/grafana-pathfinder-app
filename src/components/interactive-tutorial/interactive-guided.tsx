@@ -856,6 +856,7 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
         data-step-id={stepId || renderedStepId}
         data-state={uiState}
         data-testid={testIds.interactive.step(renderedStepId)}
+        data-test-skippable={skippable}
         data-test-step-state={uiState}
         data-test-substep-index={isExecuting ? currentStepIndex : undefined}
         data-test-substep-total={internalActions.length}

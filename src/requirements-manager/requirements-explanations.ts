@@ -47,6 +47,10 @@ export function mapRequirementToUserFriendlyMessage(requirement: string): string
   // Enhanced requirement type handling
   const enhancedMappings: Array<{ pattern: RegExp; message: (match: string) => string }> = [
     {
+      pattern: /^exists:(.+)$/,
+      message: () => 'A required element must be visible and available on the page.',
+    },
+    {
       pattern: /^has-permission:(.+)$/,
       message: (permission) => `You need the '${permission}' permission to perform this action.`,
     },

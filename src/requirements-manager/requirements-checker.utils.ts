@@ -24,6 +24,8 @@ import {
   type CheckResultError,
   type ConditionInput,
   type CheckVerdict,
+  conditionAlternatives,
+  isConditionExpression,
 } from '../types/requirements.types';
 import { INTERACTIVE_CONFIG } from '../constants/interactive-config';
 import { logger } from '../lib/logging';
@@ -108,6 +110,15 @@ const CHECK_HANDLERS: readonly CheckHandler[] = [
         scrollContainer: ctx.scrollContainer,
       }),
   },
+  {
+    id: 'exists:',
+    match: (c) => c.startsWith('exists:'),
+    // No fix is offered: the fix handlers act on the step's own reftarget, not on this selector.
+    run: async (c) => {
+      const { pass, error } = await reftargetExistsCheck(c.slice('exists:'.length).trim(), 'highlight');
+      return { requirement: c, pass, error };
+    },
+  },
   { id: 'navmenu-open', match: (c) => c === 'navmenu-open', run: () => navmenuOpenCheck() },
   { id: 'has-datasources', match: (c) => c === 'has-datasources', run: (c) => hasDatasourcesCheck(c) },
   { id: 'is-admin', match: (c) => c === 'is-admin', run: (c) => isAdminCheck(c) },
@@ -148,7 +159,58 @@ const CHECK_HANDLERS: readonly CheckHandler[] = [
 
 export { CHECK_HANDLERS };
 
+// Only a settled verdict can be inverted: an unknown or unanswerable check stays what it was.
+function negateCheck(result: CheckResultError, token: string): CheckResultError {
+  const verdict = checkVerdict(result);
+  if (verdict !== 'satisfied' && verdict !== 'unsatisfied') {
+    return { ...result, requirement: token };
+  }
+  const pass = verdict === 'unsatisfied';
+  return {
+    requirement: token,
+    pass,
+    verdict: pass ? 'satisfied' : 'unsatisfied',
+    error: pass ? undefined : `Condition '${token}' is not met`,
+    context: result.context,
+  };
+}
+
+async function routeConditionExpression(check: string, ctx: CheckContext, mode: CheckMode): Promise<CheckResultError> {
+  const results = await Promise.all(
+    conditionAlternatives(check).map(async ({ negated, requirement }) => {
+      const result = await routeRequirementCheck(requirement, ctx, mode);
+      return negated ? negateCheck(result, `!${requirement}`) : result;
+    })
+  );
+  if (results.length === 1) {
+    return results[0]!;
+  }
+  const verdicts = results.map(checkVerdict);
+  const verdict =
+    (['satisfied', 'invalid', 'unavailable'] as const).find((candidate) => verdicts.includes(candidate)) ??
+    'unsatisfied';
+  return {
+    requirement: check,
+    pass: verdict === 'satisfied',
+    verdict,
+    error:
+      verdict === 'satisfied'
+        ? undefined
+        : results
+            .map((result) => result.error)
+            .filter(Boolean)
+            .join('; '),
+    context: null,
+  };
+}
+
 async function routeUnifiedCheck(check: string, ctx: CheckContext, mode: CheckMode): Promise<CheckResultError> {
+  return isConditionExpression(check)
+    ? routeConditionExpression(check, ctx, mode)
+    : routeRequirementCheck(check, ctx, mode);
+}
+
+async function routeRequirementCheck(check: string, ctx: CheckContext, mode: CheckMode): Promise<CheckResultError> {
   // Type-safe validation with helpful developer feedback
   if (!isValidRequirement(check) || check.endsWith(':') || check === 'var-') {
     logger.warn(

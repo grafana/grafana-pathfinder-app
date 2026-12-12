@@ -6,7 +6,12 @@
  */
 
 import { FixedRequirementType, ParameterizedRequirementPrefix } from '../types/requirements.types';
-import { validateConditionString, validateConditions, validateBlockConditions } from './condition-validator';
+import {
+  validateConditionExpressions,
+  validateConditionString,
+  validateConditions,
+  validateBlockConditions,
+} from './condition-validator';
 import type { JsonGuide } from '../types/json-guide.types';
 
 describe('Condition Validator', () => {
@@ -242,6 +247,60 @@ describe('Condition Validator', () => {
     });
   });
 
+  describe('validateConditionExpressions', () => {
+    it('accepts negation, alternatives and exists: in a conditional', () => {
+      expect(
+        validateConditionExpressions(
+          ['!on-page:/explore', "exists:[data-testid='a'] || exists:[data-testid='b']", 'is-admin'],
+          ['conditions']
+        )
+      ).toEqual([]);
+    });
+
+    it('validates every alternative and reports its entry', () => {
+      const issues = validateConditionExpressions(['is-admin || on-page:explore', '!foobar'], ['conditions']);
+      expect(issues.map(({ code, path }) => [code, path])).toEqual([
+        ['invalid_format', ['conditions', 0]],
+        ['unknown_type', ['conditions', 1]],
+      ]);
+    });
+
+    it.each(['is-admin ||', '|| is-admin', '!'])('rejects the incomplete expression %s', (condition) => {
+      expect(validateConditionExpressions([condition], ['conditions'])[0]).toMatchObject({ code: 'missing_argument' });
+    });
+
+    it('rejects guide-scoped checks mixed with others in one alternative list', () => {
+      expect(validateConditionExpressions(['var-done:true || is-admin'], ['conditions'])[0]).toMatchObject({
+        code: 'invalid_format',
+      });
+      expect(validateConditionExpressions(['var-done:true || section-completed:intro'], ['conditions'])).toEqual([]);
+    });
+  });
+
+  describe('condition expressions outside a conditional', () => {
+    it.each(['!is-admin', 'is-admin || is-editor'])('rejects %s as a step requirement', (requirement) => {
+      const guide: JsonGuide = {
+        id: 'test',
+        title: 'Test',
+        blocks: [
+          { type: 'interactive', action: 'button', reftarget: '.btn', content: 'Click', requirements: [requirement] },
+        ],
+      };
+      expect(validateBlockConditions(guide)).toEqual([
+        expect.objectContaining({ code: 'expression_not_allowed', path: ['blocks', 0, 'requirements', 0] }),
+      ]);
+    });
+
+    it('accepts them in a conditional block', () => {
+      const guide: JsonGuide = {
+        id: 'test',
+        title: 'Test',
+        blocks: [{ type: 'conditional', conditions: ['!is-admin || is-editor'], whenTrue: [], whenFalse: [] }],
+      };
+      expect(validateBlockConditions(guide)).toEqual([]);
+    });
+  });
+
   describe('validateBlockConditions', () => {
     it('validates requirements in interactive blocks', () => {
       const guide: JsonGuide = {
@@ -471,6 +530,7 @@ describe('Condition Types Coverage', () => {
     ParameterizedRequirementPrefix.VARIABLE,
     ParameterizedRequirementPrefix.RENDERER,
     ParameterizedRequirementPrefix.CODA_EXIT_ZERO,
+    ParameterizedRequirementPrefix.EXISTS,
   ]);
 
   it('all FixedRequirementType values should be tested', () => {

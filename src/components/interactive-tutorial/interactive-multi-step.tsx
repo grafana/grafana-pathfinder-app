@@ -821,6 +821,7 @@ export const InteractiveMultiStep = forwardRef<
         data-internal-actions={JSON.stringify(internalActions)}
         data-step-id={stepId || renderedStepId}
         data-testid={testIds.interactive.step(renderedStepId)}
+        data-test-skippable={Boolean(skippable)}
         data-test-step-state={uiState}
         data-test-substep-index={isExecuting ? currentActionIndex : undefined}
         data-test-substep-total={internalActions.length}

@@ -7,12 +7,22 @@
 // DOM/URL/navigation-probing requirement is added to the requirements checker,
 // add its id here too, or it will be (wrongly) evaluated against the controller
 // tab instead of stripped (F-1063-2).
-import type { ConditionInput } from '../types/requirements.types';
+import { conditionAlternatives, type ConditionInput } from '../types/requirements.types';
 import { conditionTokens } from '../lib/condition-input';
-export const TAB_LOCAL_REQUIREMENTS = ['exists-reftarget', 'navmenu-open', 'on-page', 'form-valid', 'workflow-ready'];
+export const TAB_LOCAL_REQUIREMENTS = [
+  'exists-reftarget',
+  'exists',
+  'navmenu-open',
+  'on-page',
+  'form-valid',
+  'workflow-ready',
+];
 
+// A negated or alternative token is tab-local as soon as one requirement in it is.
 function isTabLocal(token: string): boolean {
-  return TAB_LOCAL_REQUIREMENTS.some((id) => token === id || token.startsWith(`${id}:`));
+  return conditionAlternatives(token).some(({ requirement }) =>
+    TAB_LOCAL_REQUIREMENTS.some((id) => requirement === id || requirement.startsWith(`${id}:`))
+  );
 }
 
 export function stripTabLocalRequirements(requirements: ConditionInput | undefined): ConditionInput | undefined {
@@ -32,8 +42,15 @@ export function stripTabLocalRequirements(requirements: ConditionInput | undefin
 // evaluates them itself and ANDs the verdict with the live tab's (#1574).
 export const GUIDE_SCOPED_REQUIREMENT_PREFIXES = ['var-', 'section-completed:'];
 
+// Every alternative must be guide-scoped: a mixed token cannot be split across the two tabs.
 function isGuideScoped(token: string): boolean {
-  return GUIDE_SCOPED_REQUIREMENT_PREFIXES.some((prefix) => token.startsWith(prefix));
+  const alternatives = conditionAlternatives(token);
+  return (
+    alternatives.length > 0 &&
+    alternatives.every(({ requirement }) =>
+      GUIDE_SCOPED_REQUIREMENT_PREFIXES.some((prefix) => requirement.startsWith(prefix))
+    )
+  );
 }
 
 export function splitGuideScopedRequirements(requirements: ConditionInput | undefined): {

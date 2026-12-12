@@ -414,6 +414,16 @@ await page.waitForSelector('[data-test-step-state="completed"]');
 
 ---
 
+#### `data-test-skippable`
+
+**Purpose**: Whether the author marked the step skippable
+
+**Values**: `true`, `false`. A `noop` step is always `false`.
+
+**Presence**: Always, including while the step waits on an earlier step and shows no Skip control. The runner reads this at discovery so a skippable step is not treated as mandatory just because its Skip control is not on screen yet. Plugin builds without the attribute fall back to the rendered Skip control.
+
+---
+
 #### `data-test-substep-index`
 
 **Purpose**: Current substep index during multi-step or guided execution

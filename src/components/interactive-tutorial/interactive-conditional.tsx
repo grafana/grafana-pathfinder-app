@@ -6,7 +6,7 @@ import {
   getGuideIndexEvictionRevision,
 } from '../../global-state/active-guide-index';
 import { collectGuideCompletionEvidence, refreshGuidePercentageOnLoad } from '../../global-state/completion-store';
-import { completedParsedBranch } from './conditional-branch-completion';
+import { completedParsedBranch, startedParsedBranch } from './conditional-branch-completion';
 import { STEP_TYPE_PARSE_KEYS } from './step-type-registry';
 import { ConditionalExecutionContext, SectionBranchContext } from './section-branch-context';
 import { useInteractiveMode } from '../../global-state/interactive-mode-context';
@@ -14,6 +14,8 @@ import { useControllerChannel, useControllerConnected } from '../../global-state
 import { splitGuideScopedRequirements } from '../../requirements-manager';
 import { conditionTokens } from '../../lib/condition-input';
 import { Button } from '@grafana/ui';
+import { locationService } from '@grafana/runtime';
+import { subscribeExternalDomChanges } from '../../lib/dom/external-dom-changes';
 import React, {
   useState,
   useEffect,
@@ -48,7 +50,7 @@ export interface InteractiveConditionalProps {
 }
 
 function conditionsKeyNeedsDomWatch(conditionsKey: string): boolean {
-  return conditionsKey.includes('exists-reftarget');
+  return conditionsKey.includes('exists-reftarget') || conditionsKey.includes('exists:');
 }
 
 function hasRenderableNode(node: React.ReactNode): boolean {
@@ -142,11 +144,21 @@ export function InteractiveConditional({
           item.kind === 'mark-section-complete' &&
           item.blockId === `section-conditional-${id ?? keyPrefix}-${branch ? 'true' : 'false'}`
       );
+    // A branch the learner has started stays put: their own step often changes the
+    // page so the condition no longer holds, and the remaining steps must not vanish.
+    const started = (branch: boolean) => startedParsedBranch(branch ? whenTrueChildren : whenFalseChildren, evidence);
     const selected = selectedBranchRef.current;
     if (selected !== null) {
-      return complete(selected) ? selected : null;
+      return complete(selected) || started(selected) ? selected : null;
     }
-    return complete(true) ? true : complete(false) ? false : null;
+    if (complete(true)) {
+      return true;
+    }
+    if (complete(false)) {
+      return false;
+    }
+    const startedTrue = started(true);
+    return startedTrue === started(false) ? null : startedTrue;
   }, [resolveOwnerContentKey, whenTrueChildren, whenFalseChildren, id, keyPrefix]);
   const registerBranch = display === 'inline' ? parentSection?.register : undefined;
   const branchOwnerId = id ?? keyPrefix;
@@ -473,6 +485,13 @@ export function InteractiveConditional({
     window.addEventListener('plugins-changed', handlePluginsChanged);
     window.addEventListener('popstate', handleLocationChanged);
     window.addEventListener('hashchange', handleLocationChanged);
+    // Grafana navigates with pushState, which fires neither event above.
+    let unlistenHistory = () => {};
+    try {
+      unlistenHistory = locationService.getHistory().listen(handleLocationChanged);
+    } catch (error) {
+      logger.warn('Conditional block could not subscribe to navigation', { error });
+    }
     document.addEventListener('input', handleActionCompleted);
     document.addEventListener('change', handleActionCompleted);
     window.addEventListener('guide-response-changed', handleActionCompleted);
@@ -486,6 +505,7 @@ export function InteractiveConditional({
         reevalTimerRef.current = undefined;
       }
       unsubscribeProgress();
+      unlistenHistory();
       window.removeEventListener('datasources-changed', handleDataSourcesChanged);
       window.removeEventListener('plugins-changed', handlePluginsChanged);
       window.removeEventListener('popstate', handleLocationChanged);
@@ -505,12 +525,8 @@ export function InteractiveConditional({
 
     let debounceId: ReturnType<typeof setTimeout> | undefined;
 
-    const observer = new MutationObserver((mutations) => {
-      const externalChange = mutations.some(({ target }) => {
-        const element = target instanceof Element ? target : target.parentElement;
-        return !element?.closest('.interactive-conditional');
-      });
-      if (!externalChange || debounceId !== undefined) {
+    const unsubscribe = subscribeExternalDomChanges('.interactive-conditional', () => {
+      if (debounceId !== undefined) {
         return;
       }
       debounceId = setTimeout(() => {
@@ -519,18 +535,11 @@ export function InteractiveConditional({
       }, 200);
     });
 
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      characterData: true,
-    });
-
     return () => {
       if (debounceId) {
         clearTimeout(debounceId);
       }
-      observer.disconnect();
+      unsubscribe();
     };
   }, [needsDomWatch]);
 

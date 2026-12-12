@@ -11,7 +11,12 @@ import { z } from 'zod';
 
 import type { JsonGuideFieldAlias } from './json-guide-aliases';
 import type { JsonBlock, JsonGuide } from './json-guide.types';
-import { isValidRequirement, unknownRequirementMessage } from './requirements.types';
+import {
+  conditionAlternatives,
+  isValidConditionExpression,
+  isValidRequirement,
+  unknownRequirementMessage,
+} from './requirements.types';
 
 // ============ COMPLETENESS MESSAGES ============
 //
@@ -51,6 +56,21 @@ const MAX_DATA_CHECK_QUERY_LENGTH = 2000;
 const RequirementTokenSchema = z.string().superRefine((token, ctx) => {
   if (!isValidRequirement(token)) {
     ctx.addIssue({ code: 'custom', message: unknownRequirementMessage(token) });
+  }
+});
+
+/**
+ * Schema for one entry of a conditional block's `conditions`. Unlike a
+ * requirement token it may negate a requirement (`!on-page:/x`) or offer
+ * alternatives (`a || b`), because only a conditional chooses between branches.
+ */
+const ConditionExpressionSchema = z.string().superRefine((token, ctx) => {
+  if (!isValidConditionExpression(token)) {
+    const unknown = conditionAlternatives(token).find(({ requirement }) => !isValidRequirement(requirement));
+    ctx.addIssue({
+      code: 'custom',
+      message: unknown ? unknownRequirementMessage(unknown.requirement) : `Empty alternative in condition '${token}'`,
+    });
   }
 });
 
@@ -1063,9 +1083,11 @@ const ConditionalProps = {
     .optional()
     .describe('Stable identifier for the conditional block (required for container blocks via CLI)'),
   conditions: z
-    .array(RequirementTokenSchema)
+    .array(ConditionExpressionSchema)
     .min(1, EMPTY_CONDITIONS_MESSAGE)
-    .describe('Requirement expressions evaluated to choose the active branch'),
+    .describe(
+      'Conditions that must all pass to choose the whenTrue branch. Each is a requirement, optionally negated with a leading `!`, or alternatives joined by `||` where any one passing is enough'
+    ),
   description: z.string().optional().describe('Description shown when the conditional acts as a section'),
   display: z
     .enum(['inline', 'section'])

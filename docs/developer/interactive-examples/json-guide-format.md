@@ -492,15 +492,15 @@ Shows different content based on runtime condition evaluation. Conditions use th
 }
 ```
 
-| Field                    | Type                      | Required | Default    | Description                                                  |
-| ------------------------ | ------------------------- | -------- | ---------- | ------------------------------------------------------------ |
-| `conditions`             | string[]                  | ✅       | —          | Conditions to evaluate (uses requirement syntax)             |
-| `whenTrue`               | JsonBlock[]               | ✅       | —          | Blocks shown when ALL conditions pass                        |
-| `whenFalse`              | JsonBlock[]               | ✅       | —          | Blocks shown when ANY condition fails                        |
-| `description`            | string                    | ❌       | —          | Author note (not shown to users)                             |
-| `display`                | `"inline"` \| `"section"` | ❌       | `"inline"` | Display mode for the branch content                          |
-| `whenTrueSectionConfig`  | ConditionalSectionConfig  | ❌       | —          | Section config for the pass branch (when display is section) |
-| `whenFalseSectionConfig` | ConditionalSectionConfig  | ❌       | —          | Section config for the fail branch (when display is section) |
+| Field                    | Type                      | Required | Default    | Description                                                      |
+| ------------------------ | ------------------------- | -------- | ---------- | ---------------------------------------------------------------- |
+| `conditions`             | string[]                  | ✅       | —          | Conditions to evaluate (requirement syntax, plus `!` and `\|\|`) |
+| `whenTrue`               | JsonBlock[]               | ✅       | —          | Blocks shown when ALL conditions pass                            |
+| `whenFalse`              | JsonBlock[]               | ✅       | —          | Blocks shown when ANY condition fails                            |
+| `description`            | string                    | ❌       | —          | Author note (not shown to users)                                 |
+| `display`                | `"inline"` \| `"section"` | ❌       | `"inline"` | Display mode for the branch content                              |
+| `whenTrueSectionConfig`  | ConditionalSectionConfig  | ❌       | —          | Section config for the pass branch (when display is section)     |
+| `whenFalseSectionConfig` | ConditionalSectionConfig  | ❌       | —          | Section config for the fail branch (when display is section)     |
 
 **Display Modes:**
 
@@ -510,6 +510,25 @@ Shows different content based on runtime condition evaluation. Conditions use th
 | `section` | Content wrapped with section styling, collapse controls, and "Do" button |
 
 Within a section, active inline branch steps participate in the section's sequence, resume, and reset. Switching a branch preserves previously completed steps and cancels any section run that was using the old branch. Give each conditional a unique `id`; section-display branches use it to keep their state separate.
+
+**Condition expressions:**
+
+Every entry of `conditions` must pass for `whenTrue` to show. Only here, an entry can also:
+
+- **Negate a requirement** with a leading `!`: `"!exists:[data-testid='checks empty-state']"` passes while the element is absent.
+- **Offer alternatives** with `||`: `"on-page:/explore || on-page:/drilldown"` passes when either does. Each alternative can be negated.
+
+A step's `requirements`, `objectives` and `verify` do not accept `!` or `||`; validation rejects them there. `var-` and `section-completed:` cannot share a `||` entry with other requirement types. A check that could not be answered is not inverted: `!has-dashboard-named:X` does not pass because the dashboard lookup failed.
+
+To test an element other than the conditional's `reftarget`, or several elements, use `exists:<selector>` in place of `exists-reftarget`. See the [requirements reference](requirements-reference.md#existsselector).
+
+Guides using `!`, `||` or `exists:` fail validation on plugin versions that predate them, and such a guide does not render there. Wait until those versions are no longer in use before publishing one.
+
+**Branch locking:**
+
+A conditional re-evaluates when the page changes, when Grafana navigates, and when a step completes. Once the learner completes a step in the visible branch, that branch stays visible even if its condition stops holding, so the remaining steps do not disappear when a step changes the page. Resetting the section releases it. A branch with no completed step still switches freely.
+
+A section whose items all render nothing, for example because every item is a conditional showing an empty branch, is hidden until one of them has content.
 
 Conditions describe current state, not a saved outcome. Use step `objectives` or `verify` to establish outcomes such as a saved configuration. A selector disappearing after navigation does not prove that a save succeeded. Keep page-readiness checks separate from resource-existence checks when absence on the wrong page would be misleading.
 

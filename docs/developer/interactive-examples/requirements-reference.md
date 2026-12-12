@@ -43,6 +43,21 @@ Verifies the target element specified in `reftarget` exists on the page.
 }
 ```
 
+### `exists:<selector>`
+
+Verifies an element matching the given selector exists on the page. Unlike `exists-reftarget` it carries its own selector, so a block can test an element other than its `reftarget`, or several elements. It accepts the same selector syntax as `reftarget`.
+
+```json
+{
+  "type": "conditional",
+  "conditions": ["!exists:[data-testid='checks empty-state']"],
+  "whenTrue": [{ "type": "markdown", "content": "Choose a check from the list." }],
+  "whenFalse": [{ "type": "markdown", "content": "Create a check first." }]
+}
+```
+
+A failed `exists:` check offers no automatic fix. In an array entry the selector may contain commas; in the legacy comma-separated string form it may not.
+
 ### `form-valid`
 
 Ensures the current form on the page passes validation.
@@ -569,6 +584,7 @@ The CLI validates condition syntax statically. Invalid conditions produce **warn
 | `section-completed:<sectionId>`            | Another section has been completed                                |
 | `var-<name>:<value>`                       | Guide variable has expected value                                 |
 | `renderer:<renderer>`                      | Rendering context matches (`pathfinder` or `website`)             |
+| `exists:<selector>`                        | An element matching the selector is on the page                   |
 
 ## Error handling and user guidance
 

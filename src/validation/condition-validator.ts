@@ -13,7 +13,13 @@
  * @coupling Uses types from src/types/requirements.types.ts
  */
 
-import { FixedRequirementType, ParameterizedRequirementPrefix } from '../types/requirements.types';
+import {
+  CONDITION_OR,
+  FixedRequirementType,
+  ParameterizedRequirementPrefix,
+  conditionAlternatives,
+  isConditionExpression,
+} from '../types/requirements.types';
 import type { JsonGuide, JsonBlock, JsonStep } from '../types/json-guide.types';
 import { CLOUD_TOKEN_OBJECTIVE } from '../lib/workflow-objectives';
 import { assertExhaustive } from '../lib/assert-exhaustive';
@@ -33,7 +39,13 @@ export interface ConditionIssue {
   /** Human-readable error message */
   message: string;
   /** Machine-readable error code for categorization */
-  code: 'unknown_type' | 'missing_argument' | 'unexpected_argument' | 'invalid_format' | 'too_many_components';
+  code:
+    | 'unknown_type'
+    | 'missing_argument'
+    | 'unexpected_argument'
+    | 'invalid_format'
+    | 'too_many_components'
+    | 'expression_not_allowed';
   /** JSON path to the condition (e.g., ['blocks', 2, 'requirements', 0]) */
   path: Array<string | number>;
 }
@@ -56,6 +68,15 @@ function validateSingleCondition(condition: string, path: Array<string | number>
 
   if (!trimmed) {
     return null; // Empty strings are ignored (filtered out by caller)
+  }
+
+  if (isConditionExpression(trimmed)) {
+    return {
+      condition: trimmed,
+      message: "Negation ('!') and alternatives ('||') are only supported in a conditional block's conditions",
+      code: 'expression_not_allowed',
+      path,
+    };
   }
 
   // Check if it's a valid fixed requirement type
@@ -201,6 +222,7 @@ function validateArgumentFormat(
     case ParameterizedRequirementPrefix.IN_ENVIRONMENT:
     case ParameterizedRequirementPrefix.SECTION_COMPLETED:
     case ParameterizedRequirementPrefix.CODA_EXIT_ZERO:
+    case ParameterizedRequirementPrefix.EXISTS:
       break;
 
     default:
@@ -208,6 +230,66 @@ function validateArgumentFormat(
   }
 
   return null;
+}
+
+const GUIDE_SCOPED_PREFIXES = [
+  ParameterizedRequirementPrefix.VARIABLE,
+  ParameterizedRequirementPrefix.SECTION_COMPLETED,
+];
+
+/**
+ * Validate the entries of a conditional block's `conditions`, where each entry
+ * may negate a requirement or offer alternatives.
+ */
+export function validateConditionExpressions(
+  conditions: string[] | undefined,
+  basePath: Array<string | number>
+): ConditionIssue[] {
+  if (!conditions || conditions.length === 0) {
+    return [];
+  }
+  const issues: ConditionIssue[] = [];
+  if (conditions.length > MAX_CONDITION_COMPONENTS) {
+    issues.push({
+      condition: conditions.join(','),
+      message: `Condition has ${conditions.length} components, maximum is ${MAX_CONDITION_COMPONENTS}`,
+      code: 'too_many_components',
+      path: basePath,
+    });
+  }
+  conditions.forEach((condition, index) => {
+    const path = [...basePath, index];
+    const alternatives = conditionAlternatives(condition);
+    if (alternatives.length !== condition.split(CONDITION_OR).length) {
+      issues.push({
+        condition,
+        message: `Each side of '${CONDITION_OR}' needs a condition`,
+        code: 'missing_argument',
+        path,
+      });
+    }
+    for (const { requirement } of alternatives) {
+      const issue = requirement
+        ? validateSingleCondition(requirement, path)
+        : { condition, message: "'!' needs a condition to negate", code: 'missing_argument' as const, path };
+      if (issue) {
+        issues.push(issue);
+      }
+    }
+    // The controller tab answers guide-scoped checks itself and cannot split one token across two tabs.
+    const scoped = alternatives.filter(({ requirement }) =>
+      GUIDE_SCOPED_PREFIXES.some((prefix) => requirement.startsWith(prefix))
+    );
+    if (scoped.length > 0 && scoped.length < alternatives.length) {
+      issues.push({
+        condition,
+        message: `'var-' and 'section-completed:' cannot share a '${CONDITION_OR}' condition with other requirement types`,
+        code: 'invalid_format',
+        path,
+      });
+    }
+  });
+  return issues;
 }
 
 /**
@@ -352,7 +434,7 @@ export function validateBlockConditions(guide: JsonGuide): ConditionIssue[] {
     if (block.type === 'conditional') {
       // Validate the conditions array itself
       if ('conditions' in block && Array.isArray(block.conditions)) {
-        issues.push(...validateConditions(block.conditions, [...path, 'conditions']));
+        issues.push(...validateConditionExpressions(block.conditions, [...path, 'conditions']));
       }
 
       // Recurse into whenTrue branch

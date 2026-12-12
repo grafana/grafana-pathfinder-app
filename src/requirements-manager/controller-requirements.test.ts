@@ -12,7 +12,7 @@ describe('TAB_LOCAL_REQUIREMENTS drift guard (F-1063-2)', () => {
   // tab instead of stripped. Update both together; this test is the reminder.
   it('contains exactly the known DOM/URL/navigation-probing requirements', () => {
     expect([...TAB_LOCAL_REQUIREMENTS].sort()).toEqual(
-      ['exists-reftarget', 'form-valid', 'navmenu-open', 'on-page', 'workflow-ready'].sort()
+      ['exists', 'exists-reftarget', 'form-valid', 'navmenu-open', 'on-page', 'workflow-ready'].sort()
     );
   });
 
@@ -91,4 +91,19 @@ it('preserves comma-containing tokens while removing tab-local conditions', () =
   expect(stripTabLocalRequirements(['on-page:/explore', 'has-dashboard-named:CPU, memory'])).toEqual([
     'has-dashboard-named:CPU, memory',
   ]);
+});
+
+describe('negated and alternative conditions', () => {
+  it('strips a token when any requirement in it is tab-local', () => {
+    expect(stripTabLocalRequirements(['!on-page:/a', 'is-admin || exists-reftarget', 'is-editor'])).toEqual([
+      'is-editor',
+    ]);
+  });
+
+  it('keeps a token guide-scoped only when every alternative is', () => {
+    expect(splitGuideScopedRequirements(['!var-done:true', 'var-a:1 || section-completed:intro', 'is-admin'])).toEqual({
+      guideScoped: ['!var-done:true', 'var-a:1 || section-completed:intro'],
+      remaining: ['is-admin'],
+    });
+  });
 });

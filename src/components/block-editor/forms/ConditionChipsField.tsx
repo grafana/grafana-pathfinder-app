@@ -7,6 +7,7 @@ import {
   PARAMETERIZED_REQUIREMENT_EXAMPLES,
   PARAMETERIZED_REQUIREMENT_PREFIXES,
   REQUIREMENT_DESCRIPTIONS,
+  isValidConditionExpression,
   isValidRequirement,
 } from '../../../types/requirements.types';
 import { isAutoRecoverableRequirement } from '../../../recovery';
@@ -309,7 +310,7 @@ interface ChipProps {
 function Chip({ token, label, onRemove }: ChipProps) {
   const styles = useStyles2(getStyles);
   const isRecoverable = isAutoRecoverableRequirement(token);
-  const isKnown = isValidRequirement(token);
+  const isKnown = isValidRequirement(token) || isValidConditionExpression(token);
   const tooltipBody = !isKnown
     ? `Unknown condition — open "View raw" to edit, or remove this chip.`
     : isRecoverable
