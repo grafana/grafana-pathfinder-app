@@ -265,7 +265,7 @@ whose click does nothing.
 
 A bare `true` / `false` is accepted too and means the same thing — validation
 coerces it to the string form. The stored value is always a string, because the
-backend `InteractiveGuide` CRD cannot model a field that is boolean-or-string
+`InteractiveGuide` CRD (`kinds/interactiveguide.cue`) cannot model a field that is boolean-or-string
 (the generated Kubernetes schema would be invalid), and a raw boolean sent to
 that API is rejected. Prefer `"true"` when writing guides by hand so the file
 matches what round-trips.

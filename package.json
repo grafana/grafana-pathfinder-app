@@ -31,6 +31,7 @@
     "test:go": "mage -v test",
     "typecheck": "tsc --noEmit",
     "generate:kinds": "node ./.config/app-sdk/generate-kinds.mjs",
+    "check:kinds": "node scripts/check-kinds-drift.mjs",
     "lint": "eslint --cache .",
     "lint:fix": "npm run lint -- --fix && prettier --write --list-different .",
     "lint:go": "mage -v lint",

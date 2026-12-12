@@ -171,7 +171,7 @@ export PATHFINDER_SA_TOKEN="$TOKEN"
 
 # Block fields the InteractiveGuide CRD declares. Source of truth is
 # _blockFields/#Block/#NestedBlock/#Step in
-# grafana-pathfinder-backend/kinds/interactiveguide.cue; anything else is pruned
+# kinds/interactiveguide.cue; anything else is pruned
 # or rejected on write, so warn before it silently disappears. Recursion stops
 # at depth 3, where the CRD switches to x-kubernetes-preserve-unknown-fields.
 #

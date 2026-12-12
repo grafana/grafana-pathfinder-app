@@ -238,9 +238,9 @@ everything is [silently pruned](#checking-a-manifest-before-you-trust-it).
 Terraform provisions guides reliably **for content the CRD fully declares**.
 That qualifier is load-bearing.
 
-The CRD's block schema is generated from `kinds/interactiveguide.cue` in
-[grafana-pathfinder-backend](https://github.com/grafana/grafana-pathfinder-backend/blob/main/kinds/interactiveguide.cue).
-That file, not this repository, decides which block fields exist. A field the
+The CRD's block schema is generated from
+[`kinds/interactiveguide.cue`](../../kinds/interactiveguide.cue).
+That file, not the frontend block schema, decides which block fields exist. A field the
 app accepts and the CUE does not declare is **silently pruned** on write:
 Kubernetes drops it, the write still returns 200 or 201, and the field is gone
 on the next read. There is no 422 and no error body.
@@ -248,8 +248,8 @@ on the next read. There is no 422 and no error body.
 Depth decides whether a field survives. Blocks nested three or more levels
 deep fall under `x-kubernetes-preserve-unknown-fields` and are kept; anything
 shallower is not. Today's gap includes `input.defaultValue` and the `dataCheck*` family.
-Terminal `credentials` requires the schema from
-[grafana-pathfinder-backend#92](https://github.com/grafana/grafana-pathfinder-backend/pull/92). The set is pinned as
+Terminal `credentials` is declared in the CUE, so it survives only on a stack
+that serves that version of the schema. The set is pinned as
 [`PRUNED_BY_CRD`](../../src/validation/upsert-script-crd-fields.test.ts) and
 moves both ways as the CUE changes, so trust a dry run over any enumeration.
 
@@ -400,6 +400,6 @@ Two further limitations of the guide provisioning itself:
   editor library.
 - [`grafana_apps_generic_resource`](https://registry.terraform.io/providers/grafana/grafana/latest/docs/resources/apps_generic_resource)
   — provider documentation for the resource used here.
-- [`grafana-pathfinder-backend/kinds/interactiveguide.cue`](https://github.com/grafana/grafana-pathfinder-backend/blob/main/kinds/interactiveguide.cue)
+- [`kinds/interactiveguide.cue`](../../kinds/interactiveguide.cue)
   — the authoritative schema for the spec, and the file that decides what gets
   pruned.

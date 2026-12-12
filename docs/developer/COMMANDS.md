@@ -103,6 +103,10 @@ npm run test:ci
 # Run Go tests
 npm run test:go
 
+# Regenerate from kinds/, or check the committed outputs match (see KINDS_AUTHORING.md)
+npm run generate:kinds
+npm run check:kinds
+
 # Run end-to-end tests
 npm run e2e
 
