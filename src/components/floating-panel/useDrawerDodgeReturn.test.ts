@@ -53,8 +53,38 @@ describe('useDrawerDodgeReturn', () => {
 
     drawer.remove();
     signalModalChange();
-    expect(dock).toHaveBeenCalledWith(false);
+    expect(dock).toHaveBeenCalledWith(false, expect.any(Function));
     expect(getDrawerPopOutDock()).toBeNull();
+  });
+
+  it('gives the dock a recheck that fails once the learner picks a surface', () => {
+    const drawer = addDrawer();
+    recordDrawerPopOut(DOCK);
+    const dock = jest.fn().mockResolvedValue(undefined);
+    renderHook(() => useDrawerDodgeReturn(dock));
+
+    drawer.remove();
+    signalModalChange();
+    const stillWanted = dock.mock.calls[0][1] as () => boolean;
+    expect(stillWanted()).toBe(true);
+
+    transient = false;
+    expect(stillWanted()).toBe(false);
+  });
+
+  it('keeps waiting while a drawer widened to the left edge still covers the dock', () => {
+    const drawer = addDrawer(0, 1200);
+    recordDrawerPopOut(DOCK);
+    const dock = jest.fn().mockResolvedValue(undefined);
+    renderHook(() => useDrawerDodgeReturn(dock));
+
+    signalModalChange();
+    expect(dock).not.toHaveBeenCalled();
+    expect(getDrawerPopOutDock()).toEqual(DOCK);
+
+    drawer.remove();
+    signalModalChange();
+    expect(dock).toHaveBeenCalledTimes(1);
   });
 
   it('stays floating when the learner made a deliberate surface choice', () => {

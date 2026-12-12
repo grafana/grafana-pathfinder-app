@@ -37,12 +37,14 @@ export function rectsOverlap(a: RectLike, b: RectLike): boolean {
 
 /**
  * Whether a visible overlay anchored to the viewport's right edge (a Grafana
- * drawer) overlaps `target`. Centered dialogs and full-width masks do not count.
+ * drawer) overlaps `target`. Centered dialogs never count. Full-width overlays
+ * count only with `includeFullWidth`, because a drawer widened to the left edge
+ * in a narrow window still covers the dock.
  */
-export function isCoveredByDrawer(target: RectLike): boolean {
+export function isCoveredByDrawer(target: RectLike, { includeFullWidth = false } = {}): boolean {
   const viewportRight = document.documentElement.clientWidth || window.innerWidth;
   return getVisibleModalRects().some(
-    (rect) => rect.left > 0 && rect.right >= viewportRight - 1 && rectsOverlap(rect, target)
+    (rect) => (includeFullWidth || rect.left > 0) && rect.right >= viewportRight - 1 && rectsOverlap(rect, target)
   );
 }
 

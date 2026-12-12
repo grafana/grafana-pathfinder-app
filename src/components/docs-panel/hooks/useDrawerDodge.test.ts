@@ -153,6 +153,21 @@ describe('useDrawerDodge', () => {
     expect(setModeTransient).toHaveBeenCalledTimes(1);
   });
 
+  it('does not pop out when the sidebar unmounts while the tabs are saving', async () => {
+    let finishSave = () => {};
+    const { model } = makeModel(GUIDE_TAB);
+    model.saveTabsToStorage.mockReturnValue(new Promise<void>((resolve) => (finishSave = resolve)));
+    const { unmount } = renderDock(model);
+
+    addOverlay(400, 800);
+    await signalModalChange();
+    unmount();
+    await act(async () => finishSave());
+
+    expect(setModeTransient).not.toHaveBeenCalled();
+    expect(getDrawerPopOutDock()).toBeNull();
+  });
+
   it('does nothing when no guide is open', async () => {
     const { model, saveTabsToStorage } = makeModel({ id: 'recommendations', type: 'recommendations' });
     renderDock(model);

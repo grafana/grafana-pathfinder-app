@@ -76,6 +76,13 @@ describe('panel-mode surface-toggle persistence classification', () => {
       );
       expect(floating).toMatch(/handleDockRequest = \(\) => \{\s*void dockToSidebar\(false\);\s*\}/);
     });
+
+    it('only the drawer return makes the dock conditional on the transient session', () => {
+      const floating = read('components/floating-panel/FloatingPanelManager.tsx');
+      expect(floating).toMatch(/handleReturnToMyLearning = \(\) => \{[^}]*void dockToSidebar\(false\);\s*\}/);
+      expect(floating).toContain('useDrawerDodgeReturn(dockToSidebar)');
+      expect(floating).not.toMatch(/isTransient\(\)/);
+    });
   });
 
   describe('automatic and return-to-base sites stay conditional setMode', () => {

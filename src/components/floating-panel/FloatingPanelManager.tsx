@@ -16,6 +16,7 @@ import { PANEL_MODE_CHANGE_EVENT, REQUEST_FLOATING_GUIDE_EVENT } from '../../lib
 import { buildFullScreenRouteUrl } from '../../utils/pathfinder-search-params';
 import { FloatingPanel } from './FloatingPanel';
 import { useDrawerDodgeReturn } from './useDrawerDodgeReturn';
+import { dockFloatingPanel } from './dock-floating-panel';
 import { FloatingPanelContent } from './FloatingPanelContent';
 import { CompanionGuidePanel } from './CompanionGuidePanel';
 import { getCompanionGuide, subscribeCompanionGuide, closeCompanionGuide } from '../../global-state/companion-guide';
@@ -254,27 +255,17 @@ function FloatingPanelInner() {
   // docs/design/PANEL-MODE-PERSISTENCE.md (decisions 2 and 3); mechanics in
   // global-state/panel-mode.ts.
   const dockToSidebar = useCallback(
-    async (persist: boolean) => {
+    async (persist: boolean, stillWanted?: () => boolean) => {
       dockingToSidebar.current = true;
+      const docked = await dockFloatingPanel({ saveTabs: () => panel.saveTabsToStorage(), persist, stillWanted });
+      if (!docked) {
+        dockingToSidebar.current = false;
+        return;
+      }
       reportAppInteraction(UserInteraction.FloatingPanelDock, {
         guide_url: guideUrl || '',
         guide_title: title,
       });
-      // Flush before the mode flip: the sidebar force-restores from tabStorage
-      // when it takes the workspace back.
-      await panel.saveTabsToStorage();
-      // The drawer return skips the dock if the learner picked a surface during the save.
-      if (!persist && (!panelModeManager.isTransient() || panelModeManager.getMode() !== 'floating')) {
-        dockingToSidebar.current = false;
-        return;
-      }
-      if (persist) {
-        panelModeManager.setModePersisted('sidebar');
-      } else {
-        panelModeManager.setMode('sidebar');
-      }
-      sidebarState.setPendingOpenSource('floating_panel_dock', 'open');
-      sidebarState.openSidebar('Interactive learning');
     },
     [guideUrl, title, panel]
   );

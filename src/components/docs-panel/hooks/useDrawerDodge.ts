@@ -17,6 +17,7 @@ interface DrawerDodgeModel {
  */
 export function useDrawerDodge(model: DrawerDodgeModel, rootRef: RefObject<HTMLElement | null>): void {
   useEffect(() => {
+    let cancelled = false;
     const coveredDock = (): DOMRect | null => {
       const root = rootRef.current;
       if (!root || panelModeManager.getMode() !== 'sidebar') {
@@ -28,7 +29,7 @@ export function useDrawerDodge(model: DrawerDodgeModel, rootRef: RefObject<HTMLE
 
     const popOut = async (dock: DOMRect) => {
       await model.saveTabsToStorage();
-      if (panelModeManager.getMode() !== 'sidebar' || !isCoveredByDrawer(dock)) {
+      if (cancelled || panelModeManager.getMode() !== 'sidebar' || !isCoveredByDrawer(dock)) {
         return;
       }
       recordDrawerPopOut({ left: dock.left, top: dock.top, right: dock.right, bottom: dock.bottom });
@@ -48,6 +49,7 @@ export function useDrawerDodge(model: DrawerDodgeModel, rootRef: RefObject<HTMLE
     startModalWatch();
     document.addEventListener('pathfinder-modal-state-changed', handleModalStateChange);
     return () => {
+      cancelled = true;
       document.removeEventListener('pathfinder-modal-state-changed', handleModalStateChange);
       stopModalWatch();
     };

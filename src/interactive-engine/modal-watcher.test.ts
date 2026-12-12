@@ -193,4 +193,10 @@ describe('isCoveredByDrawer', () => {
     expect(isCoveredByDrawer({ left: 0, top: 0, right: 300, bottom: 700 })).toBe(false);
     expect(isCoveredByDrawer({ ...dock, right: 820 })).toBe(false);
   });
+
+  it('counts a right-anchored overlay that reaches the left edge only with includeFullWidth', () => {
+    mockRect(addDialog(), 0, 0, 1024, 768);
+    expect(isCoveredByDrawer(dock)).toBe(false);
+    expect(isCoveredByDrawer(dock, { includeFullWidth: true })).toBe(true);
+  });
 });
