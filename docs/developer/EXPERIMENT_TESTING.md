@@ -11,7 +11,7 @@ Open Grafana with `?featureControl=true` (for example, append it to the current 
 | `pathfinder.cohort-auto-open-experiment`            | `excluded` / `control` / `treatment` | Opens a configured guide only for users in its configured cohort.                                                          |
 | `pathfinder.auto-open-guide-experiment`             | `excluded` / `control` / `treatment` | `treatment` opens Pathfinder with a configured guide on matched pages (up to three guides). `control` is unchanged.        |
 | `pathfinder.interactive-learning-banner-experiment` | `excluded` / `control` / `treatment` | `treatment` shows a dismissible explanatory banner on the context page and above opened guides. `control` renders nothing. |
-| `pathfinder.help-button-nudge-experiment`           | `excluded` / `control` / `treatment` | `treatment` adds a sparkling Learn button beside Help with a dismissible learning hint. `control` is unchanged.            |
+| `pathfinder.cohort-help-button-nudge-experiment`    | `excluded` / `control` / `treatment` | `treatment` adds a cohort-gated Learn button beside Help with a dismissible learning hint. `control` is unchanged.         |
 
 See [`FEATURE_FLAGS.md`](./FEATURE_FLAGS.md) for the full flag shapes and variant tables.
 
@@ -20,33 +20,41 @@ A related pre-post change — **PLG Onboarding Flow Revamp** — auto-opens Path
 ## Help-button attention
 
 Use a signed-in Cloud QA stack with analytics and Pathfinder frontend telemetry enabled. Set
-`pathfinder.help-button-nudge-experiment` through feature control to `{ "variant": "control" }`,
-`{ "variant": "treatment" }`, or `{ "variant": "excluded" }`, then reload with the sidebar closed.
+`pathfinder.cohort-help-button-nudge-experiment` through feature control to `{ "variant": "control", "cohorts": ["<cohort-name>"] }`,
+`{ "variant": "treatment", "cohorts": ["<cohort-name>"] }`, or `{ "variant": "excluded" }`, then reload with the sidebar closed.
+Confirm the signed-in user belongs to that cohort in `/api/v1/cohorts`. Delay the response:
+there must be no button or exposure while pending, followed by a single entrance (about 1.2 s) for a
+treatment member, with the hint starting its fade after the border is drawn (about 600 ms). Empty membership, failures, malformed payloads, and an identity
+change during the request must produce neither UI nor exposure, including with saved enrollment.
+Keep the legacy flag excluded throughout testing.
 On older Grafana hosts without local feature-control support, use a remote QA targeting rule.
 
 For a quick visual check without remote assignment, open `?featureControl=true&pathfinderHelpPreview=treatment`
 (or `control`). Preview mode forces the variant through the SDK's development override,
-sends no exposure or outcome telemetry, keeps dismissals in memory only, and shows a floating picker
+sends no exposure or outcome telemetry, persists preview state under separate localStorage keys, and shows a floating picker
 to switch variants and reset. It does not verify assignment or attribution; use the flag override for that.
 On a local development build, first run `localStorage.setItem('pathfinder.faro.local', 'true')` and reload:
 the experiment needs Pathfinder's Faro instance, which development builds only create with that override.
 
-Disable **Open panel on launch** in the test stack's plugin configuration before this test,
+To test the initial attention and hint, disable **Open panel on launch** in the test stack's plugin configuration,
 and set `pathfinder.auto-open-sidebar` to `false`. The plugin setting and feature flag are
 independent auto-open triggers: overriding the flag alone does not disable the plugin setting.
-Avoid auto-open guide experiment payloads and deep links that open the panel. Any opening dismisses
-the nudge for the tab, so clear the experiment's tab state after disabling those triggers.
+Avoid auto-open guide experiment payloads and deep links that open the panel. An opening suppresses
+the attention and hint; persistence starts only after cohort membership is confirmed. Treatment members still see the neutral button across tabs and restarts. Clear the experiment's persistent attention and SDK state after disabling those triggers.
 Changing plugin configuration affects the whole stack; use a dedicated QA stack.
 
-Before each fresh run, clear only this experiment's tab state:
+Before each fresh run, clear only this experiment's persistent attention and SDK state:
 
 ```js
-Object.keys(sessionStorage)
+Object.keys(localStorage)
   .filter(
     (key) =>
       key.startsWith('pathfinder-help-button-nudge-v1:dismissed:') ||
-      (key.startsWith('grafana-experiments:v2:') && key.includes('pathfinder-help-button-nudge-v1'))
+      key.startsWith('pathfinder-cohort-help-button-nudge-v1:state:')
   )
+  .forEach((key) => localStorage.removeItem(key));
+Object.keys(sessionStorage)
+  .filter((key) => key.startsWith('grafana-experiments:v2:') && key.includes('pathfinder-cohort-help-button-nudge-v1'))
   .forEach((key) => sessionStorage.removeItem(key));
 ```
 
@@ -54,15 +62,26 @@ In both active arms, verify exactly one `experiment_viewed` for the SDK session/
 `pathfinder_help_button_clicked_toolbar` outcome with the same exposure ID after the first toolbar
 click, with `toolbar_target` set to `help` or `learn`. Control must have no Learn button and the
 original Help styles. In `treatment`, the Learn button must sit directly before Help,
-open interactive learning, take keyboard focus, and sparkle until the first toolbar click or any
-other route opens Pathfinder; afterwards the button stays, without sparkle, through panel open,
-close, route changes, and a tab reload. Check light/dark themes, reduced motion (static sparkles),
+open interactive learning, take keyboard focus, and show attention until hint expiry (six seconds unless hovered/focused), an outside pointer press,
+a toolbar click, or another route opening Pathfinder. Afterwards the button stays neutral through panel open,
+close, route changes, and a tab reload. Check light/dark themes, reduced motion (immediate appearance),
 and a mid-width desktop window for top-bar crowding. The hint must point at Learn
 and disappear on a toolbar click or another opening route. Close, and Escape with focus on the hint
 or Learn, must dismiss only the hint, preserving subsequent click attribution; dismissal survives a
 tab reload. Mobile dropdowns, hidden buttons, excluded/malformed/missing flags, analytics-disabled
-sessions, and tabs that opened Pathfinder before the Help button appeared must produce neither a
-Learn button nor an exposure. Exposing the toolbar after it mounts late should work.
+sessions must produce neither a Learn button nor an exposure. Exposing the toolbar after it mounts late should work.
+
+After expiry or an outside press, verify the highlight stays faded through reload and the first Help
+or Learn click is still attributed. Press Help while the hint is visible to exercise pointerdown before
+click. A second click must not add another outcome. Open learning while membership is pending, then
+close it: localStorage must remain unchanged until membership succeeds. A confirmed treatment member
+then receives the neutral button and exposure without a new click outcome; a nonmember remains untouched.
+Repeat with saved dismissal in both arms. Each new exposure must have a matching
+`pathfinder_help_button_enrolled` event with `attention_dismissed_at_enrollment: true`; fresh users
+send `false`. Faro's exposure carries the same value. Reload must not duplicate enrollment reporting.
+Test the rollout payload `{ "variant": "treatment", "cohorts": ["pathfinder-learn-button-treatment"] }`
+and its control counterpart with a known member and a nonmember. Empty or singular targeting must
+fail closed. Reduced motion must retain the static orange ring without any entrance animation.
 
 The legacy `__pathfinderExperiment.clearExposures()` helper does not clear SDK storage. This is a
 DOM-based integration: check the selector contract on every supported Grafana version before launch.

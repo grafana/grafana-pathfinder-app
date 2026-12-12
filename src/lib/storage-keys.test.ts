@@ -57,6 +57,7 @@ describe('StorageKeys — stable string contract', () => {
 
       // Experiment / feature-flag state
       HELP_BUTTON_ATTENTION_DISMISSED_PREFIX: 'pathfinder-help-button-nudge-v1:dismissed:',
+      HELP_BUTTON_COHORT_STATE_PREFIX: 'pathfinder-cohort-help-button-nudge-v1:state:',
       EXPERIMENT_EXPOSURE_REPORTED_PREFIX: 'grafana-pathfinder-experiment-exposure-reported-',
       AUTO_OPEN_GUIDE_SHOWN_PREFIX: 'grafana-pathfinder-auto-open-guide-shown-',
       AUTO_OPEN_GUIDE_VISIT_PREFIX: 'grafana-pathfinder-auto-open-guide-visit-',

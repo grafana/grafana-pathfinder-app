@@ -11,11 +11,26 @@ import {
 } from '../../../constants/help-button-experiment';
 import { StorageKeys } from '../../../lib/storage-keys';
 import { sidebarState } from '../../../global-state/sidebar';
-import { startHelpButtonExperiment } from './index';
+import { isHelpButtonExperimentConfig, startHelpButtonExperiment } from './index';
 import { loadTranslatedModule } from '../../../lib/plugin-translations';
 
 jest.mock('../../../lib/plugin-translations', () => ({
   loadTranslatedModule: jest.fn((load: () => Promise<unknown>) => load()),
+}));
+
+let mockCohorts = new Set(['learn-test']);
+let mockMembershipChanged = () => {};
+const mockMembershipDispose = jest.fn();
+const mockMembershipRefresh = jest.fn();
+jest.mock('../auto-open-guide/cohort-membership', () => ({
+  createCohortMembershipReader: (onChange: () => void) => {
+    mockMembershipChanged = onChange;
+    return {
+      has: (cohort: string) => mockCohorts.has(cohort),
+      refresh: mockMembershipRefresh,
+      dispose: mockMembershipDispose,
+    };
+  },
 }));
 
 const mockPushEvent = jest.fn();
@@ -24,13 +39,19 @@ const mockFaro = {
   metas: { addListener: jest.fn(), removeListener: jest.fn() },
 };
 jest.mock('../../../lib/telemetry/faro-adapter', () => ({ getPathfinderFaro: () => mockFaro }));
+let mockSurfaceOpen = false;
+const mockSurfaceListeners = new Set<() => void>();
 jest.mock('../../../lib/telemetry/surface', () => ({
-  isPathfinderOpen: () => false,
-  onPathfinderSurfaceChange: () => () => {},
+  isPathfinderOpen: () => mockSurfaceOpen,
+  onPathfinderSurfaceChange: (listener: () => void) => {
+    mockSurfaceListeners.add(listener);
+    return () => mockSurfaceListeners.delete(listener);
+  },
 }));
 jest.mock('../../../lib/analytics', () => ({
   reportAppInteraction: jest.fn(),
   UserInteraction: {
+    HelpButtonEnrolled: 'help_button_enrolled',
     HelpButtonClickedToolbar: 'help_button_clicked_toolbar',
     HelpButtonDismissedHint: 'help_button_dismissed_hint',
     HelpButtonSkippedSmallScreen: 'help_button_skipped_small_screen',
@@ -51,8 +72,17 @@ jest.mock('../../../global-state/sidebar', () => ({
     getIsSidebarMounted: jest.fn(() => false),
   },
 }));
+const mockLocationListeners = new Set<() => void>();
 jest.mock('@grafana/runtime', () => ({
   config: { namespace: 'stacks-123', bootData: { user: { id: 42, isSignedIn: true } }, analytics: { enabled: true } },
+  locationService: {
+    getHistory: () => ({
+      listen: (listener: () => void) => {
+        mockLocationListeners.add(listener);
+        return () => mockLocationListeners.delete(listener);
+      },
+    }),
+  },
   reportExperimentView: jest.fn(),
 }));
 
@@ -66,6 +96,9 @@ async function settle() {
   }
 }
 async function flag(value: unknown) {
+  if (value && typeof value === 'object' && 'variant' in value && !('cohort' in value) && !('cohorts' in value)) {
+    value = { ...value, cohorts: ['learn-test'] };
+  }
   await OpenFeature.setProviderAndWait(
     'help-button-test',
     new TypedInMemoryProvider({
@@ -85,6 +118,12 @@ beforeEach(() => {
   jest.clearAllMocks();
   sessionStorage.clear();
   localStorage.clear();
+  mockSurfaceOpen = false;
+  mockSurfaceListeners.clear();
+  mockLocationListeners.clear();
+  mockCohorts = new Set(['learn-test']);
+  mockMembershipChanged = () => {};
+  config.bootData.user.email = 'member@example.com';
   config.namespace = 'stacks-123';
   config.bootData.user.id = 42;
   mockCoreHelpLabel = 'Help';
@@ -247,7 +286,7 @@ it('opens interactive learning from Learn, attributes it, and keeps the button f
   expect(learn()?.dataset.attention).toBe('false');
   learn()!.click();
   expect(sidebarState.openSidebar).toHaveBeenCalledTimes(2);
-  expect(reportAppInteraction).toHaveBeenCalledTimes(1);
+  expect(reportAppInteraction).toHaveBeenCalledTimes(2);
   expect(reportExperimentView).toHaveBeenCalledTimes(1);
 });
 
@@ -291,14 +330,15 @@ it('keeps tooltip dismissal separate from a click and preserves its assignment',
   expect(reportExperimentView).toHaveBeenCalledTimes(1);
 });
 
-it('does not load translations for a dismissed, unenrolled user', async () => {
+it('shows a neutral button for a dismissed, unenrolled treatment member', async () => {
   localStorage.setItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42`, 'true');
   await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
   await settle();
-  expect(loadTranslatedModule).not.toHaveBeenCalled();
-  expect(reportExperimentView).not.toHaveBeenCalled();
-  expect(learn()).toBeNull();
+  expect(loadTranslatedModule).toHaveBeenCalledTimes(1);
+  expect(reportExperimentView).toHaveBeenCalledTimes(1);
+  expect(learn()?.dataset.attention).toBe('false');
+  expect(document.querySelector('[data-testid="help-button-learning-hint"]')).toBeNull();
 });
 
 it('does not render delayed translated UI after stopping', async () => {
@@ -368,7 +408,7 @@ it.each([
   }
 );
 
-it('keeps Learn dismissed after a fresh browser session', async () => {
+it('keeps Learn visible without attention after a fresh browser session', async () => {
   await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
   await settle();
@@ -396,4 +436,367 @@ it.each(['user', 'stack'])('does not share dismissal with another %s', async (co
   stop = await startHelpButtonExperiment();
   await settle();
   expect(learn()?.dataset.attention).toBe('true');
+});
+
+it('waits for confirmed membership before showing the button or recording exposure', async () => {
+  mockCohorts.clear();
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()).toBeNull();
+  expect(reportExperimentView).not.toHaveBeenCalled();
+  expect(mockMembershipRefresh).toHaveBeenCalled();
+  mockCohorts.add('learn-test');
+  mockMembershipChanged();
+  await settle();
+  expect(learn()).not.toBeNull();
+  expect(reportExperimentView).toHaveBeenCalledTimes(1);
+});
+
+it.each(['control', 'treatment'])(
+  'does not enroll nonmembers in %s even with persisted enrollment',
+  async (variant) => {
+    localStorage.setItem(`${StorageKeys.HELP_BUTTON_COHORT_STATE_PREFIX}stacks-123:42:enrolled`, 'true');
+    mockCohorts = new Set(['another-cohort']);
+    await flag({ variant });
+    stop = await startHelpButtonExperiment();
+    await settle();
+    expect(learn()).toBeNull();
+    expect(reportExperimentView).not.toHaveBeenCalled();
+    expect(reportAppInteraction).not.toHaveBeenCalled();
+  }
+);
+
+it('retries an unresolved membership lookup on navigation and stops listening afterwards', async () => {
+  mockCohorts.clear();
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(mockMembershipRefresh).toHaveBeenCalledTimes(1);
+  expect(learn()).toBeNull();
+  [...mockLocationListeners].forEach((listener) => listener());
+  expect(mockMembershipRefresh).toHaveBeenCalledTimes(2);
+  mockCohorts.add('learn-test');
+  mockMembershipChanged();
+  await settle();
+  expect(learn()).not.toBeNull();
+  expect(reportExperimentView).toHaveBeenCalledTimes(1);
+  stop();
+  stop = undefined;
+  expect(mockLocationListeners.size).toBe(0);
+});
+
+it('shows a neutral button to a treatment member while learning is already open', async () => {
+  localStorage.setItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42:enrolled`, 'true');
+  mockSurfaceOpen = true;
+  button.setAttribute('aria-expanded', 'true');
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()?.dataset.attention).toBe('false');
+  expect(learn()?.getAttribute('aria-expanded')).toBe('true');
+  expect(reportExperimentView).toHaveBeenCalledTimes(1);
+});
+
+it('preserves legacy attention dismissal while enrolling a confirmed treatment member', async () => {
+  const legacy = `${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42`;
+  localStorage.setItem(legacy, 'true');
+  localStorage.setItem(`${legacy}:enrolled`, 'true');
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()?.dataset.attention).toBe('false');
+  expect(reportExperimentView).toHaveBeenCalledTimes(1);
+  expect(mockMembershipRefresh).toHaveBeenCalled();
+});
+
+it('shows the hint to a member whose legacy hint was dismissed or expired', async () => {
+  localStorage.setItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42:tooltip`, 'true');
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(document.querySelector('[data-testid="help-button-learning-hint"]')).not.toBeNull();
+});
+
+it('removes the button when membership becomes invalid', async () => {
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()).not.toBeNull();
+  mockCohorts.clear();
+  mockMembershipChanged();
+  await settle();
+  expect(learn()).toBeNull();
+  expect(document.querySelector('[data-testid="help-button-learning-hint"]')).toBeNull();
+});
+
+it('ignores a late membership response after the signed-in identity changes', async () => {
+  mockCohorts.clear();
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  config.bootData.user.email = 'other@example.com';
+  mockCohorts.add('learn-test');
+  mockMembershipChanged();
+  await settle();
+  expect(learn()).toBeNull();
+  expect(reportExperimentView).not.toHaveBeenCalled();
+});
+
+it('disposes membership and ignores a response after stopping', async () => {
+  mockCohorts.clear();
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  stop();
+  expect(mockMembershipDispose).toHaveBeenCalled();
+  mockCohorts.add('learn-test');
+  mockMembershipChanged();
+  await settle();
+  expect(learn()).toBeNull();
+  expect(reportExperimentView).not.toHaveBeenCalled();
+});
+
+it.each([undefined, null, '', ' ', 42, [], {}])('rejects an enrolled config with invalid cohort %j', (cohort) => {
+  expect(isHelpButtonExperimentConfig({ variant: 'treatment', cohort })).toBe(false);
+  expect(isHelpButtonExperimentConfig({ variant: 'control', cohort })).toBe(false);
+});
+
+it('rejects legacy enrolled payloads and allows an excluded payload without a cohort', () => {
+  expect(isHelpButtonExperimentConfig({ variant: 'treatment' })).toBe(false);
+  expect(isHelpButtonExperimentConfig({ variant: 'excluded' })).toBe(true);
+});
+
+it('preserves preview enrollment across reload with the sidebar restored without enrolling the real experiment', async () => {
+  window.history.replaceState(null, '', '/?featureControl=true&pathfinderHelpPreview=treatment');
+  await flag({ variant: 'excluded' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()).not.toBeNull();
+  learn()!.click();
+  stop();
+  mockSurfaceOpen = true;
+  button.setAttribute('aria-expanded', 'true');
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()).not.toBeNull();
+  expect(learn()?.dataset.attention).toBe('false');
+  expect(localStorage.getItem(`${StorageKeys.HELP_BUTTON_COHORT_STATE_PREFIX}stacks-123:42:enrolled`)).toBeNull();
+  expect(reportExperimentView).not.toHaveBeenCalled();
+  expect(mockPushEvent).not.toHaveBeenCalled();
+});
+
+it('waits for the open sidebar to close before resetting the preview', async () => {
+  window.history.replaceState(null, '', '/?featureControl=true&pathfinderHelpPreview=treatment');
+  await flag({ variant: 'excluded' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  mockSurfaceOpen = true;
+  button.setAttribute('aria-expanded', 'true');
+  document.querySelector<HTMLButtonElement>('[data-testid="help-experiment-preview"] button')!.click();
+  expect(sidebarState.requestCloseSidebar).toHaveBeenCalledTimes(1);
+  await settle();
+  mockSurfaceOpen = false;
+  button.setAttribute('aria-expanded', 'false');
+  [...mockSurfaceListeners].forEach((listener) => listener());
+  await settle();
+  expect(learn()).not.toBeNull();
+  expect(learn()?.dataset.attention).toBe('true');
+  expect(document.querySelector('[data-testid="help-button-learning-hint"]')).not.toBeNull();
+});
+
+it('keeps reset controls available for a dismissed unenrolled preview', async () => {
+  window.history.replaceState(null, '', '/?featureControl=true&pathfinderHelpPreview=treatment');
+  localStorage.setItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}preview:stacks-123:42`, 'true');
+  await flag({ variant: 'excluded' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(document.querySelector('[data-testid="help-experiment-preview"]')).not.toBeNull();
+});
+
+it.each(['already open', 'opened while membership pending'])(
+  'shows neutral treatment after learning was %s before enrollment',
+  async (scenario) => {
+    mockCohorts.clear();
+    mockSurfaceOpen = scenario === 'already open';
+    button.setAttribute('aria-expanded', mockSurfaceOpen ? 'true' : 'false');
+    await flag({ variant: 'treatment' });
+    stop = await startHelpButtonExperiment();
+    await settle();
+    expect(learn()).toBeNull();
+    expect(reportExperimentView).not.toHaveBeenCalled();
+    if (scenario === 'opened while membership pending') {
+      mockSurfaceOpen = true;
+      mockSurfaceListeners.forEach((listener) => listener());
+      mockSurfaceOpen = false;
+      mockSurfaceListeners.forEach((listener) => listener());
+    }
+    mockCohorts.add('learn-test');
+    mockMembershipChanged();
+    await settle();
+    expect(learn()).not.toBeNull();
+    expect(learn()?.dataset.attention).toBe('false');
+    expect(document.querySelector('[data-testid="help-button-learning-hint"]')).toBeNull();
+    expect(reportExperimentView).toHaveBeenCalledTimes(1);
+    learn()!.click();
+    expect(
+      jest.mocked(reportAppInteraction).mock.calls.filter(([name]) => name === UserInteraction.HelpButtonClickedToolbar)
+    ).toHaveLength(0);
+    stop();
+    sessionStorage.clear();
+    stop = await startHelpButtonExperiment();
+    await settle();
+    expect(learn()?.dataset.attention).toBe('false');
+    expect(document.querySelector('[data-testid="help-button-learning-hint"]')).toBeNull();
+  }
+);
+
+it.each(['control', 'excluded'])(
+  'does not show a button for %s after learning opened before enrollment',
+  async (variant) => {
+    mockSurfaceOpen = true;
+    button.setAttribute('aria-expanded', 'true');
+    await flag({ variant });
+    stop = await startHelpButtonExperiment();
+    await settle();
+    expect(learn()).toBeNull();
+    expect(reportExperimentView).toHaveBeenCalledTimes(variant === 'control' ? 1 : 0);
+    expect(
+      jest.mocked(reportAppInteraction).mock.calls.filter(([name]) => name === UserInteraction.HelpButtonClickedToolbar)
+    ).toHaveLength(0);
+  }
+);
+
+it.each(['help', 'learn'])(
+  'attributes the first %s click after hint expiry, including after reload',
+  async (target) => {
+    await flag({ variant: 'treatment' });
+    stop = await startHelpButtonExperiment();
+    await settle();
+    expect(document.querySelector('[data-testid="help-button-learning-hint"]')).not.toBeNull();
+    jest.advanceTimersByTime(6_000);
+    await settle();
+    expect(learn()?.dataset.attention).toBe('false');
+    expect(localStorage.getItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42`)).toBeNull();
+    stop();
+    stop = await startHelpButtonExperiment();
+    await settle();
+    expect(learn()?.dataset.attention).toBe('false');
+    expect(document.querySelector('[data-testid="help-button-learning-hint"]')).toBeNull();
+    (target === 'help' ? button : learn()!).click();
+    expect(reportAppInteraction).toHaveBeenCalledWith(
+      UserInteraction.HelpButtonClickedToolbar,
+      expect.objectContaining({ toolbar_target: target }),
+      { mirrorToFaro: false }
+    );
+    button.click();
+    expect(
+      jest.mocked(reportAppInteraction).mock.calls.filter(([name]) => name === UserInteraction.HelpButtonClickedToolbar)
+    ).toHaveLength(1);
+  }
+);
+
+it('attributes Help when its pointerdown expires the visible hint before the click', async () => {
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(document.querySelector('[data-testid="help-button-learning-hint"]')).not.toBeNull();
+  button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  button.click();
+  expect(reportAppInteraction).toHaveBeenCalledWith(
+    UserInteraction.HelpButtonClickedToolbar,
+    expect.objectContaining({ toolbar_target: 'help' }),
+    { mirrorToFaro: false }
+  );
+});
+
+it.each(['already open', 'opened later'])(
+  'does not persist experiment state for a nonmember with learning %s',
+  async (scenario) => {
+    mockCohorts.clear();
+    mockSurfaceOpen = scenario === 'already open';
+    await flag({ variant: 'treatment' });
+    stop = await startHelpButtonExperiment();
+    await settle();
+    mockSurfaceOpen = true;
+    mockSurfaceListeners.forEach((listener) => listener());
+    await settle();
+    expect(localStorage.length).toBe(0);
+    expect(learn()).toBeNull();
+    expect(reportExperimentView).not.toHaveBeenCalled();
+    expect(reportAppInteraction).not.toHaveBeenCalled();
+  }
+);
+
+it.each(['control', 'treatment'])('accepts the exact production %s payload', async (variant) => {
+  mockCohorts = new Set(['pathfinder-learn-button-treatment']);
+  const value = { variant, cohorts: ['pathfinder-learn-button-treatment'] };
+  expect(isHelpButtonExperimentConfig(value)).toBe(true);
+  await flag(value);
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(reportExperimentView).toHaveBeenCalledWith(HELP_BUTTON_EXPERIMENT_ID, 'closed-help-toolbar', variant);
+  expect(Boolean(learn())).toBe(variant === 'treatment');
+});
+
+it.each(['control', 'treatment'])('matches any configured cohort for %s', async (variant) => {
+  await flag({ variant, cohorts: ['not-a-member', 'learn-test'] });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(reportExperimentView).toHaveBeenCalledTimes(1);
+});
+
+it.each([undefined, null, '', 'learn-test', [], [''], [' '], [42], ['learn-test', null]])(
+  'rejects malformed cohort lists %j',
+  (cohorts) => {
+    expect(isHelpButtonExperimentConfig({ variant: 'treatment', cohorts })).toBe(false);
+    expect(isHelpButtonExperimentConfig({ variant: 'control', cohorts })).toBe(false);
+  }
+);
+
+it('rejects singular and ambiguous targeting payloads', () => {
+  expect(isHelpButtonExperimentConfig({ variant: 'treatment', cohort: 'learn-test' })).toBe(false);
+  expect(isHelpButtonExperimentConfig({ variant: 'treatment', cohort: 'other', cohorts: ['learn-test'] })).toBe(false);
+});
+
+it.each(['control', 'treatment'])('records prior dismissal on %s enrollment even without a click', async (variant) => {
+  localStorage.setItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42`, 'true');
+  await flag({ variant });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  const exposures = mockPushEvent.mock.calls.filter(([name]) => name === 'experiment_viewed');
+  expect(exposures).toHaveLength(1);
+  expect(exposures[0]![1].attention_dismissed_at_enrollment).toBe('true');
+  expect(reportAppInteraction).toHaveBeenCalledWith(
+    UserInteraction.HelpButtonEnrolled,
+    expect.objectContaining({
+      experiment_id: HELP_BUTTON_EXPERIMENT_ID,
+      exposure_id: exposures[0]![1].exposure_id,
+      attention_dismissed_at_enrollment: true,
+      experiment_help_button_nudge: variant,
+    }),
+    { mirrorToFaro: false }
+  );
+  button.click();
+  expect(
+    jest.mocked(reportAppInteraction).mock.calls.filter(([name]) => name === UserInteraction.HelpButtonClickedToolbar)
+  ).toHaveLength(0);
+  stop();
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(
+    jest.mocked(reportAppInteraction).mock.calls.filter(([name]) => name === UserInteraction.HelpButtonEnrolled)
+  ).toHaveLength(1);
+});
+
+it('records fresh enrollment separately from a subsequent click', async () => {
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(reportAppInteraction).toHaveBeenCalledWith(
+    UserInteraction.HelpButtonEnrolled,
+    expect.objectContaining({ attention_dismissed_at_enrollment: false }),
+    { mirrorToFaro: false }
+  );
+  button.click();
+  const exposures = mockPushEvent.mock.calls.filter(([name]) => name === 'experiment_viewed');
+  expect(exposures[0]![1].attention_dismissed_at_enrollment).toBe('false');
 });

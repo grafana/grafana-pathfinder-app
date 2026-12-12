@@ -4,6 +4,7 @@ export type HelpToolbarTarget = 'help' | 'learn';
 
 export interface LearnButton {
   element: HTMLButtonElement;
+  ready?: Promise<void>;
   setAttention: (attention: boolean) => void;
   setActive: (active: boolean) => void;
   remove: () => void;
@@ -11,6 +12,8 @@ export interface LearnButton {
 
 interface Options {
   experiment: Experiment;
+  isEligible: () => boolean;
+  subscribeToEligibility: (listener: () => void) => () => void;
   helpLabel?: string;
   minWidth?: number;
   prepareLearnUI?: () => Promise<void>;
@@ -18,12 +21,13 @@ interface Options {
   subscribeToOpen: (listener: () => void) => () => void;
   isEnrolled: () => boolean;
   markEnrolled: () => void;
+  isAttentionExpired: () => boolean;
   isAttentionDismissed: () => boolean;
   dismissAttention: () => void;
   reportClick: (target: HelpToolbarTarget) => void;
   reportSmallScreen?: () => void;
   openLearning: () => void;
-  showLearnButton: (help: HTMLButtonElement, onClick: () => void) => LearnButton;
+  showLearnButton: (help: HTMLButtonElement, onClick: () => void, animate: boolean) => LearnButton;
   showTooltip: (anchor: HTMLButtonElement, dismiss: () => void, expire: () => void) => () => void;
   isTooltipDismissed: () => boolean;
   dismissTooltip: () => void;
@@ -65,11 +69,14 @@ export function findHelpButton(helpLabel?: string, requireClosed = true, minWidt
 
 export function observeHelpButton(options: Options): () => void {
   let stopped = false;
+  let learningOpened = options.isOpen();
   let uiReady = !options.prepareLearnUI;
   let uiRequested = false;
   let frame: number | undefined;
   let button: HTMLButtonElement | undefined;
   let learn: LearnButton | undefined;
+  let hasShownLearn = false;
+  let entranceReady = false;
   let pending: AbortController | undefined;
   let attempted: HTMLButtonElement | undefined;
   let smallScreenReported = false;
@@ -84,23 +91,28 @@ export function observeHelpButton(options: Options): () => void {
     learn = undefined;
   };
   const findTarget = () =>
-    document.visibilityState === 'visible'
-      ? findHelpButton(options.helpLabel, !options.isEnrolled(), options.minWidth)
-      : undefined;
+    document.visibilityState === 'visible' ? findHelpButton(options.helpLabel, false, options.minWidth) : undefined;
 
   const detach = () => {
     removeLearn();
     button?.removeEventListener('click', onHelpClick, true);
     button = undefined;
   };
+  const hasAttention = () => !options.isAttentionDismissed() && !options.isAttentionExpired();
+  const fadeAttention = () => {
+    hideTooltip();
+    learn?.setAttention(false);
+  };
   const endAttention = () => {
     if (!options.isAttentionDismissed()) {
       options.dismissAttention();
     }
-    hideTooltip();
-    learn?.setAttention(false);
+    fadeAttention();
   };
   const toolbarClick = (target: HelpToolbarTarget) => {
+    if (!options.isEligible()) {
+      return;
+    }
     if (!options.isAttentionDismissed() && !options.isOpen()) {
       options.reportClick(target);
     }
@@ -112,6 +124,9 @@ export function observeHelpButton(options: Options): () => void {
     }
   };
   const onLearnClick = () => {
+    if (!options.isEligible()) {
+      return;
+    }
     toolbarClick('learn');
     options.openLearning();
   };
@@ -120,12 +135,16 @@ export function observeHelpButton(options: Options): () => void {
     if (stopped) {
       return;
     }
-    if (options.isOpen()) {
-      endAttention();
-    }
-    if (!options.isEnrolled() && options.isAttentionDismissed()) {
-      stop();
+    learningOpened ||= options.isOpen();
+    if (!options.isEligible()) {
+      pending?.abort();
+      pending = undefined;
+      attempted = undefined;
+      detach();
       return;
+    }
+    if (learningOpened) {
+      endAttention();
     }
     const next = findTarget();
     if (next !== button) {
@@ -175,21 +194,34 @@ export function observeHelpButton(options: Options): () => void {
       }
       if (!learn || !learn.element.isConnected || learn.element.nextElementSibling !== button) {
         removeLearn();
-        learn = options.showLearnButton(button, onLearnClick);
+        learn = options.showLearnButton(button, onLearnClick, !hasShownLearn && hasAttention());
+        hasShownLearn = true;
+        entranceReady = !learn.ready;
+        const shown = learn;
+        void learn.ready?.then(() => {
+          if (!stopped && learn === shown) {
+            entranceReady = true;
+            schedule();
+          }
+        });
       }
-      const attention = !options.isAttentionDismissed();
+      const attention = hasAttention();
       learn.setAttention(attention);
       learn.setActive(button.getAttribute('aria-expanded') === 'true');
-      if (attention && !options.isTooltipDismissed() && !removeTooltip) {
+      if (entranceReady && attention && !options.isTooltipDismissed() && !removeTooltip) {
         removeTooltip = options.showTooltip(
           learn.element,
           () => {
-            options.dismissTooltip();
+            if (options.isEligible()) {
+              options.dismissTooltip();
+            }
             hideTooltip();
           },
           () => {
-            options.expireTooltip();
-            hideTooltip();
+            if (options.isEligible()) {
+              options.expireTooltip();
+            }
+            fadeAttention();
           }
         );
       }
@@ -218,10 +250,7 @@ export function observeHelpButton(options: Options): () => void {
       });
   };
   const schedule = () => {
-    if (
-      pending &&
-      (document.visibilityState !== 'visible' || (!options.isEnrolled() && options.isOpen()) || button !== findTarget())
-    ) {
+    if (pending && (!options.isEligible() || document.visibilityState !== 'visible' || button !== findTarget())) {
       pending.abort();
     }
     if (!stopped && frame === undefined) {
@@ -229,8 +258,10 @@ export function observeHelpButton(options: Options): () => void {
     }
   };
   const observer = new MutationObserver(schedule);
+  const unsubscribeEligibility = options.subscribeToEligibility(schedule);
   const unsubscribeOpen = options.subscribeToOpen(() => {
-    if (options.isOpen()) {
+    learningOpened ||= options.isOpen();
+    if (learningOpened && options.isEligible()) {
       endAttention();
     }
     schedule();
@@ -249,6 +280,7 @@ export function observeHelpButton(options: Options): () => void {
     }
     observer.disconnect();
     unsubscribeOpen();
+    unsubscribeEligibility();
     unsubscribeExperiment();
     document.removeEventListener('visibilitychange', schedule);
     window.removeEventListener('resize', schedule);

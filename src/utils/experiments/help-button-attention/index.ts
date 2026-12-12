@@ -1,5 +1,5 @@
 import { type ExperimentConfig } from '@grafana-experiments/sdk';
-import { config, reportExperimentView } from '@grafana/runtime';
+import { config, locationService, reportExperimentView } from '@grafana/runtime';
 import { loadTranslatedModule } from '../../../lib/plugin-translations';
 
 import {
@@ -8,6 +8,8 @@ import {
   HELP_BUTTON_CLICK_EVENT,
   HELP_BUTTON_DISMISS_EVENT,
 } from '../../../constants/help-button-experiment';
+import { getOnboardingIntentContextKey } from '../../../global-state/onboarding-exploring-intent';
+import { createCohortMembershipReader } from '../auto-open-guide/cohort-membership';
 import { sidebarState } from '../../../global-state/sidebar';
 import { reportAppInteraction, UserInteraction } from '../../../lib/analytics';
 import { StorageKeys } from '../../../lib/storage-keys';
@@ -21,22 +23,32 @@ import { getHelpPreviewVariant, showHelpPreviewControls } from './preview';
 
 export const HELP_BUTTON_VARIANTS = ['control', 'treatment'] as const;
 
-export function isHelpButtonExperimentConfig(value: unknown): value is ExperimentConfig {
+interface HelpButtonExperimentConfig extends ExperimentConfig {
+  cohorts?: string[];
+}
+
+export function isHelpButtonExperimentConfig(value: unknown): value is HelpButtonExperimentConfig {
   return (
     typeof value === 'object' &&
     value !== null &&
     !Array.isArray(value) &&
     'variant' in value &&
     typeof value.variant === 'string' &&
-    ['excluded', ...HELP_BUTTON_VARIANTS].includes(value.variant)
+    ['excluded', ...HELP_BUTTON_VARIANTS].includes(value.variant) &&
+    (value.variant === 'excluded' ||
+      (!('cohort' in value) &&
+        'cohorts' in value &&
+        Array.isArray(value.cohorts) &&
+        value.cohorts.length > 0 &&
+        value.cohorts.every((cohort) => typeof cohort === 'string' && cohort.trim().length > 0)))
   );
 }
 
-function createPersistentFlag(key: string, persist: boolean) {
+function createPersistentFlag(key: string) {
   let value = false;
   return {
     get: () => {
-      if (value || !persist) {
+      if (value) {
         return value;
       }
       try {
@@ -48,9 +60,6 @@ function createPersistentFlag(key: string, persist: boolean) {
     },
     set: (next: boolean) => {
       value = next;
-      if (!persist) {
-        return;
-      }
       try {
         if (next) {
           localStorage.setItem(key, 'true');
@@ -71,16 +80,26 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   }
   let t: typeof import('@grafana/i18n').t;
   const contextKey = `${config.namespace}:${config.bootData.user.id}`;
-  const dismissalKey = `${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}${contextKey}`;
-  const persist = !previewVariant;
+  const storageScope = `${previewVariant ? 'preview:' : ''}${contextKey}`;
+  const dismissalKey = `${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}${storageScope}`;
+  // Only the dismissal is shared with the legacy experiment: its enrollment must not relax this one's preconditions.
+  const stateKey = `${StorageKeys.HELP_BUTTON_COHORT_STATE_PREFIX}${storageScope}`;
+  const identityKey = getOnboardingIntentContextKey();
+  const email = config.bootData.user.email;
+  const listeners = new Set<() => void>();
+  let disposed = false;
+  let membership: ReturnType<typeof createCohortMembershipReader> | undefined;
+  let targeting: HelpButtonExperimentConfig | undefined;
+  const isEligible = () =>
+    identityKey === getOnboardingIntentContextKey() &&
+    email === config.bootData.user.email &&
+    (Boolean(previewVariant) || targeting?.cohorts?.some((cohort) => membership?.has(cohort) === true) === true);
   const minWidth = config.theme2.breakpoints.values.sm;
-  const attentionDismissed = createPersistentFlag(dismissalKey, persist);
-  const tooltipDismissed = createPersistentFlag(`${dismissalKey}:tooltip`, persist);
-  const enrolled = createPersistentFlag(`${dismissalKey}:enrolled`, persist);
-  const smallScreenReported = createPersistentFlag(`${dismissalKey}:small-screen`, persist);
-  if (attentionDismissed.get() && !enrolled.get()) {
-    return () => {};
-  }
+  const attentionDismissed = createPersistentFlag(dismissalKey);
+  const attentionExpired = createPersistentFlag(`${stateKey}:attention-expired`);
+  const tooltipDismissed = createPersistentFlag(`${stateKey}:tooltip`);
+  const enrolled = createPersistentFlag(`${stateKey}:enrolled`);
+  const smallScreenReported = createPersistentFlag(`${stateKey}:small-screen`);
   const sdk = createPathfinderExperiments({
     scope: 'grafana-pathfinder-app',
     development: Boolean(previewVariant),
@@ -88,13 +107,29 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
     recordFlagValue: false,
     contextKey,
     isEnabled: () =>
+      isEligible() &&
       config.analytics?.enabled !== false &&
       config.bootData.user.isSignedIn &&
       document.visibilityState === 'visible' &&
-      (enrolled.get() || (!isPathfinderOpen() && Boolean(findHelpButton(undefined, true, minWidth)))) &&
+      Boolean(findHelpButton(undefined, false, minWidth)) &&
       contextKey === `${config.namespace}:${config.bootData.user.id}`,
-    reportExposure: ({ experiment_id, experiment_group, variant }) =>
-      reportExperimentView(experiment_id, experiment_group, variant),
+    reportExposure: ({ experiment_id, experiment_group, variant, exposure_id }) => {
+      reportExperimentView(experiment_id, experiment_group, variant);
+      reportAppInteraction(
+        UserInteraction.HelpButtonEnrolled,
+        {
+          experiment_id,
+          experiment_help_button_nudge: variant,
+          exposure_id,
+          attention_dismissed_at_enrollment: attentionDismissed.get(),
+        },
+        { mirrorToFaro: false }
+      );
+    },
+    transformFaroProperties: (name, properties) =>
+      name === 'experiment_viewed'
+        ? { ...properties, attention_dismissed_at_enrollment: attentionDismissed.get() }
+        : properties,
     reportAnalytics: (name, properties) => {
       const assignment = sdk?.getActiveAssignments().find((entry) => entry.experiment_id === HELP_BUTTON_EXPERIMENT_ID);
       if (!assignment) {
@@ -130,9 +165,59 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
     flag: { type: 'object', variants: [...HELP_BUTTON_VARIANTS], validate: isHelpButtonExperimentConfig },
   });
   await sdk.ready;
+  if (!previewVariant) {
+    try {
+      const value = getFeatureFlagClient().getObjectValue(HELP_BUTTON_EXPERIMENT_FLAG, { variant: 'excluded' });
+      if (!isHelpButtonExperimentConfig(value) || value.variant === 'excluded') {
+        sdk.dispose();
+        return () => {};
+      }
+      targeting = value;
+    } catch {
+      sdk.dispose();
+      return () => {};
+    }
+    membership = createCohortMembershipReader(() => {
+      if (disposed) {
+        return;
+      }
+      sdk.refreshSession();
+      listeners.forEach((listener) => listener());
+    });
+  }
+  const refreshEligibility = () => {
+    if (document.visibilityState === 'visible') {
+      membership?.refresh();
+    }
+    sdk.refreshSession();
+    listeners.forEach((listener) => listener());
+  };
+  document.addEventListener('visibilitychange', refreshEligibility);
+  // A failed lookup leaves membership unknown; the reader rate-limits and ignores calls once it has an answer.
+  const retryMembership = () => {
+    if (document.visibilityState === 'visible') {
+      membership?.refresh();
+    }
+  };
+  let unlistenLocation = () => {};
+  if (membership) {
+    try {
+      unlistenLocation = locationService.getHistory().listen(retryMembership);
+    } catch {
+      window.addEventListener('popstate', retryMembership);
+      unlistenLocation = () => window.removeEventListener('popstate', retryMembership);
+    }
+  }
   const observe = () =>
     observeHelpButton({
       experiment,
+      isEligible,
+      subscribeToEligibility: (listener) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
       minWidth,
       prepareLearnUI: async () => {
         ({ t } = await loadTranslatedModule(() => import('@grafana/i18n')));
@@ -141,11 +226,12 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
       subscribeToOpen: (listener) => onPathfinderSurfaceChange(listener),
       isEnrolled: enrolled.get,
       markEnrolled: () => enrolled.set(true),
+      isAttentionExpired: attentionExpired.get,
       isAttentionDismissed: attentionDismissed.get,
       dismissAttention: () => attentionDismissed.set(true),
       reportClick: (target: HelpToolbarTarget) => sdk.reportAnalytics(HELP_BUTTON_CLICK_EVENT, { target }),
       reportSmallScreen: () => {
-        if (previewVariant || smallScreenReported.get()) {
+        if (!isEligible() || previewVariant || smallScreenReported.get()) {
           return;
         }
         // Read without activating: a skipped tab must not emit an exposure.
@@ -168,8 +254,8 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
         sidebarState.setPendingOpenSource('help_button_learn');
         sidebarState.openSidebar('Interactive learning');
       },
-      showLearnButton: (help, onClick) =>
-        showLearnButton(help, config.theme2, t('helpButtonHint.learn', 'Learn'), onClick),
+      showLearnButton: (help, onClick, animate) =>
+        showLearnButton(help, config.theme2, t('helpButtonHint.learn', 'Learn'), onClick, animate),
       showTooltip: (anchor, onDismiss, onExpire) =>
         showHelpButtonTooltip(
           anchor,
@@ -186,39 +272,60 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
         sdk.reportAnalytics(HELP_BUTTON_DISMISS_EVENT);
         tooltipDismissed.set(true);
       },
-      expireTooltip: () => tooltipDismissed.set(true),
+      expireTooltip: () => {
+        tooltipDismissed.set(true);
+        attentionExpired.set(true);
+      },
     });
   if (previewVariant) {
-    sdk.development!.setOverride(HELP_BUTTON_EXPERIMENT_ID, { variant: previewVariant });
+    sdk.development!.setOverride(HELP_BUTTON_EXPERIMENT_ID, {
+      variant: previewVariant,
+      cohorts: ['preview'],
+    } as HelpButtonExperimentConfig);
   }
   let stop = observe();
+  refreshEligibility();
+  let cancelPreviewReset = () => {};
   const removePreview = previewVariant
     ? showHelpPreviewControls(
         config.theme2,
         previewVariant,
         (variant) => {
+          cancelPreviewReset();
           stop();
-          attentionDismissed.set(false);
-          tooltipDismissed.set(false);
-          enrolled.set(false);
-          sdk.development!.setOverride(HELP_BUTTON_EXPERIMENT_ID, { variant });
-          stop = observe();
+          const restart = () => {
+            cancelPreviewReset();
+            cancelPreviewReset = () => {};
+            attentionDismissed.set(false);
+            attentionExpired.set(false);
+            tooltipDismissed.set(false);
+            enrolled.set(false);
+            sdk.development!.setOverride(HELP_BUTTON_EXPERIMENT_ID, {
+              variant,
+              cohorts: ['preview'],
+            } as HelpButtonExperimentConfig);
+            stop = observe();
+          };
+          if (isPathfinderOpen()) {
+            cancelPreviewReset = onPathfinderSurfaceChange(() => {
+              if (!isPathfinderOpen()) {
+                restart();
+              }
+            });
+            sidebarState.requestCloseSidebar();
+          } else {
+            restart();
+          }
         },
         () => {
-          if (!enrolled.get() && isPathfinderOpen()) {
-            return 'Close interactive learning, then reset the preview.';
-          }
-          if (!enrolled.get() && attentionDismissed.get()) {
-            return 'Dismissed. Reset the preview to show it again.';
-          }
           if (document.visibilityState !== 'visible') {
             return 'Waiting for this tab to become visible.';
           }
           if (window.innerWidth < minWidth) {
             return 'Screen too small: the experiment skips this viewport.';
           }
-          if (!findHelpButton(undefined, !enrolled.get(), minWidth)) {
-            return 'Waiting for the closed desktop Help button.';
+          if (!findHelpButton(undefined, false, minWidth)) {
+            return 'Waiting for the desktop Help button.';
           }
           const state = sdk.inspect()[0];
           const attention = enrolled.get() && attentionDismissed.get() ? ' (attention dismissed)' : '';
@@ -227,7 +334,13 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
       )
     : undefined;
   return () => {
+    disposed = true;
+    cancelPreviewReset();
     removePreview?.();
+    document.removeEventListener('visibilitychange', refreshEligibility);
+    unlistenLocation();
+    membership?.dispose();
+    listeners.clear();
     stop();
     sdk.dispose();
   };

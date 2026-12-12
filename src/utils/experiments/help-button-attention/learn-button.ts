@@ -3,6 +3,11 @@ import { colorManipulator, type GrafanaTheme2 } from '@grafana/data';
 
 import type { LearnButton } from './controller';
 
+const SPACE_MS = 400;
+const REVEAL_MS = 800;
+const RING_MS = 200;
+export const HINT_FADE_MS = REVEAL_MS - RING_MS;
+export const ATTENTION_FADE_OUT_MS = 300;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 // Grafana's `lightbulb-alt` icon.
 export const LIGHTBULB_PATH =
@@ -24,15 +29,13 @@ function svg(attributes: Record<string, string>, paths: string[]): SVGSVGElement
 }
 
 export function getLearnAccentColors(theme: GrafanaTheme2) {
-  const color = '#FF780A';
+  const background = theme.colors.accent?.subtleBackground ?? '#2d1301';
+  const orange = theme.components?.badge?.orange;
   return {
-    color,
-    background: colorManipulator
-      .onBackground(colorManipulator.alpha(color, 0.08), theme.colors.background.primary)
-      .toRgbString(),
-    hover: colorManipulator
-      .onBackground(colorManipulator.alpha(color, 0.16), theme.colors.background.primary)
-      .toRgbString(),
+    color: orange?.text ?? '#e7935a',
+    border: orange?.border ?? '#803205',
+    background,
+    hover: colorManipulator.emphasize(background, 0.08),
   };
 }
 
@@ -54,10 +57,30 @@ function getStyles(theme: GrafanaTheme2) {
     fontWeight: theme.typography.fontWeightMedium,
     whiteSpace: 'nowrap',
     cursor: 'pointer',
+    '@media (prefers-reduced-motion: no-preference)': {
+      transition: `background-color ${ATTENTION_FADE_OUT_MS}ms, color ${ATTENTION_FADE_OUT_MS}ms`,
+      '& > svg': { transition: `color ${ATTENTION_FADE_OUT_MS}ms` },
+    },
+    // The attention border is a ring, so the entrance can draw it around the button.
+    '&::after': {
+      content: '""',
+      position: 'absolute',
+      inset: -1,
+      padding: 1,
+      borderRadius: 'inherit',
+      pointerEvents: 'none',
+      opacity: 0,
+      background: `conic-gradient(${accent.border} var(--learn-ring-angle, 360deg), transparent 0)`,
+      WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+      WebkitMaskComposite: 'xor',
+      maskComposite: 'exclude',
+      '@media (prefers-reduced-motion: no-preference)': { transition: `opacity ${ATTENTION_FADE_OUT_MS}ms` },
+    },
     '&:hover': { color: theme.colors.text.primary, background: theme.colors.action.hover },
     '&[data-attention="true"]': {
-      borderColor: accent.color,
       background: accent.background,
+      backgroundImage: `linear-gradient(100deg, transparent calc(var(--learn-sheen, 150%) - 35%), color-mix(in srgb, ${accent.color} 20%, transparent) var(--learn-sheen, 150%), transparent calc(var(--learn-sheen, 150%) + 35%))`,
+      '&::after': { opacity: 1 },
       color: theme.colors.text.primary,
       '& > svg': { color: accent.color },
       '&:hover': { background: accent.hover },
@@ -86,7 +109,8 @@ export function showLearnButton(
   help: HTMLButtonElement,
   theme: GrafanaTheme2,
   label: string,
-  onClick: () => void
+  onClick: () => void,
+  animate = true
 ): LearnButton {
   const button = document.createElement('button');
   button.type = 'button';
@@ -98,8 +122,54 @@ export function showLearnButton(
   button.append(icon, text);
   button.addEventListener('click', onClick);
   help.before(button);
+  let entrance: Animation[] = [];
+  let ready: Promise<void> | undefined;
+  if (animate && button.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    for (const [name, syntax, initialValue] of [
+      ['--learn-ring-angle', '<angle>', '360deg'],
+      ['--learn-sheen', '<percentage>', '150%'],
+    ] as const) {
+      try {
+        CSS.registerProperty({ name, syntax, inherits: false, initialValue });
+      } catch {
+        // Already registered, or unsupported.
+      }
+    }
+    const width = button.getBoundingClientRect().width;
+    const gap = parseFloat(getComputedStyle(help.parentElement!).columnGap) || 0;
+    // A lone offset-zero keyframe ends at the styled value, keeping theme colors in CSS.
+    const reveal = (delay: number, duration: number, easing: string) =>
+      ({ delay: SPACE_MS + delay, duration, easing, fill: 'backwards' }) as const;
+    const ring = button.animate([{ '--learn-ring-angle': '0deg', offset: 0 }], {
+      pseudoElement: '::after',
+      ...reveal(0, RING_MS, 'ease-in-out'),
+    });
+    entrance = [
+      button.animate([{ marginInlineStart: `${-width - gap}px` }, { marginInlineStart: '0px' }], {
+        duration: SPACE_MS,
+        easing: 'cubic-bezier(0.2, 0, 0, 1)',
+        fill: 'backwards',
+      }),
+      button.animate(
+        [{ transform: 'translateX(6px)' }, { transform: 'translateX(0)' }],
+        reveal(0, REVEAL_MS, 'cubic-bezier(0.2, 0, 0, 1)')
+      ),
+      ...[icon, text].map((el) => el.animate([{ opacity: 0 }, { opacity: 1 }], reveal(0, REVEAL_MS / 2, 'ease-out'))),
+      ring,
+      button.animate([{ '--learn-sheen': '-35%', offset: 0 }], reveal(0, REVEAL_MS, 'ease-in-out')),
+      button.animate(
+        [{ backgroundColor: 'transparent', offset: 0 }],
+        reveal(REVEAL_MS * 0.4, REVEAL_MS * 0.6, 'ease-in-out')
+      ),
+    ];
+    ready = ring.finished.then(
+      () => {},
+      () => {}
+    );
+  }
   return {
     element: button,
+    ready,
     setAttention: (attention) => {
       const value = String(attention);
       if (button.dataset.attention !== value) {
@@ -113,6 +183,7 @@ export function showLearnButton(
       }
     },
     remove: () => {
+      entrance.forEach((animation) => animation.cancel());
       button.removeEventListener('click', onClick);
       button.remove();
     },

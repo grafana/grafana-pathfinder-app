@@ -70,6 +70,15 @@ const pathfinderFeatureFlags = {
     values: ['excluded', 'control', 'treatment'].map((variant) => ({ variant })),
     defaultValue: { variant: 'excluded' },
   },
+  'pathfinder.cohort-help-button-nudge-experiment': {
+    valueType: 'object',
+    values: [
+      { variant: 'excluded' },
+      { variant: 'control', cohorts: ['example'] },
+      { variant: 'treatment', cohorts: ['example'] },
+    ],
+    defaultValue: { variant: 'excluded' },
+  },
   /**
    * Global kill-switch for the Pathfinder plugin in Grafana Cloud.
    * When true: Pathfinder loads normally (sidebar available)
