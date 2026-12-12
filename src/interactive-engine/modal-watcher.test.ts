@@ -1,4 +1,10 @@
-import { detectModalActive, getVisibleModalRects, startModalWatch, stopModalWatch } from './modal-watcher';
+import {
+  detectModalActive,
+  getVisibleModalRects,
+  isCoveredByDrawer,
+  startModalWatch,
+  stopModalWatch,
+} from './modal-watcher';
 
 function addDialog(attrs: Record<string, string> = {}, opacity = '1'): HTMLElement {
   const el = document.createElement('div');
@@ -169,5 +175,22 @@ describe('startModalWatch / stopModalWatch', () => {
     expect(events).toContain(true);
 
     document.removeEventListener('pathfinder-modal-state-changed', handler);
+  });
+});
+
+describe('isCoveredByDrawer', () => {
+  const dock = { left: 800, top: 40, right: 1024, bottom: 700 };
+
+  it('is true for an overlay anchored to the right edge that overlaps the target', () => {
+    mockRect(addDialog(), 224, 0, 800, 768);
+    expect(isCoveredByDrawer(dock)).toBe(true);
+  });
+
+  it('is false for a centered dialog, a full-width overlay, or a drawer elsewhere', () => {
+    mockRect(addDialog(), 300, 100, 600, 400);
+    mockRect(addDialog(), 0, 0, 1024, 768);
+    mockRect(addDialog(), 824, 0, 200, 768);
+    expect(isCoveredByDrawer({ left: 0, top: 0, right: 300, bottom: 700 })).toBe(false);
+    expect(isCoveredByDrawer({ ...dock, right: 820 })).toBe(false);
   });
 });

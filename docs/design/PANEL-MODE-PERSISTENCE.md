@@ -56,6 +56,21 @@ session and persist the return mode outside one.
 
 Closing the companion clears only that reader. Refreshing clears its in-memory state. A normal switch to floating or full-screen mode closes the companion and follows the existing handoff rules. Dock and full-screen controls are omitted from the companion shell to avoid replacing the editor unexpectedly.
 
+## Drawer pop-out
+
+When a Grafana drawer opens over the docked reader, `useDrawerDodge` moves the
+guide to the floating panel with `setModeTransient('floating')`, and
+`useDrawerDodgeReturn` docks it again with the conditional `setMode('sidebar')`
+once that drawer closes. A drawer is a visible overlay anchored to the
+viewport's right edge; centered dialogs and full-width masks do not count.
+
+Only a drawer that appears while the reader is docked starts the move, so a dock
+the learner opens or re-docks under an open drawer stays put. The return runs
+only while the transient session is still open: the dock pill, full screen and
+other deliberate choices call `setModePersisted`, which ends the session, and
+the panel then stays where the learner put it. Dodge moves of the floating panel
+are temporary and never written to the stored geometry.
+
 ## The two axes and the three mutators
 
 `localStorage[StorageKeys.PANEL_MODE]` holds the persisted preference.
