@@ -147,7 +147,7 @@ describe('find-steps command', () => {
 
     __resetStepIndexForTests();
     __resetRepositoryClientForTests();
-    global.fetch = mockStepIndexFetch({ healthStatus: 503 }) as unknown as typeof fetch;
+    global.fetch = mockStepIndexFetch({ healthStatus: 404 }) as unknown as typeof fetch;
     expect(await run({ queries: ['dashboard'] })).toEqual(
       expect.objectContaining({ status: 'error', code: 'HTTP_ERROR' })
     );
