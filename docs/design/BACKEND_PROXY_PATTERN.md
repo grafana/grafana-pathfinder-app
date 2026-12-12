@@ -27,9 +27,9 @@ of local testing. The SDK-only implementation replaces the legacy transport; the
 parent migration PR is the code rollback point.
 
 OSS installations without SDK registration retain plugin `jsonData` settings reads
-and writes. They did not previously support App Platform backend features. Keep the
-existing frontend Grafana minimum; the verified runtime for the new backend features
-is OSS 13.3.0 with the flags above. On self-hosted Grafana before 13.3, the host can advertise both registration flags even when SDK health returns 404. That combination keeps plugin JSON settings available until discovery succeeds. An outage, an unknown host version, or a Cloud namespace keeps SDK storage authoritative. Registered SDK failures never fall back to JSON
+and writes. They did not previously support App Platform backend features. The plugin
+needs Grafana 13.3.0 or later; the verified runtime for the new backend features
+is OSS 13.3.0 with the flags above. `grafanaDependency` in `src/plugin.json` is `>=13.3.0-0`. Released Grafana versions before 13.3.0 do not register `appplugins.loadAppManifest` (Grafana's `pkg/services/featuremgmt/toggles_gen.csv` lists only `appplugins.registerAPIServer` at `v13.2.7` and all three toggles at `v13.3.0`), so a stock pre-13.3 host does not normally advertise both registration flags. The pre-13.3 branch in `src/lib/backend-routes.ts` stays as a defensive path for a host that reports both flags anyway: if SDK health returns 404 there, discovery keeps plugin JSON settings available until it succeeds. An outage, an unknown host version, or a Cloud namespace keeps SDK storage authoritative. Registered SDK failures never fall back to JSON
 writes. A settings resource already read remains authoritative.
 
 `grafana.useRouterMiddleware` is a server-only feature toggle (`Generate{Go: true}`
@@ -107,6 +107,13 @@ wildcard namespaces. Guide/settings URL helpers reject a namespace that differs
 from that runtime configuration. They have no legacy-route or raw-resource CRUD
 fallback. SDK availability requires the SDK registration flags and a concrete
 namespace; the old Cloud aggregation toggle alone is insufficient.
+
+A signed-out session on a Cloud namespace does not probe SDK health. The gateway
+hands anonymous requests to the stack pod, whose aggregator forwards the group to
+the legacy kind-only registration, which answers every `backend/*` route with 403.
+SDK storage stays authoritative there (`expectsSdkBackend()` remains true), so
+nothing falls back to plugin JSON. Remove the gate in `src/lib/backend-routes.ts`
+once stack pods forward the group to the multi-tenant router in production.
 
 ## Identity and namespace boundaries
 
@@ -325,4 +332,4 @@ real write; a test user holding every tier fails the test instead of passing
 without one. The normal build and all existing data remain in place
 after restoration. Cloud testing remains deferred.
 
-The public package feed is the one plugin resource retained for hosts without SDK routes or anonymous SDK access. Both GET paths call the same anonymous CDN reader and process cache. It has no tenant store or write operation. Grafana 13.3 is the minimum supported version.
+The public package feed is the one plugin resource retained for hosts without SDK routes or anonymous SDK access. Both GET paths call the same anonymous CDN reader and process cache. It has no tenant store or write operation. The plugin needs Grafana 13.3.0 or later, and a 13.3 host without the registration toggles still has no SDK routes.

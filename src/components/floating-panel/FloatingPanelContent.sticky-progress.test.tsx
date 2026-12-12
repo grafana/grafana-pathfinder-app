@@ -22,7 +22,7 @@ jest.mock('../../lib/analytics', () => ({
   ...jest.requireActual('../../lib/analytics'),
   reportAppInteraction: jest.fn(),
 }));
-jest.mock('../../utils/openfeature', () => ({ useBooleanFlag: () => true }));
+jest.mock('../../utils/openfeature', () => ({ useBooleanFlag: () => true, getFeatureFlagValue: () => false }));
 jest.mock('../../docs-retrieval', () => ({
   resolveActiveMilestoneSequence: jest.requireActual('../../docs-retrieval/active-milestone-sequence')
     .resolveActiveMilestoneSequence,

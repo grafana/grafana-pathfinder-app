@@ -1,7 +1,7 @@
-import { css, keyframes } from '@emotion/css';
-import { colorManipulator, type GrafanaTheme2 } from '@grafana/data';
+import { css } from '@emotion/css';
+import { type GrafanaTheme2 } from '@grafana/data';
 
-import { LIGHTBULB_PATH } from './learn-button';
+import { getLearnAccentColors, LIGHTBULB_PATH } from './learn-button';
 
 const EXPIRE_AFTER_MS = 10_000;
 
@@ -12,6 +12,7 @@ export function showHelpButtonTooltip(
   onDismiss: () => void,
   onExpire: () => void
 ): () => void {
+  const accent = getLearnAccentColors(theme);
   const container = document.createElement('div');
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   icon.setAttribute('viewBox', '0 0 24 24');
@@ -20,7 +21,7 @@ export function showHelpButtonTooltip(
   icon.setAttribute('aria-hidden', 'true');
   icon.setAttribute('focusable', 'false');
   icon.style.flexShrink = '0';
-  icon.style.color = theme.colors.warning.text;
+  icon.style.color = accent.color;
   const iconPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   iconPath.setAttribute('fill', 'currentColor');
   iconPath.setAttribute('d', LIGHTBULB_PATH);
@@ -35,12 +36,6 @@ export function showHelpButtonTooltip(
   close.type = 'button';
   close.setAttribute('aria-label', labels.dismiss);
   close.textContent = '\u00d7';
-  const pulse = keyframes({
-    '0%, 100%': { boxShadow: theme.shadows.z2 },
-    '50%': {
-      boxShadow: `${theme.shadows.z2}, 0 0 0 1px ${colorManipulator.alpha(theme.colors.warning.text, 0.25)}, 0 0 10px ${colorManipulator.alpha(theme.colors.warning.text, 0.12)}`,
-    },
-  });
   container.className = css({
     position: 'fixed',
     zIndex: theme.zIndex.tooltip,
@@ -51,13 +46,9 @@ export function showHelpButtonTooltip(
     padding: theme.spacing(0.5, 0.5, 0.5, 1.5),
     background: theme.colors.background.primary,
     color: theme.colors.text.primary,
-    border: `1px solid ${theme.colors.warning.text}`,
+    border: `1px solid ${theme.colors.border.medium}`,
     borderRadius: theme.shape.radius.default,
     boxShadow: theme.shadows.z2,
-    animation: `${pulse} 4s ease-in-out infinite`,
-    '&:hover, &:focus-within': { animation: 'none' },
-    '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
-    '@media (forced-colors: active)': { animation: 'none' },
     fontFamily: theme.typography.fontFamily,
     fontSize: theme.typography.bodySmall.fontSize,
     lineHeight: theme.typography.bodySmall.lineHeight,
@@ -70,8 +61,8 @@ export function showHelpButtonTooltip(
       left: 'var(--help-hint-arrow)',
       transform: 'rotate(45deg)',
       background: theme.colors.background.primary,
-      borderTop: `1px solid ${theme.colors.warning.text}`,
-      borderLeft: `1px solid ${theme.colors.warning.text}`,
+      borderTop: `1px solid ${theme.colors.border.medium}`,
+      borderLeft: `1px solid ${theme.colors.border.medium}`,
     },
     '& button': {
       display: 'inline-flex',

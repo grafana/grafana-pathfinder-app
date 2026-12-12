@@ -10,10 +10,12 @@ import { of } from 'rxjs';
 import { getBackendSrv } from '@grafana/runtime';
 import { CodaError } from '@grafana/coda-client';
 
-import { codaErrorCodeMessage, execInSession, isRoleForbidden, listVMs } from './coda-api';
+import { codaErrorCodeMessage, execInSession, isRoleForbidden, lifetimeClient, listVMs } from './coda-api';
 
 jest.mock('@grafana/runtime', () => ({
   getBackendSrv: jest.fn(),
+  // An SDK workspace is addressed under the stack's namespace.
+  config: { namespace: 'stacks-1', appSubUrl: '' },
 }));
 
 const mockedGetBackendSrv = getBackendSrv as jest.MockedFunction<typeof getBackendSrv>;
@@ -82,5 +84,47 @@ describe('codaErrorCodeMessage for the retired credential codes', () => {
 
   it('still falls back for a code this build does not know', () => {
     expect(codaErrorCodeMessage('something_new_in_v1', 'the backend sentence')).toBe('the backend sentence');
+  });
+});
+
+// The terminal's Extend button used to post to the plugin's `/v1/vms/{id}/extend`
+// itself. That route only knows legacy VMs, so an SDK workspace was answered
+// "Upstream Coda request failed". The shared client picks the route by the id.
+describe('lifetimeClient.extendVM', () => {
+  const expiresAt = '2026-12-08T17:23:53.977559066Z';
+
+  it('extends a legacy VM through the plugin backend', async () => {
+    const fetch = mockFetch({ data: { id: 'vm-1', expiresAt } });
+    await lifetimeClient.extendVM('vm-1', 'request-key-000001', expiresAt);
+    expect(fetch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'POST',
+        url: expect.stringMatching(/\/v1\/vms\/vm-1\/extend$/),
+        data: { requestKey: 'request-key-000001', expiresAt },
+      })
+    );
+  });
+
+  it('extends an SDK workspace through its own lifecycle route, not the legacy one', async () => {
+    const legacy = mockFetch();
+    const workspace = `w-${'a'.repeat(32)}-0.${'b'.repeat(36)}`;
+    const answer = { id: workspace, expiresAt: '2026-12-08T17:38:41Z' };
+    const sdk = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => answer });
+    const original = global.fetch;
+    global.fetch = sdk as unknown as typeof fetch;
+    try {
+      await expect(lifetimeClient.extendVM(workspace, 'request-key-000001', expiresAt)).resolves.toEqual(answer);
+    } finally {
+      global.fetch = original;
+    }
+    expect(legacy).not.toHaveBeenCalled();
+    const [url, init] = sdk.mock.calls[0];
+    expect(url).toMatch(/\/workspace-lifecycle$/);
+    expect(JSON.parse(init.body)).toEqual({
+      workspace,
+      operation: 'extend',
+      requestKey: 'request-key-000001',
+      expiresAt,
+    });
   });
 });

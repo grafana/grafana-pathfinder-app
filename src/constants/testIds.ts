@@ -25,6 +25,7 @@ export const testIds = {
     nextMilestoneButton: 'docs-panel-next-milestone-button',
     previousMilestoneButton: 'docs-panel-previous-milestone-button',
     resetGuideButton: 'docs-panel-reset-guide-button',
+    restartJourneyButton: 'docs-panel-restart-journey-button',
   },
 
   // Full screen mode page (sibling of the sidebar / floating panel)
@@ -48,6 +49,12 @@ export const testIds = {
   // Guide min-version notice — warn-only, no actions
   guideVersionNotice: {
     container: 'guide-version-notice-container',
+  },
+
+  // Translation staleness notice - shown above a translated guide
+  translationNotice: {
+    container: 'translation-notice-container',
+    viewInEnglishButton: 'translation-notice-view-in-english-button',
   },
 
   // Context Panel - Recommendations and content
@@ -250,6 +257,10 @@ export const testIds = {
     formCancelButton: 'block-editor-form-cancel',
     recordStartButton: 'block-editor-record-start',
     recordStopButton: 'block-editor-record-stop',
+    poorSelectorCount: 'block-editor-poor-selector-count',
+    poorSelectorReview: 'block-editor-poor-selector-review',
+    poorSelectorKeep: 'block-editor-poor-selector-keep',
+    poorSelectorDrop: 'block-editor-poor-selector-drop',
     mergeMultistepButton: 'block-editor-merge-multistep',
     mergeGuidedButton: 'block-editor-merge-guided',
     bulkDeleteButton: 'block-editor-bulk-delete',

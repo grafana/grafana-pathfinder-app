@@ -35,6 +35,8 @@ export interface FullScreenLayoutProps {
    */
   subHeader?: React.ReactNode;
   assistant?: React.ReactNode;
+  /** Extra header buttons, rendered before the assistant button */
+  headerActions?: React.ReactNode;
   /** Body content — rendered inside the centered max-width wrapper */
   children: React.ReactNode;
 }
@@ -52,6 +54,7 @@ export function FullScreenLayout({
   onGoFloating,
   subHeader,
   assistant,
+  headerActions,
   children,
 }: FullScreenLayoutProps) {
   const styles = useStyles2(getFullScreenStyles, isCourseOverview, Boolean(subHeader));
@@ -170,6 +173,7 @@ export function FullScreenLayout({
                 data-testid={testIds.fullScreenMode.goFloatingButton}
               />
             )}
+            {headerActions}
             {assistant}
           </div>
         </div>

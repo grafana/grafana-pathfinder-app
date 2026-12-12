@@ -26,7 +26,7 @@ describe('normalizeBlockInput', () => {
       expect(result.normalized.src).toBe(embed);
       expect(result.warnings).toHaveLength(1);
       expect(result.warnings[0]?.code).toBe('INPUT_NORMALIZED');
-      expect(result.warnings[0]?.message).toContain(ID);
+      expect(result.warnings[0]).toMatchObject({ from: `https://www.youtube.com/watch?v=${ID}`, to: embed });
       expect(result.warnings[0]?.path).toBe('src');
     });
 

@@ -24,6 +24,7 @@ describe('StorageKeys — stable string contract', () => {
       SETTINGS_GENERATION_PREFIX: 'grafana-pathfinder-settings-generation-v1:',
       // Core learner / progress state
       JOURNEY_COMPLETION: 'grafana-pathfinder-app-journey-completion',
+      LEARN_JOURNEY_RECORDED: 'grafana-pathfinder-app-learn-journey-recorded',
       INTERACTIVE_COMPLETION: 'grafana-pathfinder-app-interactive-completion',
       TABS: 'grafana-pathfinder-app-tabs',
       ACTIVE_TAB: 'grafana-pathfinder-app-active-tab',
@@ -73,6 +74,7 @@ describe('StorageKeys — stable string contract', () => {
       // Block editor (centralized from block-editor/constants.ts + UI prefs)
       BLOCK_EDITOR_STATE: 'pathfinder-block-editor-state',
       BLOCK_EDITOR_RECORDING_STATE: 'pathfinder-block-editor-recording-state',
+      BLOCK_EDITOR_RECORDING_REVIEW: 'pathfinder-block-editor-recording-review',
       BLOCK_EDITOR_BACKEND_TRACKING: 'pathfinder-block-editor-backend-tracking',
       BLOCK_EDITOR_HEALTH_PANEL_OPEN: 'pathfinder.blockEditor.healthPanel.open',
       BLOCK_EDITOR_CONDITION_RAW_MODE: 'pathfinder.blockEditor.conditionField.rawMode',

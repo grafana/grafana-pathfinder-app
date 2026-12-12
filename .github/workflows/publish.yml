@@ -58,7 +58,7 @@ jobs:
   cd:
     name: CD
     needs: release-guard
-    uses: grafana/plugin-ci-workflows/.github/workflows/cd.yml@ci-cd-workflows/v13.0.0
+    uses: grafana/plugin-ci-workflows/.github/workflows/cd.yml@ci-cd-workflows/v13.0.1
     permissions:
       contents: write
       id-token: write

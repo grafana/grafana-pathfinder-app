@@ -84,6 +84,9 @@ beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
   sessionStorage.clear();
+  localStorage.clear();
+  config.namespace = 'stacks-123';
+  config.bootData.user.id = 42;
   mockCoreHelpLabel = 'Help';
   config.theme2 = createTheme();
   config.analytics.enabled = true;
@@ -289,7 +292,7 @@ it('keeps tooltip dismissal separate from a click and preserves its assignment',
 });
 
 it('does not load translations for a dismissed, unenrolled user', async () => {
-  sessionStorage.setItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42`, 'true');
+  localStorage.setItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42`, 'true');
   await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
   await settle();
@@ -333,30 +336,64 @@ it('keeps native Help usable when translation loading fails', async () => {
 it.each([
   ['treatment', 1],
   ['excluded', 0],
-])('reports a %s tab skipped for its small screen once, without an exposure', async (variant, calls) => {
-  const width = window.innerWidth;
-  try {
-    window.innerWidth = 375;
-    await flag({ variant });
-    stop = await startHelpButtonExperiment();
-    await settle();
-    stop();
-    stop = await startHelpButtonExperiment();
-    await settle();
-    expect(learn()).toBeNull();
-    expect(reportExperimentView).not.toHaveBeenCalled();
-    expect(mockPushEvent).not.toHaveBeenCalled();
-    expect(reportAppInteraction).toHaveBeenCalledTimes(calls);
-    if (calls) {
-      expect(reportAppInteraction).toHaveBeenCalledWith(
-        UserInteraction.HelpButtonSkippedSmallScreen,
-        { experiment_help_button_nudge: variant },
-        { mirrorToFaro: false }
-      );
+])(
+  'reports a %s user and stack skipped for its small screen once across browser sessions, without an exposure',
+  async (variant, calls) => {
+    const width = window.innerWidth;
+    try {
+      window.innerWidth = 375;
+      await flag({ variant });
+      stop = await startHelpButtonExperiment();
+      await settle();
+      stop();
+      sessionStorage.clear();
+      stop = await startHelpButtonExperiment();
+      await settle();
+      expect(learn()).toBeNull();
+      expect(reportExperimentView).not.toHaveBeenCalled();
+      expect(mockPushEvent).not.toHaveBeenCalled();
+      expect(reportAppInteraction).toHaveBeenCalledTimes(calls);
+      if (calls) {
+        expect(reportAppInteraction).toHaveBeenCalledWith(
+          UserInteraction.HelpButtonSkippedSmallScreen,
+          { experiment_help_button_nudge: variant },
+          { mirrorToFaro: false }
+        );
+      }
+      button.click();
+      expect(reportAppInteraction).toHaveBeenCalledTimes(calls);
+    } finally {
+      window.innerWidth = width;
     }
-    button.click();
-    expect(reportAppInteraction).toHaveBeenCalledTimes(calls);
-  } finally {
-    window.innerWidth = width;
   }
+);
+
+it('keeps Learn dismissed after a fresh browser session', async () => {
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()?.dataset.attention).toBe('true');
+  learn()!.click();
+  stop();
+  sessionStorage.clear();
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()?.dataset.attention).toBe('false');
+  expect(document.querySelector('[data-testid="help-button-learning-hint"]')).toBeNull();
+});
+
+it.each(['user', 'stack'])('does not share dismissal with another %s', async (context) => {
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  learn()!.click();
+  stop();
+  if (context === 'user') {
+    config.bootData.user.id = 43;
+  } else {
+    config.namespace = 'stacks-456';
+  }
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()?.dataset.attention).toBe('true');
 });

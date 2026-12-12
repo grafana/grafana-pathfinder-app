@@ -67,6 +67,7 @@ export interface V1PackageManifest {
  */
 export interface V1Recommendation {
   groupTitle?: string;
+  spotlightPath?: string;
   relevance?: RecommendationRelevance;
   type: string;
   title: string;

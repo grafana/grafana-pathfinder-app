@@ -81,6 +81,10 @@ export interface OutcomeWarning {
   message: string;
   /** Optional dotted/bracketed path locating the field the warning is about. */
   path?: string;
+  /** The value a rewrite replaced, for warnings that report one; kept out of `message` so repeats group. */
+  from?: string;
+  /** The value a rewrite wrote. */
+  to?: string;
 }
 
 export interface SuccessOutcome {
@@ -156,7 +160,7 @@ export function issueToOutcome(issue: PackageIOIssue, data?: Record<string, unkn
  * `"manifest"` used in the header line.
  */
 export function manyIssuesOutcome(
-  issues: ReadonlyArray<{ path?: readonly PropertyKey[] | undefined; message: string }>,
+  issues: ReadonlyArray<{ path?: readonly PropertyKey[] | undefined; message: string; code?: string }>,
   subject: string
 ): ErrorOutcome {
   if (issues.length === 0) {
@@ -188,6 +192,7 @@ export function manyIssuesOutcome(
       issues: issues.map((i) => ({
         path: (i.path ?? []).map((p) => String(p)),
         message: i.message,
+        ...(i.code ? { code: i.code } : {}),
       })),
     },
   };
@@ -305,7 +310,9 @@ function formatSuccessText(outcome: SuccessOutcome, quiet: boolean): string {
 
 function formatWarningLine(warning: OutcomeWarning): string {
   const locus = warning.path ? ` (${warning.path})` : '';
-  return `${warning.code}${locus}: ${warning.message}`;
+  const rewrite =
+    warning.from !== undefined && warning.to !== undefined ? ` \`${warning.from}\` → \`${warning.to}\`` : '';
+  return `${warning.code}${locus}: ${warning.message}${rewrite}`;
 }
 
 function formatDetailValue(value: string | number | boolean | string[]): string {
