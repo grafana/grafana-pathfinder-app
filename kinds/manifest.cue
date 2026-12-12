@@ -36,7 +36,7 @@ manifest: {
 		"pathfinder-backend:completion-writer": {
 			title:       "Pathfinder Completion Writer"
 			description: "Record guide completions"
-			kinds: [{kind: "CompletionRecord", permissionSet: "editor"}]
+			kinds: [{kind: "CompletionRecord", verbs: ["get", "list", "watch", "create", "update", "patch"]}]
 		}
 		"pathfinder-backend:guide-editor": {
 			title:       "Pathfinder Guide Editor"
@@ -58,13 +58,11 @@ manifest: {
 			description: "Read assignments"
 			kinds: [{kind: "Assignment", permissionSet: "viewer"}]
 		}
-		// editor grants delete on Assignment, which is more than intended —
-		// an Assignment must never be deleted, only withdrawn. That
-		// invariant is awaiting more granular scoping in app-platform
+		// Withdraw assignments through an update so their history is retained.
 		"pathfinder-backend:assignment-writer": {
 			title:       "Pathfinder Assignment Writer"
 			description: "Create and update assignments"
-			kinds: [{kind: "Assignment", permissionSet: "editor"}]
+			kinds: [{kind: "Assignment", verbs: ["get", "list", "watch", "create", "update", "patch"]}]
 		}
 	}
 	roleBindings: {
