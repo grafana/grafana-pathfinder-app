@@ -43,6 +43,24 @@ describe('convertMarkdownToBlocks', () => {
     }
   });
 
+  it.each([
+    ['a comment first', '---\n# Hugo page settings\ntitle: Docker\n---\n'],
+    ['a blank line first', '---\n\ntitle: Docker\n---\n'],
+    ['quoted and spaced keys', '---\n"page title": Docker\nmenu title: Docker\n---\n'],
+    ['nested YAML and lists', '---\nmenu:\n  main:\n    weight: 2\naliases:\n- /old/\n---\n'],
+    ['TOML tables', '+++\n# settings\n[menu.main]\nweight = 2\n+++\n'],
+  ])('drops front matter that starts with %s', (_label, frontMatter) => {
+    const result = convertMarkdownToBlocks(`${frontMatter}# Heading\n\nText`);
+    expect(result.blocks).toEqual([{ type: 'markdown', content: '# Heading\n\nText' }]);
+    expect(result.issues.map((issue) => issue.kind)).toEqual(['frontmatter']);
+  });
+
+  it('keeps a heading between two thematic breaks', () => {
+    const result = convertMarkdownToBlocks('---\n# Title\n---\n\nText');
+    expect(result.issues).toEqual([]);
+    expect(result.blocks.map((block) => block.content).join('\n')).toContain('# Title');
+  });
+
   it('does not treat a leading thematic break as front matter', () => {
     expect(convertMarkdownToBlocks('---\n\nText').issues).toEqual([]);
   });

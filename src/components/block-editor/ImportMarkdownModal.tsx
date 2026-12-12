@@ -47,7 +47,11 @@ export function ImportMarkdownModal({ isOpen, onImport, onClose }: ImportMarkdow
   const [fileError, setFileError] = useState<string | null>(null);
   const [isReviewing, setIsReviewing] = useState(false);
 
-  const result = useMemo(() => convertMarkdownToBlocks(markdown), [markdown]);
+  const isTooLong = markdown.length > MAX_FILE_SIZE;
+  const result = useMemo(
+    () => (isTooLong ? { blocks: [], issues: [] } : convertMarkdownToBlocks(markdown)),
+    [markdown, isTooLong]
+  );
   const blockCount = result.blocks.length;
 
   const close = () => {
@@ -112,11 +116,13 @@ export function ImportMarkdownModal({ isOpen, onImport, onClose }: ImportMarkdow
               data-testid={testIds.blockEditor.importMarkdownInput}
             />
             <div className={styles.hint}>
-              {blockCount > 0
-                ? `${blockCount} markdown block${blockCount === 1 ? '' : 's'} will be added after your existing content.`
-                : result.issues.some((issue) => issue.kind === 'frontmatter')
-                  ? 'Only front matter was found, and front matter is not imported.'
-                  : 'Each heading starts a new markdown block. Blocks are added after your existing content.'}
+              {isTooLong
+                ? 'The text is longer than 1 MB. Import a smaller part at a time.'
+                : blockCount > 0
+                  ? `${blockCount} markdown block${blockCount === 1 ? '' : 's'} will be added after your existing content.`
+                  : result.issues.some((issue) => issue.kind === 'frontmatter')
+                    ? 'Only front matter was found, and front matter is not imported.'
+                    : 'Each heading starts a new markdown block. Blocks are added after your existing content.'}
             </div>
             {fileError && <Alert title={fileError} severity="error" />}
             <input

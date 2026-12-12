@@ -40,9 +40,23 @@ const ISSUE_MESSAGES: Record<MarkdownImportIssueKind, string> = {
 
 const ISSUE_ORDER = Object.keys(ISSUE_MESSAGES) as MarkdownImportIssueKind[];
 
-// `---` is also a thematic break, so the block only counts as front matter when
-// its first line is a YAML `key:` or TOML `key =` entry.
-const FRONTMATTER = /^(---|\+\+\+)[ \t]*\n[ \t]*[\w"'-][\w"' .-]*[ \t]*[:=][\s\S]*?\n\1[ \t]*(?:\n|$)/;
+const FRONTMATTER_FENCE = /^(---|\+\+\+)[ \t]*\n([\s\S]*?\n)?\1[ \t]*(?:\n|$)/;
+const FRONTMATTER_KEY = /^[ \t]*(?:"[^"\n]*"[ \t]*|'[^'\n]*'[ \t]*|[^\s#:="'][^:=\n]*)(?::(?:[ \t]|$)|=)/;
+const FRONTMATTER_OTHER = /^(?:[ \t]*(?:#.*)?|[ \t]+\S.*|-(?:[ \t].*)?|\[\[?[^\]\n]+\]\]?[ \t]*)$/;
+
+// `---` is also a thematic break, so a fenced block only counts as front matter
+// when every line is YAML or TOML shaped and at least one is a key.
+function frontMatterLength(source: string): number {
+  const fence = FRONTMATTER_FENCE.exec(source);
+  if (!fence) {
+    return 0;
+  }
+  const lines = (fence[2] ?? '').split('\n').slice(0, -1);
+  const isFrontMatter =
+    lines.some((line) => FRONTMATTER_KEY.test(line)) &&
+    lines.every((line) => FRONTMATTER_KEY.test(line) || FRONTMATTER_OTHER.test(line));
+  return isFrontMatter ? fence[0].length : 0;
+}
 const SHORTCODE = /\{\{[<%][\s\S]*?[%>]\}\}/;
 const FOOTNOTE = /\[\^[^\]\s]+\]/;
 
@@ -97,10 +111,10 @@ export function convertMarkdownToBlocks(markdown: string): MarkdownImportResult 
   const found = new Set<MarkdownImportIssueKind>();
   let source = markdown.replace(/\r\n?/g, '\n');
 
-  const frontmatter = FRONTMATTER.exec(source);
-  if (frontmatter) {
+  const frontMatter = frontMatterLength(source);
+  if (frontMatter > 0) {
     found.add('frontmatter');
-    source = source.slice(frontmatter[0].length);
+    source = source.slice(frontMatter);
   }
 
   const tokens = lexer.lexer(source) as unknown as LexToken[];

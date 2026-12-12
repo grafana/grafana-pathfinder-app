@@ -199,6 +199,19 @@ describe('BlockEditorHeader: Import markdown menu item', () => {
     fireEvent.click(screen.getByTestId(testIds.blockEditor.importMarkdownMenuItem));
     expect(onOpenImportMarkdown).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['edit', 'preview'] as const)('offers the item in %s view', (viewMode) => {
+    render(<BlockEditorHeader {...baseProps} viewMode={viewMode} />);
+    fireEvent.click(screen.getByTestId(testIds.blockEditor.moreActionsButton));
+    expect(screen.getByTestId(testIds.blockEditor.importMarkdownMenuItem)).toBeInTheDocument();
+  });
+
+  it('hides the item in JSON view, where leaving the view reloads the guide from the JSON draft', () => {
+    render(<BlockEditorHeader {...baseProps} viewMode="json" />);
+    fireEvent.click(screen.getByTestId(testIds.blockEditor.moreActionsButton));
+    expect(screen.getByText('Import')).toBeInTheDocument();
+    expect(screen.queryByTestId(testIds.blockEditor.importMarkdownMenuItem)).not.toBeInTheDocument();
+  });
 });
 
 describe('BlockEditorHeader: full screen (in the more-actions kebab)', () => {

@@ -32,6 +32,14 @@ describe('ImportMarkdownModal', () => {
     expect(screen.getByText('Only front matter was found, and front matter is not imported.')).toBeInTheDocument();
   });
 
+  it('refuses pasted text longer than the file size limit without converting it', () => {
+    renderModal();
+
+    typeMarkdown(`# Big\n\n${'x'.repeat(1024 * 1024)}`);
+    expect(importButton()).toBeDisabled();
+    expect(screen.getByText('The text is longer than 1 MB. Import a smaller part at a time.')).toBeInTheDocument();
+  });
+
   it('imports clean CommonMark straight away, one block per heading', () => {
     const { onImport, onClose } = renderModal();
 
