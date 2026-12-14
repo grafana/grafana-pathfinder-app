@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.4.0
+
+### Added
+
+- **Package schema version validation**: Package validation rejects guides whose content and manifest declare different schema versions, with an error naming both files and the required value. Packages with matching or omitted versions retain their existing behavior. (#2700)
+
+### Fixed
+
+- **Learn button experiment eligibility**: Previous treatment participants are excluded from both experiment groups, and enrollment waits for a successful eligibility lookup. Eligible returning learners see a neutral button; hint expiry preserves first-click attribution. This release does not activate the experiment. (#2699)
+- **Traditional Chinese translations**: Filled 132 empty UI strings for Traditional Chinese (Taiwan), replacing English fallbacks while preserving existing translations. (#2701)
+
+### Security
+
+- **Updated container base images**: Refreshed the Node image digests in the CLI and E2E runner builds through a security dependency update. (#2649)
+
+### Chore
+
+- **BigQuery workflow authentication**: Migrated the workflow to the updated Vault secret action and passed its credentials directly to the authentication step. (#2708)
+
 ## 3.3.0
 
 ### Added
