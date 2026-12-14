@@ -22,6 +22,7 @@ import {
   RepositoryEntrySchema,
   RepositoryJsonSchema,
 } from '../../types/package.schema';
+import { TRANSLATION_SIDECAR_DIR } from '../../types/translation-sidecar.schema';
 import { canonicalLocaleTag, contentFileName, parseContentFileUrl } from '../../lib/guide-content-file';
 import { compileLocale, type SidecarSet } from '../../lib/guide-translation/compile-locale';
 import { readJsonFile } from '../../validation/package-io';
@@ -89,6 +90,10 @@ function isExcluded(dir: string, excludePaths: string[]): boolean {
     const normalizedExcluded = path.normalize(excluded);
     return normalizedDir === normalizedExcluded || normalizedDir.startsWith(normalizedExcluded + path.sep);
   });
+}
+
+function resolveExcludes(root: string, options?: { exclude?: string[] }): string[] {
+  return options?.exclude?.map((p) => (path.isAbsolute(p) ? path.normalize(p) : path.join(root, p))) ?? [];
 }
 
 /**
@@ -304,8 +309,7 @@ export function indexRepository(root: string, options?: { exclude?: string[] }):
   const errorsByReference = new Map<string, string[]>();
   const repository: RepositoryJson = {};
 
-  const absoluteExcludes =
-    options?.exclude?.map((p) => (path.isAbsolute(p) ? path.normalize(p) : path.join(root, p))) ?? [];
+  const absoluteExcludes = resolveExcludes(root, options);
   const discovered = discoverPackages(root, absoluteExcludes);
 
   if (discovered.length === 0) {
@@ -379,9 +383,11 @@ export interface BuildRepositoryResult extends RepositoryIndex {
 
 async function compilePackage(
   pkg: IndexedPackage,
-  label: string
+  label: string,
+  excludePaths: string[]
 ): Promise<{ files: Map<string, string>; info: string[]; errors: string[]; locales: string[] } | undefined> {
-  const reads = readPackageSidecars(pkg.dir);
+  const sidecarDir = path.join(pkg.dir, TRANSLATION_SIDECAR_DIR);
+  const reads = isExcluded(sidecarDir, excludePaths) ? [] : readPackageSidecars(pkg.dir);
   if (reads.length === 0) {
     return undefined;
   }
@@ -442,6 +448,7 @@ async function compilePackage(
 export async function buildRepository(root: string, options?: { exclude?: string[] }): Promise<BuildRepositoryResult> {
   const index = indexRepository(root, options);
   const compiled: CompiledPackageOutput[] = [];
+  const excludePaths = resolveExcludes(root, options);
 
   for (const [id, pkg] of index.packages) {
     const entry = index.repository[id];
@@ -449,7 +456,7 @@ export async function buildRepository(root: string, options?: { exclude?: string
       continue;
     }
     const label = entry.path.replace(/\/$/, '');
-    const result = await compilePackage(pkg, label);
+    const result = await compilePackage(pkg, label, excludePaths);
     const written = result?.locales ?? [];
     if (result) {
       index.errors.push(...result.errors);
@@ -485,14 +492,25 @@ function isCompiledLocaleFile(filePath: string, locale: string): boolean {
   }
 }
 
-/**
- * Write each package's compiled locale files and remove compiled files for
- * locales that are no longer available. Only a file named exactly as the build
- * names it (`content.<canonical tag>.json`) is removed. A package without
- * sidecars loses such a file only when it carries the compile annotation.
- */
+/** Write each package's compiled locale files. */
 function writeCompiledLocales(compiled: readonly CompiledPackageOutput[]): number {
   let written = 0;
+  for (const output of compiled) {
+    for (const [fileName, text] of output.files) {
+      writeReplacingLink(path.join(output.packageDir, fileName), text);
+      written++;
+    }
+  }
+  return written;
+}
+
+/**
+ * Remove compiled files for locales that are no longer available. Only a file
+ * named exactly as the build names it (`content.<canonical tag>.json`) is
+ * removed. A package without sidecars loses such a file only when it carries
+ * the compile annotation.
+ */
+function removeStaleCompiledLocales(compiled: readonly CompiledPackageOutput[]): void {
   for (const output of compiled) {
     for (const entry of fs.readdirSync(output.packageDir, { withFileTypes: true })) {
       const locale = generatedLocaleOf(entry.name);
@@ -505,12 +523,7 @@ function writeCompiledLocales(compiled: readonly CompiledPackageOutput[]): numbe
         fs.rmSync(path.join(output.packageDir, entry.name));
       }
     }
-    for (const [fileName, text] of output.files) {
-      writeReplacingLink(path.join(output.packageDir, fileName), text);
-      written++;
-    }
   }
-  return written;
 }
 
 function writeReplacingLink(filePath: string, text: string): void {
@@ -580,6 +593,7 @@ export async function runBuildRepository(args: BuildRepositoryInput): Promise<Co
   } else {
     process.stdout.write(json);
   }
+  removeStaleCompiledLocales(compiled);
   return { status: 'ok', summary: `Built repository.json (${Object.keys(repository).length} packages)` };
 }
 

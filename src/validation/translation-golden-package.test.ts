@@ -139,6 +139,39 @@ describe('golden translation fixture package: compile on build', () => {
     expect(fs.existsSync(path.join(dir, 'content.ja.json'))).toBe(false);
   });
 
+  it('ignores an excluded i18n directory, even one holding a malformed sidecar', async () => {
+    const out = path.join(work, 'repository.json');
+    const dir = path.join(work, 'translation-golden');
+    fs.writeFileSync(path.join(dir, 'i18n', 'es.json'), '{ not json');
+
+    const failed = await runBuildRepository({ root: work, output: out, exclude: [] });
+    expect(failed.status).toBe('error');
+
+    const outcome = await runBuildRepository({
+      root: work,
+      output: out,
+      exclude: ['translation-golden/i18n'],
+    });
+    expect(outcome.status).toBe('ok');
+    expect(JSON.parse(fs.readFileSync(out, 'utf-8'))['translation-golden']).not.toHaveProperty('translations');
+  });
+
+  it('keeps the previously advertised locale files when the index cannot be written', async () => {
+    const out = path.join(work, 'repository.json');
+    const dir = path.join(work, 'translation-golden');
+    await runBuildRepository({ root: work, output: out, exclude: [] });
+    fs.rmSync(path.join(dir, 'i18n', 'ja-JP.json'));
+
+    const unwritable = path.join(work, 'missing-dir', 'repository.json');
+    await expect(runBuildRepository({ root: work, output: unwritable, exclude: [] })).rejects.toThrow();
+
+    expect(fs.existsSync(path.join(dir, 'content.ja-JP.json'))).toBe(true);
+    expect(JSON.parse(fs.readFileSync(out, 'utf-8'))['translation-golden'].translations).toEqual(['ja', 'ja-JP']);
+
+    await runBuildRepository({ root: work, output: out, exclude: [] });
+    expect(fs.existsSync(path.join(dir, 'content.ja-JP.json'))).toBe(false);
+  });
+
   it('replaces committed content.<locale>.json symlinks instead of writing through them', async () => {
     const out = path.join(work, 'repository.json');
     const dir = path.join(work, 'translation-golden');
