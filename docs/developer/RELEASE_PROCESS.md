@@ -4,10 +4,10 @@ Cloud plugin promotion and rollback are governed by the [deployment_tools releas
 
 ## Release workflows
 
-| Workflow                                                  | Trigger and responsibility                                                                        |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| [Plugins - CD](../../.github/workflows/publish.yml)       | Manual dispatch; build/catalog publication and provisioned Cloud deployment via shared CD v12.1.1 |
-| [CLI publishing](../../.github/workflows/cli-publish.yml) | Relevant PRs build/test; relevant main pushes publish the CLI container as described below        |
+| Workflow                                                  | Trigger and responsibility                                                                 |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| [Plugins - CD](../../.github/workflows/publish.yml)       | Manual dispatch; build/catalog publication and provisioned Cloud deployment via shared CD  |
+| [CLI publishing](../../.github/workflows/cli-publish.yml) | Relevant PRs build/test; relevant main pushes publish the CLI container as described below |
 
 ## One version, one commit, one build
 
@@ -19,30 +19,31 @@ The workflow now makes that impossible to do by accident:
 - **Only a version tag reaches production.** Dispatching `main` or a branch with **environment=prod** fails before anything is built.
 - **A tag is built once.** The `release-guard` job fails if the tag doesn't match `package.json`, if the tag is dispatched to anything other than prod, or if an earlier run already built it. The rules live in `scripts/release-guard.mjs`.
 
-Because the tag pins the commit, `main` can keep moving during a release. Nothing merged after the tag is part of it.
+The tag pins the exact release-branch commit tested in dev. Changes on `main` are excluded unless they were already in that commit, even if they merged before the tag was created. Merging the release PR later does not change the release.
 
 `package.json` owns the plugin semantic version; keep lockfile version entries and changelog aligned using the repository's release-prep workflow. `src/plugin.json` contains `%VERSION%`, replaced during the build. To fix a release, release a new version. Never rebuild, re-tag or re-dispatch a published one.
 
 ## Release process steps
 
-1. **Prepare.** Open the version and changelog PR with `/release-prep` and run source CI. Review compatibility with the SDK backend routes, persisted settings, APIs and external content.
-2. **Try the build in dev (optional).** Dispatch **Plugins - CD** with the PR branch in **Use workflow from** and **environment=dev**. This publishes `<version>+<commit>` to dev only. The dev backend moves to the same build with the frontend. Validate the affected journey there.
-3. **Merge and tag.** Merge the PR, then tag its merge commit and push the tag:
+1. **Prepare.** Create a release branch from the intended base, open the version and changelog PR with `/release-prep`, and run source CI. Get the candidate reviewed before tagging. Review compatibility with the SDK backend routes, persisted settings, APIs and external content. The PR stays open during release testing and publication.
+2. **Test the candidate in dev.** Dispatch **Plugins - CD** with the release branch in **Use workflow from**, **environment=dev**, and **docs-only** unchecked. Record the run URL, its full resolved source commit SHA, and the resulting `<version>+<commit>` version. Wait for the frontend and backend rollout, verify the served versions with local overrides disabled, and test the affected journey. Record the acceptance results against that SHA.
+3. **Tag the tested commit.** Copy the full source SHA from the accepted dev run. Confirm that commit contains the intended version and changelog, its required checks and review passed, and the proposed tag does not exist locally or remotely. Then tag that exact SHA:
 
    ```bash
    git fetch origin
-   git tag -a v<version> <merge commit> -m "Release v<version>"
+   git tag -a v<version> <tested-release-commit-sha> -m "Release v<version>"
    git push origin v<version>
    ```
 
-   Tag the merge commit itself, not whatever `main` points at by then.
+   Do not substitute the branch's current tip, a merge commit, or current `main`. If the candidate changes after testing (including a rebase or merging `main` into it), either release the original accepted SHA or test the new SHA in dev before tagging it. Never move an existing release tag.
 
-4. **Release once.** Dispatch **Plugins - CD** with the **tag** selected in **Use workflow from**, **environment=prod**, and **docs-only** unchecked. This is the only build of the version. It publishes to the dev, ops and production catalogs and starts one Argo rollout.
+4. **Release once.** Dispatch **Plugins - CD** with the **tag** selected in **Use workflow from**, **environment=prod**, and **docs-only** unchecked. This builds the bare version from the tested source commit, publishes to the dev, ops and production catalogs, and starts one Argo rollout. It is a new release build from the same source, not promotion of the previously built dev artifact; verify it at each wave.
 5. **Follow the rollout** in the order below, then verify artifact provenance and publish the draft GitHub release that shared CD creates for the tag.
+6. **Merge the release PR separately.** After release acceptance, merge the reviewed version and changelog PR into `main` so future development carries the release metadata. This merge may include newer work on `main`; it does not change the tag or the published artifacts. Never retag the release to the PR's merge commit. Resolve any metadata conflicts without overwriting a newer version or dropping changelog entries.
 
 If a job fails, re-run the failed jobs in the same run. If the run succeeded but a rollout stalled, recover the Argo run with the release or platform owner. A second dispatch of the tag is rejected.
 
-A hotfix follows the same steps from a branch cut at the released tag: bump the patch version there, tag that commit, and dispatch the new tag. It doesn't have to go through `main` first.
+A hotfix follows the same steps from a branch cut at the released tag: bump the patch version, test the candidate in dev, tag the accepted SHA, and dispatch the new tag. Merge the fix back to `main` separately afterward.
 
 ### Tag and GitHub release responsibilities
 

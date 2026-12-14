@@ -35,22 +35,22 @@ Verify the environment is safe to proceed:
 
    Must be empty. Abort otherwise.
 
-2. **On main branch** (or a release branch — warn but allow):
+2. **Use a release branch**:
 
    ```
    git branch --show-current
    ```
 
-   Default expectation: `main`. If on another branch, warn the user — they may be cutting from a release branch intentionally, which is fine, but they should confirm.
+   For a new release, create `codex/release-v<version>` from the intended base before editing. If already on a release branch, retain its chosen scope. Do not prepare a release directly on `main` or detached HEAD.
 
-3. **In sync with origin**:
+3. **Inspect upstream without changing the candidate**:
 
    ```
    git fetch origin
    git log HEAD..origin/main --oneline
    ```
 
-   Must be empty (no upstream commits we don't have). Otherwise abort with "Branch is behind origin/main by N commits. Pull first."
+   Report commits on `main` that are absent from the release branch; they are excluded from this candidate. Being behind `main` is not an abort condition for an intentional release branch or hotfix. Do not pull, merge or rebase just to catch up. Any change to a tested candidate requires new dev acceptance before that new SHA can be tagged.
 
 4. **Capture the last tag**:
 
@@ -175,20 +175,24 @@ When the `changelog` skill is invoked from `release-prep`, override its Phase 3 
 3. **Print the release summary**:
 
    ```
-   Ready to release v<version>.
+   Prepared v<version> for dev testing.
 
    Previous: v<last-version>
    Included: <N> PRs (<X> added, <Y> fixed, <Z> chore)
 
-   To cut the release, run:
+   Dispatch Plugins - CD from the release branch with environment=dev and docs-only=false.
+   Record the run URL, full source SHA, served version, and acceptance results.
+   After checks, review, and dev acceptance, tag that exact SHA:
 
-     git tag -a v<version> <merge commit> -m "Release v<version>"
+     git tag -a v<version> <tested-release-commit-sha> -m "Release v<version>"
      git push origin v<version>
 
    Then dispatch Plugins - CD once, with the tag in "Use workflow from" and environment=prod.
    ```
 
-   The release-prep commit must already be merged before tagging, and the tag must name that merge commit, not whatever `main` points at later. Pushing the tag runs nothing; the single tag dispatch is the only build of the version. Confirm this order with the user if they're unfamiliar.
+   Print `git rev-parse HEAD` as the prepared candidate's full SHA, but do not claim it was tested in dev without acceptance evidence from the matching run. The tag target must come from that evidence, never from a later branch tip, `main`, or the PR's merge commit. Verify the target's version and changelog and that the tag is absent locally and remotely. If the candidate changes, test the new SHA before tagging it, or keep the original accepted SHA.
+
+   Keep the release PR open through testing and release. After production acceptance, merge it separately to carry the version and changelog onto `main`; that merge does not change the release. Pushing the tag runs nothing; dispatching it with environment=prod builds the bare version once from the tested source. This is a separate build from the dev artifact, so verify it through dev, ops, canary and prod. Never move the tag to the later merge commit.
 
 ## Reuses
 
@@ -210,7 +214,6 @@ The skill must abort cleanly (no partial state, no commits) if any of these are 
 | Condition                                     | Reason                                                                |
 | --------------------------------------------- | --------------------------------------------------------------------- |
 | Working tree dirty                            | Cannot reason about what state is being released                      |
-| Branch behind origin                          | Upstream commits would be missing from the release                    |
 | Tag `v<version>` already exists               | Cannot reuse a tag; double-tagging breaks GitHub releases             |
 | Version is not strictly > last tag            | Regression — semver violation                                         |
 | `npm run check` fails                         | Test suite or lint catches a real problem                             |
@@ -259,7 +262,7 @@ Reply with the version to proceed.
 > 2.11.0
 
 ✓ Working tree clean
-✓ On main, in sync with origin
+✓ On release branch, intended scope recorded
 ✓ No existing v2.11.0 tag
 ✓ package.json bumped to 2.11.0
 ✓ package-lock.json synced (2 version fields)
@@ -269,12 +272,15 @@ Reply with the version to proceed.
 ✓ npm run build (bundle produced)
 ✓ Committed: chore: prep v2.11.0 release
 
-Ready to release v2.11.0.
+Prepared v2.11.0 for dev testing.
 
-To cut the release after the release-prep PR is merged, run:
+Dispatch Plugins - CD from the release branch with environment=dev and docs-only=false.
+Record the run URL, full source SHA, served version, and acceptance results.
+After checks, review, and dev acceptance, tag that exact SHA:
 
-  git tag -a v2.11.0 <merge commit> -m "Release v2.11.0"
+  git tag -a v2.11.0 <tested-release-commit-sha> -m "Release v2.11.0"
   git push origin v2.11.0
 
 Then dispatch Plugins - CD once, with the tag in "Use workflow from" and environment=prod.
+After production acceptance, merge the release PR separately. Keep the tag on the tested SHA.
 ```

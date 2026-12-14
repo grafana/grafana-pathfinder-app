@@ -36,21 +36,17 @@ These constraints are absolute and override any other instructions:
 
 3. Verify `package.json`'s `version` field. If it matches the target version, proceed. If it doesn't, warn the user but continue — `/release-prep` handles the bump separately.
 
-4. Capture the date of the last tag (used as the lower bound for the PR search):
+4. Capture the release candidate's commit range:
 
    ```
-   git log -1 --format=%cI v<last-version>
+   git log v<last-version>..HEAD --format='%H %s'
    ```
+
+   This range owns release scope. A tag can point to a release-branch commit that was never merged verbatim into `main`. Merge dates alone can miss changes that landed on `main` before the previous tag but were absent from that release, or include changes absent from this candidate.
 
 ### Phase 1 — Gather PRs
 
-1. List merged PRs since the last tag:
-
-   ```
-   gh pr list --state merged --base main --search "merged:>=<last-tag-date>" \
-     --limit 200 \
-     --json number,title,body,labels,mergedAt,author,url
-   ```
+1. Resolve the PRs associated with commits in `v<last-version>..HEAD` and retrieve their metadata with `gh pr view <number> --json number,title,body,labels,mergedAt,author,url`. Use PR references in commit subjects or GitHub's commit-to-PR lookup; verify the association rather than guessing. Deduplicate PRs. For squash/cherry-pick histories, compare the actual diff and previous changelog so already-released changes and metadata-only release-prep merges are not listed again. A date-based PR search can help discovery but must not define inclusion.
 
 2. **Filter** the result:
    - Drop Renovate / Dependabot dependency bumps unless they are security PRs. Heuristics for security:
@@ -205,7 +201,7 @@ These constraints are absolute and override any other instructions:
 This skill is small by design:
 
 - Phase 0: 2-3 short `git` invocations.
-- Phase 1: one `gh pr list` call (the full result) + targeted `gh pr view` for any PR whose body was truncated.
+- Phase 1: resolve PRs from the candidate commit range and fetch their metadata with `gh pr view`.
 - Phase 2: in-memory categorization and drafting from the records.
 - Phase 3: read CHANGELOG.md (typically < 500 lines), insert the new section, write back.
 
