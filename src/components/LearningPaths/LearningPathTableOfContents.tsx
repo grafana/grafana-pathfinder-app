@@ -472,17 +472,11 @@ export function LearningPathTableOfContents({
             />
           )}
 
-          {ctaTarget &&
-            (fullPage ? (
-              <Button icon="play" {...ctaProps}>
-                {ctaLabel}
-              </Button>
-            ) : (
-              <button type="button" className={styles.ctaButton} {...ctaProps}>
-                <Icon name="play" size="sm" />
-                {ctaLabel}
-              </button>
-            ))}
+          {ctaTarget && (
+            <Button icon="play" size={fullPage ? 'md' : 'sm'} {...ctaProps}>
+              {ctaLabel}
+            </Button>
+          )}
         </div>
       </div>
       <GuideList guides={guides} enableRowLinks fullPage={fullPage} />

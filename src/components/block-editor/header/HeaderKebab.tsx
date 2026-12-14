@@ -16,7 +16,7 @@ export interface HeaderKebabProps {
   hasUnsyncedChanges: boolean;
   /** Whether a backend operation is in progress. */
   isPosting: boolean;
-  /** Current view mode — the selection-mode item only shows in edit mode. */
+  /** Current view mode: selection is edit-only, and Import markdown is hidden in JSON view. */
   viewMode: ViewMode;
   /** Whether the guide has any blocks — gates the selection-mode item. */
   hasBlocks: boolean;
@@ -27,6 +27,7 @@ export interface HeaderKebabProps {
   onOpenGuideLibrary: () => void;
   onOpenGuideDetails: () => void;
   onOpenImport: () => void;
+  onOpenImportMarkdown: () => void;
   onCopy: () => void;
   onDownload: () => void;
   onOpenGitHubPR: () => void;
@@ -54,6 +55,7 @@ export function HeaderKebab({
   onOpenGuideLibrary,
   onOpenGuideDetails,
   onOpenImport,
+  onOpenImportMarkdown,
   onCopy,
   onDownload,
   onOpenGitHubPR,
@@ -99,6 +101,8 @@ export function HeaderKebab({
   // availability, to avoid an orphan double-divider.
   const contextItem = moreMenuContextItem();
   const showSelectionItem = viewMode === 'edit' && hasBlocks;
+  // Leaving JSON view reloads the guide from the JSON draft, which would drop appended blocks.
+  const showImportMarkdownItem = viewMode !== 'json';
   const moreMenu = (
     <Menu>
       <Menu.Item label="New guide" icon="file-blank" onClick={onNewGuide} testId={testIds.blockEditor.newGuideButton} />
@@ -149,6 +153,14 @@ export function HeaderKebab({
       )}
       <Menu.Divider />
       <Menu.Item label="Import" icon="upload" onClick={onOpenImport} />
+      {showImportMarkdownItem && (
+        <Menu.Item
+          label="Import markdown"
+          icon="file-alt"
+          onClick={onOpenImportMarkdown}
+          testId={testIds.blockEditor.importMarkdownMenuItem}
+        />
+      )}
       <Menu.Divider />
       <Menu.Item label="Copy JSON" icon="copy" onClick={onCopy} testId={testIds.blockEditor.copyJsonButton} />
       <Menu.Item label="Download JSON" icon="download-alt" onClick={onDownload} />

@@ -1,11 +1,12 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { GuideReaderOverlay } from './GuideReaderOverlay';
-import { fetchUnifiedContent, recordGuideCompletionForSurface } from '../../docs-retrieval';
+import { fetchUnifiedContent } from '../../docs-retrieval';
 import { resetContentKeyForTests } from '../../global-state/content-key';
 import { prepareGuideLaunch } from '../docs-panel/utils/prepare-guide-launch';
 import { openGuideInSidebar } from '../docs-panel/utils/open-prepared-guide';
 import { testIds } from '../../constants/testIds';
+import { guideCompletionMarkStorage } from '../../lib/user-storage';
 
 jest.mock('@grafana/i18n', () => ({
   t: (_key: string, fallback: string, values?: Record<string, unknown>) =>
@@ -65,11 +66,9 @@ beforeEach(() => {
 });
 
 it('keeps completion in the controller reader without offering launches behind its opaque overlay', async () => {
+  await guideCompletionMarkStorage.set('bundled:current', true);
   render(<GuideReaderOverlay doc="bundled:current" mode="controller" />);
-  const complete = await screen.findByTestId(testIds.markComplete.button);
-  await waitFor(() => expect(complete).toBeEnabled());
-  fireEvent.click(complete);
-  await waitFor(() => expect(recordGuideCompletionForSurface).toHaveBeenCalledTimes(1));
+  await screen.findByText('Completed');
   await act(async () => {});
 
   expect(screen.getByTestId(testIds.guideReader.overlay)).toBeInTheDocument();

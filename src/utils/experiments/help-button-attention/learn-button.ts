@@ -1,19 +1,17 @@
-import { css, keyframes } from '@emotion/css';
+import { css } from '@emotion/css';
 import { colorManipulator, type GrafanaTheme2 } from '@grafana/data';
 
 import type { LearnButton } from './controller';
 
+const SPACE_MS = 400;
+const REVEAL_MS = 800;
+const RING_MS = 200;
+export const HINT_FADE_MS = REVEAL_MS - RING_MS;
+export const ATTENTION_FADE_OUT_MS = 300;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 // Grafana's `lightbulb-alt` icon.
 export const LIGHTBULB_PATH =
   'M17.09,2.82a8,8,0,0,0-6.68-1.66A8,8,0,0,0,4.14,7.48a8.07,8.07,0,0,0,1.72,6.65A4.54,4.54,0,0,1,7,17v3a3,3,0,0,0,3,3h4a3,3,0,0,0,3-3V17.19A5.17,5.17,0,0,1,18.22,14a8,8,0,0,0-1.13-11.2ZM15,20a1,1,0,0,1-1,1H10a1,1,0,0,1-1-1V19h6Zm1.67-7.24A7.13,7.13,0,0,0,15,17H13V14a1,1,0,0,0-2,0v3H9a6.5,6.5,0,0,0-1.6-4.16,6,6,0,0,1,3.39-9.72A6,6,0,0,1,18,9,5.89,5.89,0,0,1,16.67,12.76Z';
-const STAR_PATH = 'M12 1l2.2 8.8L23 12l-8.8 2.2L12 23l-2.2-8.8L1 12l8.8-2.2z';
-const SPARKLES = [
-  { size: 14, top: -7, right: -7, delay: 0 },
-  { size: 10, bottom: -6, left: 10, delay: 0.7 },
-  { size: 8, top: -5, left: 34, delay: 1.4 },
-] as const;
-
 function svg(attributes: Record<string, string>, paths: string[]): SVGSVGElement {
   const element = document.createElementNS(SVG_NS, 'svg');
   for (const [name, value] of Object.entries({ viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' })) {
@@ -30,12 +28,19 @@ function svg(attributes: Record<string, string>, paths: string[]): SVGSVGElement
   return element;
 }
 
+export function getLearnAccentColors(theme: GrafanaTheme2) {
+  const background = theme.colors.accent?.subtleBackground ?? '#2d1301';
+  const orange = theme.components?.badge?.orange;
+  return {
+    color: orange?.text ?? '#e7935a',
+    border: orange?.border ?? '#803205',
+    background,
+    hover: colorManipulator.emphasize(background, 0.08),
+  };
+}
+
 function getStyles(theme: GrafanaTheme2) {
-  const accent = theme.colors.warning.text;
-  const twinkle = keyframes({
-    '0%, 100%': { opacity: 0, transform: 'scale(0.4)' },
-    '50%': { opacity: 1, transform: 'scale(1)' },
-  });
+  const accent = getLearnAccentColors(theme);
   return css({
     position: 'relative',
     display: 'inline-flex',
@@ -52,14 +57,33 @@ function getStyles(theme: GrafanaTheme2) {
     fontWeight: theme.typography.fontWeightMedium,
     whiteSpace: 'nowrap',
     cursor: 'pointer',
+    '@media (prefers-reduced-motion: no-preference)': {
+      transition: `background-color ${ATTENTION_FADE_OUT_MS}ms, color ${ATTENTION_FADE_OUT_MS}ms`,
+      '& > svg': { transition: `color ${ATTENTION_FADE_OUT_MS}ms` },
+    },
+    // The attention border is a ring, so the entrance can draw it around the button.
+    '&::after': {
+      content: '""',
+      position: 'absolute',
+      inset: -1,
+      padding: 1,
+      borderRadius: 'inherit',
+      pointerEvents: 'none',
+      opacity: 0,
+      background: `conic-gradient(${accent.border} var(--learn-ring-angle, 360deg), transparent 0)`,
+      WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
+      WebkitMaskComposite: 'xor',
+      maskComposite: 'exclude',
+      '@media (prefers-reduced-motion: no-preference)': { transition: `opacity ${ATTENTION_FADE_OUT_MS}ms` },
+    },
     '&:hover': { color: theme.colors.text.primary, background: theme.colors.action.hover },
     '&[data-attention="true"]': {
-      padding: theme.spacing(0, 1.5),
-      borderColor: accent,
-      background: `linear-gradient(180deg, ${colorManipulator.alpha(accent, 0.28)}, ${colorManipulator.alpha(accent, 0.12)})`,
+      background: accent.background,
+      backgroundImage: `linear-gradient(100deg, transparent calc(var(--learn-sheen, 150%) - 35%), color-mix(in srgb, ${accent.color} 20%, transparent) var(--learn-sheen, 150%), transparent calc(var(--learn-sheen, 150%) + 35%))`,
+      '&::after': { opacity: 1 },
       color: theme.colors.text.primary,
-      '& > svg:first-of-type': { color: accent },
-      '&:hover': { background: colorManipulator.alpha(accent, 0.32) },
+      '& > svg': { color: accent.color },
+      '&:hover': { background: accent.hover },
     },
     // Mirrors Grafana's active ToolbarButton, so Learn reads as toggled alongside Help.
     '&[aria-expanded="true"]': {
@@ -78,16 +102,6 @@ function getStyles(theme: GrafanaTheme2) {
       },
     },
     '&:focus-visible': { outline: `2px solid ${theme.colors.primary.main}`, outlineOffset: 1 },
-    '& [data-sparkle]': {
-      display: 'none',
-      position: 'absolute',
-      pointerEvents: 'none',
-      fill: theme.isDark ? colorManipulator.lighten(accent, 0.6) : accent,
-      animation: `${twinkle} 2.2s ease-in-out infinite`,
-    },
-    '&[data-attention="true"] [data-sparkle]': { display: 'block' },
-    '@media (prefers-reduced-motion: reduce)': { '& [data-sparkle]': { animation: 'none', opacity: 0.8 } },
-    '@media (forced-colors: active)': { '&[data-attention="true"] [data-sparkle]': { display: 'none' } },
   });
 }
 
@@ -95,7 +109,8 @@ export function showLearnButton(
   help: HTMLButtonElement,
   theme: GrafanaTheme2,
   label: string,
-  onClick: () => void
+  onClick: () => void,
+  animate = true
 ): LearnButton {
   const button = document.createElement('button');
   button.type = 'button';
@@ -105,19 +120,56 @@ export function showLearnButton(
   const text = document.createElement('span');
   text.textContent = label;
   button.append(icon, text);
-  for (const { size, delay, ...offsets } of SPARKLES) {
-    const sparkle = svg({ width: String(size), height: String(size) }, [STAR_PATH]);
-    sparkle.dataset.sparkle = '';
-    sparkle.style.animationDelay = `${delay}s`;
-    for (const [side, value] of Object.entries(offsets)) {
-      sparkle.style.setProperty(side, `${value}px`);
-    }
-    button.append(sparkle);
-  }
   button.addEventListener('click', onClick);
   help.before(button);
+  let entrance: Animation[] = [];
+  let ready: Promise<void> | undefined;
+  if (animate && button.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    for (const [name, syntax, initialValue] of [
+      ['--learn-ring-angle', '<angle>', '360deg'],
+      ['--learn-sheen', '<percentage>', '150%'],
+    ] as const) {
+      try {
+        CSS.registerProperty({ name, syntax, inherits: false, initialValue });
+      } catch {
+        // Already registered, or unsupported.
+      }
+    }
+    const width = button.getBoundingClientRect().width;
+    const gap = parseFloat(getComputedStyle(help.parentElement!).columnGap) || 0;
+    // A lone offset-zero keyframe ends at the styled value, keeping theme colors in CSS.
+    const reveal = (delay: number, duration: number, easing: string) =>
+      ({ delay: SPACE_MS + delay, duration, easing, fill: 'backwards' }) as const;
+    const ring = button.animate([{ '--learn-ring-angle': '0deg', offset: 0 }], {
+      pseudoElement: '::after',
+      ...reveal(0, RING_MS, 'ease-in-out'),
+    });
+    entrance = [
+      button.animate([{ marginInlineStart: `${-width - gap}px` }, { marginInlineStart: '0px' }], {
+        duration: SPACE_MS,
+        easing: 'cubic-bezier(0.2, 0, 0, 1)',
+        fill: 'backwards',
+      }),
+      button.animate(
+        [{ transform: 'translateX(6px)' }, { transform: 'translateX(0)' }],
+        reveal(0, REVEAL_MS, 'cubic-bezier(0.2, 0, 0, 1)')
+      ),
+      ...[icon, text].map((el) => el.animate([{ opacity: 0 }, { opacity: 1 }], reveal(0, REVEAL_MS / 2, 'ease-out'))),
+      ring,
+      button.animate([{ '--learn-sheen': '-35%', offset: 0 }], reveal(0, REVEAL_MS, 'ease-in-out')),
+      button.animate(
+        [{ backgroundColor: 'transparent', offset: 0 }],
+        reveal(REVEAL_MS * 0.4, REVEAL_MS * 0.6, 'ease-in-out')
+      ),
+    ];
+    ready = ring.finished.then(
+      () => {},
+      () => {}
+    );
+  }
   return {
     element: button,
+    ready,
     setAttention: (attention) => {
       const value = String(attention);
       if (button.dataset.attention !== value) {
@@ -131,6 +183,7 @@ export function showLearnButton(
       }
     },
     remove: () => {
+      entrance.forEach((animation) => animation.cancel());
       button.removeEventListener('click', onClick);
       button.remove();
     },

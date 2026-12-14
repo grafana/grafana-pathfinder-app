@@ -26,6 +26,7 @@ export type BlockAction =
 export type GuideAction =
   | 'new_guide'
   | 'import'
+  | 'import_markdown'
   | 'load_template'
   | 'copy_json'
   | 'download_json'

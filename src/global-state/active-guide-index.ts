@@ -16,8 +16,6 @@ export interface ActiveGuideIndex {
   denominatorSource: ActiveGuideIndexDenominatorSource;
   choiceModel?: ChoiceProgressModel;
   responses?: Readonly<Record<string, unknown>>;
-  /** Preview-only completion evidence. Eviction resets it without a storage write. */
-  previewChoiceCompletionKeys?: string[];
 }
 
 const conditionalBranches = new Map<string, Map<string, ActiveConditionalBranch>>();

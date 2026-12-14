@@ -1,11 +1,11 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 
 import { FloatingPanelContent } from './FloatingPanelContent';
 import { MarkCompleteFooter } from '../mark-complete/MarkCompleteFooter';
 import { setActiveTabUrl, resetContentKeyForTests } from '../../global-state/content-key';
 import { publishGuideIndex } from '../../global-state/active-guide-index';
-import { peekGuidePercentage, resetCompletionStoreForTests } from '../../global-state/completion-store';
+import { resetCompletionStoreForTests } from '../../global-state/completion-store';
 import { computeGuideBlockIndex } from '../../lib/guide-stats';
 import { interactiveStepStorage } from '../../lib/user-storage';
 import type { RawContent } from '../../types/content.types';
@@ -46,7 +46,7 @@ jest.mock('../content-renderer/content-renderer', () => ({
     }, [content.url]);
     return (
       <div data-testid="guide-content" data-show-generated-title={showGeneratedTitle}>
-        <MarkCompleteFooter context="guide" contentUrl={content.url} />
+        <MarkCompleteFooter contentUrl={content.url} />
       </div>
     );
   },
@@ -178,23 +178,6 @@ it('uses the floating path toolbar for the lesson title and progress', async () 
   expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   expect(screen.getByTestId('guide-content')).toHaveAttribute('data-show-generated-title', 'false');
 });
-
-it.each(['floating', 'fullscreen'] as const)(
-  'updates %s progress after marking a partly completed guide',
-  async (mode) => {
-    setActiveTabUrl(guideUrl);
-    publish(guideUrl);
-    await interactiveStepStorage.setCompleted(guideUrl, 'standalone', new Set(['first']));
-    expect(peekGuidePercentage(guideUrl)).toBe(50);
-    render(surface(guideUrl, mode));
-    await waitFor(() => expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50'));
-    const button = await screen.findByTestId('mark-complete-button');
-    await waitFor(() => expect(button).toBeEnabled());
-    fireEvent.click(button);
-    expect(await screen.findByText('Completed')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100'));
-  }
-);
 
 it.each(['floating', 'fullscreen'] as const)(
   'gates %s navigation using the post-layout key, including cached indexes',

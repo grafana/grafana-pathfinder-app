@@ -173,9 +173,7 @@
     "stepFallbackTitle": ""
   },
   "markComplete": {
-    "completed": "Tamamlandı",
-    "guideButton": "Tamamlandı olarak işaretle",
-    "milestoneButton": "Tamamlandı olarak işaretle ve devam et"
+    "completed": "Tamamlandı"
   },
   "myLearning": {
     "assignedBadge": "",

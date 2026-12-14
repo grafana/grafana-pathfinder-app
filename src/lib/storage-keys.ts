@@ -12,6 +12,7 @@ export const StorageKeys = {
   SETTINGS_ABSENT_PREFIX: 'grafana-pathfinder-settings-absent-v1:',
   SETTINGS_GENERATION_PREFIX: 'grafana-pathfinder-settings-generation-v1:',
   HELP_BUTTON_ATTENTION_DISMISSED_PREFIX: 'pathfinder-help-button-nudge-v1:dismissed:',
+  HELP_BUTTON_COHORT_STATE_PREFIX: 'pathfinder-cohort-help-button-nudge-v1:state:',
   JOURNEY_COMPLETION: 'grafana-pathfinder-app-journey-completion',
   // Grafana Learn journeys whose durable journey record was written; a progress percentage cannot stand in for it.
   LEARN_JOURNEY_RECORDED: 'grafana-pathfinder-app-learn-journey-recorded',

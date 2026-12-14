@@ -70,6 +70,15 @@ const pathfinderFeatureFlags = {
     values: ['excluded', 'control', 'treatment'].map((variant) => ({ variant })),
     defaultValue: { variant: 'excluded' },
   },
+  'pathfinder.cohort-help-button-nudge-experiment': {
+    valueType: 'object',
+    values: [
+      { variant: 'excluded' },
+      { variant: 'control', cohorts: ['pathfinder-learn-button-treatment'] },
+      { variant: 'treatment', cohorts: ['pathfinder-learn-button-treatment'] },
+    ],
+    defaultValue: { variant: 'excluded' },
+  },
   /**
    * Global kill-switch for the Pathfinder plugin in Grafana Cloud.
    * When true: Pathfinder loads normally (sidebar available)
@@ -257,7 +266,7 @@ const pathfinderFeatureFlags = {
   },
   /**
    * Fleet kill switch for passive guide completion. Off, guides complete steps
-   * only through their own objective checks, Show me, Do it, and Mark complete.
+   * only through their own objective checks, Show me, and Do it.
    */
   'pathfinder.passive-completion': {
     valueType: 'boolean',
