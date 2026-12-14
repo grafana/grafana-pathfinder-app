@@ -1033,6 +1033,7 @@ function BlockEditorInner({
         onOpenGuideLibrary={handleOpenGuideLibrary}
         onOpenGuideDetails={handleOpenGuideDetails}
         onOpenImport={() => modals.open('import')}
+        onOpenImportMarkdown={() => modals.open('importMarkdown')}
         onCopy={() => {
           reportGuideAction('copy_json', { blockCount: state.blocks.length });
           guideOps.handleCopy();
@@ -1148,6 +1149,10 @@ function BlockEditorInner({
         onImportGuide={(guide) => {
           reportGuideAction('import', { blockCount: guide.blocks?.length ?? 0 });
           guideOps.handleImportGuide(guide);
+        }}
+        onImportMarkdown={(blocks) => {
+          reportGuideAction('import_markdown', { blockCount: blocks.length });
+          editor.appendBlocks(blocks);
         }}
         authorName={guideDetails.details.authorName ?? defaultAuthorName}
         team={guideDetails.details.team ?? (typeof storedTeam === 'string' ? storedTeam : '')}

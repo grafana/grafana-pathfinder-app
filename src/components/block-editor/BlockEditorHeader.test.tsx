@@ -40,6 +40,7 @@ const baseProps = {
   onOpenGuideLibrary: jest.fn(),
   onOpenGuideDetails: jest.fn(),
   onOpenImport: jest.fn(),
+  onOpenImportMarkdown: jest.fn(),
   onCopy: jest.fn(),
   onDownload: jest.fn(),
   onOpenGitHubPR: jest.fn(),
@@ -187,6 +188,29 @@ describe('BlockEditorHeader: Guide details menu item', () => {
     render(<BlockEditorHeader {...baseProps} isBackendAvailable={false} />);
     openMoreActions();
     expect(screen.queryByTestId(testIds.blockEditor.guideDetailsButton)).not.toBeInTheDocument();
+  });
+});
+
+describe('BlockEditorHeader: Import markdown menu item', () => {
+  it('opens the markdown import modal from the kebab', () => {
+    const onOpenImportMarkdown = jest.fn();
+    render(<BlockEditorHeader {...baseProps} onOpenImportMarkdown={onOpenImportMarkdown} />);
+    fireEvent.click(screen.getByTestId(testIds.blockEditor.moreActionsButton));
+    fireEvent.click(screen.getByTestId(testIds.blockEditor.importMarkdownMenuItem));
+    expect(onOpenImportMarkdown).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['edit', 'preview'] as const)('offers the item in %s view', (viewMode) => {
+    render(<BlockEditorHeader {...baseProps} viewMode={viewMode} />);
+    fireEvent.click(screen.getByTestId(testIds.blockEditor.moreActionsButton));
+    expect(screen.getByTestId(testIds.blockEditor.importMarkdownMenuItem)).toBeInTheDocument();
+  });
+
+  it('hides the item in JSON view, where leaving the view reloads the guide from the JSON draft', () => {
+    render(<BlockEditorHeader {...baseProps} viewMode="json" />);
+    fireEvent.click(screen.getByTestId(testIds.blockEditor.moreActionsButton));
+    expect(screen.getByText('Import')).toBeInTheDocument();
+    expect(screen.queryByTestId(testIds.blockEditor.importMarkdownMenuItem)).not.toBeInTheDocument();
   });
 });
 

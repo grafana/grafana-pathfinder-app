@@ -562,6 +562,14 @@ export const getGuideListStyles = (theme: GrafanaTheme2) => {
       color: theme.colors.text.primary,
       '&:first-child': { marginTop: 0 },
     }),
+    // Resets the user-agent button chrome so a button row lays out like the div row it replaced.
+    guideItemButton: css({
+      width: '100%',
+      margin: 0,
+      font: 'inherit',
+      textAlign: 'start',
+      boxSizing: 'border-box',
+    }),
     guideItem: css({
       display: 'flex',
       alignItems: 'center',
@@ -659,8 +667,6 @@ export const getGuideListStyles = (theme: GrafanaTheme2) => {
 // ============================================================================
 
 export const getTableOfContentsStyles = (theme: GrafanaTheme2) => {
-  const colors = getColorPalette(theme);
-
   return {
     container: css({
       margin: `${theme.spacing(2)} 0`,
@@ -693,25 +699,6 @@ export const getTableOfContentsStyles = (theme: GrafanaTheme2) => {
       display: 'flex',
       alignItems: 'center',
       gap: theme.spacing(1.5),
-    }),
-    ctaButton: css({
-      display: 'flex',
-      alignItems: 'center',
-      gap: theme.spacing(0.5),
-      padding: `${theme.spacing(0.75)} ${theme.spacing(1.5)}`,
-      borderRadius: theme.shape.radius.default,
-      backgroundColor: colors.pathAccent,
-      color: '#fff',
-      fontSize: theme.typography.bodySmall.fontSize,
-      fontWeight: theme.typography.fontWeightMedium,
-      border: 'none',
-      cursor: 'pointer',
-      transition: 'all 0.2s ease',
-      whiteSpace: 'nowrap',
-
-      '&:hover': {
-        filter: 'brightness(1.1)',
-      },
     }),
     hero: css({
       margin: `${theme.spacing(2)} 0 0`,

@@ -47,6 +47,7 @@ export function bindExperimentsProvider(fn: GetActiveExperimentsFn): void {
 export enum UserInteraction {
   // Core Panel Interactions
   DocsPanelInteraction = 'docs_panel_interaction',
+  HelpButtonEnrolled = 'help_button_enrolled',
   HelpButtonClickedToolbar = 'help_button_clicked_toolbar',
   HelpButtonDismissedHint = 'help_button_dismissed_hint',
   HelpButtonSkippedSmallScreen = 'help_button_skipped_small_screen',

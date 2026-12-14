@@ -44,6 +44,8 @@ export interface UseBlockEditorReturn {
   // Block operations
   /** Add a new block at the specified index (or end if not specified) */
   addBlock: (block: JsonBlock, index?: number) => string;
+  /** Append blocks after the last root block in one undoable state transition. */
+  appendBlocks: (blocks: JsonBlock[]) => void;
   /** Update an existing block */
   updateBlock: (id: string, block: JsonBlock) => void;
   /** Remove a block by ID */
@@ -248,6 +250,27 @@ export function useBlockEditor(options: UseBlockEditorOptions = {}): UseBlockEdi
       });
 
       return id;
+    },
+    [notifyChange, setState]
+  );
+
+  const appendBlocks = useCallback(
+    (blocks: JsonBlock[]) => {
+      if (blocks.length === 0) {
+        return;
+      }
+      setState(
+        (prev) => {
+          const newState = {
+            ...prev,
+            blocks: [...prev.blocks, ...blocks.map((block) => ({ id: generateBlockId(), block }))],
+            isDirty: true,
+          };
+          notifyChange(newState);
+          return newState;
+        },
+        { label: `Import ${blocks.length} block${blocks.length === 1 ? '' : 's'}` }
+      );
     },
     [notifyChange, setState]
   );
@@ -1271,6 +1294,7 @@ export function useBlockEditor(options: UseBlockEditorOptions = {}): UseBlockEdi
       state,
       updateGuideMetadata,
       addBlock,
+      appendBlocks,
       updateBlock,
       removeBlock,
       deleteSelectedBlocks,
@@ -1311,6 +1335,7 @@ export function useBlockEditor(options: UseBlockEditorOptions = {}): UseBlockEdi
       state,
       updateGuideMetadata,
       addBlock,
+      appendBlocks,
       updateBlock,
       removeBlock,
       deleteSelectedBlocks,
