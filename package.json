@@ -139,7 +139,7 @@
     "@grafana/runtime": "13.3.1",
     "@grafana/scenes": "^9.0.0",
     "@grafana/schema": "13.3.1",
-    "@grafana/ui": "13.3.1",
+    "@grafana/ui": "100.0.0",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "@openfeature/ofrep-web-provider": "^0.4.3",
     "@openfeature/react-sdk": "^1.4.1",
