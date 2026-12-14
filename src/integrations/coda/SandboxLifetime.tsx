@@ -49,7 +49,9 @@ export function SandboxLifetime({
     request.current ??= { key: crypto.randomUUID(), expiresAt: vm.expiresAt };
     try {
       const result = await client.extendVM(vmId, request.current.key, request.current.expiresAt);
-      setVM({ ...vm, ...result });
+      // The reply's lifetime replaces the old one. A reply without one hides the
+      // control until the next snapshot, so a spent extension is not offered again.
+      setVM({ ...vm, ...result, lifetime: result.lifetime });
       onExtended?.(result.expiresAt);
       request.current = undefined;
       setRetryPending(false);
@@ -66,21 +68,23 @@ export function SandboxLifetime({
   if (!eligible && !retryPending && !busy && !error) {
     return null;
   }
+  // A legacy VM gains 30 minutes and an SDK workspace 15. Say what this one gets.
+  const minutes = lifetime.extensionMinutes || 30;
   return (
     <Button
       size="sm"
       variant="secondary"
       fill="text"
       className={className}
-      aria-label={busy ? 'Extending…' : error ? 'Retry extension' : 'Extend by 30 minutes'}
-      tooltip={error || 'Extend sandbox by 30 minutes'}
+      aria-label={busy ? 'Extending…' : error ? 'Retry extension' : `Extend by ${minutes} minutes`}
+      tooltip={error || `Extend sandbox by ${minutes} minutes`}
       disabled={busy || (!eligible && !retryPending)}
       onClick={(event) => {
         event.stopPropagation();
         void extend();
       }}
     >
-      {busy ? 'Extending…' : error ? 'Retry' : '+30 min'}
+      {busy ? 'Extending…' : error ? 'Retry' : `+${minutes} min`}
     </Button>
   );
 }

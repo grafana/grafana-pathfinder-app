@@ -1,5 +1,34 @@
 # Changelog
 
+## 3.3.0
+
+### Added
+
+- **Coda pinned scenarios and sandbox extension**: Terminal steps can pin a scenario to a repository commit and show its progress, and the step completes when the workload is ready. Extending an SDK sandbox now works, and the sidebar terminal matches the Coda workspace terminal styling. (#2694)
+- **Clearer Learn journeys**: Breadcrumbs name the journey, My learning counts finished journeys, journey covers offer Restart journey, and Next and Previous move keyboard focus to the new step's heading. Behind the Learn journey flag. (#2652)
+- **Translation staleness notice**: When a translated guide is behind its English original, the reader says so and offers a View in English action that does not change the saved language. (#2645)
+- **Weak selector review while recording**: The recording banner counts steps with poor selectors, and authors keep or drop each flagged step before the blocks are added. (#2661)
+- **Block editor analytics**: The block editor reports opening, block and guide actions, saves, and recordings, and save, publish, and unpublish work is traced in Faro. (#2675)
+- **Spotlight attribution in analytics**: Sidebar opens from a spotlight pop-out and featured-card guide starts now carry the spotlight they came from. (#2684)
+- **Grouped MCP feedback**: MCP agents receive repeated warnings, hints, and validation errors once per kind with each site listed, and a failed batch reports every failing operation. This changes the MCP response shape; the MCP is not yet a stable contract. (#2676)
+
+### Fixed
+
+- **Learn button dismissal**: Dismissing the Learn button now persists across browser sessions, scoped to each user and stack. (#2696)
+- **Calmer Learn button and hint**: The Learn button and its hint use a subtle Grafana-orange fill and border with no sparkles or pulsing glow. (#2698)
+- **Signed-out Cloud sessions**: Signed-out visitors on Grafana Cloud no longer probe the SDK backend and retry every five seconds. (#2679)
+- **Import guide from the keyboard**: Enter and Space open the file picker from the Import guide drop zone. (#2671)
+- **Padded grafana selectors**: A padded bare `grafana:` selector now raises the unverified selector hint instead of passing verification. (#2674)
+- **E2E startup workaround on CI stacks**: The opt-in SDK startup workaround now also works on disposable CI stacks. Production pool behavior is unchanged. (#2691)
+
+### Chore
+
+- **Terminals no longer set up GCX**: Connecting a terminal gives a shell without prompting for a Grafana token. Existing terminal blocks that requested GCX credentials complete when the terminal connects. (#2548)
+- **Guide storage docs**: Documentation explains guide storage setup and states Grafana 13.3.0 as the minimum version. (#2491)
+- **Translation parity enforced**: All locales have full key parity, and the checker fails on any missing key, obsolete key, or interpolation mismatch without a baseline. (#2668, #2669)
+- **Faster CI**: Main-branch CI no longer cross-compiles every platform before end-to-end tests, shortening the critical path from about 18 minutes. (#2680)
+- **More reliable E2E tests**: Tests that open guides or kiosk by URL wait for the page to finish loading. (#2688)
+
 ## 3.2.0
 
 ### Added

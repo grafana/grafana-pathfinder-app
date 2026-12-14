@@ -1064,14 +1064,14 @@ A button that provisions a sandbox VM (via Coda) and opens a terminal panel insi
 }
 ```
 
-| Field         | Type   | Default             | Description                                               |
-| ------------- | ------ | ------------------- | --------------------------------------------------------- |
-| `content`     | string | —                   | Markdown description shown above the button               |
-| `buttonText`  | string | `"Try in terminal"` | Button label                                              |
-| `vmTemplate`  | string | `""` (→ `vm-aws`)   | VM template to provision                                  |
-| `vmApp`       | string | `""`                | App name for `vm-aws-sample-app`                          |
-| `vmScenario`  | string | `""`                | Scenario ID for `vm-aws-alloy-scenario` (may contain `/`) |
-| `credentials` | array  | omitted             | Legacy; accepted for backward compatibility and ignored   |
+| Field         | Type   | Default             | Description                                                                                                                                                                                                                            |
+| ------------- | ------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content`     | string | —                   | Markdown description shown above the button                                                                                                                                                                                            |
+| `buttonText`  | string | `"Try in terminal"` | Button label                                                                                                                                                                                                                           |
+| `vmTemplate`  | string | `""` (→ `vm-aws`)   | VM template to provision                                                                                                                                                                                                               |
+| `vmApp`       | string | `""`                | App name for `vm-aws-sample-app`                                                                                                                                                                                                       |
+| `vmScenario`  | string | `""`                | On an SDK stack: `grafana/<repository>@<full commit hash>:<directory>`, a workload at a pinned commit, with no `vmTemplate` needed. The step completes when the workload is ready. Otherwise a scenario ID for `vm-aws-alloy-scenario` |
+| `credentials` | array  | omitted             | Legacy; accepted for backward compatibility and ignored                                                                                                                                                                                |
 
 Inside a section the block gates on sequential position (`isEligibleForChecking`), which is a behavior change: a published guide with a `terminal-connect` step after any other step now shows "Complete previous step" where it previously offered the connect button unconditionally. The block takes no `requirements` or `skippable`, so position is its only gate and a blocked step offers no skip: the learner has to complete the step before it.
 

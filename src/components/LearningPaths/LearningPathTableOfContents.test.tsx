@@ -4,6 +4,7 @@ import { render, screen, waitFor, act, fireEvent, within } from '@testing-librar
 import { LearningPathTableOfContents } from './LearningPathTableOfContents';
 import { interactiveCompletionStorage, milestoneCompletionStorage } from '../../lib/user-storage';
 import { resetMilestoneBackfillGuardForTests } from '../../docs-retrieval';
+import { testIds } from '../../constants/testIds';
 import type { CoverPageTrack, Milestone } from '../../types/content.types';
 
 jest.mock('@grafana/ui', () => ({
@@ -221,6 +222,18 @@ describe('LearningPathTableOfContents', () => {
     expect(screen.getByText('50%')).toBeInTheDocument();
   });
 
+  it.each([false, true])('gives the CTA the same click-handler attributes with fullPage=%s', (fullPage) => {
+    setCompletedSlugs(new Set(['set-up']));
+    render(<LearningPathTableOfContents milestones={milestones} baseUrl={baseUrl} fullPage={fullPage} />);
+
+    const cta = screen.getByTestId(testIds.learningPaths.tableOfContentsCta);
+    expect(cta.tagName).toBe('BUTTON');
+    expect(cta).toHaveTextContent('Resume');
+    expect(cta).toHaveAttribute('data-journey-start', 'true');
+    expect(cta).toHaveAttribute('data-milestone-url', milestones[1]!.url);
+    expect(cta).toHaveAttribute('data-interaction-location', 'resume_cta');
+  });
+
   // The number on this page is the mean of the milestones' OWN percentages,
   // not a completed-count fraction: one module finished and the next 40%
   // through reads 70%, where counting completed modules would read 50%.
@@ -393,7 +406,7 @@ describe('LearningPathTableOfContents', () => {
       );
     });
 
-    it('opens a later milestone from the keyboard with Enter', () => {
+    it('renders a later milestone as a focusable native button that carries the click-handler attributes', () => {
       render(<LearningPathTableOfContents milestones={threeMilestones} baseUrl={baseUrl} />);
 
       const laterRow = screen.getByRole('button', { name: 'Three' });
@@ -405,9 +418,11 @@ describe('LearningPathTableOfContents', () => {
       document.addEventListener('click', containerHandler);
 
       laterRow.focus();
-      fireEvent.keyDown(laterRow, { key: 'Enter' });
+      fireEvent.click(laterRow);
       document.removeEventListener('click', containerHandler);
 
+      expect(laterRow.tagName).toBe('BUTTON');
+      expect(laterRow).toHaveAttribute('type', 'button');
       expect(laterRow).toHaveFocus();
       expect(laterRow).toHaveAttribute('data-milestone-id', 'three');
       expect(clicked).toEqual([threeMilestones[2]!.url]);
