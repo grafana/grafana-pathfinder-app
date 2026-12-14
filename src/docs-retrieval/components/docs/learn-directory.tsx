@@ -19,8 +19,12 @@ export function LearnDirectoryItem({ title, href, description, duration }: Learn
     <li>
       <Card href={href} noMargin>
         <Card.Heading>{title}</Card.Heading>
-        {description && <Card.Description>{description}</Card.Description>}
-        {duration && <Card.Meta>{[duration]}</Card.Meta>}
+        {(description || duration) && (
+          <Card.Description>
+            {description && <p>{description}</p>}
+            {duration && <p>{duration}</p>}
+          </Card.Description>
+        )}
       </Card>
     </li>
   );

@@ -248,6 +248,16 @@ describe('Learn home directory', () => {
     expect(screen.getAllByTestId('data-testid Card heading')).toHaveLength(2);
   });
 
+  it('renders the duration as plain text outside Card.Meta so it stays inside the clickable card overlay', () => {
+    renderHome();
+
+    const duration = screen.getByText('25 min');
+    expect(duration.tagName).toBe('P');
+    expect(duration.closest('li')).toContainElement(screen.getByRole('link', { name: 'First journey' }));
+    expect(duration.parentElement).toContainElement(screen.getByText('Start here.'));
+    expect(duration.closest('ul')).toBeNull();
+  });
+
   it('keeps the plain list outside the Learn home', () => {
     renderHome('https://grafana.com/docs/grafana/latest/');
 
