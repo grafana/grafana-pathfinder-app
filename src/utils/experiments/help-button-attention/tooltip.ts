@@ -1,9 +1,9 @@
 import { css } from '@emotion/css';
 import { type GrafanaTheme2 } from '@grafana/data';
 
-import { getLearnAccentColors, LIGHTBULB_PATH } from './learn-button';
+import { ATTENTION_FADE_OUT_MS, getLearnAccentColors, HINT_FADE_MS, LIGHTBULB_PATH } from './learn-button';
 
-const EXPIRE_AFTER_MS = 10_000;
+export const EXPIRE_AFTER_MS = 6_000;
 
 export function showHelpButtonTooltip(
   anchor: HTMLButtonElement,
@@ -84,6 +84,11 @@ export function showHelpButtonTooltip(
   });
   container.append(icon, message, close);
   document.body.append(container);
+  const animated =
+    typeof container.animate === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (animated) {
+    container.animate([{ opacity: 0 }, { opacity: 1 }], { duration: HINT_FADE_MS, easing: 'ease-out' });
+  }
   const describe = () => {
     const descriptions = anchor.getAttribute('aria-describedby')?.split(/\s+/).filter(Boolean) ?? [];
     if (!descriptions.includes(descriptionId)) {
@@ -174,6 +179,18 @@ export function showHelpButtonTooltip(
     } else {
       anchor.removeAttribute('aria-describedby');
     }
-    container.remove();
+    if (animated) {
+      container.style.pointerEvents = 'none';
+      const remove = () => container.remove();
+      container
+        .animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: ATTENTION_FADE_OUT_MS,
+          easing: 'ease-in',
+          fill: 'forwards',
+        })
+        .finished.then(remove, remove);
+    } else {
+      container.remove();
+    }
   };
 }
