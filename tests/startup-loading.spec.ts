@@ -1,7 +1,9 @@
+import { matchesBackendRoute } from './helpers/backend-route';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './fixtures';
 import { testIds } from '../src/constants/testIds';
+import { openReaderActionsMenu } from './helpers/reader-menu.helpers';
 import type { Page, BrowserContext } from '@playwright/test';
 
 const pluginPath = '/public/plugins/grafana-pathfinder-app/';
@@ -29,7 +31,7 @@ async function settings(page: Page | BrowserContext, overrides: Record<string, u
     const body = await response.json();
     await route.fulfill({ response, json: { ...body, jsonData: { ...body.jsonData, ...config } } });
   });
-  await page.route('**/api/plugins/grafana-pathfinder-app/resources/pathfinder-settings', (route) =>
+  await page.route(matchesBackendRoute('pathfinder-settings'), (route) =>
     route.fulfill({ json: { metadata: { name: 'default', resourceVersion: '1' }, spec: config } })
   );
 }
@@ -109,6 +111,29 @@ for (const panelMode of ['sidebar', 'floating', 'fullscreen']) {
   });
 }
 
+test('pops out a reader with a long title and keeps the guide open', async ({ page }) => {
+  await settings(page);
+  const guideId = 'startup-popout-title';
+  const guideUrl = `https://interactive-learning.grafana.net/packages/${guideId}/content.json`;
+  const title = 'A long guide title that takes up more space than the floating reader header can display';
+  await page.route(guideUrl.replace('content.json', 'manifest.json'), (route) =>
+    route.fulfill({ json: { id: guideId, type: 'guide', repository: 'interactive-tutorials' } })
+  );
+  await page.route(guideUrl, (route) =>
+    route.fulfill({ json: { id: guideId, title, blocks: [{ type: 'markdown', content: 'Guide content.' }] } })
+  );
+
+  await page.goto(`/a/grafana-pathfinder-app/fullscreen?doc=${encodeURIComponent(guideUrl)}&type=docs`);
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Pop out to floating panel', exact: true }).click();
+
+  const floatingReader = page.getByRole('dialog', { name: 'Interactive learning floating panel' });
+  const floatingTitle = floatingReader.getByRole('heading', { name: title, exact: true });
+  await expect(floatingTitle).toBeVisible({ timeout: 20_000 });
+  await expect(floatingTitle).toHaveCSS('text-overflow', 'ellipsis');
+  await expect(floatingReader.getByText('Guide content.', { exact: true })).toBeVisible();
+});
+
 test('preserves configured auto-open', async ({ page }) => {
   await settings(page, { openPanelOnLaunch: true });
   await page.goto('/');
@@ -118,7 +143,7 @@ test('preserves configured auto-open', async ({ page }) => {
 test('pairs the controller with the live executor after loading on demand', async ({ page, context }) => {
   await settings(context, { enableTwoTabController: true });
   await page.goto('/dashboards?doc=bundled:welcome-to-grafana');
-  await expect(page.getByTestId(testIds.docsPanel.openControllerTabButton)).toBeVisible({ timeout: 20_000 });
+  await openReaderActionsMenu(page);
   // Grafana's home redirect can strip controller parameters before plugin registration.
   await page.evaluate(() => {
     const open = window.open.bind(window);
@@ -228,13 +253,13 @@ test('places the Learn experiment beside toolbar Help despite page help icons', 
   await page.route(/https:\/\/faro-collector-[^/]+\/collect\//, (route) =>
     route.fulfill({ status: 202, headers: { 'Access-Control-Allow-Origin': '*' } })
   );
-  await page.goto('/dashboards?featureControl=true&pathfinderHelpPreview=learn');
+  await page.goto('/dashboards?featureControl=true&pathfinderHelpPreview=treatment');
   const toolbar = page.getByTestId('data-testid Nav toolbar');
   const help = toolbar.getByRole('button', { name: 'Help', exact: true });
   await expect(help).toBeVisible();
   const learn = toolbar.getByTestId('help-button-learn');
   // Grafana renders an untagged placeholder svg until the icon loads; before 12.4 the loaded icon is untagged too.
-  await expect(help.locator('svg > *').first()).toBeAttached();
+  await expect(help.locator('svg > *').first()).toBeAttached({ timeout: 20_000 });
   if ((await help.getByTestId('icon-question-circle').count()) === 0) {
     await expect(page.getByText('Waiting for the closed desktop Help button.', { exact: true })).toBeVisible();
     await expect(page.getByTestId('help-button-learn')).toHaveCount(0);

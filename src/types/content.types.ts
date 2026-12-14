@@ -79,8 +79,14 @@ export interface ContentMetadata {
   /** Extracted title from the content */
   title: string;
 
+  /** The rendered HTML already supplies a level-one heading. */
+  hasHtmlHeading?: boolean;
+
   /** Learning journey specific metadata (only present for learning journeys) */
   learningJourney?: LearningJourneyMetadata;
+
+  /** Locally resolved tracks keep restored member navigation available during a CDN outage. */
+  offlinePathTracks?: CoverPageTrack[];
 
   /** Single doc specific metadata (only present for single docs) */
   singleDoc?: SingleDocMetadata;
@@ -114,7 +120,7 @@ export interface ContentMetadata {
    * check). This field exists solely so `recordGuideCompletionForSurface`
    * can still route its completion through `markMilestoneDone` like a real
    * milestone — keyed on this guide's own identity, not a fake milestone
-   * index — so the cover page's per-track row lock/unlock sees it as done. `resolveExpectedMilestoneIds` never sees a real `milestones` list
+   * index — so the cover page's per-track checkmarks show it as done. `resolveExpectedMilestoneIds` never sees a real `milestones` list
    * for this path, so completing this guide can never satisfy the
    * whole-journey completion trigger (Path Tracks are not a completion
    * authority — COMPLETION-MODEL.md decision 10).
@@ -132,8 +138,14 @@ export interface LearningJourneyMetadata {
   /** All milestones for this journey */
   milestones: Milestone[];
 
+  /** Offline misses must not shrink the set required for path completion. */
+  hasUnavailableMilestones?: boolean;
+
   /** Journey summary from first few paragraphs */
   summary?: string;
+
+  /** Grafana Learn only: the journey's own title, which a step page does not carry. */
+  title?: string;
 
   /** Base URL for the journey (without milestone paths) */
   baseUrl: string;
@@ -179,7 +191,7 @@ export interface Milestone {
    * The raw manifest guide id this row was resolved from (a `milestones` or
    * track `guides` entry) — the same id `getManifestMemberIds`/
    * `getAllTrackGuideIds` operate on. Threaded through click targets
-   * (GuideList's current row, the cover page's CTA) so `fetchPackageContent`
+   * (a GuideList row, the cover page's CTA) so `fetchPackageContent`
    * can classify a load by a direct id lookup against the manifest instead
    * of inferring it from a resolved-URL comparison. Optional rather than
    * required so the many existing fixtures/call sites that build a
@@ -205,6 +217,8 @@ export interface Milestone {
   isLocked?: boolean;
   /** Canonical website URL for this milestone (e.g., grafana.com/docs/learning-paths/.../milestone-slug/) */
   websiteUrl?: string;
+  /** Grafana Learn only: the section or module this step sits under, shown as a heading in the table of contents. */
+  section?: { url: string; title: string };
   /** Short summary shown under the title in the cover-page module list. Package paths only — sourced from the member's manifest description. */
   description?: string;
   /** Author-provided starting location from the member's own manifest. Absent when not authored. */

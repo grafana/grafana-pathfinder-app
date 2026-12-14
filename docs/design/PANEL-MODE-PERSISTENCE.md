@@ -18,14 +18,14 @@ them is the source of every bug this document exists to prevent:
   load restores.
 
 They diverge because automatic launches can select a surface without changing
-the user's durable preference. Existing My Learning path launches classify
-content (prose → full screen; interactive → beside Grafana). Catalog card
-launches use the sidebar policy below.
+the user's durable preference. Learn Home and full-page Explore classify content
+before opening it: self-contained content opens full screen, while guides that
+drive Grafana open beside it. Sidebar catalogue surfaces use the policy below.
 
 ## Catalog card launches
 
-Start and Resume from Browse, recommendations, My Learning Discover and catalog
-Continue learning open in the sidebar through `openGuideInSidebar`, including
+Start and Resume from recommendations and legacy catalogue discovery
+open in the sidebar through `openGuideInSidebar`, including
 reading-only content. This gives discovery cards a consistent destination.
 Floating and full-screen views render the guide reader or editor; they do not
 provide recommendations or Browse navigation.
@@ -33,8 +33,28 @@ provide recommendations or Browse navigation.
 Launching from a discovery card while another reader is floating or full-screen
 returns to the sidebar. The launch uses `setModeTransient`, so it preserves the
 stored surface preference. Readers can still choose floating or full-screen
-after opening the guide. Existing My Learning path launches through
-`openPreparedGuide` retain their content-based surface selection.
+after opening the guide. Legacy path launches through `openPreparedGuide` retain
+their content-based surface selection, as do Learn Home and full-page Explore launches.
+
+The course overview's **Back to learning** button returns to Learn or Explore
+when opened from that catalog. A direct full-screen link returns to Learn.
+These exits use conditional `setMode('sidebar')` and clear the reader-mounted
+flag before navigation, so later links can open a fresh reader.
+
+If the reader expanded a course from the sidebar or popout on another Grafana
+page, **Back to learning** returns to that page and restores the course in the
+original reader surface. If another app owns the sidebar, the course reopens
+in the popout. These exits use conditional `setMode` with the restored surface.
+Both kinds of return preserve the stored preference during an automatic launch
+session and persist the return mode outside one.
+
+## Companion guide for authoring
+
+**Create your first guide** is a dedicated authoring action, not a general reader option. It opens only the bundled `create-your-first-guide` lesson beside the editor. It keeps the primary surface in sidebar mode and uses the existing floating panel shell. It does not change panel mode or subscribe to general guide-launch or keyboard-shortcut channels.
+
+`global-state/companion-guide.ts` creates the lesson tab from bundled content and holds it in memory. Its `openAuthoringGuide()` entry point accepts no tab, URL, or content argument. `FloatingPanelManager` mounts a `CompanionGuidePanel` alongside the sidebar. Its panel model uses `persistTabs: false`, so navigation and reset operations cannot overwrite the editor's shared tab workspace. Completion tracking still uses the guide's normal identity. The companion waits for the editor to mount before rendering instructional steps, so their requirements can find its controls.
+
+Closing the companion clears only that reader. Refreshing clears its in-memory state. A normal switch to floating or full-screen mode closes the companion and follows the existing handoff rules. Dock and full-screen controls are omitted from the companion shell to avoid replacing the editor unexpectedly.
 
 ## The two axes and the three mutators
 
@@ -58,7 +78,7 @@ persists (so returning from a surface the user chose themselves sticks).
 
 ### Decision 2 — an automatic launch never overwrites the stored preference
 
-A guide auto-launched from My Learning uses `setModeTransient`, which never
+A guide auto-launched through legacy path classification uses `setModeTransient`, which never
 writes localStorage, and every automatic teardown/exit on the way back uses the
 conditional `setMode`, which is suppressed while the session is open. So the
 round-trip "launch → read → leave" leaves the stored preference exactly as it
@@ -84,7 +104,7 @@ state:
   buttons behave as symmetric toggles — the most predictable model for a user.
 - **Fullscreen back-arrow / "return to sidebar" notice → conditional `setMode`
   (unchanged).** These are **returns**, not adoptions. Leaving a _transient_
-  fullscreen (e.g. a prose guide auto-launched from My Learning) must restore
+  fullscreen (e.g. a prose guide auto-launched through legacy classification) must restore
   the user's real preference — persisting `sidebar` here would let an automatic
   launch overwrite the preference through the back door, violating decision 2.
   Leaving a fullscreen the user _chose_ themselves still persists, because no

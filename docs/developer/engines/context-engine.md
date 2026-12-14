@@ -127,14 +127,12 @@ The EchoSrv subscription, inferred datasource/visualization values, and change-l
 
 - `contextData` - Current context data (path, tags, datasources, dashboard info, etc.)
 - `isLoadingRecommendations` - Whether recommendations are being fetched, or have not been fetched yet
-- `otherDocsExpanded` - Whether the "other docs" section is expanded
 - `refreshContext()` - Manually trigger a context refresh
 - `refreshRecommendations()` - Manually trigger a recommendations refresh
 - `openLearningJourney(url, title)` - Open a learning path in the panel
 - `openDocsPage(url, title)` - Open a docs page in the panel
 - `toggleSummaryExpansion(url)` - Toggle recommendation summary expansion
 - `navigateToPath(path)` - Navigate to a Grafana path
-- `toggleOtherDocsExpansion()` - Toggle other docs section visibility
 
 **Backward-compatible Hooks**:
 
@@ -147,7 +145,7 @@ The module also exports two backward-compatible hooks for consumers that only ne
 
 The engine detects context through multiple sources:
 
-1. **Location Service** - Monitors URL changes via browser popstate events and Grafana's LocationService history listener. Tracks pathname changes to detect page navigation.
+1. **Location Service** - Monitors URL changes via browser popstate events and Grafana's LocationService history listener. Tracks a location key of the pathname plus the `editPanel`, `editview`, `firstPanel` and `id` query parameters (`contextLocationKey` in `src/lib/context-location.ts`), so entering panel edit on the same dashboard counts as navigation.
 
 2. **EchoSrv Events** - Listens to Grafana analytics events for real-time user interactions:
    - `grafana_ds_add_datasource_clicked` - New datasource configuration
@@ -166,7 +164,7 @@ The engine detects context through multiple sources:
 
 Context tags are semantic identifiers generated from user context to match relevant documentation:
 
-- **Entity-Action tags** - Extracted from URL paths (e.g., `dashboard:edit`, `datasource:create`, `explore:view`)
+- **Entity-Action tags** - Extracted from URL paths (e.g., `dashboard:edit`, `datasource:create`, `explore:view`). The dashboards listing at `/dashboards` maps to the `dashboard` entity and sends `dashboard:view`
 - **Selected datasource tags** - From EchoSrv events (e.g., `selected-datasource:prometheus`, `selected-datasource:loki`)
 - **Panel type tags** - Only when creating/editing visualizations (e.g., `panel-type:timeseries`, `panel-type:gauge`)
 - **Connection type tags** - From add-new-connection URLs (e.g., `connection-type:clickhouse`)
@@ -190,7 +188,7 @@ The recommendation system follows a three-tier approach with automatic fallback:
 6. **XSS Protection** - Sanitize recommendations using explicit allowlist to prevent prototype pollution
 7. **Completion Processing** - Fetch metadata and completion percentages for learning paths and interactive guides. Uses type-specific storage: learning paths read from `journeyCompletionStorage` (via `getJourneyCompletionPercentageAsync`), interactives read from `interactiveCompletionStorage`. Bundled interactives (URLs starting with `bundled:`) are skipped here and handled by `buildBundledInteractiveRecommendations` instead.
 8. **Filtering** - Remove low-confidence recommendations (below 0.5 threshold)
-9. **Sorting** - Prioritize by type (interactive > learning-journey > docs-page), then by accuracy
+9. **Ranking** - Order with `rankRecommendations`; see [Contextual ordering](#contextual-ordering)
 
 ### Tier 2: Bundled Interactives (on external service failure)
 
@@ -204,6 +202,28 @@ The recommendation system follows a three-tier approach with automatic fallback:
 2. **URL Prefix Matching** - Match current path against rule URL prefixes
 3. **Platform Filtering** - Filter by target platform (Cloud/OSS)
 4. **Top-Level Only** - Exclude tag-based rules (only navigation-level recommendations)
+
+## Spotlight pop-out
+
+A page spotlight is a team-curated group of guides pinned to exact Grafana pages. Teams author it in `spotlight/<team>.json` in `interactive-tutorials`, the recommender returns it in the `featured` list of `/api/v1/recommend` with a `groupTitle`, and the sidebar hub renders it through `FeaturedGuides`.
+
+A spotlight with `popOut: true` also opens the sidebar by itself. The closed sidebar never calls `/api/v1/recommend`, so `startSpotlightPopOut` (`src/utils/spotlight-pop-out.ts`, started from `module.tsx` with the config-driven auto-open) reads the anonymous `GET /api/v1/spotlights/pop-outs` index instead. The request carries no context or identity, uses the same URL allowlist and terms gate as recommendations, and is refreshed at most every 15 minutes on navigation.
+
+On a matching page it opens the sidebar on the recommendations hub when all of these hold: the user is signed in, no Pathfinder surface or other extension sidebar is open, the tab is visible, and no kiosk or deep link is active (`canPopOutSidebar`, shared with the auto-open guide experiment). Analytics are described in [TELEMETRY.md](../TELEMETRY.md#spotlight-pop-outs).
+
+**Cohort spotlights.** A spotlight with `cohorts` is shown only to members of at least one listed cohort, and the recommender makes that decision in both places. Cohort names and a user's memberships never reach the browser.
+
+- **Guides:** `/api/v1/recommend` already carries the hashed email, and returns the spotlight's featured guides only for a member. The plugin needs no change for this; a non-member simply gets the page's ordinary recommendations.
+- **Pop-out:** the index lists the spotlight under `cohortPopOuts`, apart from `popOuts`, so a plugin version without cohort support ignores it instead of opening for everyone. On such a page that this browser has not seen and where the sidebar could open, the plugin sends `POST /api/v1/spotlights/pop-outs/check` with the same email hash and the spotlight id, and opens only on `{"open": true}`. The decision is kept per spotlight version for the page load. It fails closed: a disabled check (404), an error or a malformed answer mean no pop-out. Only a failed check backs off, for 30 seconds and only for that spotlight version, then retries on a later navigation; a yes or no for one spotlight never delays the check for another.
+
+On OSS the hashed identity is a shared placeholder, as it is for `/api/v1/recommend`, so cohort spotlights do not show there unless that placeholder is in a cohort.
+
+**Storage and reset.** Each browser stores the last version it popped out under `StorageKeys.SPOTLIGHT_POP_OUT_SEEN_PREFIX` + `{hostname}:{spotlight primary path}` in localStorage. This is separate from the auto-open guide experiment markers, so neither reset touches the other. The sidebar pops out again only when the published `popOutVersion` is higher than the stored one:
+
+- **Everyone:** increase `popOutVersion` in the team file. It takes effect after CDN publication and the next recommender reload (every 20 minutes in the deployed service). A browser that already read the index then waits out its own caches: the response is HTTP-cacheable for five minutes, and a page that stays open re-reads it at most every 15 minutes.
+- **One browser (QA):** run `__pathfinderExperiment.clearSpotlightPopOutMarkers()` and reload.
+
+The marker is written only once the sidebar reports that it mounted (the `pathfinder-sidebar-mounted` event, within 10 seconds, still on the spotlight's page). A visit where it could not pop out (already open, kiosk, hidden tab) or where the open failed does not use it up, and the next navigation tries again. If an auto-open guide experiment opens the sidebar on the same visit, the pop-out waits for a later visit.
 
 ## Completion history in recommend requests
 
@@ -391,7 +411,7 @@ The Context Engine includes offline-capable bundled content located in `src/bund
 
 ## Recommendation Scoring
 
-Recommendations are filtered and sorted based on accuracy and content type:
+Recommendations are filtered by accuracy and ordered by context:
 
 **Accuracy Scores**:
 
@@ -400,17 +420,7 @@ Recommendations are filtered and sorted based on accuracy and content type:
 - Static links: 0.7 (good confidence)
 - Confidence threshold: 0.5 (recommendations below this are filtered out)
 
-**Content Type Priority** (lower number = higher priority):
-
-1. Interactive guides (0) - Hands-on, step-by-step tutorials
-2. Learning paths (1) - Multi-step educational paths (type value: `'learning-journey'`)
-3. Docs pages (2) - Static documentation
-
-**Sorting Algorithm**:
-
-1. Primary sort: Content type priority (interactive first)
-2. Secondary sort: Accuracy score descending
-3. Featured recommendations: Server-curated, not filtered by confidence, preserve server order
+**Ordering**: see [Contextual ordering](#contextual-ordering). Relevance evidence, completion and match accuracy decide order; content format (interactive, then learning path, then docs page) only breaks ties between otherwise equal candidates. Featured recommendations retain server order ahead of contextual matches in the sidebar hub.
 
 **Filtering Rules**:
 
@@ -474,3 +484,41 @@ Configuration is managed through plugin settings (`PathfinderPluginConfig`):
 - `docs/architecture.dot` - Overall system architecture
 - `docs/developer/utils/README.md` - TimeoutManager and utility documentation
 - `docs/developer/ASSISTANT_INTEGRATION.md` - Assistant integration using context data
+
+## Contextual ordering
+
+`src/lib/recommendation-ranking.ts` ranks current task, current area, environment,
+then general recommendations. The optional v1 `relevance` response object carries
+server-evaluated evidence from the strongest satisfied rule branch. The server
+ranks before its result cap; client completion reordering applies only to returned
+candidates. Older responses receive conservative literal-route evidence from
+`matchedCriteria`, or general relevance if evidence is absent or partial.
+
+Within a tier, known completed content follows unfinished or unknown content;
+then task-signal count, matched literal URL-prefix length, environment-signal
+count and match accuracy break ties. Among equally relevant peers, meaning the
+same evidence tier, completion group, signal counts and match accuracy, `depends`
+and `recommends` pull a prerequisite forward to sit immediately before the guide
+that references it; edges inside a cycle are ignored. A follow-on guide with
+higher match accuracy stays ahead of a less accurate prerequisite. This is ordering only: missing prerequisites, cycles and `suggests` do not
+remove candidates. Stronger context and completion take precedence. Content
+format, a starting location on the current page, editorial status and canonical
+identity order otherwise-ready peers. Explicit suggestions and auto-open experiment placements
+retain priority. Server-featured editorial picks (`editorialFeatured`) render in
+the sidebar hub ahead of the contextual list, as do suggestions and experiment
+placements. The first visible guide reports `hub_featured_card`; subsequent rows use
+`hub_more_recommended` or `hub_other_docs` according to their visible section. Local matching retains its existing vocabulary
+and rejects unsupported predicates; its route evidence does not expand eligibility.
+
+Observed data-source and visualization selections expire after five minutes and
+are scoped to pathname plus `editPanel`, `editview`, `firstPanel` and `id` query
+parameters. An added data source also stays current on the edit page Grafana opens
+for it. Repeated identical observations refresh freshness without refetching.
+Panel edit-mode changes refresh context; unrelated time-range changes do not. An
+inferred default visualization does not emit an observed `panel-type` signal.
+Context and recommendation requests ignore stale results after navigation or
+unmount, and every completed context refresh refetches recommendations so a
+superseded request cannot leave the loading state behind. No additional analytics or query content is collected.
+
+`src/lib/testdata/relevance.v1.json` is shared with the recommender's
+`internal/recommender/testdata/relevance.v1.json`; update both copies together.

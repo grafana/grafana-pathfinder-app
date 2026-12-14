@@ -1,32 +1,27 @@
 import { AppPlugin, type AppRootProps, PluginExtensionPoints } from '@grafana/data';
 import { config } from '@grafana/runtime';
 import React, { useEffect } from 'react';
+import { closeEchoSubscriptions, installEchoSubscriptions } from './lib/achievement-echo';
 import { reportAppInteraction, UserInteraction } from './lib/analytics';
+import { toAnalyticsValue } from './lib/analytics-values';
 import { logger } from './lib/logging';
 import { retryChunkImport } from './lib/retry-chunk-import';
+import { isPlayPublicCatalogHost } from './lib/play-public-catalog';
 import { createTranslatedComponent } from './components/App/TranslatedComponent';
 import { ensurePluginTranslations } from './lib/plugin-translations';
 import pluginJson from './plugin.json';
 import { initializeConfiguredSurfaces } from './utils/configured-bootstrap';
-// Direct file import, not the ./hooks barrel: the barrel would pull every hook
-// (and zod, via user-storage) into module.js.
-import { readPathfinderStartupPreference, waitForPathfinderPluginConfig } from './hooks/usePathfinderPluginConfig';
-import {
-  resolvePathfinderAvailability,
-  getPathfinderStartupDecision,
-  isImageRendererSession,
-} from './utils/pathfinder-enablement';
 // Direct file import, not the ./docs-retrieval barrel: the barrel statically
 // imports the whole content-fetcher orchestrator (zod, dompurify, the bundled
 // guide index), which would land in module.js. createCompositeResolver is
 // deferred behind a dynamic import below for the same reason.
 import { setPackageResolverFactory } from './docs-retrieval/content-fetcher/package-resolver-registry';
-import { PANEL_MODE_CHANGE_EVENT } from './lib/event-names';
+import { PANEL_MODE_CHANGE_EVENT, COMPANION_GUIDE_CHANGE_EVENT } from './lib/event-names';
 import { linkInterceptionState } from './global-state/link-interception';
 import { sidebarState } from 'global-state/sidebar';
 import { panelModeManager } from './global-state/panel-mode';
 import { suggestionState } from './global-state/suggestion';
-import { handlePathfinderDeepLink, installDeepLinkNavListener } from './utils/pathfinder-deep-link-handler';
+import { handlePathfinderDeepLink, installDeepLinkNavListener } from './utils/pathfinder-deep-link-loader';
 import { parseControllerPairingHash, parsePathfinderDeepLink } from './utils/pathfinder-search-params';
 import {
   clearExtensionSidebarDocked,
@@ -43,12 +38,15 @@ import {
   onPathfinderSurfaceChange,
 } from './lib/telemetry/surface';
 
+// Echo events are never replayed, so the subscription must exist before any await (RFC §5.6).
+installEchoSubscriptions();
+
 // Buffer pathfinder-suggest events that arrive before async init completes.
 // Registered synchronously (before any await) so events from faster-loading
 // apps are never lost. Replayed or discarded after experiment state is known.
-const pendingSuggestEvents: CustomEvent[] = [];
+const pendingSuggestEvents: Array<{ event: CustomEvent; pathname: string }> = [];
 const earlySuggestListener = ((event: CustomEvent) => {
-  pendingSuggestEvents.push(event);
+  pendingSuggestEvents.push({ event, pathname: window.location.pathname });
 }) as EventListener;
 document.addEventListener('pathfinder-suggest', earlySuggestListener);
 
@@ -58,6 +56,13 @@ if (startupLink.pathfinderKiosk && !startupLink.doc && !startupLink.controller) 
     .then(() => retryChunkImport(() => import('./components/kiosk/KioskOverlay')))
     .catch((error: unknown) => logger.exception(error, { source: 'Kiosk preload' }));
 }
+
+// The settings stack behind the enablement decision stays out of module.js;
+// started before the OpenFeature wait so both chunks download in parallel.
+const enablementModules = Promise.all([
+  import('./hooks/usePathfinderPluginConfig'),
+  import('./utils/pathfinder-enablement'),
+]);
 
 // Initialize OpenFeature provider for dynamic feature flag evaluation
 // This connects to the Multi-Tenant Feature Flag Service (MTFF) in Grafana Cloud
@@ -82,11 +87,20 @@ const { attemptAutoOpen, getAutoOpenFeatureFlag, getCurrentPath, setupConfigAuto
   await import('./utils/sidebar-auto-open');
 const { getFeatureFlagValue, getNumberFlagValue } = await import('./utils/openfeature');
 
-const pathfinderAvailability = await resolvePathfinderAvailability(
-  getFeatureFlagValue('pathfinder.enabled', true) && !isImageRendererSession(config.bootData.user?.authenticatedBy),
-  readPathfinderStartupPreference
-);
+const [
+  { readPathfinderStartupPreference, waitForPathfinderPluginConfig },
+  { resolvePathfinderAvailability, getPathfinderStartupDecision, isImageRendererSession },
+] = await enablementModules;
+
+const remotelyEnabled =
+  getFeatureFlagValue('pathfinder.enabled', true) && !isImageRendererSession(config.bootData.user?.authenticatedBy);
+if (remotelyEnabled) {
+  const { discoverSdkBackend } = await import('./lib/backend-routes');
+  await discoverSdkBackend();
+}
+const pathfinderAvailability = await resolvePathfinderAvailability(remotelyEnabled, readPathfinderStartupPreference);
 const pathfinderEnabled = pathfinderAvailability === 'enabled';
+const SIDEBAR_COMPONENT_TITLE = 'Interactive learning';
 
 // Telemetry chunk retries must never delay plugin registration.
 void (async () => {
@@ -135,7 +149,7 @@ void (async () => {
 
 createExperimentDebugger();
 
-if (isExtensionSidebarOwnedByPathfinder(pluginJson.id, 'Interactive learning')) {
+if (isExtensionSidebarOwnedByPathfinder(pluginJson.id, SIDEBAR_COMPONENT_TITLE)) {
   const persistedMode = panelModeManager.getMode();
   if (!pathfinderEnabled || persistedMode === 'floating' || persistedMode === 'fullscreen') {
     clearExtensionSidebarDocked();
@@ -181,15 +195,42 @@ const plugin = new AppPlugin<{}>()
 
 plugin.init = function () {
   if (!pathfinderEnabled) {
+    closeEchoSubscriptions();
     return;
   }
 
+  const achievementsEnabled = getFeatureFlagValue('pathfinder.achievements', false);
+  if (!achievementsEnabled) {
+    closeEchoSubscriptions();
+  }
   // Grafana does not await init; navigation listeners must register synchronously.
-  void retryChunkImport(() => import('./completion-records/completion-write-hook'))
-    .then(({ armCompletionWriteHook }) => armCompletionWriteHook())
+  // The achievements observer arms first so the recorder's startup replay reaches it as well.
+  void Promise.all([
+    achievementsEnabled
+      ? retryChunkImport(() => import('./completion-records/achievements/achievement-events-hook')).catch((err) => {
+          logger.error('[Pathfinder] Failed to arm achievement events', { error: err });
+          return null;
+        })
+      : null,
+    retryChunkImport(() => import('./completion-records/completion-write-hook')),
+  ])
+    .then(([achievements, { armCompletionWriteHook }]) => {
+      achievements?.armAchievementEvents();
+      armCompletionWriteHook();
+    })
     .catch((err) => logger.error('[Pathfinder] Failed to arm completion-write hook', { error: err }));
 
+  if (achievementsEnabled) {
+    void ensurePluginTranslations()
+      .then(() => retryChunkImport(() => import('./components/Achievements/mount-announcement-host')))
+      .then(({ mountAchievementAnnouncementHost }) => mountAchievementAnnouncementHost())
+      .catch((err) => logger.error('[Pathfinder] Failed to mount achievement announcements', { error: err }));
+  }
+
   setPackageResolverFactory(async () => {
+    if (isPlayPublicCatalogHost() && !window.__pathfinderPluginConfig) {
+      return (await import('./package-engine/composite-resolver')).createPublicCatalogResolver();
+    }
     const config = await waitForPathfinderPluginConfig();
     return (await import('./package-engine/composite-resolver')).createCompositeResolver(config);
   });
@@ -298,6 +339,11 @@ plugin.init = function () {
           featureFlagEnabled: getAutoOpenFeatureFlag(),
           pluginConfig: config,
         });
+        retryChunkImport(() => import('./utils/spotlight-pop-out'))
+          .then(({ startSpotlightPopOut }) => {
+            window.addEventListener('pagehide', startSpotlightPopOut(config), { once: true });
+          })
+          .catch((error: unknown) => logger.exception(error, { source: 'Spotlight pop-out init' }));
       },
     }
   ).catch((error) => logger.error('[Pathfinder] Failed to initialize configured surfaces', { error }));
@@ -337,6 +383,12 @@ plugin.init = function () {
     mountFloatingPanel();
   }
 
+  document.addEventListener(COMPANION_GUIDE_CHANGE_EVENT, ((event: CustomEvent<{ open: boolean }>) => {
+    if (event.detail.open) {
+      mountFloatingPanel();
+    }
+  }) as EventListener);
+
   document.addEventListener(PANEL_MODE_CHANGE_EVENT, ((e: CustomEvent<{ mode: string }>) => {
     if (e.detail.mode === 'floating') {
       mountFloatingPanel();
@@ -349,7 +401,7 @@ export { plugin };
 if (pathfinderEnabled) {
   plugin.addComponent({
     targets: `grafana/extension-sidebar/v0-alpha`,
-    title: 'Interactive learning',
+    title: SIDEBAR_COMPONENT_TITLE,
     description: 'Opens Interactive learning',
     component: function ContextSidebar() {
       // Process queued docs links when sidebar mounts
@@ -363,13 +415,12 @@ if (pathfinderEnabled) {
         // exposure event, so this seam is what makes it mean "first sidebar open".
         enrollInteractiveLearningBannerExperiment();
 
-        // Track sidebar open via component mount
-        // consumePendingOpenSource() returns { source, action } set before opening
-        const { source, action } = sidebarState.consumePendingOpenSource();
+        const { source, action, spotlightPath } = sidebarState.consumePendingOpenSource();
 
         reportAppInteraction(UserInteraction.DocsPanelInteraction, {
           action,
-          source,
+          source: source === 'learning-hub' ? toAnalyticsValue(source) : source,
+          ...(spotlightPath !== undefined && { spotlight_path: spotlightPath }),
         });
 
         // Fire custom event when sidebar component mounts
@@ -380,25 +431,7 @@ if (pathfinderEnabled) {
         });
         window.dispatchEvent(mountEvent);
 
-        return () => {
-          // Only clear the shared mounted flag if the sidebar is still the
-          // active surface. During a sidebar → floating/fullscreen transition
-          // `setMode` has already committed the new mode and the incoming
-          // surface's mount effect (a separate React root) may have set the
-          // flag true before this cleanup runs; clobbering it would strand the
-          // link-interception and HomePanel gates thinking no Pathfinder
-          // surface is up. Mirrors FloatingPanelManager / FullScreenPanel.
-          if (panelModeManager.getMode() === 'sidebar') {
-            sidebarState.setIsSidebarMounted(false);
-          }
-          reportPathfinderSurfaceClosed('sidebar');
-
-          // Track sidebar close via component unmount
-          reportAppInteraction(UserInteraction.DocsPanelInteraction, {
-            action: 'close',
-            source: 'sidebar_toggle',
-          });
-        };
+        return () => sidebarState.closeSidebar();
       }, []);
 
       return <LazyContextPanel />;
@@ -411,7 +444,7 @@ if (pathfinderEnabled) {
     targets: [PluginExtensionPoints.CommandPalette],
     onClick: () => {
       sidebarState.setPendingOpenSource('command_palette');
-      sidebarState.openSidebar('Interactive learning', {
+      sidebarState.openSidebar(SIDEBAR_COMPONENT_TITLE, {
         origin: 'command_palette',
         timestamp: Date.now(),
       });
@@ -424,7 +457,7 @@ if (pathfinderEnabled) {
     targets: [PluginExtensionPoints.CommandPalette],
     onClick: () => {
       sidebarState.setPendingOpenSource('command_palette_help');
-      sidebarState.openSidebar('Interactive learning', {
+      sidebarState.openSidebar(SIDEBAR_COMPONENT_TITLE, {
         origin: 'command_palette_help',
         timestamp: Date.now(),
       });
@@ -437,7 +470,7 @@ if (pathfinderEnabled) {
     targets: [PluginExtensionPoints.CommandPalette],
     onClick: () => {
       sidebarState.setPendingOpenSource('command_palette_learn');
-      sidebarState.openSidebar('Interactive learning', {
+      sidebarState.openSidebar(SIDEBAR_COMPONENT_TITLE, {
         origin: 'command_palette_learn',
         timestamp: Date.now(),
       });
@@ -452,7 +485,7 @@ if (pathfinderEnabled) {
       return {
         icon: 'question-circle',
         description: 'Opens Interactive learning',
-        title: 'Interactive learning',
+        title: SIDEBAR_COMPONENT_TITLE,
       };
     },
     onClick: () => {},
@@ -465,11 +498,11 @@ if (pathfinderEnabled) {
   document.removeEventListener('pathfinder-suggest', earlySuggestListener);
   document.addEventListener('pathfinder-suggest', realSuggestHandler);
 
-  for (const buffered of pendingSuggestEvents) {
+  for (const { event: buffered, pathname } of pendingSuggestEvents) {
     if (buffered.detail) {
       buffered.detail._buffered = true;
     }
-    handlePathfinderSuggest(buffered);
+    handlePathfinderSuggest(buffered, pathname);
   }
   pendingSuggestEvents.length = 0;
 } else {
@@ -481,7 +514,7 @@ if (pathfinderEnabled) {
   }) as EventListener;
   document.removeEventListener('pathfinder-suggest', earlySuggestListener);
   document.addEventListener('pathfinder-suggest', rejectSuggestion);
-  pendingSuggestEvents.forEach(rejectSuggestion);
+  pendingSuggestEvents.forEach(({ event }) => rejectSuggestion(event));
   pendingSuggestEvents.length = 0;
 }
 
@@ -498,7 +531,7 @@ if (pathfinderEnabled) {
  * (via the pathfinder-sidebar-mounted event) so the flag is never burned
  * if the sidebar fails to open for any reason.
  */
-function handlePathfinderSuggest(event: CustomEvent): void {
+function handlePathfinderSuggest(event: CustomEvent, pathname = window.location.pathname): void {
   const detail = event.detail;
   if (!detail) {
     logger.warn('[Pathfinder] pathfinder-suggest event missing detail');
@@ -537,7 +570,8 @@ function handlePathfinderSuggest(event: CustomEvent): void {
 
   const buffered = detail._buffered === true;
 
-  suggestionState.setSuggestions(valid);
+  const groupTitle = typeof detail.groupTitle === 'string' ? detail.groupTitle.trim() : '';
+  suggestionState.setSuggestions(valid, groupTitle ? { groupTitle, pathname } : undefined);
 
   const suggestedTitles = valid.map((s: Record<string, unknown>) => s.title).join(', ');
   const suggestedUrls = valid.map((s: Record<string, unknown>) => s.url).join(', ');
@@ -566,7 +600,7 @@ function handlePathfinderSuggest(event: CustomEvent): void {
     sidebar_already_open: false,
     buffered,
   });
-  sidebarState.setPendingOpenSource('external_suggestion', 'auto-open');
-  sidebarState.openSidebar('Interactive learning');
+  sidebarState.setPendingOpenSource('external_suggestion', 'auto_open');
+  sidebarState.openSidebar(SIDEBAR_COMPONENT_TITLE);
   detail.status = 'accepted';
 }

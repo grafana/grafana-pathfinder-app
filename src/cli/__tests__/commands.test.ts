@@ -5,18 +5,21 @@ import { Readable } from 'stream';
 
 import { Command } from 'commander';
 
-import { runAddBlock } from '../commands/add-block';
+import { addBlockGroup, runAddBlock } from '../commands/add-block';
 import { runAddChoice } from '../commands/add-choice';
 import { runAddHint } from '../commands/add-hint';
 import { runAddStep } from '../commands/add-step';
 import { runCreate } from '../commands/create';
 import { editBlockSpec, runEditBlock } from '../commands/edit-block';
 import { runInspect } from '../commands/inspect';
+import { runMoveBlock } from '../commands/move-block';
 import { runRemoveBlock } from '../commands/remove-block';
 import { runSetManifest, setManifestSpec } from '../commands/set-manifest';
 import { runValidate, runValidateCli } from '../commands/validate';
 import { collectCommanderInput, mountCommander, parseCommandInput } from '../contracts';
 import { readPackage } from '../utils/package-io';
+import { placeholderSelectorWarnings } from '../utils/warnings';
+import { validateGuide } from '../../validation/validate-guide';
 import type { ContentJson } from '../../types/package.types';
 
 // `runX` functions return CommandOutcome objects. We assert on `status`,
@@ -129,7 +132,7 @@ describe('runAddBlock', () => {
       const warning = result.warnings?.find((w) => w.code === 'INPUT_NORMALIZED');
       expect(warning).toBeDefined();
       expect(warning?.path).toBe('src');
-      expect(warning?.message).toContain('https://www.youtube.com/embed/dQw4w9WgXcQ');
+      expect(warning?.to).toBe('https://www.youtube.com/embed/dQw4w9WgXcQ');
       const content = readContent(dir);
       const block = content.blocks[0] as { src?: string };
       expect(block.src).toBe('https://www.youtube.com/embed/dQw4w9WgXcQ');
@@ -274,6 +277,150 @@ describe('runAddBlock', () => {
     if (result.status === 'error') {
       expect(result.code).toBe('CONTAINER_NOT_FOUND');
     }
+  });
+
+  describe('placeholder selector warnings', () => {
+    it('reads the camelCase refTarget alias at the same path as reftarget', () => {
+      const step = { action: 'highlight', refTarget: '[data-testid="TODO-x"]' };
+      const warnings = placeholderSelectorWarnings([{ type: 'multistep', steps: [step] }]);
+      expect(warnings.map((w) => w.path)).toEqual(['blocks[0].steps[0]/reftarget']);
+    });
+  });
+
+  describe('section step list warning', () => {
+    const list = '1. Open the menu\n2. Click **Save**';
+    const mkSection = async () => {
+      const dir = await bootstrap();
+      await runAddBlock({ dir, type: 'section', fields: { id: 'sec' } });
+      return dir;
+    };
+
+    it('warns when a markdown block with a list is added under a section', async () => {
+      const dir = await mkSection();
+      const result = await runAddBlock({ dir, type: 'markdown', parent: 'sec', fields: { content: list } });
+      expect(result.status).toBe('ok');
+      if (result.status !== 'ok') {
+        return;
+      }
+      expect(result.warnings?.some((w) => w.code === 'SECTION_STEP_LIST')).toBe(true);
+    });
+
+    it('does not warn for the same content at top level', async () => {
+      const dir = await bootstrap();
+      const result = await runAddBlock({ dir, type: 'markdown', fields: { content: list } });
+      expect(result.status).toBe('ok');
+      if (result.status !== 'ok') {
+        return;
+      }
+      expect(result.warnings?.some((w) => w.code === 'SECTION_STEP_LIST')).toBeFalsy();
+    });
+
+    it('warns when edit-block turns a section child into a list', async () => {
+      const dir = await mkSection();
+      await runAddBlock({ dir, type: 'markdown', parent: 'sec', fields: { id: 'step', content: 'Open the menu' } });
+      const result = await runEditBlock({ dir, id: 'step', content: list });
+      expect(result.status).toBe('ok');
+      if (result.status !== 'ok') {
+        return;
+      }
+      expect(result.warnings?.some((w) => w.code === 'SECTION_STEP_LIST')).toBe(true);
+    });
+  });
+
+  describe('collapsible', () => {
+    async function withCollapsible(): Promise<string> {
+      const dir = await bootstrap();
+      const created = await runAddBlock({ dir, type: 'collapsible', id: 'details', fields: { title: 'Details' } });
+      expect(created).toMatchObject({ status: 'ok', data: { id: 'details', position: 'blocks[0]' } });
+      return dir;
+    }
+
+    it('creates a collapsible with its id and title and appends content blocks inside it', async () => {
+      const dir = await withCollapsible();
+      const markdown = await runAddBlock({ dir, type: 'markdown', parent: 'details', fields: { content: 'Hidden' } });
+      expect(markdown).toMatchObject({ status: 'ok', data: { position: 'blocks[0].blocks[0]' } });
+      const image = await runAddBlock({
+        dir,
+        type: 'image',
+        parent: 'details',
+        fields: { src: 'https://example.com/x.png' },
+      });
+      expect(image).toMatchObject({ status: 'ok', data: { position: 'blocks[0].blocks[1]' } });
+      expect(readContent(dir).blocks).toMatchObject([
+        { type: 'collapsible', id: 'details', title: 'Details', blocks: [{ type: 'markdown' }, { type: 'image' }] },
+      ]);
+    });
+
+    it('requires an id and a title', async () => {
+      const dir = await bootstrap();
+      const noId = await runAddBlock({ dir, type: 'collapsible', fields: { title: 'Details' } });
+      expect(noId).toMatchObject({ status: 'error', code: 'CONTAINER_REQUIRES_ID' });
+      const noTitle = parseCommandInput(addBlockGroup.variants.get('collapsible')!, { dir, id: 'details' });
+      expect(noTitle.ok).toBe(false);
+      if (!noTitle.ok) {
+        expect(noTitle.outcome.message).toContain('title');
+      }
+      expect(readContent(dir).blocks).toHaveLength(0);
+    });
+
+    it('tells authors which blocks to add inside it', async () => {
+      const allowed = 'markdown, divider, html, image, video, callout';
+      expect(addBlockGroup.variants.get('collapsible')!.summary).toContain(allowed);
+      const dir = await bootstrap();
+      const created = await runAddBlock({ dir, type: 'collapsible', id: 'details', fields: { title: 'Details' } });
+      expect(created.status === 'ok' && created.hints).toEqual([
+        `Add ${allowed} blocks with: pathfinder-cli add-block <type> <dir> --parent details`,
+      ]);
+    });
+
+    it.each([
+      ['interactive', undefined, { action: 'noop', content: 'Look here' }],
+      ['section', 'inner-section', { title: 'Inner' }],
+      ['conditional', 'inner-conditional', { conditions: ['is-admin'] }],
+      ['collapsible', 'inner-collapsible', { title: 'Inner' }],
+      ['multistep', 'inner-steps', { content: 'Steps' }],
+    ] as const)('rejects a %s child without writing', async (type, id, fields) => {
+      const dir = await withCollapsible();
+      const contentPath = path.join(dir, 'content.json');
+      const before = fs.readFileSync(contentPath, 'utf8');
+      const result = await runAddBlock({ dir, type, id, parent: 'details', fields });
+      expect(result).toMatchObject({ status: 'error', code: 'WRONG_PARENT_KIND' });
+      expect(fs.readFileSync(contentPath, 'utf8')).toBe(before);
+    });
+
+    it('applies the same rule to move-block --into', async () => {
+      const dir = await withCollapsible();
+      await runAddBlock({ dir, type: 'markdown', id: 'note', fields: { content: 'Moved in' } });
+      await runAddBlock({ dir, type: 'interactive', id: 'step', fields: { action: 'noop', content: 'Look here' } });
+      expect(await runMoveBlock({ dir, id: 'note', into: 'details' })).toMatchObject({ status: 'ok' });
+      const contentPath = path.join(dir, 'content.json');
+      const before = fs.readFileSync(contentPath, 'utf8');
+      const rejected = await runMoveBlock({ dir, id: 'step', into: 'details' });
+      expect(rejected).toMatchObject({ status: 'error', code: 'WRONG_PARENT_KIND' });
+      expect(fs.readFileSync(contentPath, 'utf8')).toBe(before);
+    });
+
+    it('inspect counts and locates the blocks inside a collapsible', async () => {
+      const dir = await withCollapsible();
+      await runAddBlock({ dir, type: 'markdown', id: 'note', parent: 'details', fields: { content: 'Hidden' } });
+      const summary = runInspect({ dir });
+      expect(summary).toMatchObject({
+        status: 'ok',
+        data: { containers: [{ id: 'details', type: 'collapsible', childCount: 1 }] },
+      });
+      expect(runInspect({ dir, block: 'note' })).toMatchObject({
+        status: 'ok',
+        data: { position: 'blocks[0].blocks[0]' },
+      });
+    });
+
+    it('unwraps a collapsible with remove-block --orphan-children', async () => {
+      const dir = await withCollapsible();
+      await runAddBlock({ dir, type: 'markdown', id: 'note', parent: 'details', fields: { content: 'Hidden' } });
+      const result = await runRemoveBlock({ dir, id: 'details', cascade: false, orphanChildren: true });
+      expect(result).toMatchObject({ status: 'ok', data: { childrenOrphaned: 1 } });
+      expect(readContent(dir).blocks).toMatchObject([{ type: 'markdown', id: 'note' }]);
+    });
   });
 
   describe('selector warnings (issue #3)', () => {
@@ -835,6 +982,88 @@ describe('runValidate', () => {
     }
   });
 
+  it('rejects a guide package with no blocks', () => {
+    const result = runValidate({
+      content: { id: 'empty-guide', title: 'Empty Guide', blocks: [] },
+      manifest: {
+        id: 'empty-guide',
+        type: 'guide',
+        schemaVersion: '1.1.0',
+        repository: 'interactive-tutorials',
+        testEnvironment: { tier: 'cloud' },
+        depends: [],
+        recommends: [],
+        suggests: [],
+        provides: [],
+        conflicts: [],
+        replaces: [],
+      },
+    });
+    expect(result.status).toBe('error');
+    if (result.status === 'error') {
+      expect(result.message).toContain('empty-guide');
+      expect(result.message).toContain('needs at least one block');
+    }
+  });
+
+  it('rejects a standalone guide with no blocks', () => {
+    const result = runValidate({
+      content: { id: 'empty-standalone', title: 'Empty Standalone', blocks: [] },
+    });
+    expect(result.status).toBe('error');
+    if (result.status === 'error') {
+      expect(result.message).toContain('empty-standalone');
+      expect(result.message).toContain('needs at least one block');
+    }
+  });
+
+  it('accepts a container type package (path) with no blocks', () => {
+    const result = runValidate({
+      content: { id: 'empty-path', title: 'Empty Path', blocks: [] },
+      manifest: {
+        id: 'empty-path',
+        type: 'path',
+        milestones: ['some-step'],
+        schemaVersion: '1.1.0',
+        repository: 'interactive-tutorials',
+        testEnvironment: { tier: 'cloud' },
+        depends: [],
+        recommends: [],
+        suggests: [],
+        provides: [],
+        conflicts: [],
+        replaces: [],
+      },
+    });
+    expect(result.status).toBe('ok');
+  });
+
+  it('warns about placeholder selectors, including a conditional reftarget', () => {
+    const content = {
+      id: 'placeholder-guide',
+      schemaVersion: '1.1.0',
+      title: 'X',
+      type: 'guide',
+      blocks: [
+        { type: 'interactive', action: 'button', reftarget: '[data-testid="TODO-save"]', content: 'Save' },
+        {
+          type: 'conditional',
+          conditions: ['is-admin'],
+          whenTrue: [{ type: 'markdown', content: 'Admin' }],
+          whenFalse: [],
+          display: 'inline',
+          reftarget: '[data-testid="TODO-admin"]',
+        },
+      ],
+    } as unknown as ContentJson;
+    const result = runValidate({ content });
+    expect(result.status).toBe('ok');
+    expect(result.status === 'ok' && result.warnings?.map((w) => [w.code, w.path])).toEqual([
+      ['PLACEHOLDER_SELECTOR', 'blocks[0]/reftarget'],
+      ['PLACEHOLDER_SELECTOR', 'blocks[1]/reftarget'],
+    ]);
+  });
+
   it("reports a file's independent warnings even when the file is invalid", async () => {
     const dir = tempDir();
     const file = path.join(dir, 'guide.json');
@@ -858,6 +1087,7 @@ describe('runValidate', () => {
         bundled: false,
         stdin: false,
         strict: false,
+        allowStaleTranslations: false,
         format: 'json',
         verbose: false,
       });
@@ -897,6 +1127,7 @@ describe('runValidate', () => {
         bundled: false,
         stdin: true,
         strict: false,
+        allowStaleTranslations: false,
         format: 'text',
         verbose: false,
       });
@@ -955,5 +1186,105 @@ describe('runCreate author', () => {
 
   it('falls back to pathfinder-mcp when the local identity is unavailable', async () => {
     expect(await createdAuthor({}, { localAuthorName: () => undefined })).toEqual({ name: 'pathfinder-mcp' });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Sections cannot nest
+// ---------------------------------------------------------------------------
+
+describe('nested sections', () => {
+  async function withOuterSection(): Promise<string> {
+    const dir = await bootstrap();
+    const r = await runAddBlock({ dir, type: 'section', id: 'outer', fields: {} });
+    expect(r.status).toBe('ok');
+    return dir;
+  }
+
+  function expectNamedRejection(result: { status: string; message?: string }, id: string) {
+    expect(result.status).toBe('error');
+    expect(result.message).toContain(`section "${id}"`);
+    expect(result.message).toContain('nested inside section "outer"');
+  }
+
+  it('rejects add-block of a section inside a section and leaves the package unchanged', async () => {
+    const dir = await withOuterSection();
+    const before = JSON.stringify(readContent(dir));
+    const result = await runAddBlock({ dir, type: 'section', id: 'inner', parent: 'outer', fields: {} });
+    expectNamedRejection(result, 'inner');
+    expect(JSON.stringify(readContent(dir))).toBe(before);
+  });
+
+  it('rejects move-block --into a section and leaves the package unchanged', async () => {
+    const dir = await withOuterSection();
+    await runAddBlock({ dir, type: 'section', id: 'top2', fields: {} });
+    const before = JSON.stringify(readContent(dir));
+    const result = await runMoveBlock({ dir, id: 'top2', into: 'outer' });
+    expectNamedRejection(result, 'top2');
+    expect(JSON.stringify(readContent(dir))).toBe(before);
+  });
+
+  it('rejects a section reached through a conditional branch inside a section', async () => {
+    const dir = await withOuterSection();
+    await runAddBlock({
+      dir,
+      type: 'conditional',
+      id: 'cond',
+      parent: 'outer',
+      fields: { conditions: ['is-admin'] },
+    });
+    const before = JSON.stringify(readContent(dir));
+    const result = await runAddBlock({ dir, type: 'section', id: 'deep', parent: 'cond', branch: 'true', fields: {} });
+    expectNamedRejection(result, 'deep');
+    expect(JSON.stringify(readContent(dir))).toBe(before);
+  });
+
+  it('validate names a nested section in an existing content.json', async () => {
+    const guide = {
+      id: 'nested-validate',
+      title: 'Nested',
+      blocks: [
+        {
+          type: 'section',
+          id: 'outer',
+          blocks: [
+            {
+              type: 'assistant',
+              id: 'asst',
+              blocks: [{ type: 'section', id: 'inner', blocks: [] }],
+            },
+          ],
+        },
+      ],
+    };
+    const result = validateGuide(guide);
+    expect(result.isValid).toBe(false);
+    expect(result.errors.map((e) => e.message).join('\n')).toContain(
+      'section "inner" is nested inside section "outer"'
+    );
+  });
+
+  it('still allows a conditional inside a section, and sections at the top level or in a top-level conditional', async () => {
+    const dir = await withOuterSection();
+    const cond = await runAddBlock({
+      dir,
+      type: 'conditional',
+      id: 'cond-in-section',
+      parent: 'outer',
+      fields: { conditions: ['is-admin'] },
+    });
+    expect(cond.status).toBe('ok');
+    const top = await runAddBlock({ dir, type: 'section', id: 'top2', fields: {} });
+    expect(top.status).toBe('ok');
+    await runAddBlock({ dir, type: 'conditional', id: 'top-cond', fields: { conditions: ['is-admin'] } });
+    const inCond = await runAddBlock({
+      dir,
+      type: 'section',
+      id: 'in-top-cond',
+      parent: 'top-cond',
+      branch: 'true',
+      fields: {},
+    });
+    expect(inCond.status).toBe('ok');
   });
 });

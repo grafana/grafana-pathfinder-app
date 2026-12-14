@@ -9,6 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { InMemorySessionStore } from '../lib/session-store';
+import { useStepIndexFixture } from '../../../test-utils/mcp-step-index';
 import { buildServer } from '../server';
 
 interface ToolPayload {
@@ -55,14 +56,13 @@ async function newHarness(): Promise<{
 async function seedWithOneBlock(
   call: (n: string, a: Record<string, unknown>) => Promise<ToolPayload>
 ): Promise<string> {
-  const created = await call('pathfinder_create_package', { opts: { title: 'Reads Test' } });
+  const created = await call('pathfinder_create_package', { kind: 'reference', opts: { title: 'Reads Test' } });
   if (!created.sessionToken) {
     throw new Error('create failed');
   }
   const added = await call('pathfinder_manage_block', {
-    operation: 'add-block',
+    operations: [{ operation: 'add-block', opts: { type: 'markdown', id: 'md-1', content: 'Hello world' } }],
     sessionToken: created.sessionToken,
-    opts: { type: 'markdown', id: 'md-1', content: 'Hello world' },
   });
   if (added.status !== 'ok') {
     throw new Error(`add_block failed: ${JSON.stringify(added)}`);
@@ -71,6 +71,7 @@ async function seedWithOneBlock(
 }
 
 describe('pathfinder_read_session — list-blocks', () => {
+  useStepIndexFixture();
   it('returns the tree summary for a real session', async () => {
     const h = await newHarness();
     try {
@@ -119,6 +120,7 @@ describe('pathfinder_read_session — list-blocks', () => {
 });
 
 describe('pathfinder_read_session — get-block', () => {
+  useStepIndexFixture();
   it('returns the block by id', async () => {
     const h = await newHarness();
     try {
@@ -170,12 +172,16 @@ describe('pathfinder_read_session — get-block', () => {
 });
 
 describe('pathfinder_read_session — get-manifest', () => {
+  useStepIndexFixture();
   it('returns the manifest for a real session', async () => {
     const h = await newHarness();
     try {
       const created = await newHarness();
       try {
-        const r = await created.call('pathfinder_create_package', { opts: { title: 'Manifest Test' } });
+        const r = await created.call('pathfinder_create_package', {
+          kind: 'reference',
+          opts: { title: 'Manifest Test' },
+        });
         const m = await created.call('pathfinder_read_session', {
           operation: 'get-manifest',
           sessionToken: r.sessionToken,

@@ -3,7 +3,7 @@ title: Administrator reference
 menuTitle: Administration
 description: Configure Interactive learning for your Grafana organization, disable Pathfinder in Grafana Cloud, manage recommendations, and choose how guides open and run.
 weight: 30
-review_date: 2026-09-30
+review_date: 2026-11-26
 ---
 
 # Administrator reference
@@ -55,13 +55,15 @@ To keep guides available while stopping context-aware recommendation requests:
 1. Turn off **Enable context-aware recommendations**.
 1. Select **Save settings**.
 
-This is separate from **Enable interactive learning**. Bundled guides remain available, and online browsers can fetch the public guide catalog and content. For details about data usage, refer to [Terms and conditions](../terms-and-conditions/).
+This is separate from **Enable interactive learning**. Other learning surfaces still provide access to bundled guides. Explore hides public guides, bundled copies, and curated paths until recommendation consent is enabled and the first catalog request succeeds. Organization guides remain available independently. For Explore catalog behavior, refer to [Interactive learning architecture](../architecture/#explore-catalog). For details about data usage, refer to [Terms and conditions](../terms-and-conditions/).
 
 ## Configure recommendations
 
 Context-aware recommendations use the current Grafana page and other contextual information to suggest relevant documentation and guides.
 
-The service is enabled by default in Grafana Cloud. On self-managed Grafana, an administrator must review the data usage notice and enable **Enable context-aware recommendations** on the **Recommendations** tab, then select **Save settings**.
+The service is enabled by default in Grafana Cloud. Recommendations are off by default on open source Grafana (OSS). Explore initially shows “Enable recommendations to browse public guides and learning paths.” plus any available organization guides.
+
+On self-managed Grafana, an administrator must review the data usage notice. Enable **Enable context-aware recommendations** on the **Recommendations** tab, then select **Save settings**.
 
 For an overview of content sources and data handling, refer to [Interactive learning architecture](../architecture/).
 
@@ -110,9 +112,39 @@ The two-tab controller is experimental and enabled by default. Admins can turn i
 
 Users with the Editor or Admin role can open **More options** > **Create guide** in the sidebar. Dev mode is not required.
 
-Saving and publishing guides requires the Pathfinder storage service to be available on the instance and the user to have permission to write guides. If storage is unavailable, authors can still work locally and export guide JSON. Published guides are available to users in the same Grafana organization; they are not automatically shared to other stacks.
+Saving and publishing guides uses guide storage, the Interactive learning App Platform backend. Guide storage keeps each guide as an `InteractiveGuide` resource in the current Grafana organization. The **Save** and **Publish** controls show when guide storage is available. Saving and publishing also need permission to write guides, which the Editor and Admin roles include. If a save reports a permission error, ask your administrator to check your guide-write access. If guide storage is unavailable, authors can still work in the browser and transfer guide JSON with **More actions** > **Download JSON** and **More actions** > **Import**. Published guides are available to users in the same Grafana organization; they are not automatically shared to other stacks.
 
 For draft, publishing, sharing, and import instructions, refer to the [Block editor guide](../block-editor/).
+
+### Set up guide storage
+
+Guide storage is available on Grafana Cloud and on self-managed Grafana, both open source and Enterprise.
+
+| Deployment                                        | What you need                                                                                                        |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Grafana Cloud                                     | Grafana manages guide storage on stacks where Interactive learning is available. No administrator setup is required. |
+| Self-managed Grafana (open source and Enterprise) | Grafana 13.3.0 or later, Interactive learning plugin 3.2.0 or later, and the feature toggles below.                  |
+
+On Grafana 13.2.x and earlier, upgrade Grafana before enabling guide storage. Until then, authors can keep a browser copy and transfer guides as JSON.
+
+On self-managed Grafana, add these three experimental toggles to your existing list of enabled toggles. In a Grafana configuration file, an installation with no other enabled toggles looks like this:
+
+```ini
+[feature_toggles]
+enable = appplugins.loadAppManifest,appplugins.registerAPIServer,grafana.useRouterMiddleware
+```
+
+For Docker or Kubernetes, you can set the equivalent environment variable on the Grafana container. If you use the Grafana Helm chart, add it under `env`. Keep any toggles you already enable in this list.
+
+```bash
+GF_FEATURE_TOGGLES_ENABLE=appplugins.loadAppManifest,appplugins.registerAPIServer,grafana.useRouterMiddleware
+```
+
+Restart Grafana after changing the configuration. On Kubernetes, roll out the updated Grafana pods. The three toggles are off by default in Grafana 13.3. The plugin ships its own app manifest and uses Grafana’s resource store.
+
+Without these toggles, guide storage is unavailable. Authors keep their browser working copy and can transfer guide JSON between instances.
+
+To verify setup, open the block editor as an Editor or Admin, save a draft, and load it from **More actions** > **Library**. If the editor shows no save controls, check the Grafana and plugin versions and the active toggle configuration. If the controls are still missing after a restart and page reload, check that the plugin’s App Platform backend is running and its health route responds.
 
 ## Kiosk mode
 
@@ -167,6 +199,8 @@ A catalog can be a rules array or an object containing `rules` and an optional H
 Set `interactiveLearning: false` on a rule to open a product directly. This requires a safe internal `page`; the guide `url` is retained but ignored. These rules show no guide completion progress and cannot be used by launch forms. Omit the field or set it to `true` to launch a guide. Deploy a Pathfinder version supporting this field before publishing the catalog: earlier strict catalog readers reject it.
 
 The optional `page` for a guide must be a safe internal Grafana path. URL-launched kiosks ignore `targetUrl` destinations, keeping learners on the current instance. Guide URLs must be accepted content sources. Custom HTML banners are sanitized before display.
+
+Structured catalogs can use version 2 pages for branded colors, gradients, images, sections, columns, and richer guide cards. Version 1 pages and legacy banner catalogs remain supported. Version 2 requires a plugin release that supports it.
 
 Without a custom catalog, the kiosk shows the bundled Grafana learning catalog. If a selected catalog fails, Pathfinder tries the configured default, then the generic online catalog, and finally a bundled fallback. Loading guide content can still require a network connection.
 

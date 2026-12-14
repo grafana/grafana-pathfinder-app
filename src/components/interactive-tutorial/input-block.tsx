@@ -18,8 +18,10 @@ import { StorageEvents } from '../../lib/event-names';
 import { logger } from '../../lib/logging';
 import { testIds } from '../../constants/testIds';
 import { DataCheckControls } from './data-check-controls';
-import { filterDatasourcesByType, toDatasourceOptions } from './datasource-options';
+import { useDatasourceOptions } from './use-datasource-options';
 import { useDataCheck } from './use-data-check';
+import { toAnalyticsValue } from '../../lib/analytics-values';
+import { getTypographyVariant } from '../../styles/typography-compat';
 
 /** Props for the InputBlock component */
 export interface InputBlockProps {
@@ -64,45 +66,54 @@ export interface InputBlockProps {
 /** Get styles for the input block */
 const getStyles = (theme: GrafanaTheme2) => ({
   container: css({
-    padding: theme.spacing(2),
     marginBottom: theme.spacing(2),
-    border: `1px solid ${theme.colors.border.medium}`,
-    borderRadius: theme.shape.radius.default,
-    backgroundColor: theme.colors.background.secondary,
+    borderRadius: theme.shape.radius.lg,
+    backgroundColor: theme.colors.background.primary,
+    boxShadow: theme.shadows.z1,
   }),
   promptContainer: css({
-    marginBottom: theme.spacing(2),
-    '& p': {
-      marginBottom: theme.spacing(1),
-    },
+    ...getTypographyVariant(theme, 'base'),
+    fontWeight: theme.typography.fontWeightMedium,
+    padding: theme.spacing(2),
+    overflowWrap: 'anywhere',
+    '&:empty': { display: 'none' },
+    '& > :first-child': { marginTop: 0 },
+    '& > :last-child': { marginBottom: 0 },
   }),
-  inputContainer: css({
-    marginBottom: theme.spacing(2),
+  panel: css({
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr)',
+    gap: theme.spacing(2),
+    padding: `calc(${theme.spacing(2)} - 1px)`,
+    border: `1px solid ${theme.colors.border.weak}`,
+    borderRadius: theme.shape.radius.lg,
+    backgroundColor: theme.colors.background.secondary,
   }),
   buttonContainer: css({
     display: 'flex',
+    flexWrap: 'wrap',
     gap: theme.spacing(1),
     alignItems: 'center',
     justifyContent: 'flex-end',
+    '&:empty': { display: 'none' },
   }),
   savedIndicator: css({
     display: 'flex',
     alignItems: 'center',
     gap: theme.spacing(0.5),
     color: theme.colors.success.text,
-    fontSize: theme.typography.bodySmall.fontSize,
+    fontSize: getTypographyVariant(theme, 'sm').fontSize,
   }),
   checkboxContainer: css({
-    marginBottom: theme.spacing(2),
-    '& label': {
-      cursor: 'pointer',
-    },
+    display: 'grid',
+    gap: theme.spacing(1),
+    '& label': { cursor: 'pointer' },
+    '& > p': { margin: 0 },
   }),
   selectContainer: css({
-    marginBottom: theme.spacing(2),
-  }),
-  noDataSourcesAlert: css({
-    marginBottom: theme.spacing(2),
+    display: 'grid',
+    gap: theme.spacing(1),
+    '& > :empty': { display: 'none' },
   }),
 });
 
@@ -155,17 +166,17 @@ export function InputBlock({
       responseContext?.deleteResponse(variableName);
     }
     reportAppInteraction(UserInteraction.InputBlockSubmit, {
-      input_type: 'checkbox-group',
+      input_type: 'checkbox_group',
       variable_name: variableName,
       is_update: responseContext?.hasResponse(variableName) ?? false,
     });
   };
 
-  const datasources = useMemo(
-    () => (inputType === 'datasource' ? filterDatasourcesByType(datasourceFilter) : []),
-    [inputType, datasourceFilter]
-  );
-  const datasourceOptions = useMemo(() => toDatasourceOptions(datasources), [datasources]);
+  const {
+    datasources,
+    options: datasourceOptions,
+    loading: datasourcesLoading,
+  } = useDatasourceOptions(datasourceFilter, inputType === 'datasource');
 
   // Local state for the input value
   const [textValue, setTextValue] = useState<string>(() => {
@@ -338,7 +349,7 @@ export function InputBlock({
         setIsSaved(true);
 
         reportAppInteraction(UserInteraction.InputBlockSubmit, {
-          input_type: inputType,
+          input_type: toAnalyticsValue(inputType),
           variable_name: variableName,
           is_update: wasAlreadySaved,
         });
@@ -350,7 +361,7 @@ export function InputBlock({
         setIsSaved(true);
 
         reportAppInteraction(UserInteraction.InputBlockSubmit, {
-          input_type: inputType,
+          input_type: toAnalyticsValue(inputType),
           variable_name: variableName,
           is_update: wasAlreadySaved,
         });
@@ -365,7 +376,7 @@ export function InputBlock({
         setIsSaved(true);
 
         reportAppInteraction(UserInteraction.InputBlockSubmit, {
-          input_type: inputType,
+          input_type: toAnalyticsValue(inputType),
           variable_name: variableName,
           is_update: wasAlreadySaved,
         });
@@ -456,24 +467,26 @@ export function InputBlock({
   // Render the appropriate input based on type
   const renderInput = () => {
     switch (inputType) {
-      case 'text':
+      case 'text': {
+        const description = describeHttpInput(textValue, format);
         return (
-          <div className={styles.inputContainer}>
-            <Field
-              label=""
-              invalid={!!validationError}
-              error={validationError}
-              description={describeHttpInput(textValue, format)}
-            >
-              <Input
-                value={textValue}
-                onChange={handleTextChange}
-                placeholder={placeholder}
-                data-testid={testIds.interactive.inputField(variableName)}
-              />
-            </Field>
-          </div>
+          <Field
+            label={description ? '' : undefined}
+            invalid={!!validationError}
+            error={validationError}
+            description={description}
+            noMargin
+          >
+            <Input
+              aria-labelledby={promptId}
+              value={textValue}
+              onChange={handleTextChange}
+              placeholder={placeholder}
+              data-testid={testIds.interactive.inputField(variableName)}
+            />
+          </Field>
         );
+      }
 
       case 'checkbox-group':
         return (
@@ -504,20 +517,23 @@ export function InputBlock({
         );
 
       case 'datasource':
-        if (datasourceOptions.length === 0) {
+        if (!datasourcesLoading && datasourceOptions.length === 0) {
           const filterMsg = datasourceFilter ? ` of type "${datasourceFilter}"` : '';
           return (
-            <Alert title="No data sources available" severity="warning" className={styles.noDataSourcesAlert}>
+            <Alert title="No data sources available" severity="warning" bottomSpacing={0}>
               No data sources{filterMsg} are configured in this Grafana instance.
             </Alert>
           );
         }
         return (
           <div className={styles.selectContainer}>
-            <Field label="" invalid={!!validationError} error={validationError}>
+            <Field invalid={!!validationError} error={validationError} noMargin>
               <Combobox
+                aria-labelledby={promptId}
                 options={datasourceOptions}
                 value={datasourceValue}
+                loading={datasourcesLoading}
+                disabled={datasourcesLoading}
                 onChange={handleDatasourceChange}
                 placeholder={placeholder || 'Select a data source...'}
                 isClearable
@@ -532,6 +548,7 @@ export function InputBlock({
                 canRun={dataCheck.canRun}
                 isUnsupportedType={Boolean(selectedDatasource) && !dataCheck.supportedType}
                 onRun={handleRunDataCheck}
+                runButtonSize="md"
                 runTestId={testIds.advisoryDataCheck.runQueryButton(variableName)}
                 failureTestId={testIds.advisoryDataCheck.failure(variableName)}
               />
@@ -553,6 +570,7 @@ export function InputBlock({
   return (
     <div
       className={styles.container}
+      data-guide-component=""
       data-required-choice-unanswered={
         inputType === 'checkbox-group' && required && selection.length === 0 ? 'true' : undefined
       }
@@ -561,50 +579,49 @@ export function InputBlock({
         {children}
       </div>
 
-      {/* Input field based on type */}
-      {renderInput()}
+      <div className={styles.panel}>
+        {renderInput()}
+        <div className={styles.buttonContainer}>
+          {inputType !== 'checkbox-group' && skippable && !required && !isSaved && (
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={handleSkip}
+              data-testid={testIds.interactive.inputSkipButton(variableName)}
+            >
+              Skip
+            </Button>
+          )}
 
-      {/* Actions - same for all input types */}
-      <div className={styles.buttonContainer}>
-        {inputType !== 'checkbox-group' && skippable && !required && !isSaved && (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleSkip}
-            data-testid={testIds.interactive.inputSkipButton(variableName)}
-          >
-            Skip
-          </Button>
-        )}
+          {(inputType === 'checkbox-group' ? selection.length > 0 : isSaved) && (
+            <span className={styles.savedIndicator}>
+              <Icon name="check" />
+              Saved
+            </span>
+          )}
 
-        {(inputType === 'checkbox-group' ? selection.length > 0 : isSaved) && (
-          <span className={styles.savedIndicator}>
-            <Icon name="check" />
-            Saved
-          </span>
-        )}
+          {(inputType === 'checkbox-group' ? selection.length > 0 : isSaved) && (
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={handleReset}
+              data-testid={testIds.interactive.inputResetButton(variableName)}
+            >
+              Reset
+            </Button>
+          )}
 
-        {(inputType === 'checkbox-group' ? selection.length > 0 : isSaved) && (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleReset}
-            data-testid={testIds.interactive.inputResetButton(variableName)}
-          >
-            Reset
-          </Button>
-        )}
-
-        {inputType !== 'checkbox-group' && (
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={handleSave}
-            data-testid={testIds.interactive.inputSaveButton(variableName)}
-          >
-            {isSaved ? 'Update' : 'Save'}
-          </Button>
-        )}
+          {inputType !== 'checkbox-group' && (
+            <Button
+              variant="primary"
+              size="md"
+              onClick={handleSave}
+              data-testid={testIds.interactive.inputSaveButton(variableName)}
+            >
+              {isSaved ? 'Update' : 'Save'}
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );

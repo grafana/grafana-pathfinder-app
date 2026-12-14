@@ -65,7 +65,23 @@ export interface ResolvedNavLink {
   repository?: string;
 }
 
+export interface RecommendationRelevance {
+  version: 1;
+  tier: number;
+  taskSignals: number;
+  urlSpecificity: number;
+  environmentSignals: number;
+}
+
 export interface Recommendation {
+  relevance?: RecommendationRelevance;
+  matchedCriteria?: string[];
+  missingCriteria?: string[];
+  placement?: 'suggestion' | 'experiment';
+  editorialFeatured?: boolean;
+  groupTitle?: string;
+  // Primary path of the spotlight that featured this item; analytics only, never displayed.
+  spotlightPath?: string;
   title: string;
   url: string;
   type?: 'learning-journey' | 'docs-page' | 'interactive' | 'package';
@@ -151,6 +167,7 @@ export interface BundledInteractive {
   summary: string;
   filename: string;
   exportName: string;
+  requiresEditor?: boolean;
   url: string | string[]; // Can be single URL or array of URLs
   targetPlatform?: 'oss' | 'cloud'; // Optional: filter by platform (defaults to both if not specified)
 }
@@ -169,7 +186,6 @@ export interface UseContextPanelReturn {
   contextData: ContextData;
   isLoadingRecommendations: boolean;
   hasFetchedRecommendations: boolean;
-  otherDocsExpanded: boolean;
 
   // Actions
   refreshContext: () => void;
@@ -178,5 +194,4 @@ export interface UseContextPanelReturn {
   openDocsPage: (url: string, title: string, packageInfo?: PackageOpenInfo) => void;
   toggleSummaryExpansion: (recommendationUrl: string) => void;
   navigateToPath: (path: string) => void;
-  toggleOtherDocsExpansion: () => void;
 }

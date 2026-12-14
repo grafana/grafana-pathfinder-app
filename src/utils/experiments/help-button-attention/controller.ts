@@ -5,12 +5,14 @@ export type HelpToolbarTarget = 'help' | 'learn';
 export interface LearnButton {
   element: HTMLButtonElement;
   setAttention: (attention: boolean) => void;
+  setActive: (active: boolean) => void;
   remove: () => void;
 }
 
 interface Options {
   experiment: Experiment;
   helpLabel?: string;
+  minWidth?: number;
   prepareLearnUI?: () => Promise<void>;
   isOpen: () => boolean;
   subscribeToOpen: (listener: () => void) => () => void;
@@ -19,14 +21,20 @@ interface Options {
   isAttentionDismissed: () => boolean;
   dismissAttention: () => void;
   reportClick: (target: HelpToolbarTarget) => void;
+  reportSmallScreen?: () => void;
   openLearning: () => void;
   showLearnButton: (help: HTMLButtonElement, onClick: () => void) => LearnButton;
-  showTooltip: (anchor: HTMLButtonElement, dismiss: () => void) => () => void;
+  showTooltip: (anchor: HTMLButtonElement, dismiss: () => void, expire: () => void) => () => void;
   isTooltipDismissed: () => boolean;
   dismissTooltip: () => void;
+  expireTooltip: () => void;
 }
 
-export function findHelpButton(helpLabel?: string, requireClosed = true): HTMLButtonElement | undefined {
+export function findHelpButton(helpLabel?: string, requireClosed = true, minWidth = 0): HTMLButtonElement | undefined {
+  // Below Grafana's small-screen breakpoint Help is a Dropdown trigger, which also carries aria-expanded.
+  if (window.innerWidth < minWidth) {
+    return undefined;
+  }
   const buttons = Array.from(
     document.querySelectorAll('[data-testid="data-testid Nav toolbar"] [data-testid="icon-question-circle"]')
   )
@@ -64,6 +72,7 @@ export function observeHelpButton(options: Options): () => void {
   let learn: LearnButton | undefined;
   let pending: AbortController | undefined;
   let attempted: HTMLButtonElement | undefined;
+  let smallScreenReported = false;
   let removeTooltip: (() => void) | undefined;
   const hideTooltip = () => {
     removeTooltip?.();
@@ -75,7 +84,9 @@ export function observeHelpButton(options: Options): () => void {
     learn = undefined;
   };
   const findTarget = () =>
-    document.visibilityState === 'visible' ? findHelpButton(options.helpLabel, !options.isEnrolled()) : undefined;
+    document.visibilityState === 'visible'
+      ? findHelpButton(options.helpLabel, !options.isEnrolled(), options.minWidth)
+      : undefined;
 
   const detach = () => {
     removeLearn();
@@ -125,6 +136,17 @@ export function observeHelpButton(options: Options): () => void {
       button = next;
     }
     if (!button) {
+      if (
+        !smallScreenReported &&
+        window.innerWidth < (options.minWidth ?? 0) &&
+        document.visibilityState === 'visible' &&
+        !options.isEnrolled() &&
+        !options.isOpen() &&
+        findHelpButton(options.helpLabel)
+      ) {
+        smallScreenReported = true;
+        options.reportSmallScreen?.();
+      }
       return;
     }
     const state = options.experiment.getSnapshot();
@@ -157,11 +179,19 @@ export function observeHelpButton(options: Options): () => void {
       }
       const attention = !options.isAttentionDismissed();
       learn.setAttention(attention);
-      if (state.variant === 'learn_hint' && attention && !options.isTooltipDismissed() && !removeTooltip) {
-        removeTooltip = options.showTooltip(learn.element, () => {
-          options.dismissTooltip();
-          hideTooltip();
-        });
+      learn.setActive(button.getAttribute('aria-expanded') === 'true');
+      if (attention && !options.isTooltipDismissed() && !removeTooltip) {
+        removeTooltip = options.showTooltip(
+          learn.element,
+          () => {
+            options.dismissTooltip();
+            hideTooltip();
+          },
+          () => {
+            options.expireTooltip();
+            hideTooltip();
+          }
+        );
       }
       return;
     }

@@ -18,9 +18,24 @@ import {
   type CommandShape,
   type CommandSpec,
 } from '../contracts';
-import { BLOCK_SCHEMA_MAP, isContainerBlockType, type BlockType } from '../utils/block-registry';
+import {
+  BLOCK_SCHEMA_MAP,
+  isContainerBlockType,
+  PRESENTATIONAL_BLOCK_TYPES,
+  type BlockType,
+} from '../utils/block-registry';
 import { assertCliBlockFields, CliValidationError } from '../utils/cli-validators';
-import { appendBlock, mutateAndValidate, PackageIOError, type AppendBlockOptions } from '../utils/package-io';
+import {
+  appendBlock,
+  findBlockById,
+  keepsReadTimeId,
+  mutateAndValidate,
+  nextAutoBlockId,
+  PackageIOError,
+  readPackageSidecars,
+  stampIdsInPlace,
+  type AppendBlockOptions,
+} from '../utils/package-io';
 import {
   issueToOutcome,
   manyIssuesOutcome,
@@ -29,7 +44,13 @@ import {
   type OutcomeWarning,
 } from '../utils/output';
 import { normalizeBlockInput } from '../utils/input-normalizers';
-import { isNonEmptySelector, multistepCompositionHint, unverifiedSelectorWarning } from '../utils/warnings';
+import {
+  isNonEmptySelector,
+  multistepCompositionHint,
+  sectionStepListWarning,
+  startsWithListMarker,
+  unverifiedSelectorWarning,
+} from '../utils/warnings';
 import {
   EMPTY_CHOICES_MESSAGE,
   EMPTY_CONDITIONS_MESSAGE,
@@ -126,12 +147,19 @@ function addBlockVariant(type: BlockType): CommandSpec {
     type === 'conditional' && contentSchema.conditions
       ? { ...contentSchema, conditions: required(contentSchema.conditions).meta({ role: 'content' }) }
       : contentSchema;
+  contentSchema =
+    type === 'collapsible' && contentSchema.title
+      ? { ...contentSchema, title: required(contentSchema.title).meta({ role: 'content' }) }
+      : contentSchema;
 
   const contentKeys = Object.keys(contentSchema);
 
   return defineCommand({
     name: type,
-    summary: `Append a ${type} block`,
+    summary:
+      type === 'collapsible'
+        ? `Append a collapsible block, then add its content as child blocks (${PRESENTATIONAL_BLOCK_TYPES.join(', ')} only)`
+        : `Append a ${type} block`,
     schema: z.object({ ...baseSchema, ...contentSchema }),
     // The group supplies `type`; the block's own fields are gathered into `fields`
     // because the runner builds a block object out of them. Nothing is renamed on the
@@ -283,16 +311,36 @@ export async function runAddBlock(args: AddBlockArgs): Promise<CommandOutcome> {
   let position = '';
   let appended = true;
   let assignedId = block.id as string | undefined;
+  let parentType: string | undefined;
   let legacyIdsMinted = 0;
+  // A guide that ships a translation gets its ids by the stamp-ids rule, guide-wide (#2393).
+  const shipsSidecar = readPackageSidecars(args.dir).length > 0;
+  let stampedElsewhere = 0;
 
   try {
-    const result = await mutateAndValidate(args.dir, ({ content }) => {
-      const out = appendBlockHelper(content, block, appendOptions);
-      summary = out.summary;
-      position = out.position;
-      appended = out.appended;
-      assignedId = out.id;
-    });
+    const result = await mutateAndValidate(
+      args.dir,
+      (state) => {
+        const out = appendBlockHelper(state.content, block, { ...appendOptions, mintId: !shipsSidecar });
+        summary = out.summary;
+        position = out.position;
+        appended = out.appended;
+        assignedId = out.id;
+        parentType = args.parent ? findBlockById(state.content, args.parent)?.type : undefined;
+        if (shipsSidecar && out.appended) {
+          const { stamped, counterpart } = stampIdsInPlace(state);
+          const added = counterpart(block as unknown as JsonBlock);
+          if (added && !added.id) {
+            // A type outside the projection table keeps the usual leaf id.
+            added.id = nextAutoBlockId(state.content, added.type);
+          }
+          assignedId = added?.id;
+          stampedElsewhere = stamped.filter((stamp) => stamp.id !== assignedId).length;
+          summary = `Added ${args.type} (id: ${assignedId}) at ${position}`;
+        }
+      },
+      shipsSidecar ? { mintIds: keepsReadTimeId } : {}
+    );
     if (!result.validation.ok) {
       const issues = result.validation.issues;
       if (issues.length === 0) {
@@ -329,6 +377,9 @@ export async function runAddBlock(args: AddBlockArgs): Promise<CommandOutcome> {
     if (args.type === 'multistep') {
       warnings.push(multistepCompositionHint());
     }
+    if (args.type === 'markdown' && parentType === 'section' && startsWithListMarker(projected.content)) {
+      warnings.push(sectionStepListWarning(`${position}/content`));
+    }
     // Issue #3: the CLI cannot verify a selector against the live Grafana
     // DOM, but it CAN tell that a reftarget was written. Surface the soft
     // signal so a careful reviewer can grep for it.
@@ -347,6 +398,7 @@ export async function runAddBlock(args: AddBlockArgs): Promise<CommandOutcome> {
       'package valid': true,
       ...(appended ? {} : { 'idempotent no-op': true }),
       ...(legacyIdsMinted > 0 ? { 'ids minted on legacy blocks': legacyIdsMinted } : {}),
+      ...(stampedElsewhere > 0 ? { 'ids stamped on other translatable units': stampedElsewhere } : {}),
     },
     ...(warnings.length > 0 ? { warnings } : {}),
     hints: appended ? hintsFor(args.type, args.parent, assignedId) : undefined,
@@ -356,6 +408,7 @@ export async function runAddBlock(args: AddBlockArgs): Promise<CommandOutcome> {
       position,
       appended,
       ...(legacyIdsMinted > 0 ? { idsAssignedOnRead: legacyIdsMinted } : {}),
+      ...(stampedElsewhere > 0 ? { idsStamped: stampedElsewhere } : {}),
     },
   };
 }
@@ -387,6 +440,11 @@ function hintsFor(type: BlockType, parentId: string | undefined, assignedId: str
   if (type === 'section' || type === 'assistant') {
     return [`Add child blocks with: pathfinder-cli add-block <type> <dir> --parent ${assignedId ?? '<id>'}`];
   }
+  if (type === 'collapsible') {
+    return [
+      `Add ${PRESENTATIONAL_BLOCK_TYPES.join(', ')} blocks with: pathfinder-cli add-block <type> <dir> --parent ${assignedId ?? '<id>'}`,
+    ];
+  }
   if (parentId) {
     return [`Continue inside "${parentId}" or add a new top-level block with: pathfinder-cli add-block <type> <dir>`];
   }
@@ -400,7 +458,7 @@ function hintsFor(type: BlockType, parentId: string | undefined, assignedId: str
  * `add-choice`, `add-hint`) in subsequent invocations.
  */
 function initializeStructuralFields(block: Record<string, unknown>, type: BlockType): void {
-  if (type === 'section' || type === 'assistant') {
+  if (type === 'section' || type === 'assistant' || type === 'collapsible') {
     if (!Array.isArray(block.blocks)) {
       block.blocks = [];
     }

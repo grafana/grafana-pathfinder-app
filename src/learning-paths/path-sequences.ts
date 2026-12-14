@@ -5,8 +5,16 @@
  * drift on what a path's sequences are, even if they still differ on how a
  * sequence's own completeness is judged.
  */
-import type { LearningPath } from '../types/learning-paths.types';
+import type { LearningPath, PathProgressRollup } from '../types/learning-paths.types';
 import { getManifestMilestoneIds, getManifestTracks } from '../types/package.types';
+import { meanOfMemberPercentages } from '../lib/guide-stats/rollup';
+
+export function rollupPathSequence(percentages: readonly number[], total: number): PathProgressRollup {
+  return {
+    ...meanOfMemberPercentages(percentages),
+    completion: { completed: percentages.filter((percent) => percent === 100).length, total },
+  };
+}
 
 /**
  * A path's own Foundations milestones, plus each Path Tracks entry, as

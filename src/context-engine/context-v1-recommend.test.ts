@@ -9,6 +9,12 @@ import { ContextService } from './context.service';
 import type { V1RecommenderResponse } from '../types/v1-recommender.types';
 import type { ContextData, Recommendation } from '../types/context.types';
 
+let mockAuthoringGuideEnabled = true;
+jest.mock('../utils/openfeature', () => ({
+  getFeatureFlagValue: (flag: string, fallback: boolean) =>
+    flag === 'pathfinder.authoring-guide' ? mockAuthoringGuideEnabled : fallback,
+}));
+
 jest.mock('../bundled-interactives/index.json', () => ({
   interactives: [
     {
@@ -116,6 +122,59 @@ const PLUGIN_CONFIG = {
   acceptedTermsAndConditions: true,
 };
 
+it.each([
+  ['Editor', false, true],
+  ['Admin', false, true],
+  ['Viewer', true, true],
+  ['Viewer', false, false],
+  ['', false, false],
+])(
+  'recommends the bundled authoring lesson to eligible authors (%s, Grafana admin: %s)',
+  async (role, isGrafanaAdmin, expected) => {
+    const index = jest.requireMock('../bundled-interactives/index.json');
+    const entry = jest
+      .requireActual('../bundled-interactives/index.json')
+      .interactives.find((item: { id: string }) => item.id === 'create-your-first-guide');
+    const user = jest.requireMock('@grafana/runtime').config.bootData.user;
+    const previousRole = user.orgRole;
+    const previousAdmin = user.isGrafanaAdmin;
+    index.interactives.push(entry);
+    user.orgRole = role;
+    user.isGrafanaAdmin = isGrafanaAdmin;
+    try {
+      const recommendations = await (ContextService as any).getBundledInteractiveRecommendations(
+        makeContextData({ currentPath: '/' })
+      );
+      expect(recommendations.some((rec: Recommendation) => rec.url === 'bundled:create-your-first-guide')).toBe(
+        expected
+      );
+    } finally {
+      index.interactives.pop();
+      user.orgRole = previousRole;
+      user.isGrafanaAdmin = previousAdmin;
+    }
+  }
+);
+
+it('hides the disabled authoring recommendation without hiding normal bundled guides', async () => {
+  const index = jest.requireMock('../bundled-interactives/index.json');
+  const entry = jest
+    .requireActual('../bundled-interactives/index.json')
+    .interactives.find((item: { id: string }) => item.id === 'create-your-first-guide');
+  index.interactives.push(entry);
+  mockAuthoringGuideEnabled = false;
+  try {
+    const recommendations = await (ContextService as any).getBundledInteractiveRecommendations(
+      makeContextData({ currentPath: '/' })
+    );
+    expect(recommendations.some((rec: Recommendation) => rec.url === 'bundled:create-your-first-guide')).toBe(false);
+    expect(recommendations.some((rec: Recommendation) => rec.url === 'bundled:welcome-to-grafana')).toBe(true);
+  } finally {
+    index.interactives.pop();
+    mockAuthoringGuideEnabled = true;
+  }
+});
+
 function makeContextData(overrides: Partial<ContextData> = {}): ContextData {
   return {
     currentPath: '/alerting',
@@ -221,6 +280,8 @@ describe('V1 /api/v1/recommend endpoint integration', () => {
           type: 'interactive',
           title: 'Interactive Guide: How to set up your first Synthetic Monitoring check',
           description: 'Featured legacy guide.',
+          groupTitle: ' Alerting updates ',
+          spotlightPath: '/a/grafana-synthetic-monitoring-app/checks',
           url: 'https://interactive-learning.grafana.net/guides/sm-setting-up-your-first-check',
         },
       ],
@@ -235,6 +296,8 @@ describe('V1 /api/v1/recommend endpoint integration', () => {
 
     const featured = result.featuredRecommendations[0];
     expect(featured).toBeDefined();
+    expect(featured!.groupTitle).toBe('Alerting updates');
+    expect(featured!.spotlightPath).toBe('/a/grafana-synthetic-monitoring-app/checks');
     expect(featured!.type).toBe('package');
     expect(featured!.title).toBe('Interactive Guide: How to set up your first Synthetic Monitoring check');
     expect(featured!.summary).toBe('Featured legacy guide.');
@@ -330,9 +393,10 @@ describe('V1 /api/v1/recommend endpoint integration', () => {
     );
     expect(alerting).toBeDefined();
 
-    // welcome-to-grafana should not appear twice (deduplication by title)
     const welcomeRecs = result.recommendations.filter((r) => r.title.toLowerCase().includes('welcome to grafana'));
-    expect(welcomeRecs.length).toBe(1);
+    expect(welcomeRecs).toHaveLength(1);
+    expect(welcomeRecs[0]?.repository).toBe('interactive-tutorials');
+    expect(welcomeRecs[0]?.type).toBe('package');
   });
 });
 
@@ -365,6 +429,16 @@ describe('Additive V1 recommendation helpers', () => {
     expect(pkg.repository).toBe('test');
     expect(pkg.manifest).toEqual({ id: 'pkg', type: 'guide' });
   });
+
+  it.each([42, 'a/relative', '/a?b=1', '/a#x', '/a b', '/a\\b', `/${'a'.repeat(2048)}`])(
+    'drops a spotlight path that is not a clean page path: %p',
+    (spotlightPath) => {
+      const sanitizeV1Recommendation = (ContextService as any).sanitizeV1Recommendation.bind(ContextService);
+      const rec = sanitizeV1Recommendation({ type: 'package', title: 'Pkg', description: '', spotlightPath });
+
+      expect(rec.spotlightPath).toBeUndefined();
+    }
+  );
 
   it('should sanitize manifest fields (XSS in description)', () => {
     const sanitizeV1Recommendation = (ContextService as any).sanitizeV1Recommendation.bind(ContextService);
@@ -461,7 +535,7 @@ describe('Additive V1 recommendation helpers', () => {
     expect((rec as any).polluted).toBeUndefined();
   });
 
-  it('should deduplicate by matching title (case-insensitive)', () => {
+  it('does not deduplicate matching titles without a usable package identity', () => {
     const deduplicateRecommendations = (ContextService as any).deduplicateRecommendations.bind(ContextService);
     const externalRecs: Recommendation[] = [
       {
@@ -480,7 +554,7 @@ describe('Additive V1 recommendation helpers', () => {
     ];
 
     const deduplicated = deduplicateRecommendations(externalRecs, bundledRecs);
-    expect(deduplicated).toEqual([]);
+    expect(deduplicated).toEqual(externalRecs);
   });
 });
 
@@ -921,5 +995,47 @@ describe('Package recommends/suggests deferred nav link resolution', () => {
     expect(resolved.resolvedSuggests![0]!.packageId).toBe('explore-drilldowns-101');
     expect(resolved.pendingRecommendIds).toBeUndefined();
     expect(resolved.pendingSuggestIds).toBeUndefined();
+  });
+});
+
+describe('online and bundled tutorial collisions', () => {
+  const online = {
+    type: 'package',
+    title: 'Welcome to Grafana',
+    repository: 'interactive-tutorials',
+    contentUrl: 'https://interactive-learning.grafana.net/packages/welcome-to-grafana/content.json',
+    manifestUrl: 'https://interactive-learning.grafana.net/packages/welcome-to-grafana/manifest.json',
+    manifest: { id: 'welcome-to-grafana', type: 'guide' },
+    matchAccuracy: 1,
+  };
+
+  it.each(['recommendations', 'featured'] as const)('prefers the online tutorial in %s', async (field) => {
+    mockFetch.mockReset().mockResolvedValueOnce({ ok: true, json: async () => makeV1Response({ [field]: [online] }) });
+    const result = await ContextService.fetchRecommendations(makeContextData({ currentPath: '/' }), PLUGIN_CONFIG);
+    expect(result.recommendations.some((rec) => rec.url === 'bundled:welcome-to-grafana')).toBe(false);
+    const selected = field === 'featured' ? result.featuredRecommendations : result.recommendations;
+    expect(selected).toEqual(expect.arrayContaining([expect.objectContaining({ contentUrl: online.contentUrl })]));
+  });
+
+  it('retains the bundled tutorial when the online match is filtered out', async () => {
+    mockFetch.mockReset().mockResolvedValueOnce({
+      ok: true,
+      json: async () =>
+        makeV1Response({
+          recommendations: [{ ...online, matchAccuracy: 0.1 }],
+        }),
+    });
+    const result = await ContextService.fetchRecommendations(makeContextData({ currentPath: '/' }), PLUGIN_CONFIG);
+    expect(result.recommendations).toEqual(
+      expect.arrayContaining([expect.objectContaining({ url: 'bundled:welcome-to-grafana' })])
+    );
+  });
+
+  it('retains the bundled tutorial when the recommender omits it', async () => {
+    mockFetch.mockReset().mockResolvedValueOnce({ ok: true, json: async () => makeV1Response() });
+    const result = await ContextService.fetchRecommendations(makeContextData({ currentPath: '/' }), PLUGIN_CONFIG);
+    expect(result.recommendations).toEqual(
+      expect.arrayContaining([expect.objectContaining({ url: 'bundled:welcome-to-grafana' })])
+    );
   });
 });

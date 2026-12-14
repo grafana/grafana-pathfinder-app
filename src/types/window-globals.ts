@@ -11,6 +11,7 @@ interface PathfinderExperimentDebugger {
   bannerVariant: () => string;
   autoOpenGuide: () => { variant: string; shown: string[] };
   clearAutoOpenGuideMarkers: () => { cleared: number };
+  clearSpotlightPopOutMarkers: () => { cleared: number };
   flags: string[];
   showExposures: () => ExposureMarker[];
   clearExposures: () => { cleared: number };

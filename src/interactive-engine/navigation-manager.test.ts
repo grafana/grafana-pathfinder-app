@@ -1,5 +1,6 @@
 import { NavigationManager } from './navigation-manager';
 import * as elementValidator from '../lib/dom';
+import { addGlobalInteractiveStyles } from '../styles/interactive.overlay.styles';
 
 // Mock the element validator functions
 jest.mock('../lib/dom');
@@ -191,6 +192,7 @@ describe('NavigationManager', () => {
       mockHasFixedPosition.mockReturnValue(false);
       mockIsInViewport.mockReturnValue(false);
       mockGetScrollParent.mockReturnValue(customContainer);
+      mockGetStickyHeaderOffset.mockReturnValue(0);
 
       // Element is inside container viewport
       mockElement.getBoundingClientRect = jest.fn().mockReturnValue({
@@ -205,8 +207,127 @@ describe('NavigationManager', () => {
       await navigationManager.ensureElementVisible(mockElement);
 
       expect(customContainer.scrollBy).not.toHaveBeenCalled();
+      expect(mockElement.scrollIntoView).not.toHaveBeenCalled();
 
       document.body.removeChild(customContainer);
+    });
+
+    describe('scroll parent that only scrolls horizontally, below the fold', () => {
+      let tableWrapper: HTMLElement;
+
+      beforeEach(() => {
+        tableWrapper = document.createElement('div');
+        tableWrapper.style.overflowX = 'auto';
+        tableWrapper.getBoundingClientRect = jest.fn().mockReturnValue({
+          top: window.innerHeight + 700,
+          left: 0,
+          bottom: window.innerHeight + 1000,
+          right: 400,
+          width: 400,
+          height: 300,
+        });
+        document.body.appendChild(tableWrapper);
+        tableWrapper.appendChild(mockElement);
+
+        mockGetScrollParent.mockReturnValue(tableWrapper);
+        mockGetStickyHeaderOffset.mockReturnValue(70);
+        mockElement.getBoundingClientRect = jest.fn().mockReturnValue({
+          top: window.innerHeight + 850,
+          left: 100,
+          bottom: window.innerHeight + 870,
+          right: 200,
+          width: 100,
+          height: 20,
+        });
+      });
+
+      afterEach(() => {
+        document.body.removeChild(tableWrapper);
+      });
+
+      it('scrolls the page when the target is inside the wrapper but outside the viewport', async () => {
+        await navigationManager.ensureElementVisible(mockElement);
+
+        expect(mockElement.scrollIntoView).toHaveBeenCalledWith({
+          behavior: 'smooth',
+          block: 'start',
+          inline: 'nearest',
+        });
+      });
+
+      it('pads the page scroll below the sticky header while scrolling, then restores it', async () => {
+        let pagePaddingDuringScroll = '';
+        (mockElement.scrollIntoView as jest.Mock).mockImplementation(() => {
+          pagePaddingDuringScroll = document.documentElement.style.scrollPaddingTop;
+        });
+
+        await navigationManager.ensureElementVisible(mockElement);
+
+        expect(pagePaddingDuringScroll).toBe('80px');
+        expect(document.documentElement.style.scrollPaddingTop).toBe('');
+      });
+
+      describe('while the page scrolls', () => {
+        let settled: boolean;
+        let visible: Promise<void>;
+
+        beforeEach(() => {
+          jest.useFakeTimers();
+          (mockElement.scrollIntoView as jest.Mock).mockImplementation(() => {
+            setTimeout(() => document.dispatchEvent(new Event('scroll')), 16);
+          });
+          settled = false;
+          visible = navigationManager.ensureElementVisible(mockElement).then(() => {
+            settled = true;
+          });
+        });
+
+        afterEach(() => {
+          jest.useRealTimers();
+        });
+
+        it('resolves only after the page scroll ends', async () => {
+          await jest.advanceTimersByTimeAsync(300);
+          expect(settled).toBe(false);
+
+          document.dispatchEvent(new Event('scrollend'));
+          await visible;
+          expect(settled).toBe(true);
+        });
+
+        it('keeps waiting for the page when the wrapper scroll ends first', async () => {
+          tableWrapper.dispatchEvent(new Event('scroll'));
+          await jest.advanceTimersByTimeAsync(16);
+
+          tableWrapper.dispatchEvent(new Event('scrollend'));
+          await jest.advanceTimersByTimeAsync(0);
+          expect(settled).toBe(false);
+
+          document.dispatchEvent(new Event('scrollend'));
+          await visible;
+          expect(settled).toBe(true);
+        });
+
+        it('ignores scrolling elsewhere on the page', async () => {
+          const sidePanel = document.createElement('div');
+          document.body.appendChild(sidePanel);
+
+          sidePanel.dispatchEvent(new Event('scroll'));
+          sidePanel.dispatchEvent(new Event('scrollend'));
+          await jest.advanceTimersByTimeAsync(300);
+          expect(settled).toBe(false);
+
+          document.dispatchEvent(new Event('scrollend'));
+          await visible;
+          expect(settled).toBe(true);
+          document.body.removeChild(sidePanel);
+        });
+
+        it('stops waiting when scrollend never fires', async () => {
+          await jest.advanceTimersByTimeAsync(1500);
+          expect(settled).toBe(true);
+        });
+      });
     });
   });
 
@@ -656,6 +777,50 @@ describe('NavigationManager', () => {
         expect(document.querySelectorAll('.interactive-highlight-dot')).toHaveLength(0);
         expect(document.querySelectorAll('.interactive-comment-box')).toHaveLength(0);
       });
+    });
+
+    describe('highlight variants', () => {
+      const reducedMotionAnimation = (element: Element) =>
+        Array.from(document.styleSheets)
+          .flatMap((sheet) => Array.from(sheet.cssRules))
+          .filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule && rule.conditionText.includes('reduce'))
+          .flatMap((rule) => Array.from(rule.cssRules) as CSSStyleRule[])
+          .filter((rule) => element.matches(rule.selectorText))
+          .map((rule) => rule.style.getPropertyValue('animation'))
+          .find(Boolean);
+
+      beforeEach(() => {
+        document.getElementById('interactive-global-styles')?.remove();
+        addGlobalInteractiveStyles();
+      });
+
+      it.each([
+        ['normal outline', 50, true, 'interactive-highlight-outline'],
+        ['persistent outline', 50, false, 'interactive-highlight-outline interactive-highlight-persistent'],
+        ['normal dot', 5, true, 'interactive-highlight-dot'],
+        ['persistent dot', 5, false, 'interactive-highlight-dot interactive-highlight-persistent'],
+      ])(
+        'renders the %s without catching clicks or moving under reduced motion',
+        async (_name, size, autoCleanup, className) => {
+          mockElement.getBoundingClientRect = jest.fn().mockReturnValue({
+            top: 100,
+            left: 100,
+            bottom: 100 + size,
+            right: 100 + size,
+            width: size,
+            height: size,
+          });
+
+          await navigationManager.highlightWithComment(mockElement, undefined, autoCleanup);
+
+          const highlight = document.querySelector<HTMLElement>(
+            '.interactive-highlight-outline, .interactive-highlight-dot'
+          )!;
+          expect(highlight.className).toBe(className);
+          expect(getComputedStyle(highlight).pointerEvents).toBe('none');
+          expect(reducedMotionAnimation(highlight)).toBe('none');
+        }
+      );
     });
 
     describe('position tracking', () => {

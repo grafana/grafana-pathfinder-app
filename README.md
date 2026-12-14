@@ -31,7 +31,7 @@ Once you open Interactive learning:
 2. **Open content in tabs** – Click "View" or "Start" to open content in a new tab
 3. **Navigate guides** – Use the milestone navigation at the bottom to move through learning paths
 4. **Try interactive features** – Click "Show Me" to see where things are, or "Do It" to have Interactive learning guide you through actions
-5. **Mark your progress** – Every guide ends with a **Mark complete** button (**Mark complete and continue** on a milestone) that takes you to 100% and records the guide as finished
+5. **Mark your progress** – Every guide ends with a **Mark complete** button that takes you to 100% and records the guide as finished. Milestones use **Complete milestone**, then an explicit **Continue** action. The controller guide-reader overlay retains **Mark complete and continue**
 6. **Manage your tabs** – Close tabs you're done with, or keep them open for reference
 
 ## Keyboard shortcuts
@@ -89,7 +89,7 @@ If you're new to the codebase, start at **[`docs/developer/GETTING_STARTED.md`](
 
 ## Contributing
 
-We welcome feedback, issues, and contributions. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to get set up, what we look for in a pull request, and how to keep changes easy to review.
+We welcome feedback, issues, and contributions. For implementation, start with an issue labelled `agent/ready`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the contributor contract, local checks, and how to keep changes easy to review. You must sign the Contributor License Agreement once and sign every commit; these are the most common reasons a new contributor PR cannot be reviewed. See [the CLA](CONTRIBUTING.md#contributor-license-agreement) and [signed commits](CONTRIBUTING.md#signed-commits).
 
 ## License
 

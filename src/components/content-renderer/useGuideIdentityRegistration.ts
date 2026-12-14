@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 
 import { registerGuideIdentity } from '../../completion-records';
 import { resolveSurfaceGuideIdentity, type SurfaceCompletionInput } from '../../docs-retrieval';
-import { resolveGuideContentKey } from '../../global-state/guide-content-key';
+import { useResolvedGuideContentKey } from '../../global-state/guide-content-key';
 
 /**
  * Register the rendered guide's completion identity under the content key its
@@ -16,6 +16,7 @@ export function useGuideIdentityRegistration(
   contentUrl: string | undefined,
   input: SurfaceCompletionInput | null
 ): void {
+  const resolveGuideContentKey = useResolvedGuideContentKey();
   const identity = input ? resolveSurfaceGuideIdentity(input) : null;
   const guideSource = identity?.guideSource;
   const guideId = identity?.guideId;
@@ -34,5 +35,5 @@ export function useGuideIdentityRegistration(
       return;
     }
     return registerGuideIdentity(contentKey, { guideSource, guideId, guideTitle, guideCategory, pathId });
-  }, [contentUrl, guideSource, guideId, guideTitle, guideCategory, pathId]);
+  }, [contentUrl, guideSource, guideId, guideTitle, guideCategory, pathId, resolveGuideContentKey]);
 }

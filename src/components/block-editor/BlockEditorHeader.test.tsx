@@ -4,6 +4,17 @@ import { BlockEditorHeader } from './BlockEditorHeader';
 import { panelModeManager, type PanelMode } from '../../global-state/panel-mode';
 import { testIds } from '../../constants/testIds';
 
+let mockAuthoringGuideEnabled = true;
+jest.mock('../../utils/openfeature', () => ({
+  useBooleanFlag: (flag: string, fallback: boolean) =>
+    flag === 'pathfinder.authoring-guide' ? mockAuthoringGuideEnabled : fallback,
+  getFeatureFlagValue: (flag: string, fallback: boolean) =>
+    flag === 'pathfinder.authoring-guide' ? mockAuthoringGuideEnabled : fallback,
+}));
+beforeEach(() => {
+  mockAuthoringGuideEnabled = true;
+});
+
 // Surface Grafana's Badge `color`/`icon` props as data-attributes so a color
 // regression (e.g. Draft reverting to purple) fails loudly. `text` passes through
 // unchanged, so the presence/location assertions below still exercise real markup.
@@ -62,6 +73,23 @@ describe('BlockEditorHeader: pop out / dock (in the more-actions kebab)', () => 
 
   const openKebab = () => fireEvent.click(screen.getByTestId(testIds.blockEditor.moreActionsButton));
   const popOutItem = () => screen.getByTestId('pathfinder-block-editor-toggle-popout');
+
+  it.each([false, true])('keeps the lesson out of the editor menu when its flag is %s', (enabled) => {
+    getModeSpy.mockReturnValue('sidebar');
+    mockAuthoringGuideEnabled = enabled;
+    render(<BlockEditorHeader {...baseProps} />);
+    openKebab();
+    expect(screen.queryByText('Create your first guide')).not.toBeInTheDocument();
+    expect(screen.getByText('New guide', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('Take tour', { exact: true })).toBeInTheDocument();
+  });
+
+  it.each(['floating', 'fullscreen'] as const)('does not offer a companion in %s mode', (mode) => {
+    getModeSpy.mockReturnValue(mode);
+    render(<BlockEditorHeader {...baseProps} />);
+    openKebab();
+    expect(screen.queryByText('Create your first guide', { exact: true })).not.toBeInTheDocument();
+  });
 
   it('shows "Pop out" in the kebab when the panel is in sidebar mode', () => {
     getModeSpy.mockReturnValue('sidebar');
@@ -255,6 +283,13 @@ describe('BlockEditorHeader: toolbar row + undo/redo', () => {
     expect(screen.getByRole('radio', { name: 'Edit' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Preview' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'JSON' })).toBeInTheDocument();
+  });
+
+  it('handles direct activation of the Preview control', () => {
+    const onSetViewMode = jest.fn();
+    render(<BlockEditorHeader {...baseProps} viewMode="edit" onSetViewMode={onSetViewMode} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Preview' }));
+    expect(onSetViewMode).toHaveBeenCalledWith('preview');
   });
 
   it('shows undo/redo in edit mode, disabled when there is no history', () => {

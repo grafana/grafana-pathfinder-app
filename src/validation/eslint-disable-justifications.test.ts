@@ -23,7 +23,6 @@ const UNDESCRIBED_ESLINT_DISABLE_BASELINE = new Set([
   'src/components/docs-panel/hooks/useTabRestoration.ts::react-hooks/exhaustive-deps#1',
   'src/components/docs-panel/hooks/useSessionJoinUrlCheck.ts::react-hooks/exhaustive-deps#1',
   'src/components/content-renderer/content-renderer.tsx::react-hooks/exhaustive-deps#1',
-  'src/components/content-renderer/content-renderer.tsx::react-hooks/exhaustive-deps#2',
   'src/package-engine/recommender-resolver.test.ts::@typescript-eslint/no-namespace#1',
   'src/components/interactive-tutorial/interactive-step.tsx::react-hooks/exhaustive-deps#1',
   'src/components/interactive-tutorial/interactive-step.tsx::react-hooks/exhaustive-deps#2',
@@ -75,6 +74,14 @@ function directiveRule(afterDirective: string): string {
   );
 }
 
+function blockCommentText(firstLineTail: string, lines: string[], index: number): string {
+  let text = firstLineTail;
+  for (let next = index + 1; !text.includes('*/') && next < lines.length; next++) {
+    text += ` ${lines[next]}`;
+  }
+  return text.split('*/', 1)[0] ?? '';
+}
+
 export function scanEslintDisableComments(relPath: string, content: string): ScanResult {
   let directiveCount = 0;
   const directiveForms = emptyDirectiveForms();
@@ -82,7 +89,8 @@ export function scanEslintDisableComments(relPath: string, content: string): Sca
   const undescribedLocations = new Map<string, string>();
   const occurrences = new Map<string, number>();
 
-  content.split(/\r?\n/).forEach((line, index) => {
+  const lines = content.split(/\r?\n/);
+  lines.forEach((line, index) => {
     const match = line.match(DIRECTIVE_PATTERN);
     if (!match || line.trimStart().startsWith('*')) {
       return;
@@ -91,9 +99,11 @@ export function scanEslintDisableComments(relPath: string, content: string): Sca
     directiveCount++;
     const lineDirective = match[1] ?? '';
     const blockDirective = match[2];
-    const afterDirective = line.slice((match.index ?? 0) + match[0].length);
+    const tail = line.slice((match.index ?? 0) + match[0].length);
+    const afterDirective = blockDirective ? blockCommentText(tail, lines, index) : tail;
     directiveForms[directiveForm(lineDirective, blockDirective)]++;
-    if (!afterDirective.includes(JUSTIFICATION_SEPARATOR)) {
+    const reasonStart = afterDirective.indexOf(JUSTIFICATION_SEPARATOR);
+    if (reasonStart === -1 || !afterDirective.slice(reasonStart + JUSTIFICATION_SEPARATOR.length).trim()) {
       const baseKey = `${relPath}::${directiveRule(afterDirective)}`;
       const occurrence = (occurrences.get(baseKey) ?? 0) + 1;
       occurrences.set(baseKey, occurrence);
@@ -179,6 +189,33 @@ describe('eslint-disable justifications', () => {
       undescribed: new Set(),
       undescribedLocations: new Map(),
     });
+  });
+
+  it.each([
+    `// ${ESLINT_DISABLE_DIRECTIVE}-next-line no-console --   `,
+    `/* ${ESLINT_DISABLE_DIRECTIVE} no-console -- */`,
+    `/* ${ESLINT_DISABLE_DIRECTIVE} no-console */ const example = ' -- unrelated';`,
+  ])('requires a reason inside the directive comment', (line) => {
+    expect(scanEslintDisableComments('example.ts', line).undescribed).toEqual(new Set(['example.ts::no-console#1']));
+  });
+
+  it('accepts a block directive whose reason starts on a following line of the same comment', () => {
+    const result = scanEslintDisableComments(
+      'example.ts',
+      [`/* ${ESLINT_DISABLE_DIRECTIVE} no-console --`, '   logged for the dev server only */', 'run();'].join('\n')
+    );
+
+    expect(result.directiveCount).toBe(1);
+    expect(result.undescribed).toEqual(new Set());
+  });
+
+  it('rejects a block directive whose comment ends before any reason, even if a later line has one', () => {
+    const result = scanEslintDisableComments(
+      'example.ts',
+      [`/* ${ESLINT_DISABLE_DIRECTIVE} no-console --`, '*/', "const s = ' -- unrelated';"].join('\n')
+    );
+
+    expect(result.undescribed).toEqual(new Set(['example.ts::no-console#1']));
   });
 
   it('does not treat a separator before the directive as its justification', () => {

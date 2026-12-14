@@ -39,6 +39,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { INTERACTIVE_ACTIONS, POPOUT_TARGET_MODES, TARGET_STATE_OPTIONS, parseAuthoredTargetState } from '../constants';
+import { stopRowDragKeys } from '../dnd-helpers';
 import { isGuidedActionType } from '../../../types/interactive-actions.types';
 import { useActionRecorder } from '../../../utils/devtools';
 import { suggestDefaultRequirements, mergeRequirements } from './requirements-suggester';
@@ -141,36 +142,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
     backgroundColor: theme.colors.background.secondary,
     borderRadius: theme.shape.radius.default,
     border: `1px solid ${theme.colors.border.weak}`,
-  }),
-  editButton: css({
-    color: theme.colors.primary.text,
-    backgroundColor: theme.colors.primary.transparent,
-    borderRadius: theme.shape.radius.default,
-    transition: 'all 0.15s ease',
-
-    '&:hover': {
-      backgroundColor: theme.colors.primary.shade,
-      color: theme.colors.primary.contrastText,
-    },
-  }),
-  actionButton: css({
-    opacity: 0.7,
-    transition: 'all 0.15s ease',
-
-    '&:hover': {
-      opacity: 1,
-      backgroundColor: theme.colors.action.hover,
-    },
-  }),
-  deleteButton: css({
-    opacity: 0.7,
-    color: theme.colors.error.text,
-    transition: 'all 0.15s ease',
-
-    '&:hover': {
-      opacity: 1,
-      backgroundColor: theme.colors.error.transparent,
-    },
   }),
   emptyState: css({
     textAlign: 'center',
@@ -1045,13 +1016,14 @@ export function StepEditor({
                         className={styles.stepActions}
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => e.stopPropagation()}
+                        onKeyDown={stopRowDragKeys}
                       >
                         <IconButton
                           name="edit"
                           size="md"
                           aria-label="Edit"
                           onClick={() => handleStartEdit(index)}
-                          className={styles.editButton}
+                          variant="secondary"
                           tooltip="Edit step"
                         />
                         <IconButton
@@ -1059,7 +1031,7 @@ export function StepEditor({
                           size="md"
                           aria-label="Duplicate"
                           onClick={() => handleDuplicateStep(index)}
-                          className={styles.actionButton}
+                          variant="secondary"
                           tooltip="Duplicate step"
                         />
                         <IconButton
@@ -1067,7 +1039,7 @@ export function StepEditor({
                           size="md"
                           aria-label="Remove"
                           onClick={() => handleRemoveStep(index)}
-                          className={styles.deleteButton}
+                          variant="destructive"
                           tooltip="Remove step"
                         />
                       </div>

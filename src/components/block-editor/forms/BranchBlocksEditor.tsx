@@ -38,6 +38,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { BLOCK_TYPE_METADATA, INTERACTIVE_ACTIONS } from '../constants';
+import { stopRowDragKeys } from '../dnd-helpers';
 import { COMMON_REQUIREMENTS } from '../../../constants/interactive-config';
 import { assertExhaustive } from '../../../lib/assert-exhaustive';
 import type { BlockType, JsonBlock, JsonInteractiveAction, BlockFormProps } from '../types';
@@ -184,25 +185,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
     alignItems: 'center',
     gap: theme.spacing(0.5),
     flexShrink: 0,
-  }),
-  editButton: css({
-    color: theme.colors.primary.text,
-    backgroundColor: theme.colors.primary.transparent,
-    borderRadius: theme.shape.radius.default,
-    transition: 'all 0.15s ease',
-    '&:hover': {
-      backgroundColor: theme.colors.primary.shade,
-      color: theme.colors.primary.contrastText,
-    },
-  }),
-  deleteButton: css({
-    opacity: 0.7,
-    color: theme.colors.error.text,
-    transition: 'all 0.15s ease',
-    '&:hover': {
-      opacity: 1,
-      backgroundColor: theme.colors.error.transparent,
-    },
   }),
   emptyState: css({
     textAlign: 'center',
@@ -925,7 +907,7 @@ export function BranchBlocksEditor({
                               </div>
                             )}
                           </div>
-                          <div className={styles.blockActions}>
+                          <div className={styles.blockActions} onKeyDown={stopRowDragKeys}>
                             {!isEditing ? (
                               <>
                                 <IconButton
@@ -936,7 +918,7 @@ export function BranchBlocksEditor({
                                     e.stopPropagation();
                                     handleStartEdit(index);
                                   }}
-                                  className={styles.editButton}
+                                  variant="secondary"
                                   tooltip="Edit block"
                                 />
                                 <IconButton
@@ -947,7 +929,7 @@ export function BranchBlocksEditor({
                                     e.stopPropagation();
                                     handleDeleteBlock(index);
                                   }}
-                                  className={styles.deleteButton}
+                                  variant="destructive"
                                   tooltip="Delete block"
                                 />
                               </>

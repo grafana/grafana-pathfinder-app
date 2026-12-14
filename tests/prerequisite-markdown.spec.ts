@@ -1,8 +1,8 @@
+import { matchesBackendRoute } from './helpers/backend-route';
 import type { Locator, Page } from '@playwright/test';
 
 import { test, expect } from './fixtures';
 import { testIds } from '../src/constants/testIds';
-import pluginJson from '../src/plugin.json';
 import { StorageKeys } from '../src/lib/storage-keys';
 import { openDocsPanel } from './helpers/completion.helpers';
 
@@ -64,7 +64,16 @@ const standaloneFixture: FixturePackage = {
     { id: 'standalone-docs', label: `[Open standalone docs](${DESTINATION_ORIGIN}/standalone)`, format: 'markdown' },
     { id: 'standalone-literal', label: PLAIN_LABEL },
   ],
-  blocks: [{ type: 'markdown', content: 'Standalone guide body.' }],
+  // An interactive step keeps a guide that fits on screen from completing on open.
+  blocks: [
+    { type: 'markdown', content: 'Standalone guide body.' },
+    {
+      type: 'interactive',
+      action: 'highlight',
+      reftarget: "[data-testid='data-testid Command palette trigger']",
+      content: 'Standalone interactive step.',
+    },
+  ],
 };
 
 const summaryFixture: FixturePackage = {
@@ -104,11 +113,10 @@ function content(fixture: FixturePackage): Record<string, unknown> {
 }
 
 async function stubPrerequisitePackages(page: Page): Promise<{ packageFeedRequests: () => number }> {
-  const packageRecommendationsUrl = `/api/plugins/${pluginJson.id}/resources/package-recommendations`;
   const byId = new Map(packageFixtures.map((fixture) => [fixture.id, fixture]));
   let packageFeedRequests = 0;
 
-  await page.route(`**${packageRecommendationsUrl}`, async (route) => {
+  await page.route(matchesBackendRoute('package-recommendations'), async (route) => {
     packageFeedRequests++;
     await route.fulfill({
       status: 200,
@@ -221,11 +229,11 @@ test.describe('restricted Markdown prerequisites', () => {
     await expect(page.getByTestId(testIds.docsPanel.container)).toBeVisible();
 
     const card = page
-      .getByTestId(/context-panel-recommendation-card-/)
+      .getByTestId(/^sidebar-hub-(featured|row-\d+)$/)
       .filter({ has: page.getByText(summaryFixture.title, { exact: true }) });
     await expect(card).toBeVisible({ timeout: 30_000 });
     expect(routes.packageFeedRequests()).toBeGreaterThan(0);
-    await card.getByTestId(/context-panel-recommendation-summary-/).click();
+    await card.getByTestId(/^sidebar-hub-(featured-toggle|row-toggle-\d+)$/).click();
 
     await expectLiteralPrerequisite(card);
     await expectSecurePopup(page, card, 'Open summary docs', `${DESTINATION_ORIGIN}/summary`);
@@ -246,7 +254,7 @@ test.describe('restricted Markdown prerequisites', () => {
     await expectSecurePopup(page, cover, 'Open path docs', `${DESTINATION_ORIGIN}/path`);
     expect(await queuedCompletionCount(page)).toBe(0);
 
-    await page.getByTestId(testIds.docsPanel.nextMilestoneButton).click();
+    await page.getByTestId(testIds.learningPaths.tableOfContentsCta).click();
     const memberStep = page.locator('[data-test-step-kind]').first();
     await expect(memberStep).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('heading', { level: 1, name: memberFixture.title })).toHaveCount(1);

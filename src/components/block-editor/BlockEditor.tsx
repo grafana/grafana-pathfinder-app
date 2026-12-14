@@ -26,16 +26,18 @@ import { useBackendSaveFlow } from './hooks/useBackendSaveFlow';
 import { useGuideDetails } from './hooks/useGuideDetails';
 import { authorNameToWrite, type DefaultedAuthor } from './utils/derive-manifest';
 import { useGuidePreviewProgress } from './hooks/useGuidePreviewProgress';
-import { isBackendApiAvailable } from '../../utils/fetchBackendGuides';
+import { discoverSdkBackend, usesSdkBackend } from '../../lib/backend-routes';
 import { currentUserAuthorName } from '../../utils/current-user-name';
 import { EDITOR_FALLBACK_AUTHOR } from '../../types/author-defaults';
 import { getBlockEditorStyles } from './block-editor.styles';
 import { publishEditorChromeStatus, readStoredEditorGuide, resetEditorChromeStatus } from './editor-chrome-status';
 import { BlockFormModal } from './BlockFormModal';
 import { RecordModeOverlay } from './RecordModeOverlay';
-import { GuideLibraryModal } from './GuideLibraryModal';
+import { PoorSelectorReviewModal } from './PoorSelectorReviewModal';
+import { findPoorSteps } from './utils/recorded-steps-processor';
+import { GuideLibraryModal, type StoredGuide } from './GuideLibraryModal';
 import { useActionRecorder } from '../../utils/devtools';
-import type { JsonGuide, JsonBlock, BlockOperations, BlockType, EditorBlock, PreviewTarget } from './types';
+import type { JsonGuide, JsonBlock, BlockOperations, BlockType, EditorBlock, PreviewTarget, ViewMode } from './types';
 import { isSectionBlock, isConditionalBlock, type JsonSectionBlock } from '../../types/json-guide.types';
 import { BlockEditorFooter } from './BlockEditorFooter';
 import { BlockEditorHeader } from './BlockEditorHeader';
@@ -49,6 +51,14 @@ import { ConfirmModal } from './NotificationModals';
 import { DEFAULT_GUIDE_METADATA } from './constants';
 import { testIds } from '../../constants/testIds';
 import { notify } from './notify';
+import {
+  branchBlockType,
+  reportBlockAction,
+  reportBlockEditorOpened,
+  reportGuideAction,
+  rootBlockType,
+  sectionBlockType,
+} from './block-editor-analytics';
 import {
   assignNestedInstanceId,
   findSectionNestedBlockByInstanceId,
@@ -94,6 +104,7 @@ function applyAuthorNote(block: JsonBlock, note: string): JsonBlock {
 }
 
 export interface BlockEditorProps {
+  embedded?: boolean;
   /** Initial guide to load */
   initialGuide?: JsonGuide;
   /** Called when guide changes */
@@ -254,7 +265,14 @@ export function authorNoticeText({ name, replacedName }: DefaultedAuthor): strin
   return 'This guide had no author, so it was attributed to you.';
 }
 
-function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideTitleChange }: BlockEditorProps) {
+function BlockEditorInner({
+  embedded,
+  initialGuide,
+  onChange,
+  onCopy,
+  onDownload,
+  onGuideTitleChange,
+}: BlockEditorProps) {
   const styles = useStyles2(getBlockEditorStyles);
   const editor = useBlockEditor({ initialGuide, onChange });
   const { state } = editor;
@@ -263,6 +281,15 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
   // draft has been restored — otherwise the default guide can overwrite it.
   // Flipped by the restore below, or already open when there is nothing to restore.
   const [isContentReady, setIsContentReady] = useState(() => Boolean(initialGuide) || !readStoredEditorGuide());
+  // Reported once the mount-time restore has settled, so a draft that failed to load is not counted as restored.
+  const restoredDraftRef = useRef(false);
+  const reportedOpenRef = useRef(false);
+  useEffect(() => {
+    if (isContentReady && !reportedOpenRef.current) {
+      reportedOpenRef.current = true;
+      reportBlockEditorOpened({ embedded: Boolean(embedded), restoredDraft: restoredDraftRef.current });
+    }
+  }, [isContentReady, embedded]);
 
   // Block editor context - replaces window globals for section/conditional editing
   const { sectionContext, conditionalContext, setGuideLintResult } = useBlockEditorContext();
@@ -311,8 +338,22 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
   // Block selection mode state (for merging and bulk deletion)
   const selection = useBlockSelection();
 
-  // Backend availability — read once from boot-time feature toggles
-  const backendAvailable = isBackendApiAvailable();
+  const [backendAvailable, setBackendAvailable] = useState(usesSdkBackend);
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      await discoverSdkBackend();
+      if (active) {
+        setBackendAvailable(usesSdkBackend());
+      }
+    };
+    void refresh();
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
 
   // Backend guides management
   const backendGuides = useBackendGuides();
@@ -340,6 +381,7 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
       '[data-block-editor]',
       `[data-testid="${testIds.blockEditor.container}"]`,
       '[data-record-overlay]', // Stop recording button and overlay elements
+      '[data-pathfinder-content]', // Instructional companions are not part of the recorded procedure.
     ],
     []
   );
@@ -371,6 +413,11 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
       }
     },
     [recordingState, actionRecorder]
+  );
+
+  const poorStepCount = useMemo(
+    () => findPoorSteps(actionRecorder.recordedSteps).length,
+    [actionRecorder.recordedSteps]
   );
 
   // Recording state persistence - survives page refreshes
@@ -463,6 +510,7 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
         blockType === 'section'
           ? { type: 'section', sectionId: block.id, source: 'root' }
           : { type: 'root', blockId: block.id };
+      reportBlockAction('preview', { container: 'root', blockType });
       togglePinnedPreview(target);
     },
     [canPreviewBlockType, togglePinnedPreview]
@@ -493,6 +541,7 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
         });
       }
 
+      reportBlockAction('preview', { container: 'section', blockType: nested.type });
       togglePinnedPreview({
         type: 'section',
         sectionId,
@@ -506,36 +555,106 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
 
   // Create BlockOperations for child components
   // REACT: memoize object dependencies (R3)
-  const blockOperations: BlockOperations = useMemo(
-    () => ({
+  const blockOperations: BlockOperations = useMemo(() => {
+    const blocks = state.blocks;
+    return {
       // Root block CRUD
       onBlockEdit: formState.openEditBlockForm,
-      onBlockDelete: editor.removeBlock,
-      onBlockMove: editor.moveBlock,
-      onBlockDuplicate: editor.duplicateBlock,
+      onBlockDelete: (id) => {
+        reportBlockAction('delete', { container: 'root', blockType: rootBlockType(blocks, id) });
+        editor.removeBlock(id);
+      },
+      onBlockMove: (fromIndex, toIndex) => {
+        reportBlockAction('move', { container: 'root', blockType: blocks[fromIndex]?.block.type });
+        editor.moveBlock(fromIndex, toIndex);
+      },
+      onBlockDuplicate: (id) => {
+        reportBlockAction('duplicate', { container: 'root', blockType: rootBlockType(blocks, id) });
+        return editor.duplicateBlock(id);
+      },
       onInsertBlock: formState.openNewBlockForm,
 
       // Section nesting
-      onNestBlock: editor.nestBlockInSection,
-      onUnnestBlock: editor.unnestBlockFromSection,
+      onNestBlock: (blockId, sectionId, insertIndex) => {
+        reportBlockAction('nest', { container: 'section', blockType: rootBlockType(blocks, blockId) });
+        editor.nestBlockInSection(blockId, sectionId, insertIndex);
+      },
+      onUnnestBlock: (blockId, sectionId, insertAtRootIndex) => {
+        reportBlockAction('unnest', { container: 'section' });
+        editor.unnestBlockFromSection(blockId, sectionId, insertAtRootIndex);
+      },
       onInsertBlockInSection: formState.openNestedBlockForm,
       onNestedBlockEdit: formState.openEditNestedBlockForm,
-      onNestedBlockDelete: editor.deleteNestedBlock,
-      onNestedBlockDuplicate: editor.duplicateNestedBlock,
-      onNestedBlockMove: editor.moveNestedBlock,
+      onNestedBlockDelete: (sectionId, nestedIndex) => {
+        reportBlockAction('delete', {
+          container: 'section',
+          blockType: sectionBlockType(blocks, sectionId, nestedIndex),
+        });
+        editor.deleteNestedBlock(sectionId, nestedIndex);
+      },
+      onNestedBlockDuplicate: (sectionId, nestedIndex) => {
+        reportBlockAction('duplicate', {
+          container: 'section',
+          blockType: sectionBlockType(blocks, sectionId, nestedIndex),
+        });
+        editor.duplicateNestedBlock(sectionId, nestedIndex);
+      },
+      onNestedBlockMove: (sectionId, fromIndex, toIndex) => {
+        reportBlockAction('move', { container: 'section', blockType: sectionBlockType(blocks, sectionId, fromIndex) });
+        editor.moveNestedBlock(sectionId, fromIndex, toIndex);
+      },
 
       // Conditional branch operations
       onInsertBlockInConditional: formState.openConditionalBlockForm,
       onConditionalBranchBlockEdit: formState.openEditConditionalBlockForm,
-      onConditionalBranchBlockDelete: editor.deleteConditionalBranchBlock,
-      onConditionalBranchBlockDuplicate: editor.duplicateConditionalBranchBlock,
-      onConditionalBranchBlockMove: editor.moveConditionalBranchBlock,
-      onNestBlockInConditional: editor.nestBlockInConditional,
-      onUnnestBlockFromConditional: editor.unnestBlockFromConditional,
-      onMoveBlockBetweenConditionalBranches: editor.moveBlockBetweenConditionalBranches,
+      onConditionalBranchBlockDelete: (conditionalId, branch, nestedIndex) => {
+        reportBlockAction('delete', {
+          container: 'conditional',
+          blockType: branchBlockType(blocks, conditionalId, branch, nestedIndex),
+        });
+        editor.deleteConditionalBranchBlock(conditionalId, branch, nestedIndex);
+      },
+      onConditionalBranchBlockDuplicate: (conditionalId, branch, nestedIndex) => {
+        reportBlockAction('duplicate', {
+          container: 'conditional',
+          blockType: branchBlockType(blocks, conditionalId, branch, nestedIndex),
+        });
+        editor.duplicateConditionalBranchBlock(conditionalId, branch, nestedIndex);
+      },
+      onConditionalBranchBlockMove: (conditionalId, branch, fromIndex, toIndex) => {
+        reportBlockAction('move', {
+          container: 'conditional',
+          blockType: branchBlockType(blocks, conditionalId, branch, fromIndex),
+        });
+        editor.moveConditionalBranchBlock(conditionalId, branch, fromIndex, toIndex);
+      },
+      onNestBlockInConditional: (blockId, conditionalId, branch, insertIndex) => {
+        reportBlockAction('nest', { container: 'conditional', blockType: rootBlockType(blocks, blockId) });
+        editor.nestBlockInConditional(blockId, conditionalId, branch, insertIndex);
+      },
+      onUnnestBlockFromConditional: (conditionalId, branch, nestedIndex, insertAtRootIndex) => {
+        reportBlockAction('unnest', {
+          container: 'conditional',
+          blockType: branchBlockType(blocks, conditionalId, branch, nestedIndex),
+        });
+        editor.unnestBlockFromConditional(conditionalId, branch, nestedIndex, insertAtRootIndex);
+      },
+      onMoveBlockBetweenConditionalBranches: (conditionalId, fromBranch, fromIndex, toBranch, toIndex) => {
+        reportBlockAction('move', {
+          container: 'conditional',
+          blockType: branchBlockType(blocks, conditionalId, fromBranch, fromIndex),
+        });
+        editor.moveBlockBetweenConditionalBranches(conditionalId, fromBranch, fromIndex, toBranch, toIndex);
+      },
 
       // Cross-container moves
-      onMoveBlockBetweenSections: editor.moveBlockBetweenSections,
+      onMoveBlockBetweenSections: (fromSectionId, fromIndex, toSectionId, toIndex) => {
+        reportBlockAction('move', {
+          container: 'section',
+          blockType: sectionBlockType(blocks, fromSectionId, fromIndex),
+        });
+        editor.moveBlockBetweenSections(fromSectionId, fromIndex, toSectionId, toIndex);
+      },
 
       // Selection state
       isSelectionMode: selection.isSelectionMode,
@@ -558,6 +677,7 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
         if (!entry) {
           return;
         }
+        reportBlockAction('set_author_note', { container: 'root', blockType: entry.block.type });
         editor.updateBlock(blockId, applyAuthorNote(entry.block, note));
       },
       onNestedBlockAuthorNoteChange: (sectionId, nestedIndex, note) => {
@@ -569,6 +689,7 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
         if (!child) {
           return;
         }
+        reportBlockAction('set_author_note', { container: 'section', blockType: child.type });
         editor.updateNestedBlock(sectionId, nestedIndex, applyAuthorNote(child, note));
       },
       onConditionalBranchBlockAuthorNoteChange: (conditionalId, branch, nestedIndex, note) => {
@@ -580,21 +701,21 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
         if (!child) {
           return;
         }
+        reportBlockAction('set_author_note', { container: 'conditional', blockType: child.type });
         editor.updateConditionalBranchBlock(conditionalId, branch, nestedIndex, applyAuthorNote(child, note));
       },
-    }),
-    [
-      formState,
-      editor,
-      selection,
-      recordingIntoSection,
-      recordingIntoConditionalBranch,
-      recordingActions,
-      handleRootBlockPreview,
-      handleNestedSectionBlockPreview,
-      state.blocks,
-    ]
-  );
+    };
+  }, [
+    formState,
+    editor,
+    selection,
+    recordingIntoSection,
+    recordingIntoConditionalBranch,
+    recordingActions,
+    handleRootBlockPreview,
+    handleNestedSectionBlockPreview,
+    state.blocks,
+  ]);
 
   // Memoized callback for persistence save - prevents unnecessary effect triggers
   const handlePersistenceSave = useCallback(() => {
@@ -618,6 +739,7 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
             jsonMode.restoreJsonMode(savedGuide, savedBlockIds, savedJsonModeState);
           }
           editor.markSaved();
+          restoredDraftRef.current = true;
         }
       } finally {
         // A stored guide missing its `blocks` array throws in `loadGuide`, and
@@ -655,8 +777,22 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
   // Handle block type selection from palette
   const handleBlockTypeSelect = formState.openNewBlockForm;
 
-  // Handle form cancel
-  const handleBlockFormCancel = formState.closeBlockForm;
+  const { closeBlockForm } = formState;
+  const isEditingExistingBlock = !!editingBlock || !!editingNestedBlock || !!editingConditionalBranchBlock;
+  const formContainer =
+    editingConditionalBranchBlock || conditionalContext
+      ? 'conditional'
+      : editingNestedBlock || sectionContext
+        ? 'section'
+        : 'root';
+  const handleBlockFormCancel = useCallback(() => {
+    reportBlockAction('cancel_form', {
+      container: formContainer,
+      blockType: editingBlockType ?? undefined,
+      isEditing: isEditingExistingBlock,
+    });
+    closeBlockForm();
+  }, [closeBlockForm, formContainer, editingBlockType, isEditingExistingBlock]);
 
   // Recording handlers - delegate to recordingActions hook
   const handleStopRecording = recordingActions.stopRecording;
@@ -665,6 +801,7 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
   // This combines form closing with recording start
   const handleSubmitAndStartRecording = useCallback(
     (block: JsonBlock) => {
+      reportBlockAction('add', { container: 'root', blockType: block.type });
       recordingActions.submitAndStartRecording(block, insertAtIndex);
       formState.closeBlockForm();
     },
@@ -676,6 +813,7 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
     if (!canMergeSelection(state.blocks, selection.selectedBlockIds)) {
       return;
     }
+    reportBlockAction('merge', { targetType: 'multistep', blockCount: selection.selectedBlockIds.size });
     editor.mergeBlocksToMultistep(Array.from(selection.selectedBlockIds));
     selection.clearSelection();
   }, [selection, editor, state.blocks]);
@@ -684,6 +822,7 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
     if (!canMergeSelection(state.blocks, selection.selectedBlockIds)) {
       return;
     }
+    reportBlockAction('merge', { targetType: 'guided', blockCount: selection.selectedBlockIds.size });
     editor.mergeBlocksToGuided(Array.from(selection.selectedBlockIds));
     selection.clearSelection();
   }, [selection, editor, state.blocks]);
@@ -694,6 +833,7 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
   );
 
   const handleDeleteSelected = useCallback(() => {
+    reportBlockAction('bulk_delete', { blockCount: selection.selectedBlockIds.size });
     editor.deleteSelectedBlocks(Array.from(selection.selectedBlockIds));
     selection.clearSelection();
   }, [editor, selection]);
@@ -714,9 +854,10 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
   }, [publishedStatus, hasUnsyncedChanges, isContentReady]);
 
   const handleLoadGuideFromBackend = useCallback(
-    (guide: JsonGuide, resourceName: string) => {
+    (guide: JsonGuide, resourceName: string, stored: StoredGuide) => {
+      reportGuideAction('load_from_library', { blockCount: guide.blocks?.length ?? 0 });
       editor.loadGuide(guide);
-      trackLoadedGuide(guide, resourceName);
+      trackLoadedGuide(guide, resourceName, stored);
       resetDetails();
       editor.markSaved();
     },
@@ -728,9 +869,21 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
 
   // Open guide library
   const handleOpenGuideLibrary = useCallback(() => {
+    reportGuideAction('open_library');
     setIsGuideLibraryOpen(true);
     backendGuides.refreshGuides();
   }, [backendGuides]);
+
+  const { reportDiscardedRecording } = recordingActions;
+  const { handleNewGuide } = guideOps;
+  const startNewGuide = useCallback(
+    (confirmed: boolean) => {
+      reportGuideAction('new_guide', { confirmed });
+      reportDiscardedRecording();
+      handleNewGuide();
+    },
+    [reportDiscardedRecording, handleNewGuide]
+  );
 
   // Handle new guide with smart warning logic
   const handleNewGuideClick = useCallback(() => {
@@ -740,17 +893,16 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
     const hasChanges = hasBlocksNow && (publishedStatus === 'not-saved' || hasUnsyncedChanges);
 
     if (hasChanges) {
-      // Show warning modal
       modals.open('newGuideConfirm');
     } else {
-      // No changes to lose, just create new guide
-      guideOps.handleNewGuide();
+      startNewGuide(false);
     }
-  }, [editor, publishedStatus, hasUnsyncedChanges, modals, guideOps]);
+  }, [editor, publishedStatus, hasUnsyncedChanges, modals, startNewGuide]);
 
   // Modified form submit to handle section insertions, nested block edits, and conditional branch blocks
   const handleBlockFormSubmitWithSection = useCallback(
     (block: JsonBlock) => {
+      reportBlockAction(isEditingExistingBlock ? 'edit' : 'add', { container: formContainer, blockType: block.type });
       if (editingConditionalBranchBlock) {
         // Editing a block within a conditional branch
         editor.updateConditionalBranchBlock(
@@ -789,6 +941,8 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
       sectionContext,
       conditionalContext,
       formState,
+      isEditingExistingBlock,
+      formContainer,
     ]
   );
 
@@ -820,11 +974,38 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
   const previewProgressKey = `block-editor://preview/${state.guide.id}`;
   const previewProgress = useGuidePreviewProgress(previewProgressKey);
 
+  // The rocker fires both onChange and onClick for one press, so the ref dedupes the report.
+  // It advances only on an accepted switch: leaving JSON mode with invalid JSON is refused.
+  const reportedViewModeRef = useRef(state.viewMode);
+  useEffect(() => {
+    reportedViewModeRef.current = state.viewMode;
+  }, [state.viewMode]);
+  const { handleViewModeChange } = jsonMode;
+  const handleSetViewMode = useCallback(
+    (mode: ViewMode) => {
+      if (handleViewModeChange(mode) && mode !== reportedViewModeRef.current) {
+        reportedViewModeRef.current = mode;
+        reportGuideAction('set_view_mode', { viewMode: mode });
+      }
+    },
+    [handleViewModeChange]
+  );
+
+  const openModal = modals.open;
+  const handleOpenTour = useCallback(() => {
+    reportGuideAction('open_tour');
+    openModal('tour');
+  }, [openModal]);
+  const handleOpenGuideDetails = useCallback(() => {
+    reportGuideAction('open_details');
+    openModal('guideDetails');
+  }, [openModal]);
+
   const handleTitleCommit = useCallback(
     (title: string) => {
       editor.updateGuideMetadata({ title });
       if (!isIdLocked) {
-        const existingNames = backendGuides.guides.map((g) => g.metadata.name);
+        const existingNames = backendGuides.guides.map((g) => g.name);
         const newId = generateUniqueId(title, existingNames);
         editor.updateGuideMetadata({ id: newId });
       }
@@ -833,37 +1014,63 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
   );
 
   return (
-    <div className={styles.container} data-testid={testIds.blockEditor.container}>
+    <div
+      className={styles.container}
+      data-testid={testIds.blockEditor.container}
+      data-embedded-guide-editor={embedded || undefined}
+    >
       {/* Header */}
       <BlockEditorHeader
         guideTitle={state.guide.title}
         isDirty={state.isDirty}
+        canSaveAsNew={backendSaveFlow.canSaveAsNew}
         publishedStatus={backendSaveFlow.publishedStatus}
         hasUnsyncedChanges={backendSaveFlow.hasUnsyncedChanges}
         viewMode={state.viewMode}
-        onSetViewMode={jsonMode.handleViewModeChange}
+        onSetViewMode={handleSetViewMode}
         onTitleCommit={handleTitleCommit}
-        onOpenTour={() => modals.open('tour')}
+        onOpenTour={handleOpenTour}
         onOpenGuideLibrary={handleOpenGuideLibrary}
-        onOpenGuideDetails={() => modals.open('guideDetails')}
+        onOpenGuideDetails={handleOpenGuideDetails}
         onOpenImport={() => modals.open('import')}
-        onCopy={guideOps.handleCopy}
-        onDownload={guideOps.handleDownload}
-        onOpenGitHubPR={() => modals.open('githubPr')}
+        onCopy={() => {
+          reportGuideAction('copy_json', { blockCount: state.blocks.length });
+          guideOps.handleCopy();
+        }}
+        onDownload={() => {
+          reportGuideAction('download_json', { blockCount: state.blocks.length });
+          guideOps.handleDownload();
+        }}
+        onOpenGitHubPR={() => {
+          reportGuideAction('open_github_pr', { blockCount: state.blocks.length });
+          modals.open('githubPr');
+        }}
         onSaveDraft={backendSaveFlow.performSaveDraft}
         onPostToBackend={backendSaveFlow.handlePostToBackend}
         onUnpublish={backendSaveFlow.performUnpublish}
-        isPostingToBackend={backendGuides.isSaving}
+        isPostingToBackend={backendGuides.isSaving || backendSaveFlow.isBusy}
         onNewGuide={handleNewGuideClick}
         isBackendAvailable={backendAvailable}
         hasBackendGuides={hasManageableBackendGuides(backendGuides)}
         hasBlocks={hasBlocks}
         isSelectionMode={selection.isSelectionMode}
-        onToggleSelectionMode={selection.toggleSelectionMode}
+        onToggleSelectionMode={() => {
+          reportGuideAction('toggle_selection_mode');
+          selection.toggleSelectionMode();
+        }}
         hasPreviewProgress={previewProgress.hasProgress}
-        onResetPreviewProgress={() => void previewProgress.reset()}
-        onUndo={editor.undo}
-        onRedo={editor.redo}
+        onResetPreviewProgress={() => {
+          reportGuideAction('reset_preview_progress');
+          void previewProgress.reset();
+        }}
+        onUndo={() => {
+          reportGuideAction('undo');
+          editor.undo();
+        }}
+        onRedo={() => {
+          reportGuideAction('redo');
+          editor.redo();
+        }}
         canUndo={editor.canUndo}
         canRedo={editor.canRedo}
         undoLabel={editor.undoLabel}
@@ -881,7 +1088,7 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => modals.open('guideDetails')}
+            onClick={handleOpenGuideDetails}
             data-testid={testIds.blockEditor.authorNoticeEdit}
           >
             Change author
@@ -909,8 +1116,11 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
         canMergeSelection={canMergeSelectedBlocks}
         onDeleteSelected={handleDeleteSelected}
         onClearSelection={selection.clearSelection}
-        onLoadTemplate={guideOps.handleLoadTemplate}
-        onOpenTour={() => modals.open('tour')}
+        onLoadTemplate={() => {
+          reportGuideAction('load_template');
+          guideOps.handleLoadTemplate();
+        }}
+        onOpenTour={handleOpenTour}
         // JSON mode props (Phase 4)
         jsonModeState={jsonMode.jsonModeState}
         onJsonChange={jsonMode.handleJsonChange}
@@ -934,12 +1144,18 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
         guide={editor.getGuide()}
         isDirty={state.isDirty}
         hasBlocks={hasBlocks}
-        onNewGuideConfirm={guideOps.handleNewGuide}
-        onImportGuide={guideOps.handleImportGuide}
+        onNewGuideConfirm={() => startNewGuide(true)}
+        onImportGuide={(guide) => {
+          reportGuideAction('import', { blockCount: guide.blocks?.length ?? 0 });
+          guideOps.handleImportGuide(guide);
+        }}
         authorName={guideDetails.details.authorName ?? defaultAuthorName}
         team={guideDetails.details.team ?? (typeof storedTeam === 'string' ? storedTeam : '')}
         authorPlaceholder={defaultAuthorName}
-        onSaveGuideDetails={guideDetails.applyDetails}
+        onSaveGuideDetails={(changes) => {
+          reportGuideAction('save_details');
+          guideDetails.applyDetails(changes);
+        }}
       />
 
       {/* Guide Library Modal */}
@@ -949,8 +1165,13 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
         guides={backendGuides.guides}
         isLoading={backendGuides.isLoading}
         error={backendGuides.error}
+        readGuide={backendGuides.readGuide}
         onLoadGuide={handleLoadGuideFromBackend}
-        onDeleteGuide={backendGuides.deleteGuide}
+        onDeleteGuide={async (name) => {
+          await backendGuides.deleteGuide(name);
+          reportGuideAction('delete_from_library');
+          backendSaveFlow.forgetDeletedGuide(name);
+        }}
         onRefresh={backendGuides.refreshGuides}
       />
 
@@ -963,7 +1184,7 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
             onSubmit={handleBlockFormSubmitWithSection}
             onSubmitAndRecord={editingBlockType === 'section' ? handleSubmitAndStartRecording : undefined}
             onCancel={handleBlockFormCancel}
-            isEditing={!!editingBlock || !!editingNestedBlock || !!editingConditionalBranchBlock}
+            isEditing={isEditingExistingBlock}
             onSplitToBlocks={
               (editingBlockType === 'multistep' || editingBlockType === 'guided') &&
               (editingBlock || editingNestedBlock || editingConditionalBranchBlock)
@@ -1005,6 +1226,15 @@ function BlockEditorInner({ initialGuide, onChange, onCopy, onDownload, onGuideT
           isMultiStepGroupingEnabled={isSectionMultiStepGroupingEnabled}
           onToggleMultiStepGrouping={() => setIsSectionMultiStepGroupingEnabled((prev) => !prev)}
           formCaptureElement={actionRecorder.formCaptureElement}
+          poorStepCount={poorStepCount}
+        />
+      )}
+
+      {recordingActions.poorStepReview && (
+        <PoorSelectorReviewModal
+          {...recordingActions.poorStepReview}
+          onKeep={recordingActions.keepPoorStep}
+          onDrop={recordingActions.dropPoorStep}
         />
       )}
 

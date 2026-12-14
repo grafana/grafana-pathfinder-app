@@ -826,7 +826,9 @@ async function runChains(
       continue;
     }
     let provisionedTargets: Awaited<ReturnType<typeof provisionCloudTargetsForChain>>;
+    const firstChainResult = results.length;
     let chainHadFailure = false;
+    let chainCompleted = false;
     let localCloudPreflightError: E2ECommandError | undefined;
     const startingLocations = createStartingLocationTracker();
     try {
@@ -1008,6 +1010,7 @@ async function runChains(
         if (sharedResult.traceFile && options.trace) {
           console.log(`   📊 Trace file: ${sharedResult.traceFile}`);
         }
+        chainCompleted = true;
         continue;
       }
       const blocked = new Set<string>();
@@ -1128,11 +1131,20 @@ async function runChains(
           console.log(`   📊 Trace file: ${result.traceFile}`);
         }
       }
+      chainCompleted = true;
     } finally {
+      const chainResults = results.slice(firstChainResult);
+      const outcome = chainHadFailure
+        ? 'failed'
+        : !chainCompleted || chainResults.length !== chain.length || chainResults.length === 0
+          ? 'runner_error'
+          : chainResults.every(({ status }) => status === 'passed')
+            ? 'passed'
+            : 'runner_error';
       const warnings = await provisionedTargets.teardownAll({
-        outcome: chainHadFailure ? 'failed' : 'passed',
+        outcome,
         used: true,
-        summary: chainHadFailure ? 'One or more guides failed' : 'Chain completed',
+        summary: outcome === 'passed' ? 'Chain completed' : 'Chain did not pass',
       });
       cleanupWarnings.push(...warnings);
       localCloudPreflightError?.cleanupWarnings.push(...warnings);

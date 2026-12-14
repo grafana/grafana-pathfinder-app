@@ -1,3 +1,9 @@
+import {
+  conditionalBranchesReady,
+  conditionalWorkComplete,
+  withConditionalCompletionTargets,
+} from '../lib/guide-stats/conditional-progress';
+import { bundledTutorialContentKey, isBundledTutorial } from '../lib/bundled-tutorial-identity';
 /**
  * Step completion store.
  *
@@ -40,8 +46,15 @@ import { StorageKeys, buildVersionedSectionStorageKey, parseVersionedStorageKey 
 import { logger } from '../lib/logging';
 import { furthestEvidencedPosition, guideProgress, type CompletionEvidence } from '../lib/guide-stats';
 
-import { choiceGuideProgress, CHOICE_COMPLETION_VARIABLE } from '../lib/guide-stats/choice-progress';
 import {
+  activeUnmarkedChoicePositions,
+  choiceGuideProgress,
+  choicePathCompletionKeys,
+  choicePathHasUnansweredRequiredInput,
+  CHOICE_COMPLETION_VARIABLE,
+} from '../lib/guide-stats/choice-progress';
+import {
+  getGuideConditionalBranches,
   evictAllGuideIndexes,
   evictGuideIndex,
   getGuideIndex,
@@ -49,6 +62,7 @@ import {
   isGuideChoiceProgressReady,
 } from './active-guide-index';
 import { getContentKey } from './content-key';
+import { useGuideContentKey } from './guide-content-key-context';
 import { dispatchProgress, type ProgressOrigin, type ProgressReason } from './progress-events';
 
 /** Synthetic section ID for steps that are not inside an `<InteractiveSection>`. */
@@ -69,6 +83,10 @@ const IDLE_ENTRY: StepCompletionEntry = Object.freeze({
 
 const entries = new Map<string, Map<string, Map<string, StepCompletionEntry>>>();
 const hydratedSections = new Set<string>();
+const loadCompletionCrossings = new Set<string>();
+const pendingLoadBaselines = new Map<string, number>();
+/** Steps this tab completed as a reader's change. Outlives a cross-tab eviction of `entries`, not a reload. */
+const changeCompletions = new Map<string, Map<string, Set<string>>>();
 const listenersByContent = new Map<string, Set<() => void>>();
 
 /**
@@ -241,6 +259,7 @@ export async function readStepCompletion(
   sectionId: string | undefined,
   contentKey: string
 ): Promise<boolean> {
+  contentKey = bundledTutorialContentKey(contentKey);
   const section = sectionId ?? STANDALONE_SECTION_ID;
   await ensureHydrated(contentKey, section);
   return entries.get(contentKey)?.get(section)?.get(stepId)?.completed ?? false;
@@ -252,6 +271,7 @@ export async function readStepCompletion(
  * progress the reader would find on a real guide.
  */
 export function isPreviewContentKey(contentKey: string): boolean {
+  contentKey = bundledTutorialContentKey(contentKey);
   return contentKey.indexOf('devtools') > -1 || isBlockEditorPreviewUrl(contentKey);
 }
 
@@ -276,6 +296,7 @@ const previewAcknowledgedSections = new Map<string, Set<string>>();
 
 /** Called by `useSectionPersistence`'s preview branch in place of the storage write it skips. */
 export function notePreviewSectionAcknowledged(contentKey: string, sectionId: string, acknowledged: boolean): void {
+  contentKey = bundledTutorialContentKey(contentKey);
   if (!acknowledged) {
     previewAcknowledgedSections.get(contentKey)?.delete(sectionId);
   } else {
@@ -301,7 +322,7 @@ export function notePreviewSectionAcknowledged(contentKey: string, sectionId: st
  * `useSectionPersistence` both skip the storage write for a preview key —
  * there is nothing there to read.
  */
-function collectEvidence(contentKey: string): CompletionEvidence[] {
+export function collectGuideCompletionEvidence(contentKey: string): CompletionEvidence[] {
   const evidence: CompletionEvidence[] = [];
 
   if (isPreviewContentKey(contentKey)) {
@@ -355,8 +376,8 @@ function computeGuideProgress(contentKey: string): GuidePercentage | undefined {
     }
     const progress = choiceGuideProgress(
       active.choiceModel,
-      active.index,
-      collectEvidence(contentKey),
+      withConditionalCompletionTargets(active.index),
+      collectGuideCompletionEvidence(contentKey),
       {
         ...active.responses,
         [CHOICE_COMPLETION_VARIABLE]: JSON.stringify(
@@ -367,7 +388,38 @@ function computeGuideProgress(contentKey: string): GuidePercentage | undefined {
       },
       getHiddenGuideSections(contentKey)
     );
-    return { percent: progress.percent, complete: progress.complete, evidenced: progress.position > 0 };
+    const activePositions = activeUnmarkedChoicePositions(
+      active.choiceModel,
+      active.responses ?? {},
+      getHiddenGuideSections(contentKey),
+      isPreviewContentKey(contentKey)
+        ? (active.previewChoiceCompletionKeys ?? [])
+        : guideCompletionMarkStorage.getChoiceCompletionKeys(contentKey)
+    );
+    const activeConditionals = Array.from(active.index.conditionalPositions ?? []).filter(([, position]) =>
+      activePositions.has(position)
+    );
+    if (
+      !conditionalBranchesReady(
+        activeConditionals.map(([id]) => id),
+        getGuideConditionalBranches(contentKey)
+      )
+    ) {
+      return undefined;
+    }
+    const unfinished = activeConditionals.some(
+      ([id]) =>
+        !conditionalWorkComplete(
+          [id],
+          getGuideConditionalBranches(contentKey),
+          collectGuideCompletionEvidence(contentKey)
+        )
+    );
+    return {
+      percent: unfinished ? Math.min(99, progress.percent) : progress.percent,
+      complete: progress.complete && !unfinished,
+      evidenced: progress.position > 0,
+    };
   }
   if (guideCompletionMarkStorage.isMarked(contentKey)) {
     return { percent: 100, complete: true, evidenced: true };
@@ -375,7 +427,24 @@ function computeGuideProgress(contentKey: string): GuidePercentage | undefined {
   if (!active) {
     return undefined;
   }
-  const progress = guideProgress(active.index, collectEvidence(contentKey));
+  if (
+    !conditionalBranchesReady(active.index.conditionalPositions?.keys() ?? [], getGuideConditionalBranches(contentKey))
+  ) {
+    return undefined;
+  }
+  const evidence = collectGuideCompletionEvidence(contentKey);
+  const progress = guideProgress(withConditionalCompletionTargets(active.index), evidence);
+  const unfinished = Array.from(active.index.conditionalPositions ?? []).filter(
+    ([id]) => !conditionalWorkComplete([id], getGuideConditionalBranches(contentKey), evidence)
+  );
+  if (unfinished.length) {
+    const boundary = Math.min(...unfinished.map(([, position]) => position - 1));
+    return {
+      percent: Math.min(progress.percent, Math.floor((boundary / active.index.totalBlockCount) * 100), 99),
+      complete: false,
+      evidenced: progress.position > 0,
+    };
+  }
   // `position`, not `percent`: the first step of a 250-block guide rounds to
   // 0%, and a reader who has done something has progress either way.
   return { percent: progress.percent, complete: progress.complete, evidenced: progress.position > 0 };
@@ -450,6 +519,7 @@ function refreshGuidePercentage(contentKey: string, origin?: ProgressOrigin): vo
   if (progress === undefined) {
     return;
   }
+  settleLoadBaseline(contentKey, progress.percent, origin);
   // Preview content keys never persist (see `persistSection`) — writing here
   // would also crowd `interactiveCompletionStorage`'s capped namespace with
   // throwaway entries that displace real readers' progress. Nothing durable
@@ -459,6 +529,17 @@ function refreshGuidePercentage(contentKey: string, origin?: ProgressOrigin): vo
     return;
   }
   void persistAndAnnounceGuidePercentage(contentKey, progress, origin);
+}
+
+function settleLoadBaseline(contentKey: string, percent: number, origin?: ProgressOrigin): void {
+  const baseline = pendingLoadBaselines.get(contentKey);
+  if (baseline === undefined) {
+    return;
+  }
+  pendingLoadBaselines.delete(contentKey);
+  if (origin !== 'change' && baseline < 100 && percent === 100) {
+    loadCompletionCrossings.add(contentKey);
+  }
 }
 
 function announceGuidePercentage(contentKey: string, progress: GuidePercentage, origin?: ProgressOrigin): void {
@@ -486,6 +567,10 @@ async function persistAndAnnounceGuidePercentage(
   origin?: ProgressOrigin
 ): Promise<void> {
   try {
+    const sharedTutorial = contentKey.startsWith('bundled:') && isBundledTutorial(contentKey.slice('bundled:'.length));
+    const previous =
+      sharedTutorial && origin === 'load' ? (interactiveCompletionStorage.peekAll()[contentKey] ?? 0) : 0;
+    progress = { ...progress, percent: Math.max(previous, progress.percent) };
     await interactiveCompletionStorage.set(contentKey, progress.percent);
   } catch (error) {
     // Announce regardless: the derived number moved whether or not the record
@@ -502,6 +587,7 @@ async function persistAndAnnounceGuidePercentage(
  * `'change'` only for a write the reader just made; omit it for a reset.
  */
 export function refreshAndNotifyGuideProgress(contentKey: string, origin?: ProgressOrigin): void {
+  contentKey = bundledTutorialContentKey(contentKey);
   refreshGuidePercentage(contentKey, origin);
   notify(contentKey);
 }
@@ -522,10 +608,25 @@ export function refreshAndNotifyGuideProgress(contentKey: string, origin?: Progr
  * every load, competing with real readers' progress for the same bound.
  */
 export function refreshGuidePercentageOnLoad(contentKey: string): void {
-  if (collectEvidence(contentKey).length === 0) {
+  contentKey = bundledTutorialContentKey(contentKey);
+  if (collectGuideCompletionEvidence(contentKey).length === 0) {
     return;
   }
+  if (!pendingLoadBaselines.has(contentKey)) {
+    pendingLoadBaselines.set(contentKey, interactiveCompletionStorage.peekAll()[contentKey] ?? 0);
+  }
   refreshAndNotifyGuideProgress(contentKey, 'load');
+}
+
+/**
+ * Whether a load-time recompute is what first took this guide to 100%, judged
+ * against the percentage persisted before it. That percentage lives in the
+ * same per-browser record as the evidence that produces it. True at most once
+ * per crossing.
+ */
+export function takeLoadCompletionCrossing(contentKey: string): boolean {
+  contentKey = bundledTutorialContentKey(contentKey);
+  return loadCompletionCrossings.delete(contentKey);
 }
 
 export interface UseStepCompletionResult {
@@ -534,7 +635,7 @@ export interface UseStepCompletionResult {
 }
 
 export function useStepCompletion(stepId: string, sectionId: string = STANDALONE_SECTION_ID): UseStepCompletionResult {
-  const contentKey = getContentKey();
+  const contentKey = useGuideContentKey();
   ensureHydrated(contentKey, sectionId);
 
   const subscribe = useCallback((listener: () => void) => subscribeToContent(contentKey, listener), [contentKey]);
@@ -569,6 +670,9 @@ export function markStepCompleted(
   ) {
     return;
   }
+  if (origin === 'change') {
+    noteChangeCompletion(contentKey, resolvedSection, stepId);
+  }
   bySteps.set(stepId, { completed: true, reason, completedAt: Date.now() });
   bumpSectionVersion(contentKey, resolvedSection);
   persistSection(contentKey, resolvedSection, origin);
@@ -582,13 +686,35 @@ export function markStepCompleted(
   });
 }
 
-export function resetStep(stepId: string, sectionId: string | undefined = STANDALONE_SECTION_ID): void {
-  const contentKey = getContentKey();
+function noteChangeCompletion(contentKey: string, sectionId: string, stepId: string): void {
+  const bySection = changeCompletions.get(contentKey) ?? new Map<string, Set<string>>();
+  changeCompletions.set(contentKey, bySection);
+  bySection.set(sectionId, (bySection.get(sectionId) ?? new Set()).add(stepId));
+}
+
+function forgetChangeCompletions(contentKey: string, sectionId: string, stepIds: readonly string[]): void {
+  const changed = changeCompletions.get(contentKey)?.get(sectionId);
+  stepIds.forEach((stepId) => changed?.delete(stepId));
+}
+
+/** Whether a step still completed in this section was completed as a reader's change in this tab. */
+export function sectionHasChangeCompletion(contentKey: string, sectionId: string): boolean {
+  const steps = entries.get(contentKey)?.get(sectionId);
+  const changed = changeCompletions.get(contentKey)?.get(sectionId);
+  return !!steps && !!changed && [...changed].some((stepId) => steps.get(stepId)?.completed);
+}
+
+export function resetStep(
+  stepId: string,
+  sectionId: string | undefined = STANDALONE_SECTION_ID,
+  contentKey = getContentKey()
+): void {
   const resolvedSection = sectionId ?? STANDALONE_SECTION_ID;
   // Race guard: must run BEFORE the early-return below, because the
   // pending hydration snapshot may still contain this ID even when the
   // in-memory cache doesn't have it yet.
   noteHydrationClear(contentKey, resolvedSection, [stepId]);
+  forgetChangeCompletions(contentKey, resolvedSection, [stepId]);
   const bySteps = stepsFor(contentKey, resolvedSection);
   if (!bySteps.has(stepId)) {
     return;
@@ -613,13 +739,62 @@ export function resetStep(stepId: string, sectionId: string | undefined = STANDA
  * `refreshGuidePercentage` writes from, so every reader of the percentage
  * agrees: the completion store is the sole producer. 0 before the guide's
  * frozen index has published for this content key, or for content with no
- * countable blocks at all.
+ * countable blocks at all. Ordinary conditional guides retain their stored
+ * percentage until the active branches register.
  */
 export function peekGuidePercentage(contentKey: string): number {
-  return computeGuideProgress(contentKey)?.percent ?? 0;
+  contentKey = bundledTutorialContentKey(contentKey);
+  const progress = computeGuideProgress(contentKey);
+  if (progress) {
+    return progress.percent;
+  }
+  const active = getGuideIndex(contentKey);
+  return active?.index.conditionalPositions?.size && !active.choiceModel
+    ? (interactiveCompletionStorage.peekAll()[contentKey] ?? 0)
+    : 0;
+}
+
+/**
+ * Bottom-visible evidence: the end of a guide with no completable block was
+ * seen on screen. Content with no block index (a docs page) counts as such a
+ * guide unless `expectsBlockIndex` says its index has simply not published.
+ * Returns whether the mark was written; it is readable synchronously on return.
+ */
+export function markGuideEndViewed(contentKey: string, expectsBlockIndex: boolean): boolean {
+  contentKey = bundledTutorialContentKey(contentKey);
+  if (isPreviewContentKey(contentKey) || guideCompletionMarkStorage.isMarked(contentKey)) {
+    return false;
+  }
+  const active = getGuideIndex(contentKey);
+  if (
+    active ? active.index.completableBlockCount > 0 || !!active.index.conditionalPositions?.size : expectsBlockIndex
+  ) {
+    return false;
+  }
+  let choiceCompletionKeys: string[] | undefined;
+  if (active?.choiceModel) {
+    const hidden = getHiddenGuideSections(contentKey);
+    if (
+      !isGuideChoiceProgressReady(contentKey) ||
+      active.responses === undefined ||
+      choicePathHasUnansweredRequiredInput(active.choiceModel, active.responses, hidden)
+    ) {
+      return false;
+    }
+    choiceCompletionKeys = choicePathCompletionKeys(active.choiceModel, active.responses, hidden);
+  }
+  void guideCompletionMarkStorage
+    .setViewed(contentKey, choiceCompletionKeys)
+    .then(() => refreshAndNotifyGuideProgress(contentKey));
+  return true;
 }
 
 export function getGuideCompletionSource(contentKey: string): 'manual' | 'skipped' | 'objectives' {
+  contentKey = bundledTutorialContentKey(contentKey);
+  // Seeing the end is the completion criterion of a guide with no completable block.
+  if (guideCompletionMarkStorage.isViewed(contentKey)) {
+    return 'objectives';
+  }
   if (guideCompletionMarkStorage.isMarked(contentKey)) {
     return 'manual';
   }
@@ -637,13 +812,18 @@ export function getGuideCompletionSource(contentKey: string): 'manual' | 'skippe
     : 'objectives';
 }
 
-export function getSectionSkippedSteps(sectionId: string, completed: ReadonlySet<string>): ReadonlySet<string> {
-  const bySteps = entries.get(getContentKey())?.get(sectionId);
+export function getSectionSkippedSteps(
+  sectionId: string,
+  completed: ReadonlySet<string>,
+  contentKey = getContentKey()
+): ReadonlySet<string> {
+  const bySteps = entries.get(contentKey)?.get(sectionId);
   return new Set([...completed].filter((stepId) => bySteps?.get(stepId)?.reason === 'skipped'));
 }
 
 /** Subscribe to per-content progress changes. Returns an unsubscribe function. */
 export function subscribeProgress(contentKey: string, listener: () => void): () => void {
+  contentKey = bundledTutorialContentKey(contentKey);
   return subscribeToContent(contentKey, listener);
 }
 
@@ -657,7 +837,7 @@ export function subscribeProgress(contentKey: string, listener: () => void): () 
  * keeps only its acknowledgement state.
  */
 export function useSectionCompletion(sectionId: string): ReadonlySet<string> {
-  const contentKey = getContentKey();
+  const contentKey = useGuideContentKey();
   ensureHydrated(contentKey, sectionId);
 
   const subscribe = useCallback((listener: () => void) => subscribeToContent(contentKey, listener), [contentKey]);
@@ -714,11 +894,11 @@ function bumpSectionVersion(contentKey: string, sectionId: string): void {
  * reducer's RESET_SECTION path so a single dispatch produces a single
  * notify pass rather than one per step.
  */
-export function resetSection(sectionId: string): void {
-  const contentKey = getContentKey();
+export function resetSection(sectionId: string, contentKey = getContentKey()): void {
   // Note the clear before inspecting the cache — pending hydration's
   // snapshot may still contain IDs even when the in-memory cache is empty.
   noteHydrationClear(contentKey, sectionId, 'all');
+  changeCompletions.get(contentKey)?.delete(sectionId);
   const bySteps = entries.get(contentKey)?.get(sectionId);
   const hadEntries = bySteps !== undefined && bySteps.size > 0;
   // Pending hydration: the in-memory cache may be empty even though the
@@ -780,8 +960,7 @@ export function resetSection(sectionId: string): void {
  *     handler runs `persistSection` itself when it filters cleared IDs,
  *     and this function's writes are additive merges on the same cache.
  */
-export function reconcileSection(sectionId: string, roster: readonly string[]): void {
-  const contentKey = getContentKey();
+export function reconcileSection(sectionId: string, roster: readonly string[], contentKey = getContentKey()): void {
   // Make sure the section has been hydrated so we have a complete view
   // of what's in storage. Idempotent — short-circuits if already done.
   ensureHydrated(contentKey, sectionId);
@@ -800,6 +979,7 @@ export function reconcileSection(sectionId: string, roster: readonly string[]): 
     return;
   }
   orphaned.forEach((stepId) => bySteps.delete(stepId));
+  forgetChangeCompletions(contentKey, sectionId, orphaned);
   bumpSectionVersion(contentKey, sectionId);
   persistSection(contentKey, sectionId, 'load');
   notify(contentKey);
@@ -816,8 +996,8 @@ export function reconcileSection(sectionId: string, roster: readonly string[]): 
  * active content key. Cross-tab paths that receive a `storage` event for
  * a non-active content key must call `evictSectionCacheForKey` directly.
  */
-export function evictSectionCache(sectionId: string): void {
-  evictSectionCacheForKey(getContentKey(), sectionId);
+export function evictSectionCache(sectionId: string, contentKey = getContentKey()): void {
+  evictSectionCacheForKey(contentKey, sectionId);
 }
 
 /**
@@ -831,6 +1011,7 @@ export function evictSectionCache(sectionId: string): void {
  * re-adds the key before the old `.then` runs).
  */
 export function evictSectionCacheForKey(contentKey: string, sectionId: string): void {
+  contentKey = bundledTutorialContentKey(contentKey);
   const bySection = entries.get(contentKey);
   if (bySection) {
     bySection.delete(sectionId);
@@ -871,12 +1052,16 @@ export function evictSectionCacheForKey(contentKey: string, sectionId: string): 
  * remain mounted under it, use `evictAllContentCaches()` instead.
  */
 export function evictContentCache(contentKey: string): void {
+  contentKey = bundledTutorialContentKey(contentKey);
   // Otherwise the next load for this key would find the old frozen block
   // index still published and skip recomputing it (publishGuideIndex is
   // idempotent per content key), serving stale positions after a reset.
   evictGuideIndex(contentKey);
   previewAcknowledgedSections.delete(contentKey);
+  loadCompletionCrossings.delete(contentKey);
+  pendingLoadBaselines.delete(contentKey);
   entries.delete(contentKey);
+  changeCompletions.delete(contentKey);
   const prefix = `${contentKey}::`;
   for (const key of Array.from(hydratedSections)) {
     if (key.startsWith(prefix)) {
@@ -908,14 +1093,14 @@ export function evictContentCache(contentKey: string): void {
  * Atomic bulk reset of the tail of a section (used by RESET_STEP — the
  * user redoes step N, which also clears steps N+1..end).
  */
-export function resetSteps(stepIds: readonly string[], sectionId: string): void {
+export function resetSteps(stepIds: readonly string[], sectionId: string, contentKey = getContentKey()): void {
   if (stepIds.length === 0) {
     return;
   }
-  const contentKey = getContentKey();
   // Note the clear before the deletes — even IDs absent from the
   // in-memory cache may still be in the pending storage snapshot.
   noteHydrationClear(contentKey, sectionId, stepIds);
+  forgetChangeCompletions(contentKey, sectionId, stepIds);
   const bySteps = entries.get(contentKey)?.get(sectionId);
   if (!bySteps) {
     return;
@@ -956,12 +1141,12 @@ export function markStepsCompleted(
   stepIds: readonly string[],
   sectionId: string,
   reason: ProgressReason = 'manual',
-  origin: ProgressOrigin = 'change'
+  origin: ProgressOrigin = 'change',
+  contentKey = getContentKey()
 ): void {
   if (stepIds.length === 0) {
     return;
   }
-  const contentKey = getContentKey();
   ensureHydrated(contentKey, sectionId);
   const bySteps = stepsFor(contentKey, sectionId);
   let changed = false;
@@ -970,6 +1155,9 @@ export function markStepsCompleted(
   stepIds.forEach((id) => {
     const existing = bySteps.get(id);
     if (!existing || !existing.completed) {
+      if (origin === 'change') {
+        noteChangeCompletion(contentKey, sectionId, id);
+      }
       bySteps.set(id, { completed: true, reason, completedAt: now });
       changed = true;
       newlyCompleted.push(id);
@@ -1009,6 +1197,9 @@ export function markStepsCompleted(
 export function evictAllContentCaches(): void {
   evictAllGuideIndexes();
   previewAcknowledgedSections.clear();
+  loadCompletionCrossings.clear();
+  pendingLoadBaselines.clear();
+  changeCompletions.clear();
   const contentKeys = Array.from(listenersByContent.keys());
   // Bump every existing hydration version BEFORE clearing the maps so
   // any in-flight hydration cycle drops its merge on resolve. Clearing
@@ -1038,6 +1229,9 @@ export function resetCompletionStoreForTests(): void {
   listenersByContent.clear();
   sectionVersions.clear();
   previewAcknowledgedSections.clear();
+  loadCompletionCrossings.clear();
+  pendingLoadBaselines.clear();
+  changeCompletions.clear();
   evictAllGuideIndexes();
 }
 

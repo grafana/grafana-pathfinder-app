@@ -1,0 +1,369 @@
+[
+  {
+    "permalink": "/docs/learning-hub/get-started-grafana-cloud/",
+    "params": {
+      "title": "Get started with Grafana Cloud",
+      "menutitle": "Get started with Grafana Cloud",
+      "description": "Learn how to get data flowing into your own Grafana Cloud stack, then view a demo that introduces common Grafana Cloud features. This journey is for people who have decided that Grafana Cloud meets their needs.",
+      "layout": "journey",
+      "weight": 5,
+      "journey": {
+        "duration": "10-15 minutes"
+      }
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/which-grafana/",
+    "params": {
+      "title": "Which Grafana is right for you?",
+      "description": "Understand your Grafana deployment options and choose the right one for your team.",
+      "layout": "journey",
+      "weight": 10,
+      "journey": {
+        "glyph": "dashboard",
+        "outcomes": [
+          "Compare Grafana OSS, Enterprise, and Cloud",
+          "Match a deployment to your team’s needs",
+          "Understand what Grafana Cloud adds",
+          "Know your migration options"
+        ],
+        "product": "Grafana",
+        "skill": "Beginner",
+        "source_docs": [
+          "/docs/grafana/latest/introduction/",
+          "/docs/grafana/latest/introduction/grafana-enterprise/",
+          "/docs/grafana-cloud/introduction/",
+          "/docs/grafana-cloud/introduction/understand-grafana-cloud-features/",
+          "/docs/grafana/latest/setup-grafana/installation/",
+          "/docs/grafana/latest/administration/migration-guide/"
+        ]
+      }
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/is-grafana-cloud-right-for-me/",
+    "params": {
+      "title": "Introduction to Grafana Cloud",
+      "description": "Decide whether Grafana Cloud is right for you. Learn how it brings your telemetry together, scales without your backend management, maintains compliance and security, adds AI capabilities, offers turnkey solutions, and speeds up incident response.",
+      "layout": "journey",
+      "weight": 20,
+      "journey": {
+        "source_docs": [
+          "/docs/grafana-cloud/introduction/",
+          "/docs/grafana-cloud/monitor-infrastructure/",
+          "/docs/grafana-cloud/monitor-applications/",
+          "/docs/grafana-cloud/alerting-and-irm/",
+          "/docs/grafana-cloud/adaptive-telemetry/",
+          "/docs/grafana-cloud/machine-learning/assistant/",
+          "/docs/grafana-cloud/testing/synthetic-monitoring/",
+          "/docs/grafana-cloud/cost-management-and-billing/"
+        ]
+      }
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/labeling-strategy/",
+    "params": {
+      "title": "Design a labeling strategy to control cardinality",
+      "description": "Learn how labels multiply into billed series and streams, inspect your own stack's cardinality, choose metric and log labels deliberately, and reduce existing cardinality with Adaptive Metrics.",
+      "layout": "journey",
+      "weight": 25,
+      "journey": {
+        "source_docs": [
+          "/docs/grafana-cloud/cost-management-and-billing/understand-usage-cost/metrics/",
+          "/docs/grafana-cloud/cost-management-and-billing/analyze-costs/reduce-costs/metrics-costs/client-side-filtering/",
+          "/docs/grafana-cloud/adaptive-telemetry/adaptive-metrics/introduction/",
+          "/docs/loki/latest/get-started/labels/bp-labels/",
+          "/docs/grafana-cloud/telemetry-signals/use-signals-together/key-concepts/"
+        ]
+      }
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/intro-to-agent-observability/",
+    "params": {
+      "title": "Introduction to Agent Observability",
+      "description": "Connect an LLM agent to Agent Observability on a new Grafana Cloud stack, capture its first generation, find it in Conversations, and add metrics and traces.",
+      "layout": "journey",
+      "weight": 25
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/intro-to-db-olly/",
+    "params": {
+      "title": "Introduction to monitoring databases",
+      "description": "Monitor your databases with Grafana Cloud, from overall instance health to individual queries. Database integrations give you prebuilt dashboards, alerts, and database-level metrics across MongoDB, Redis, Memcached, Cassandra, Oracle, MySQL, and PostgreSQL. Database Observability goes deeper for MySQL and PostgreSQL, showing how tracked queries perform and why.\nIn this journey, you'll learn what each approach gives you, how to choose between them, and how to set them up hands-on.\n",
+      "layout": "journey",
+      "weight": 30,
+      "journey": {
+        "source_docs": [
+          "/docs/grafana-cloud/monitor-infrastructure/database-observability/",
+          "/docs/grafana-cloud/monitor-infrastructure/database-observability/introduction/",
+          "/docs/grafana-cloud/monitor-infrastructure/database-observability/set-up/",
+          "/docs/grafana-cloud/monitor-infrastructure/database-observability/set-up/requirements-overhead/",
+          "/docs/grafana-cloud/monitor-infrastructure/database-observability/set-up/mysql/",
+          "/docs/grafana-cloud/monitor-infrastructure/database-observability/set-up/postgres/",
+          "/docs/grafana-cloud/monitor-infrastructure/database-observability/configure/tune-alloy-collection/",
+          "/docs/grafana-cloud/monitor-infrastructure/database-observability/host-hours-billing/",
+          "/docs/grafana-cloud/platform/pricing-and-usage/database-observability/",
+          "/docs/grafana-cloud/monitor-infrastructure/database-observability/monitor/",
+          "/docs/grafana-cloud/monitor-infrastructure/database-observability/investigate/",
+          "/docs/grafana-cloud/monitor-infrastructure/database-observability/investigate/analyze-explain-plans/",
+          "/docs/grafana-cloud/monitor-infrastructure/database-observability/investigate/understand-wait-events/",
+          "/docs/grafana-cloud/monitor-infrastructure/database-observability/optimize/",
+          "/docs/grafana-cloud/monitor-infrastructure/database-observability/optimize/improve-slow-queries/",
+          "/docs/grafana-cloud/monitor-infrastructure/integrations/"
+        ]
+      }
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/intro-to-integrations/",
+    "params": {
+      "title": "Introduction to integrations",
+      "description": "Grafana integrations are turnkey monitoring packages for a wide range of common technologies. Each one comes with a preconfigured Grafana Alloy setup, prebuilt dashboards, and alert rules, so you get monitoring in minutes instead of building it from scratch.\nIn this journey, you'll learn what an integration is, how it differs from a data source connection, and how to set one up and use the dashboards and alerts it comes with.\n",
+      "layout": "journey",
+      "weight": 40,
+      "journey": {
+        "source_docs": [
+          "/docs/grafana-cloud/observe-and-act/monitor-infrastructure/integrations/get-started/",
+          "/docs/grafana-cloud/observe-and-act/monitor-infrastructure/integrations/install-and-manage-integrations/",
+          "/docs/grafana-cloud/observe-and-act/monitor-infrastructure/integrations/integration-reference/",
+          "/docs/grafana-cloud/observe-and-act/monitor-infrastructure/integrations/troubleshoot/",
+          "/docs/alloy/latest/"
+        ]
+      }
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/intro-to-grafana-assistant/",
+    "params": {
+      "title": "Introduction to Grafana Assistant",
+      "description": "Learn how Grafana Assistant works, how to set it up in Grafana Cloud or self-managed Grafana, and how to navigate, query, and build dashboards without memorizing syntax.",
+      "layout": "journey",
+      "weight": 45,
+      "journey": {
+        "source_docs": [
+          "/docs/grafana-cloud/machine-learning/assistant/",
+          "/docs/grafana-cloud/machine-learning/assistant/get-started/",
+          "/docs/grafana-cloud/machine-learning/assistant/guides/"
+        ]
+      }
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/intro-to-assistant-watchers/",
+    "params": {
+      "title": "Introduction to Assistant Watchers",
+      "description": "Create a watcher that checks a service on a schedule, calibrate those checks against your telemetry, run it once, and read the first result.",
+      "layout": "journey",
+      "weight": 46,
+      "journey": {
+        "duration": "20-30 minutes"
+      }
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/intro-to-assistant-automations/",
+    "params": {
+      "title": "Schedule recurring work with Grafana Assistant Automations",
+      "description": "Plan a repeatable Assistant prompt, understand access and usage, and judge when its output is ready for a schedule.",
+      "layout": "journey",
+      "weight": 46,
+      "journey": {
+        "duration": "15-20 minutes",
+        "source_docs": [
+          "/docs/grafana-cloud/platform/grafana-assistant/platform/automations/",
+          "/docs/grafana-cloud/platform/grafana-assistant/privacy-and-security/rbac/",
+          "/docs/grafana-cloud/platform/grafana-assistant/pricing/"
+        ]
+      }
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/intro-to-data-sources/",
+    "params": {
+      "title": "Introduction to data sources",
+      "description": "Explore common Grafana data sources, see how Grafana connects to data wherever it lives, and learn when a data source is the right way to bring your data in.",
+      "layout": "journey",
+      "weight": 50,
+      "journey": null
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/intro-to-cp-olly/",
+    "params": {
+      "title": "Introduction to monitoring cloud provider data",
+      "description": "Set up observability for your cloud provider accounts and services using Grafana.",
+      "layout": "journey",
+      "weight": 60,
+      "journey": {
+        "source_docs": [
+          "/docs/grafana-cloud/observe-and-act/monitor-infrastructure/monitor-cloud-provider/",
+          "/docs/grafana-cloud/observe-and-act/monitor-infrastructure/monitor-cloud-provider/rbac/",
+          "/docs/grafana-cloud/observe-and-act/monitor-infrastructure/monitor-cloud-provider/aws/",
+          "/docs/grafana-cloud/observe-and-act/monitor-infrastructure/monitor-cloud-provider/azure/",
+          "/docs/grafana-cloud/observe-and-act/monitor-infrastructure/monitor-cloud-provider/gcp/",
+          "/docs/grafana/latest/datasources/"
+        ]
+      }
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/intro-to-alloy/",
+    "params": {
+      "title": "Introduction to Grafana Alloy",
+      "description": "Learn what Alloy is, when to use it, how it works, and where it is deployed and managed in Grafana Cloud.\n",
+      "layout": "journey",
+      "weight": 65
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/dashboards-as-code/",
+    "params": {
+      "title": "Dashboards as Code with the Foundation SDK and Terraform",
+      "description": "Learn to define Grafana dashboards as strongly typed code and deploy them with Terraform",
+      "layout": "journey",
+      "weight": 70,
+      "journey": {
+        "source_docs": [
+          "/docs/grafana/latest/as-code/observability-as-code/foundation-sdk/",
+          "/docs/grafana/latest/as-code/observability-as-code/foundation-sdk/foundation-sdk-key-concepts/",
+          "/docs/grafana/latest/as-code/observability-as-code/foundation-sdk/dashboard-automation",
+          "/docs/grafana/latest/as-code/observability-as-code/",
+          "/docs/grafana-cloud/as-code/infrastructure-as-code/terraform/",
+          "/docs/grafana-cloud/as-code/infrastructure-as-code/terraform/dashboards-github-action"
+        ]
+      }
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/basic-alerting/",
+    "params": {
+      "title": "Introduction to Grafana Alerting",
+      "description": "Create a Grafana-managed alert rule from start to finish without writing any PromQL. Install the QuickPizza demo app, build a Prometheus query for HTTP 5xx server errors in the visual query builder, set a threshold, and route notifications to a contact point.",
+      "layout": "journey",
+      "weight": 70
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/intro-to-send-data/",
+    "params": {
+      "title": "Send data from external collectors",
+      "description": "Learn how to send metrics and logs to Grafana Cloud from Prometheus, InfluxDB, Graphite, and OpenTelemetry collectors you already run.",
+      "layout": "journey",
+      "weight": 70,
+      "journey": {
+        "duration": "15 minutes"
+      }
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/dashboards-as-code-git-sync/",
+    "params": {
+      "title": "Dashboards as Code with the Foundation SDK and Git Sync",
+      "description": "Learn to define Grafana dashboards as strongly typed code, store them in Git, and sync them to Grafana with Git Sync",
+      "layout": "journey",
+      "weight": 71
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/intro-to-tracing/",
+    "params": {
+      "title": "Introduction to tracing",
+      "description": "Learn what a distributed trace is, where tracing fits among your other signals, the four-stage tracing pipeline, and how to read a trace in Grafana, without setting anything up.",
+      "layout": "journey",
+      "weight": 75,
+      "journey": {
+        "logo": {
+          "background": "#FFFFFF",
+          "src": "/static/img/menu/grafana-tempo.svg"
+        }
+      }
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/resources-as-code/",
+    "params": {
+      "title": "Deploy Grafana resources as Code with Terraform",
+      "description": "Learn to define Grafana resources like alert rules in HCL and deploy them with Terraform",
+      "layout": "journey",
+      "weight": 80,
+      "journey": {
+        "source_docs": [
+          "/docs/grafana/latest/as-code/infrastructure-as-code/terraform/",
+          "/docs/grafana/latest/as-code/infrastructure-as-code/terraform/terraform-cloud-stack/",
+          "/docs/grafana/latest/as-code/observability-as-code/",
+          "/docs/grafana/latest/alerting/",
+          "/docs/grafana/latest/alerting/set-up/provision-alerting-resources/terraform-provisioning/"
+        ]
+      }
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/k6-performance-testing/",
+    "params": {
+      "title": "Getting started with k6 performance testing",
+      "description": "Learn to write, run, and analyze k6 performance tests, from your first script to automated baselines that catch slow responses, timeouts, and errors under load with Grafana Cloud.",
+      "layout": "journey",
+      "weight": 80,
+      "journey": {
+        "source_docs": ["/docs/k6/latest/", "/docs/grafana-cloud/testing/k6/"]
+      }
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/adaptive-metrics-auto-apply/",
+    "params": {
+      "title": "Enable auto-apply in Grafana Adaptive Metrics",
+      "description": "Turn on auto-apply so Grafana Adaptive Metrics applies new recommendations for you within the mode you choose, after you exempt the metrics and labels whose full detail you need. You can turn it on in the UI, with the API, or with Terraform.",
+      "layout": "journey",
+      "weight": 85,
+      "journey": {
+        "duration": "20-30 minutes",
+        "group": "data-availability",
+        "skill": "Intermediate"
+      }
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/plugin-development/",
+    "params": {
+      "title": "Build and publish a Grafana plugin",
+      "description": "Learn about plugin development, and build and publish your own plugin",
+      "layout": "journey",
+      "weight": 86
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/intro-to-fleet-management/",
+    "params": {
+      "title": "Manage your collectors at scale with Fleet Management",
+      "description": "Learn to manage and monitor collectors at scale",
+      "layout": "journey",
+      "weight": 90,
+      "journey": null
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/explore-your-data/",
+    "params": {
+      "title": "Investigate metrics and logs with Drilldown",
+      "description": "Investigate metrics and logs interactively without writing queries. Use Grafana Drilldown apps to navigate your data visually through a point-and-click interface.",
+      "layout": "journey",
+      "weight": 100,
+      "journey": {
+        "duration": "25-30 minutes"
+      }
+    }
+  },
+  {
+    "permalink": "/docs/learning-hub/search/",
+    "params": {
+      "title": "Search",
+      "menutitle": "Search",
+      "description": "Search Grafana Learn journeys and paths.",
+      "layout": "search"
+    }
+  }
+]

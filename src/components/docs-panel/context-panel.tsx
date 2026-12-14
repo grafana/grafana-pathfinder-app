@@ -1,13 +1,10 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { cx } from '@emotion/css';
+import React, { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 
 import { SceneComponentProps, SceneObjectBase } from '@grafana/scenes';
-import { Icon, useStyles2, Alert, Button } from '@grafana/ui';
-import { t } from '@grafana/i18n';
-import { SkeletonLoader } from '../SkeletonLoader';
-import { Prerequisites } from '../Prerequisites';
+import { useStyles2 } from '@grafana/ui';
 import { EnableRecommenderBanner } from '../EnableRecommenderBanner';
 import { InteractiveLearningBanner } from '../InteractiveLearningBanner';
+import { hasUsedGuideAction, subscribeGuideAction } from '../../lib/guide-action-history';
 import { HelpFooter } from '../HelpFooter';
 import {
   SidebarHub,
@@ -18,15 +15,12 @@ import {
   type HubGuide,
   type HubSource,
 } from '../SidebarHub';
-import { UserProfileBar } from '../UserProfileBar/UserProfileBar';
-import { config, locationService, getAppEvents } from '@grafana/runtime';
+import { config, locationService } from '@grafana/runtime';
 
 // Import refactored context system
 import { getStyles } from '../../styles/context-panel.styles';
-import { getSkeletonStyles } from '../../styles/skeleton.styles';
 import { useContextPanel, Recommendation } from '../../context-engine';
 import { resolvePackageNavLinks } from '../../docs-retrieval';
-import type { ResolvedNavLink } from '../../types/context.types';
 import {
   reportAppInteraction,
   UserInteraction,
@@ -38,25 +32,25 @@ import { PLUGIN_BASE_URL } from '../../constants';
 import { usePathfinderPluginConfig } from '../../hooks';
 import { isDevModeEnabled } from '../../utils/dev-mode';
 import { testIds } from '../../constants/testIds';
-import { CustomGuidesSection } from './CustomGuidesSection';
-import { usePublishedGuides, PublishedGuide } from '../../utils/usePublishedGuides';
+import { usePublishedGuides } from '../../utils/usePublishedGuides';
 import { ContextPanelState, PackageOpenInfo } from '../../types/content-panel.types';
+import type { Milestone } from '../../types/content.types';
+import type { LearningPath } from '../../types/learning-paths.types';
 import { getPackageRenderType } from '../../types/package.types';
 import { useRecommendationsScrollPosition } from './hooks';
 import {
   useLearningPaths,
   useMyAssignments,
+  matchesPathUrl,
   selectHubResume,
+  type HubLearningDeps,
   selectHubStats,
   type HubResume,
   type ResolvedAssignment,
 } from '../../learning-paths';
-import { useBooleanFlag } from '../../utils/openfeature';
-import { LearningContentCard } from '../LearningContentCard/LearningContentCard';
-import { LearningModuleList } from '../LearningContentCard/LearningModuleList';
 import { learningEffort } from '../LearningContentCard/learning-effort';
+import { bundledId } from '../../lib/completion-suggestions';
 import { catalogTopic } from '../../lib/catalog-discovery';
-import { AssignmentBadges } from '../LearningPaths/AssignmentBadges';
 
 /**
  * Resolve the effective display type for a recommendation.
@@ -102,6 +96,18 @@ function assignmentForPath(
 const getRecommendationKind = (displayType: Recommendation['type']): 'guide' | 'path' | 'docs' =>
   displayType === 'docs-page' ? 'docs' : displayType === 'interactive' ? 'guide' : 'path';
 
+function recommendationModuleCount(
+  recommendation: Recommendation,
+  contentUrl: string,
+  paths: readonly LearningPath[]
+): number | undefined {
+  const milestones: Milestone[] | undefined = recommendation.milestones;
+  if (milestones?.length) {
+    return milestones.filter(({ isLocked, url }) => !isLocked && url).length || undefined;
+  }
+  return paths.find((path) => matchesPathUrl(path, contentUrl))?.guides.length || undefined;
+}
+
 const getRecommendationTopic = (recommendation: Recommendation, contentUrl: string): string =>
   catalogTopic({
     id: typeof recommendation.manifest?.id === 'string' ? recommendation.manifest.id : contentUrl,
@@ -122,25 +128,6 @@ const getContentTypeForDisplayType = (displayType: Recommendation['type']): Anal
 
 /** Check if recommendation type is docs-only (static documentation, not action-oriented) */
 const isDocsOnlyRecommendation = (type?: string): boolean => type === 'docs-page';
-
-/** Whether unresolved or resolved content exists for the expansion panel. */
-function hasExpandableDetails(recommendation: Recommendation): boolean {
-  const hasPendingDetails =
-    Boolean(recommendation.pendingMilestoneIds?.length) ||
-    Boolean(recommendation.pendingRecommendIds?.length) ||
-    Boolean(recommendation.pendingSuggestIds?.length);
-  const prerequisites = recommendation.manifest?.prerequisites;
-  if (
-    hasPendingDetails ||
-    Boolean(recommendation.milestones?.length) ||
-    (Array.isArray(prerequisites) && prerequisites.length > 0)
-  ) {
-    return true;
-  }
-
-  const nav = getManifestNavigation(recommendation);
-  return nav.recommends.length > 0 || nav.suggests.length > 0;
-}
 
 /**
  * Check if recommendation should use openDocsPage.
@@ -165,41 +152,6 @@ const getRecommendationContentUrl = (recommendation: Recommendation): string => 
   }
   return recommendation.url;
 };
-
-/**
- * Extract resolved navigation links from a package recommendation.
- * Prefers pre-resolved data set by processLearningJourneys; falls back to
- * wrapping raw manifest IDs so the UI still renders (with ID as title).
- */
-function getManifestNavigation(recommendation: Recommendation): {
-  recommends: ResolvedNavLink[];
-  suggests: ResolvedNavLink[];
-} {
-  if (recommendation.type !== 'package') {
-    return { recommends: [], suggests: [] };
-  }
-
-  const toFallback = (id: string): ResolvedNavLink => ({ packageId: id, title: id, contentUrl: '' });
-
-  if (recommendation.resolvedRecommends || recommendation.resolvedSuggests) {
-    return {
-      recommends: recommendation.resolvedRecommends ?? [],
-      suggests: recommendation.resolvedSuggests ?? [],
-    };
-  }
-
-  const manifest = recommendation.manifest as Record<string, unknown> | undefined;
-  if (!manifest) {
-    return { recommends: [], suggests: [] };
-  }
-  const recommends = Array.isArray(manifest.recommends)
-    ? manifest.recommends.filter((s): s is string => typeof s === 'string').map(toFallback)
-    : [];
-  const suggests = Array.isArray(manifest.suggests)
-    ? manifest.suggests.filter((s): s is string => typeof s === 'string').map(toFallback)
-    : [];
-  return { recommends, suggests };
-}
 
 const getRecommendationPackageInfo = (
   recommendation: Recommendation,
@@ -248,6 +200,8 @@ function launchRecommendation(
     content_type: getContentTypeForAnalytics(contentUrl, getContentTypeForDisplayType(displayType)),
     interaction_location: interactionLocation,
     match_accuracy: recommendation.matchAccuracy || 0,
+    ...(interactionLocation === 'hub_featured_card' &&
+      recommendation.spotlightPath !== undefined && { spotlight_path: recommendation.spotlightPath }),
     ...(displayType !== 'docs-page' && {
       total_milestones: recommendation.totalSteps || 0,
       completion_percentage: recommendation.completionPercentage ?? 0,
@@ -258,17 +212,20 @@ function launchRecommendation(
     : openLearningJourney(contentUrl, recommendation.title);
 }
 
-function hubInteractionLocation(index: number): string {
-  if (index === 0) {
+function hubInteractionLocation(index: number, featuredCount: number): string {
+  if (index < featuredCount) {
     return 'hub_featured_card';
   }
-  return index <= MORE_RECOMMENDED_COUNT ? 'hub_more_recommended' : 'hub_other_docs';
+  return index < featuredCount + MORE_RECOMMENDED_COUNT ? 'hub_more_recommended' : 'hub_other_docs';
 }
 
 interface HubGuidesOptions {
+  completedGuides: readonly string[];
+  featuredRecommendations: Recommendation[];
   recommendations: Recommendation[];
   resume: Pick<HubResume, 'pathId' | 'guideUrl'> | undefined;
   assignments: ResolvedAssignment[];
+  paths: readonly LearningPath[];
   openLearningJourney: (url: string, title: string) => void;
   openDocsPage: (url: string, title: string, packageInfo?: PackageOpenInfo) => void;
   toggleSummaryExpansion: (recommendationUrl: string) => void;
@@ -338,54 +295,77 @@ function toHubExpansion({
 
 /** Keeps the engine's order; what the resume card already offers is left out. */
 function toHubGuides({
+  completedGuides,
+  featuredRecommendations,
   recommendations,
   resume,
   assignments,
+  paths,
   toggleSummaryExpansion,
   ...openers
-}: HubGuidesOptions): HubGuide[] {
-  const launchable = recommendations.filter((recommendation) => {
+}: HubGuidesOptions) {
+  const seen = new Set<string>();
+  const isLaunchable = (recommendation: Recommendation) => {
     const contentUrl = getRecommendationContentUrl(recommendation);
-    return (
-      contentUrl !== '' &&
-      contentUrl !== resume?.guideUrl &&
-      (resume === undefined || recommendationTargetId(recommendation) !== resume.pathId)
-    );
-  });
+    if (
+      !contentUrl ||
+      seen.has(contentUrl) ||
+      contentUrl === resume?.guideUrl ||
+      (resume !== undefined && recommendationTargetId(recommendation) === resume.pathId)
+    ) {
+      return false;
+    }
+    seen.add(contentUrl);
+    return true;
+  };
+  const featured = featuredRecommendations.filter(isLaunchable);
+  const launchable = [...featured, ...recommendations.filter(isLaunchable)];
+  const firstFeatured = featured[0];
+  const groupTitle = firstFeatured?.groupTitle;
+  const groupEnd = groupTitle
+    ? featured.findIndex((rec) => rec.placement !== firstFeatured?.placement || rec.groupTitle !== groupTitle)
+    : -1;
+  const featuredCount = groupEnd >= 0 ? groupEnd : featured.length || Math.min(1, launchable.length);
 
-  return launchable.map((recommendation, index) => {
+  const guides = launchable.map((recommendation, index): HubGuide => {
     const contentUrl = getRecommendationContentUrl(recommendation);
     const displayType = getEffectiveDisplayType(recommendation);
     const kind = getRecommendationKind(displayType);
-    const packageInfo = getRecommendationPackageInfo(
-      recommendation,
-      assignmentForPath(recommendation, assignments)?.trackId
-    );
+    const assignment = assignmentForPath(recommendation, assignments);
+    const moduleCount =
+      assignment?.guides?.length ??
+      (kind === 'path' && !assignment?.trackId
+        ? recommendationModuleCount(recommendation, contentUrl, paths)
+        : undefined);
+    const packageInfo = getRecommendationPackageInfo(recommendation, assignment?.trackId);
+    const id = recommendationTargetId(recommendation) ?? bundledId(contentUrl);
+    const completed = kind === 'guide' && id !== undefined && completedGuides.includes(id);
     return {
       key: contentUrl,
       title: recommendation.title,
       summary: recommendation.summary,
       topic: getRecommendationTopic(recommendation, contentUrl),
       kind,
-      effort: learningEffort(recommendation.manifest, kind),
-      progress: displayType === 'docs-page' ? undefined : recommendation.completionPercentage,
+      effort: learningEffort(recommendation.manifest, kind, moduleCount),
+      progress: completed ? 100 : displayType === 'docs-page' ? undefined : recommendation.completionPercentage,
       expansion: toHubExpansion({
         recommendation,
         contentUrl,
         displayType,
         packageInfo,
-        featured: index === 0,
+        featured: index < featuredCount,
         toggleSummaryExpansion,
         ...openers,
       }),
       onLaunch: () =>
         launchRecommendation(recommendation, {
-          interactionLocation: hubInteractionLocation(index),
+          interactionLocation: hubInteractionLocation(index, featuredCount),
           packageInfo,
           ...openers,
         }),
     };
   });
+  return { guides, featuredCount, groupTitle };
 }
 
 export class ContextPanel extends SceneObjectBase<ContextPanelState> {
@@ -432,421 +412,6 @@ export class ContextPanel extends SceneObjectBase<ContextPanelState> {
   }
 }
 
-interface RecommendationsSectionProps {
-  recommendations: Recommendation[];
-  featuredRecommendations: Recommendation[];
-  customGuides: PublishedGuide[];
-  customGuidePaths: PublishedGuide[];
-  customGuideOrphans: PublishedGuide[];
-  isLoadingCustomGuides: boolean;
-  customGuidesExpanded: boolean;
-  suggestedGuidesExpanded: boolean;
-  isLoadingRecommendations: boolean;
-  isLoadingContext: boolean;
-  recommendationsError: string | null;
-  otherDocsExpanded: boolean;
-  showEnableRecommenderBanner: boolean;
-  openLearningJourney: (url: string, title: string) => void;
-  openDocsPage: (url: string, title: string, packageInfo?: PackageOpenInfo) => void;
-  toggleCustomGuidesExpansion: () => void;
-  toggleSuggestedGuidesExpansion: () => void;
-  toggleSummaryExpansion: (recommendationUrl: string) => void;
-  toggleOtherDocsExpansion: () => void;
-  assignments?: ResolvedAssignment[];
-}
-
-export const RecommendationsSection = memo(function RecommendationsSection({
-  recommendations,
-  featuredRecommendations,
-  customGuides,
-  customGuidePaths,
-  customGuideOrphans,
-  isLoadingCustomGuides,
-  customGuidesExpanded,
-  suggestedGuidesExpanded,
-  isLoadingRecommendations,
-  isLoadingContext,
-  recommendationsError,
-  otherDocsExpanded,
-  showEnableRecommenderBanner,
-  openLearningJourney,
-  openDocsPage,
-  toggleCustomGuidesExpansion,
-  toggleSuggestedGuidesExpansion,
-  toggleSummaryExpansion,
-  toggleOtherDocsExpansion,
-  assignments = [],
-}: RecommendationsSectionProps) {
-  const styles = useStyles2(getStyles);
-  const skeletonStyles = useStyles2(getSkeletonStyles);
-  const hasCustomGuidesContent = isLoadingCustomGuides || customGuides.length > 0;
-  const suggestedGuidesCount = recommendations.length + featuredRecommendations.length;
-
-  const renderRecommendation = (recommendation: Recommendation, index: number, featured = false) => {
-    const contentUrl = getRecommendationContentUrl(recommendation);
-    const assignment = assignmentForPath(recommendation, assignments);
-    const packageInfo = getRecommendationPackageInfo(recommendation, assignment?.trackId);
-    const displayType = getEffectiveDisplayType(recommendation);
-    const kind = getRecommendationKind(displayType);
-    const isExpanded = Boolean(recommendation.summaryExpanded);
-    return (
-      <LearningContentCard
-        key={contentUrl || `${featured ? 'featured' : 'main'}-${index}`}
-        title={recommendation.title}
-        topic={getRecommendationTopic(recommendation, contentUrl)}
-        kind={kind}
-        description={recommendation.summary}
-        progress={displayType === 'docs-page' ? undefined : recommendation.completionPercentage}
-        organization={recommendation.repository === 'app-platform'}
-        badges={assignment && <AssignmentBadges assignment={assignment} />}
-        effort={learningEffort(recommendation.manifest, kind)}
-        testId={featured ? `featured-recommendation-card-${index}` : testIds.contextPanel.recommendationCard(index)}
-        titleTestId={!featured ? testIds.contextPanel.recommendationTitle(index) : undefined}
-        actionTestId={!featured ? testIds.contextPanel.recommendationStartButton(index) : undefined}
-        disclosureTestId={!featured ? testIds.contextPanel.recommendationSummaryButton(index) : undefined}
-        detailsTestId={!featured ? testIds.contextPanel.recommendationSummaryContent(index) : undefined}
-        disclosureLabel={
-          recommendation.pendingMilestoneIds?.length || recommendation.milestones?.length
-            ? t('learningCard.showModules', 'Show modules')
-            : hasExpandableDetails(recommendation)
-              ? t('learningCard.showRelated', 'Related content')
-              : undefined
-        }
-        collapseLabel={
-          recommendation.pendingMilestoneIds?.length || recommendation.milestones?.length
-            ? t('learningCard.hideModules', 'Hide modules')
-            : hasExpandableDetails(recommendation)
-              ? t('learningCard.hideRelated', 'Hide related content')
-              : undefined
-        }
-        expanded={isExpanded}
-        onToggleDetails={() => {
-          reportAppInteraction(UserInteraction.SummaryClick, {
-            content_title: recommendation.title,
-            content_url: contentUrl,
-            content_type: getContentTypeForAnalytics(contentUrl, getContentTypeForDisplayType(displayType)),
-            action: isExpanded ? 'collapse' : 'expand',
-            match_accuracy: recommendation.matchAccuracy || 0,
-            ...(displayType !== 'docs-page' && { total_milestones: recommendation.totalSteps || 0 }),
-          });
-          toggleSummaryExpansion(contentUrl);
-        }}
-        onLaunch={() =>
-          launchRecommendation(recommendation, {
-            interactionLocation: featured ? 'featured_card_button' : 'main_card_button',
-            packageInfo,
-            openLearningJourney,
-            openDocsPage,
-          })
-        }
-        details={
-          hasExpandableDetails(recommendation) ? (
-            <>
-              <Prerequisites prerequisites={recommendation.manifest?.prerequisites} />
-              {recommendation.isResolvingDeferred && !recommendation.milestones && (
-                <div className={cx(skeletonStyles.skeleton, styles.deferredSkeleton)}>
-                  {Array.from({
-                    length: recommendation.totalSteps ? Math.min(recommendation.totalSteps, 3) : 2,
-                  }).map((_, i) => (
-                    <div key={i} className={styles.deferredSkeletonRow}>
-                      <div className={styles.deferredSkeletonCircle}></div>
-                      <div className={styles.deferredSkeletonBar}></div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {!isDocsOnlyRecommendation(displayType) && (recommendation.milestones?.length ?? 0) > 0 && (
-                <div data-testid={!featured ? testIds.contextPanel.recommendationMilestones(index) : undefined}>
-                  <h4>{t('learningCard.modulesTitle', 'Modules')}</h4>
-                  <LearningModuleList
-                    modules={recommendation.milestones ?? []}
-                    itemTestId={
-                      !featured
-                        ? (stepIndex) => testIds.contextPanel.recommendationMilestoneItem(index, stepIndex)
-                        : undefined
-                    }
-                    onOpen={(milestone) => {
-                      reportAppInteraction(UserInteraction.JumpIntoMilestoneClick, {
-                        content_title: recommendation.title,
-                        milestone_title: milestone.title,
-                        milestone_number: milestone.number,
-                        milestone_url: milestone.url,
-                        content_url: contentUrl,
-                        interaction_location: featured ? 'featured_milestone_list' : 'milestone_list',
-                      });
-                      return packageInfo
-                        ? openDocsPage(milestone.url, recommendation.title, packageInfo)
-                        : openLearningJourney(milestone.url, `${recommendation.title} - ${milestone.title}`);
-                    }}
-                  />
-                </div>
-              )}
-              {(() => {
-                const nav = getManifestNavigation(recommendation);
-                const hasNav = nav.recommends.length > 0 || nav.suggests.length > 0;
-                if (!hasNav) {
-                  return null;
-                }
-                return (
-                  <div>
-                    {[
-                      {
-                        links: nav.recommends,
-                        title: t('contextPanel.recommendedNext', 'Recommended next'),
-                        location: featured ? 'featured_recommends_section' : 'recommends_section',
-                      },
-                      {
-                        links: nav.suggests,
-                        title: t('contextPanel.youMightAlsoLike', 'You might also like'),
-                        location: featured ? 'featured_suggests_section' : 'suggests_section',
-                      },
-                    ]
-                      .filter((section) => section.links.length)
-                      .map((section) => (
-                        <div key={section.location}>
-                          <h4>{section.title}</h4>
-                          <LearningModuleList
-                            numbered={false}
-                            modules={section.links.map((link, index) => ({
-                              id: link.packageId,
-                              title: link.title,
-                              url: link.contentUrl,
-                              number: index + 1,
-                              isActive: false,
-                            }))}
-                            onOpen={(member) => {
-                              const link = section.links.find((link) => link.packageId === member.id);
-                              if (!link) {
-                                return;
-                              }
-                              reportAppInteraction(UserInteraction.OpenResourceClick, {
-                                content_title: link.title,
-                                content_url: link.contentUrl,
-                                content_type: AnalyticsContentType.PackageNavLink,
-                                interaction_location: section.location,
-                              });
-                              return openDocsPage(link.contentUrl, link.title, {
-                                packageId: link.packageId,
-                                packageManifest: link.manifest,
-                                repository: link.repository,
-                              });
-                            }}
-                          />
-                        </div>
-                      ))}
-                  </div>
-                );
-              })()}
-            </>
-          ) : undefined
-        }
-      />
-    );
-  };
-
-  const finalPrimaryRecommendations = recommendations.slice(0, 4);
-
-  const secondaryDocs = recommendations.slice(4);
-
-  const isRefreshing = isLoadingRecommendations || isLoadingContext;
-
-  if (
-    !isRefreshing &&
-    recommendationsError &&
-    recommendations.length === 0 &&
-    featuredRecommendations.length === 0 &&
-    !hasCustomGuidesContent
-  ) {
-    return (
-      <Alert
-        severity="warning"
-        title={t('contextPanel.recommendationsUnavailable', 'Recommendations unavailable')}
-        data-testid={testIds.contextPanel.errorAlert}
-      >
-        {recommendationsError}
-      </Alert>
-    );
-  }
-
-  if (!isRefreshing && suggestedGuidesCount === 0 && !hasCustomGuidesContent) {
-    return (
-      <>
-        <div className={styles.emptyContainer} data-testid={testIds.contextPanel.emptyState}>
-          <Button
-            icon="book-open"
-            variant="secondary"
-            onClick={() => {
-              // Empty list: unlike the header/footer "my learning" buttons (which
-              // switch to the in-panel recommendations tab), there is nothing to
-              // return to in-panel here, so close the sidebar and open the full
-              // My Learning page instead.
-              const appEvents = getAppEvents();
-              appEvents.publish({
-                type: 'close-extension-sidebar',
-                payload: {},
-              });
-              locationService.push(PLUGIN_BASE_URL);
-            }}
-          >
-            {t('docsPanel.myLearning', 'My learning')}
-          </Button>
-        </div>
-        {showEnableRecommenderBanner && <EnableRecommenderBanner />}
-      </>
-    );
-  }
-
-  // If we have recommendations (regular or featured, with or without error), render them
-  return (
-    <>
-      {/* Show error banner when using fallback recommendations */}
-      {recommendationsError && (
-        <Alert
-          severity="warning"
-          title={t('contextPanel.recommendationsUnavailable', 'Recommendations unavailable')}
-          data-testid={testIds.contextPanel.errorAlert}
-        >
-          {recommendationsError}
-        </Alert>
-      )}
-
-      <div
-        className={styles.recommendationsContainer}
-        data-testid={testIds.contextPanel.recommendationsContainer}
-        aria-busy={isRefreshing}
-      >
-        {hasCustomGuidesContent && (
-          <CustomGuidesSection
-            guides={customGuides}
-            paths={customGuidePaths}
-            orphanGuides={customGuideOrphans}
-            isLoading={isLoadingCustomGuides}
-            expanded={customGuidesExpanded}
-            onToggleExpanded={toggleCustomGuidesExpansion}
-            openDocsPage={openDocsPage}
-            assignments={assignments}
-          />
-        )}
-
-        {isRefreshing && suggestedGuidesCount === 0 && (
-          <div data-testid={testIds.contextPanel.recommendationsLoading}>
-            <SkeletonLoader type="recommendations" />
-          </div>
-        )}
-
-        {suggestedGuidesCount > 0 && (
-          <div className={styles.suggestedGuidesHeader}>
-            <button
-              className={styles.suggestedGuidesToggle}
-              onClick={toggleSuggestedGuidesExpansion}
-              data-testid={testIds.contextPanel.suggestedGuidesToggle}
-              aria-expanded={suggestedGuidesExpanded}
-            >
-              <Icon name="rocket" size="sm" />
-              <span>{t('contextPanel.suggestedGuides', 'Suggested guides')}</span>
-              <span className={styles.suggestedGuidesCount}>
-                <Icon name="list-ul" size="xs" />
-                {t('contextPanel.items', '{{count}} items', { count: suggestedGuidesCount })}
-              </span>
-              <Icon name={suggestedGuidesExpanded ? 'angle-up' : 'angle-down'} size="sm" />
-            </button>
-          </div>
-        )}
-
-        {suggestedGuidesExpanded && featuredRecommendations.length > 0 && (
-          <div className={styles.featuredSection} data-testid="featured-section">
-            <div className={styles.featuredHeader}>
-              <Icon name="star" className={styles.featuredIcon} />
-              <h3 className={styles.featuredTitle}>{t('contextPanel.featured', 'Featured')}</h3>
-            </div>
-            <div className={styles.featuredGrid}>
-              {featuredRecommendations.map((recommendation, index) =>
-                renderRecommendation(recommendation, index, true)
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Primary Recommendations Section (High-Confidence Items, sorted by accuracy) */}
-        {suggestedGuidesExpanded && finalPrimaryRecommendations.length > 0 && (
-          <div className={styles.recommendationsGrid} data-testid={testIds.contextPanel.recommendationsGrid}>
-            {finalPrimaryRecommendations.map((recommendation, index) => renderRecommendation(recommendation, index))}
-          </div>
-        )}
-
-        {/* Other Documentation Section - all items beyond top 4, including learning paths */}
-        {suggestedGuidesExpanded && secondaryDocs.length > 0 && (
-          <div className={styles.otherDocsSection} data-testid={testIds.contextPanel.otherDocsSection}>
-            <div className={styles.otherDocsHeader}>
-              <button
-                onClick={() => toggleOtherDocsExpansion()}
-                className={styles.otherDocsToggle}
-                data-testid={testIds.contextPanel.otherDocsToggle}
-              >
-                <Icon name="file-alt" size="sm" />
-                <span>{t('contextPanel.otherDocumentation', 'Other documentation')}</span>
-                <span className={styles.otherDocsCount}>
-                  <Icon name="list-ul" size="xs" />
-                  {t('contextPanel.items', '{{count}} items', { count: secondaryDocs.length })}
-                </span>
-                <Icon name={otherDocsExpanded ? 'angle-up' : 'angle-down'} size="sm" />
-              </button>
-            </div>
-
-            {otherDocsExpanded && (
-              <div className={styles.otherDocsExpansion}>
-                <div className={styles.otherDocsList} data-testid={testIds.contextPanel.otherDocsList}>
-                  <LearningModuleList
-                    numbered={false}
-                    itemTestId={(index) => testIds.contextPanel.otherDocItem(index)}
-                    modules={secondaryDocs.map((item, index) => ({
-                      id: String(index),
-                      title: item.title,
-                      url: getRecommendationContentUrl(item),
-                      number: index + 1,
-                      isActive: false,
-                    }))}
-                    onOpen={(member) => {
-                      const item = secondaryDocs[Number(member.id)];
-                      if (!item) {
-                        return;
-                      }
-                      const contentUrl = getRecommendationContentUrl(item);
-                      const packageInfo = getRecommendationPackageInfo(
-                        item,
-                        assignmentForPath(item, assignments)?.trackId
-                      );
-                      const displayType = getEffectiveDisplayType(item);
-                      reportAppInteraction(UserInteraction.OpenResourceClick, {
-                        content_title: item.title,
-                        content_url: contentUrl,
-                        content_type: getContentTypeForAnalytics(contentUrl, getContentTypeForDisplayType(displayType)),
-                        interaction_location: 'other_docs_list',
-                        match_accuracy: item.matchAccuracy || 0,
-                        ...(!isDocsOnlyRecommendation(displayType) && {
-                          total_milestones: item.totalSteps || 0,
-                          completion_percentage: item.completionPercentage ?? 0,
-                        }),
-                      });
-                      return shouldUseDocsPageOpener(item.type)
-                        ? openDocsPage(contentUrl, item.title, packageInfo)
-                        : openLearningJourney(contentUrl, item.title);
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Show Enable Recommender Banner when recommendations exist but recommender is disabled */}
-      {showEnableRecommenderBanner && <EnableRecommenderBanner />}
-    </>
-  );
-});
-
 function ContextPanelRenderer({ model }: SceneComponentProps<ContextPanel>) {
   // Get plugin configuration with proper defaults applied
   // Resolved rather than read off `plugin.meta.jsonData`: where the
@@ -862,11 +427,9 @@ function ContextPanelRenderer({ model }: SceneComponentProps<ContextPanel>) {
     contextData,
     isLoadingRecommendations,
     hasFetchedRecommendations,
-    otherDocsExpanded,
     openLearningJourney,
     openDocsPage,
     toggleSummaryExpansion,
-    toggleOtherDocsExpansion,
   } = useContextPanel({
     onOpenLearningJourney: model.state.onOpenLearningJourney,
     onOpenDocsPage: model.state.onOpenDocsPage,
@@ -878,8 +441,6 @@ function ContextPanelRenderer({ model }: SceneComponentProps<ContextPanel>) {
     isLoading: isLoadingCustomGuides,
     hasLoaded: hasLoadedCustomGuides,
   } = usePublishedGuides();
-  const [customGuidesExpanded, setCustomGuidesExpanded] = useState(true);
-  const [suggestedGuidesExpanded, setSuggestedGuidesExpanded] = useState(true);
   const {
     paths,
     getPathProgress,
@@ -907,24 +468,25 @@ function ContextPanelRenderer({ model }: SceneComponentProps<ContextPanel>) {
 
   const { recommendations, recommendationsError } = contextData;
 
-  const hubEnabled = useBooleanFlag('pathfinder.sidebar-hub', false);
+  const usedGuideAction = useSyncExternalStore(subscribeGuideAction, hasUsedGuideAction);
+  const showLearning = usedGuideAction || progress.completedGuides.length > 0;
   const hubLearning = useMemo(() => {
-    if (!hubEnabled) {
-      return undefined;
+    if (!showLearning) {
+      return null;
     }
-    const deps = {
+    const deps: HubLearningDeps = {
       paths: [...paths, ...onlinePaths],
       assignmentByTargetId,
       getPathProgress,
       isPathCompleted,
-      getPathGuides: getAssignedPathGuides,
+      getPathGuides: (id, path) => getAssignedPathGuides(id, false, path),
     };
     return {
       resume: selectHubResume(deps),
       stats: selectHubStats(deps, assignedNotDone, progress.completedGuides.length),
     };
   }, [
-    hubEnabled,
+    showLearning,
     paths,
     onlinePaths,
     assignmentByTargetId,
@@ -936,22 +498,24 @@ function ContextPanelRenderer({ model }: SceneComponentProps<ContextPanel>) {
   ]);
   const hubGuides = useMemo(
     () =>
-      hubEnabled
-        ? toHubGuides({
-            recommendations: [...contextData.featuredRecommendations, ...recommendations],
-            resume: hubLearning?.resume ?? undefined,
-            assignments: assignedNotDone,
-            openLearningJourney,
-            openDocsPage,
-            toggleSummaryExpansion,
-          })
-        : [],
+      toHubGuides({
+        completedGuides: progress.completedGuides,
+        featuredRecommendations: contextData.featuredRecommendations,
+        recommendations,
+        resume: hubLearning?.resume ?? undefined,
+        assignments: assignedNotDone,
+        paths,
+        openLearningJourney,
+        openDocsPage,
+        toggleSummaryExpansion,
+      }),
     [
-      hubEnabled,
+      progress.completedGuides,
       contextData.featuredRecommendations,
       recommendations,
       hubLearning?.resume,
       assignedNotDone,
+      paths,
       openLearningJourney,
       openDocsPage,
       toggleSummaryExpansion,
@@ -959,16 +523,14 @@ function ContextPanelRenderer({ model }: SceneComponentProps<ContextPanel>) {
   );
   const hubCustomGuides = useMemo(
     () =>
-      hubEnabled
-        ? toHubCustomGuides({
-            guides: customGuides,
-            paths: customGuidePaths,
-            orphanGuides: customGuideOrphans,
-            assignments: assignedNotDone,
-            openDocsPage,
-          })
-        : [],
-    [hubEnabled, customGuides, customGuidePaths, customGuideOrphans, assignedNotDone, openDocsPage]
+      toHubCustomGuides({
+        guides: customGuides,
+        paths: customGuidePaths,
+        orphanGuides: customGuideOrphans,
+        assignments: assignedNotDone,
+        openDocsPage,
+      }),
+    [customGuides, customGuidePaths, customGuideOrphans, assignedNotDone, openDocsPage]
   );
   const openMyLearning = useCallback((source: HubSource) => {
     reportAppInteraction(UserInteraction.DocsPanelInteraction, {
@@ -1045,57 +607,24 @@ function ContextPanelRenderer({ model }: SceneComponentProps<ContextPanel>) {
           {/* Treatment arm of the interactive-learning banner experiment; renders null otherwise */}
           <InteractiveLearningBanner />
 
-          {hubEnabled && hubLearning ? (
-            <>
-              <SidebarHub
-                userName={getFirstName(config.bootData?.user)}
-                guides={hubGuides}
-                customGuides={hubCustomGuides}
-                isLoadingCustomGuides={isLoadingCustomGuides}
-                resume={hubLearning.resume}
-                stats={hubLearning.stats}
-                isLoadingGuides={isLoadingRecommendations || contextData.isLoading}
-                isLoadingLearning={isLoadingLearning || !hasLoadedAssignments}
-                recommendationsError={recommendationsError}
-                onOpenMyLearning={openMyLearning}
-                onResume={resumeLearning}
-              />
-              {showEnableRecommenderBanner && <EnableRecommenderBanner />}
-            </>
-          ) : (
-            <>
-              {/* User profile bar with learning stats and next action */}
-              <UserProfileBar onOpenGuide={openLearningJourney} />
-
-              {/* Recommendations Section - Memoized to prevent unnecessary rerenders */}
-              <RecommendationsSection
-                recommendations={recommendations}
-                featuredRecommendations={contextData.featuredRecommendations}
-                customGuides={customGuides}
-                customGuidePaths={customGuidePaths}
-                customGuideOrphans={customGuideOrphans}
-                isLoadingCustomGuides={isLoadingCustomGuides}
-                customGuidesExpanded={customGuidesExpanded}
-                suggestedGuidesExpanded={suggestedGuidesExpanded}
-                isLoadingRecommendations={isLoadingRecommendations}
-                isLoadingContext={contextData.isLoading}
-                recommendationsError={recommendationsError}
-                otherDocsExpanded={otherDocsExpanded}
-                showEnableRecommenderBanner={showEnableRecommenderBanner}
-                openLearningJourney={openLearningJourney}
-                openDocsPage={openDocsPage}
-                toggleCustomGuidesExpansion={() => setCustomGuidesExpanded((prev) => !prev)}
-                toggleSuggestedGuidesExpansion={() => setSuggestedGuidesExpanded((prev) => !prev)}
-                toggleSummaryExpansion={toggleSummaryExpansion}
-                toggleOtherDocsExpansion={toggleOtherDocsExpansion}
-                assignments={assignedNotDone}
-              />
-            </>
-          )}
+          <SidebarHub
+            userName={getFirstName(config.bootData?.user)}
+            {...hubGuides}
+            customGuides={hubCustomGuides}
+            isLoadingCustomGuides={isLoadingCustomGuides}
+            resume={hubLearning?.resume ?? null}
+            stats={hubLearning?.stats ?? null}
+            isLoadingGuides={isLoadingRecommendations || contextData.isLoading}
+            isLoadingLearning={showLearning && (isLoadingLearning || !hasLoadedAssignments)}
+            recommendationsError={recommendationsError}
+            onOpenMyLearning={openMyLearning}
+            onResume={resumeLearning}
+          />
+          {showEnableRecommenderBanner && <EnableRecommenderBanner />}
         </div>
 
         {/* Help Footer */}
-        <HelpFooter variant={hubEnabled ? 'compact' : 'default'} />
+        <HelpFooter />
       </div>
     </div>
   );

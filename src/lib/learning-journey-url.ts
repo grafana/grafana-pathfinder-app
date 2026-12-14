@@ -1,21 +1,19 @@
-const JOURNEY_BASE_URL_PATTERNS = [
-  /^(https?:\/\/[^/]+\/docs\/learning-journeys\/[^/]+)/,
-  /^(https?:\/\/[^/]+\/docs\/learning-paths\/[^/]+)/,
-  /^(https?:\/\/[^/]+\/tutorials\/[^/]+)/,
-];
+import { stripPrTestMarker } from './pr-test-marker';
+import { stripContentFile } from './guide-content-file';
+import { classifyDocsUrl } from './docs-url-family';
 
 export function getLearningJourneyBaseUrl(url: string): string {
-  for (const pattern of JOURNEY_BASE_URL_PATTERNS) {
-    const match = url.match(pattern);
-    if (match?.[1]) {
-      return match[1];
-    }
+  const { journeyBaseUrl } = classifyDocsUrl(url);
+  if (journeyBaseUrl) {
+    return journeyBaseUrl;
   }
 
+  // Not an http(s) journey URL (relative, or another scheme): strip a milestone as plain text.
   return url.replace(/\/milestone-\d+.*$/, '').replace(/\/$/, '');
 }
 
-export function getMilestoneSlug(url: string): string {
+export function getMilestoneSlug(rawUrl: string): string {
+  const url = stripPrTestMarker(rawUrl);
   // Private App Platform members are addressed as `backend-guide:<id>` — an
   // opaque scheme with no path to split on. Return the bare id so completion is
   // keyed the same way the read side (LearningPath.guides holds bare ids)
@@ -24,6 +22,6 @@ export function getMilestoneSlug(url: string): string {
   if (url.startsWith('backend-guide:')) {
     return url.slice('backend-guide:'.length);
   }
-  const withoutContentFile = url.replace(/\/(content\.json|unstyled\.html)$/, '');
+  const withoutContentFile = stripContentFile(url).replace(/\/unstyled\.html$/, '');
   return withoutContentFile.replace(/\/+$/, '').split('/').pop() || '';
 }

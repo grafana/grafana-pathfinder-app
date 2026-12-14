@@ -10,7 +10,14 @@
 import type { TransportItem, APIEvent } from '@grafana/faro-web-sdk';
 import pluginJson from '../plugin.json';
 import { HELP_BUTTON_EXPERIMENT_ID, HELP_BUTTON_CLICK_EVENT } from '../constants/help-button-experiment';
-import { AUTO_OPEN_GUIDE_ELIGIBLE_EVENT, AUTO_OPEN_GUIDE_EXPERIMENT_ID } from '../constants/auto-open-guide-experiment';
+import {
+  AUTO_OPEN_GUIDE_ELIGIBLE_EVENT,
+  AUTO_OPEN_GUIDE_EXPERIMENT_ID,
+  COHORT_AUTO_OPEN_EXPERIMENT_ID,
+  COHORT_AUTO_OPEN_ELIGIBLE_EVENT,
+  ONBOARDING_EXPLORING_EXPERIMENT_ID,
+  ONBOARDING_EXPLORING_ELIGIBLE_EVENT,
+} from '../constants/auto-open-guide-experiment';
 
 jest.mock('../../package.json', () => ({ name: 'grafana-pathfinder-app', version: '9.9.9-test' }));
 
@@ -40,8 +47,10 @@ const mockPushMeasurement = jest.fn();
 const mockInstrumentationsAdd = jest.fn();
 const mockReplayPause = jest.fn();
 const mockReplayResume = jest.fn();
+const mockMetasAdd = jest.fn();
 const mockFaroInstance = {
   instrumentations: { add: mockInstrumentationsAdd },
+  metas: { add: mockMetasAdd },
   api: {
     pushError: mockPushError,
     pushLog: mockPushLog,
@@ -1262,6 +1271,26 @@ describe('passesActivityGate', () => {
     (exposure.payload as any).name = AUTO_OPEN_GUIDE_ELIGIBLE_EVENT;
     expect(faro.passesActivityGate(exposure)).toBe(true);
   });
+  it('keeps saved-exploring exposure and eligibility events without opening the activity gate', () => {
+    const faro = freshFaro();
+    const exposure = eventItem();
+    (exposure.payload as any).name = 'experiment_viewed';
+    (exposure.payload as any).attributes = { experiment_id: ONBOARDING_EXPLORING_EXPERIMENT_ID };
+    expect(faro.passesActivityGate(exposure)).toBe(true);
+    (exposure.payload as any).name = ONBOARDING_EXPLORING_ELIGIBLE_EVENT;
+    expect(faro.passesActivityGate(exposure)).toBe(true);
+    expect(faro.passesActivityGate(eventItem())).toBe(false);
+  });
+  it('keeps cohort child exposure and eligibility events without opening the activity gate', () => {
+    const faro = freshFaro();
+    const exposure = eventItem();
+    (exposure.payload as any).name = 'experiment_viewed';
+    (exposure.payload as any).attributes = { experiment_id: COHORT_AUTO_OPEN_EXPERIMENT_ID };
+    expect(faro.passesActivityGate(exposure)).toBe(true);
+    (exposure.payload as any).name = COHORT_AUTO_OPEN_ELIGIBLE_EVENT;
+    expect(faro.passesActivityGate(exposure)).toBe(true);
+    expect(faro.passesActivityGate(eventItem())).toBe(false);
+  });
   it('keeps explicit launch failures before a destination mounts without opening the activity gate', () => {
     const faro = freshFaro();
     const failure = eventItem();
@@ -1779,14 +1808,13 @@ describe('session replay activation', () => {
     expect(Object.values(options.maskInputOptions as Record<string, boolean>).every(Boolean)).toBe(true);
   });
 
-  it('captures no canvas, fonts, images, stylesheets or cross-origin iframes', async () => {
+  it('captures no fonts, images, stylesheets or cross-origin iframes', async () => {
     const { faro, surface } = freshFaroWithSurface();
     await faro.initFaro({ sessionReplay: true });
     surface.reportPathfinderSurface('floating');
     await settleReplayImport();
 
     expect(addedOptions()).toMatchObject({
-      recordCanvas: false,
       collectFonts: false,
       inlineImages: false,
       inlineStylesheet: false,

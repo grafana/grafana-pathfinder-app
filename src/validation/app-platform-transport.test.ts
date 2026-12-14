@@ -35,11 +35,8 @@
  * absolute. And because the allowlist key omits the line number (see
  * violationKey), a second violation structurally identical to a grandfathered
  * one — same file, same method, same url expression — collapses onto that
- * existing key and stays silently grandfathered. With the allowlist empty,
- * that exposure is gone.
- *
- * The allowlist, ALLOWED_DIRECT_APP_PLATFORM_READS below, is empty: no direct
- * read is grandfathered, so any new violation fails this test.
+ * existing key and stays silently grandfathered. The own-user survey adapter
+ * below is the sole reviewed read exception; its exact call remains detected.
  */
 
 import * as fs from 'fs';
@@ -59,10 +56,21 @@ import {
 } from './import-graph';
 
 // ---------------------------------------------------------------------------
-// The allowlist — the ratchet baseline, now empty
+// The allowlist — reviewed, own-user storage compatibility read
 // ---------------------------------------------------------------------------
 
-const ALLOWED_DIRECT_APP_PLATFORM_READS: readonly AllowedArchitectureEntry[] = [];
+const ALLOWED_DIRECT_APP_PLATFORM_READS: readonly AllowedArchitectureEntry[] = [
+  {
+    violation: 'lib/onboarding-survey-intent.ts — GET onboardingSurveyIntentUrl(namespace, uid)',
+    reason:
+      'The saved-survey experiment reads only the signed-in caller’s existing user-storage record, ' +
+      'which Grafana authorizes by user UID rather than plugin ownership. No anonymous reads, ' +
+      'service token, foreign namespace input or local-storage fallback are permitted. A browser ' +
+      'session preserves that own-user authorization without broadening backend OBO permissions ' +
+      'or requiring a Setupguide release. Retire this exception with the experiment.',
+    tracking: '#2343',
+  },
+];
 
 const ADVICE =
   'A direct browser read of App Platform ("/apis/..." — spelled inline, or produced by a url ' +
@@ -76,9 +84,9 @@ const ADVICE =
   'own rights — so the read 403s and the plugin fails to initialize. A plugin-backend proxy avoids ' +
   'that check entirely by minting a caller-scoped on-behalf-of token server-side.\n\n' +
   'Fix: add (or reuse) a GET route on the plugin backend — a proxy at `${PLUGIN_BACKEND_URL}/<route>` ' +
-  '— and read through it instead of calling getBackendSrv() directly. For a guide list specifically, ' +
-  'use the /custom-guides proxy for full editor resources or fetchCustomGuideRepository for the ' +
-  'slim catalogue. See docs/design/BACKEND_PROXY_PATTERN.md for the full pattern.\n\n' +
+  '— and read through it instead of calling getBackendSrv() directly. For guides specifically, use ' +
+  'fetchCustomGuideCatalogue for the slim list and the /custom-guide?name= proxy for one full ' +
+  'resource. See docs/design/BACKEND_PROXY_PATTERN.md for the full pattern.\n\n' +
   'Administrative WRITES are a deliberate exception: a resolved PUT/POST/PATCH/DELETE stays on the ' +
   'direct App Platform API with its own optimistic-concurrency checks (see ' +
   'docs/design/BACKEND_PROXY_PATTERN.md, "Singleton settings reads") and is never flagged here.\n\n' +
@@ -315,8 +323,8 @@ function resolveLocalDeclarationInitializer(name: string, blocks: readonly ts.No
 //
 // Terminates in a binary decision (addresses App Platform, or not) rather
 // than ever reporting "unresolved" on its own. An identifier or callee that
-// cannot be traced (a function parameter, e.g. gcx-service-account.ts's
-// `readJson(url)`) fails every positive-match criterion by construction, so
+// cannot be traced (a function parameter, such as a `readJson(url)`
+// helper's) fails every positive-match criterion by construction, so
 // it is a confident negative. "Cannot resolve with confidence" is instead
 // enforced one level up, at the request-BAG resolution for .fetch() below:
 // that is the shape the precision requirements actually describe (a request
@@ -343,6 +351,14 @@ function calleeAddressesAppPlatform(name: string, scope: UrlScope): boolean {
     ? { declaration: local, sourceFile: scope.sourceFile, fileDir: scope.fileDir }
     : findImportedCallable(name, scope.sourceFile, scope.fileDir);
   if (!resolved) {
+    return false;
+  }
+
+  // Only this bounded helper targets SDK handlers that enforce the backend identity boundary.
+  if (
+    path.resolve(SRC_DIR, resolved.sourceFile.fileName) === path.resolve(SRC_DIR, 'lib/backend-routes.ts') &&
+    resolved.declaration.name?.getText() === 'backendRoute'
+  ) {
     return false;
   }
 
@@ -739,6 +755,12 @@ describe('App Platform transport: proxy-first reads', () => {
     );
   });
 
+  it('keeps the saved-survey compatibility read visible to the transport guard', () => {
+    expect(scan.violations.filter(({ file }) => file === 'lib/onboarding-survey-intent.ts').map(violationKey)).toEqual([
+      'lib/onboarding-survey-intent.ts — GET onboardingSurveyIntentUrl(namespace, uid)',
+    ]);
+  });
+
   it('every allowlist entry is justified and accountable', () => {
     const errors = validateAllowedArchitectureEntries(ALLOWED_DIRECT_APP_PLATFORM_READS, { allowByDesign: false });
     if (errors.length > 0) {
@@ -763,13 +785,32 @@ describe('App Platform transport ratchet: detector', () => {
     return evaluateCall(call, sourceFile, relPath, path.dirname(path.resolve(SRC_DIR, relPath)));
   }
 
-  /** Sits beside the real utils/interactive-guides-api.ts, so `collectionUrl`/`itemUrl` resolve to the shipped builders. */
   function evaluateSource(source: string): CallEvaluation {
     return evaluateModuleSource(
       'utils/detector-fixture.ts',
-      `import { collectionUrl, itemUrl } from './interactive-guides-api';\n${source}`
+      `function collectionUrl(namespace) { return '/apis/pathfinderbackend.ext.grafana.app/v1alpha1/namespaces/' + namespace + '/interactiveguides'; }
+       function itemUrl(namespace, name) { return collectionUrl(namespace) + '/' + name; }
+       ${source}`
     );
   }
+
+  it('permits the bounded SDK handler helper, including an aliased import', () => {
+    const result = evaluateModuleSource(
+      'utils/detector-fixture.ts',
+      `import { backendRoute as route } from '../lib/backend-routes';
+       getBackendSrv().get(route('custom-guide-repository'));`
+    );
+    expect(result.violation).toBeNull();
+  });
+
+  it('does not permit another function merely named backendRoute', () => {
+    const result = evaluateModuleSource(
+      'utils/detector-fixture.ts',
+      `function backendRoute() { return '/apis/pathfinderbackend.ext.grafana.app/v1alpha1/namespaces/default/interactiveguides'; }
+       getBackendSrv().get(backendRoute());`
+    );
+    expect(result.violation?.method).toBe('GET');
+  });
 
   it('flags a direct GET read addressed via the collectionUrl builder', () => {
     const result = evaluateSource(`

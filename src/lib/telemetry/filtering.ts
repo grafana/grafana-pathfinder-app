@@ -20,17 +20,25 @@ import {
 import {
   AUTO_OPEN_GUIDE_ELIGIBLE_EVENT,
   AUTO_OPEN_GUIDE_EXPERIMENT_ID,
+  COHORT_AUTO_OPEN_EXPERIMENT_ID,
+  ONBOARDING_EXPLORING_EXPERIMENT_ID,
+  COHORT_AUTO_OPEN_ELIGIBLE_EVENT,
+  ONBOARDING_EXPLORING_ELIGIBLE_EVENT,
 } from '../../constants/auto-open-guide-experiment';
 
 // Experiments that enroll while Pathfinder is closed: their control arms never open it.
 const CLOSED_SURFACE_EXPERIMENT_IDS: ReadonlySet<string> = new Set([
   HELP_BUTTON_EXPERIMENT_ID,
   AUTO_OPEN_GUIDE_EXPERIMENT_ID,
+  COHORT_AUTO_OPEN_EXPERIMENT_ID,
+  ONBOARDING_EXPLORING_EXPERIMENT_ID,
 ]);
 const CLOSED_SURFACE_EXPERIMENT_EVENTS: ReadonlySet<string> = new Set([
   HELP_BUTTON_CLICK_EVENT,
   HELP_BUTTON_DISMISS_EVENT,
   AUTO_OPEN_GUIDE_ELIGIBLE_EVENT,
+  COHORT_AUTO_OPEN_ELIGIBLE_EVENT,
+  ONBOARDING_EXPLORING_ELIGIBLE_EVENT,
 ]);
 
 const APP_NAME = packageJson.name;
@@ -237,6 +245,21 @@ export function redactPageUrl(item: TransportItem<APIEvent>): TransportItem<APIE
   }
   const redacted = stripUrlSecrets(url);
   return redacted === url ? item : { ...item, meta: { ...item.meta, page: { ...item.meta.page, url: redacted } } };
+}
+
+export const PANEL_SESSION_META_KEY = 'pathfinderPanelSession';
+
+export function stampPanelSessionAttribute(item: TransportItem<APIEvent>): TransportItem<APIEvent> {
+  const { [PANEL_SESSION_META_KEY]: panelSessionId, ...meta } = item.meta as typeof item.meta &
+    Record<typeof PANEL_SESSION_META_KEY, unknown>;
+  if (typeof panelSessionId !== 'string') {
+    return item;
+  }
+  const session = meta.session && {
+    ...meta.session,
+    attributes: { ...meta.session.attributes, pathfinder_session_id: panelSessionId },
+  };
+  return { ...item, meta: { ...meta, ...(session && { session }) } };
 }
 
 // Latched for the rest of the page load: the sidebar-close mirror fires

@@ -1,4 +1,8 @@
 import { clearKeysByPrefix, collectKeysByPrefix } from '../../../lib/storage/key-utils';
+import {
+  COHORT_AUTO_OPEN_EXPERIMENT_ID,
+  ONBOARDING_EXPLORING_EXPERIMENT_ID,
+} from '../../../constants/auto-open-guide-experiment';
 import { StorageKeys } from '../../../lib/storage-keys';
 
 const markerPrefix = (hostname: string) => `${StorageKeys.AUTO_OPEN_GUIDE_SHOWN_PREFIX}${hostname}:`;
@@ -40,12 +44,24 @@ export function writeConsumedVisit(hostname: string, visit: string | undefined):
   }
 }
 
-export function listAutoOpenGuidesShown(hostname: string): string[] {
+export function listAutoOpenGuidesShown(hostname: string, contextKey: string): string[] {
   const prefix = markerPrefix(hostname);
-  return collectKeysByPrefix(localStorage, prefix).map((key) => key.slice(prefix.length));
+  const scopedPrefixes = [ONBOARDING_EXPLORING_EXPERIMENT_ID, COHORT_AUTO_OPEN_EXPERIMENT_ID].map(
+    (id) => `${prefix}${id}:`
+  );
+  const guides = collectKeysByPrefix(localStorage, prefix).flatMap((key) => {
+    const scopedPrefix = scopedPrefixes.find((candidate) => key.startsWith(candidate));
+    if (!scopedPrefix) {
+      return [key.slice(prefix.length)];
+    }
+    const currentPrefix = `${scopedPrefix}${contextKey}:`;
+    return key.startsWith(currentPrefix) ? [key.slice(currentPrefix.length)] : [];
+  });
+  return [...new Set(guides)];
 }
 
 export function clearAutoOpenGuideMarkers(hostname: string): number {
   writeConsumedVisit(hostname, undefined);
+  clearKeysByPrefix(sessionStorage, `${StorageKeys.AUTO_OPEN_GUIDE_VISIT_PREFIX}${hostname}:`);
   return clearKeysByPrefix(localStorage, markerPrefix(hostname)).length;
 }

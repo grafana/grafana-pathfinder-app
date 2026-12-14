@@ -1,5 +1,314 @@
 # Changelog
 
+## 3.3.0
+
+### Added
+
+- **Coda pinned scenarios and sandbox extension**: Terminal steps can pin a scenario to a repository commit and show its progress, and the step completes when the workload is ready. Extending an SDK sandbox now works, and the sidebar terminal matches the Coda workspace terminal styling. (#2694)
+- **Clearer Learn journeys**: Breadcrumbs name the journey, My learning counts finished journeys, journey covers offer Restart journey, and Next and Previous move keyboard focus to the new step's heading. Behind the Learn journey flag. (#2652)
+- **Translation staleness notice**: When a translated guide is behind its English original, the reader says so and offers a View in English action that does not change the saved language. (#2645)
+- **Weak selector review while recording**: The recording banner counts steps with poor selectors, and authors keep or drop each flagged step before the blocks are added. (#2661)
+- **Block editor analytics**: The block editor reports opening, block and guide actions, saves, and recordings, and save, publish, and unpublish work is traced in Faro. (#2675)
+- **Spotlight attribution in analytics**: Sidebar opens from a spotlight pop-out and featured-card guide starts now carry the spotlight they came from. (#2684)
+- **Grouped MCP feedback**: MCP agents receive repeated warnings, hints, and validation errors once per kind with each site listed, and a failed batch reports every failing operation. This changes the MCP response shape; the MCP is not yet a stable contract. (#2676)
+
+### Fixed
+
+- **Learn button dismissal**: Dismissing the Learn button now persists across browser sessions, scoped to each user and stack. (#2696)
+- **Calmer Learn button and hint**: The Learn button and its hint use a subtle Grafana-orange fill and border with no sparkles or pulsing glow. (#2698)
+- **Signed-out Cloud sessions**: Signed-out visitors on Grafana Cloud no longer probe the SDK backend and retry every five seconds. (#2679)
+- **Import guide from the keyboard**: Enter and Space open the file picker from the Import guide drop zone. (#2671)
+- **Padded grafana selectors**: A padded bare `grafana:` selector now raises the unverified selector hint instead of passing verification. (#2674)
+- **E2E startup workaround on CI stacks**: The opt-in SDK startup workaround now also works on disposable CI stacks. Production pool behavior is unchanged. (#2691)
+
+### Chore
+
+- **Terminals no longer set up GCX**: Connecting a terminal gives a shell without prompting for a Grafana token. Existing terminal blocks that requested GCX credentials complete when the terminal connects. (#2548)
+- **Guide storage docs**: Documentation explains guide storage setup and states Grafana 13.3.0 as the minimum version. (#2491)
+- **Translation parity enforced**: All locales have full key parity, and the checker fails on any missing key, obsolete key, or interpolation mismatch without a baseline. (#2668, #2669)
+- **Faster CI**: Main-branch CI no longer cross-compiles every platform before end-to-end tests, shortening the critical path from about 18 minutes. (#2680)
+- **More reliable E2E tests**: Tests that open guides or kiosk by URL wait for the page to finish loading. (#2688)
+
+## 3.2.0
+
+### Added
+
+- **Clearer course overviews**: Browse course outlines and tracks, see completion progress and prerequisites, and ask Assistant a question with course context. (#2353)
+- **Consistent lesson readers**: Full-screen, sidebar, and pop-out readers keep progress and actions close to the lesson. Shared links preserve the active lesson, and compact Assistant buttons carry guide context. (#2526)
+- **Recommendations for new learners**: First visits lead with spotlight guides. Learning tiles appear after the first interactive action or for learners with existing completions. (#2560)
+- **Authoring companion lesson**: Follow “Create your first guide” beside the editor without replacing a draft. Entry points remain disabled until the authoring-guide feature flag is enabled. (#2509)
+- **Page spotlight pop-outs**: Configured page spotlights can open the recommendations sidebar once per browser and spotlight version. (#2664)
+- **Cohort-restricted pop-outs**: Restricted spotlights open only after the recommender confirms eligibility. Failed or unavailable checks leave the sidebar closed. (#2665)
+- **Help button experiment**: The learning nudge uses treatment and control groups, excludes phone-width tabs, and limits how long the hint covers page controls. (#2666)
+- **Navigation within a Learn journey**: Links to resolved steps in the current journey advance the active tab while keeping its progress. (#2634)
+- **Faster Learn page loading**: Readers request the unstyled page directly and fall back to the canonical page when needed. (#2633)
+- **Guide language links**: With translations enabled, a guideLang link hint selects a language for one guide opening without changing the saved preference. (#2614)
+- **Translation coverage reports**: Package validation reports translated, reviewed, stale, and available content for each locale without changing validation results. (#2613)
+- **Authoring quality hints**: MCP edits report actionable style and structure hints. Session finalization waits until each hint is fixed or explicitly retained with a reason. (#2482)
+- **Dev achievement catalogs**: Dev stacks select achievement definitions and badge art from the dev CDN after the instance hostname becomes available. (#2635)
+- **Cloud completion identity**: New completion writes can include a hash of the authenticated user's email so Analytics can connect completion activity to existing telemetry. Existing records need no migration. (#2608)
+
+### Fixed
+
+- **Public browsing on Play**: Public search and guides remain available on the two Play hosts while anonymous SDK settings reads are unavailable. Personalized recommendations retain their existing settings and consent requirements. (#2606)
+- **Spotlight headings**: Single and grouped page spotlights display their configured headings. (#2619)
+- **Assignment credit for published guides**: Published path members without individual manifests now count toward assignments and insights, matching learner progress. (#2616)
+- **Achievement source validation**: Catalog validation rejects counting rules whose sources cannot identify the resource being counted. (#2644)
+- **Root-relative guide URLs**: Rebuilding content and manifest URLs preserves a leading slash, along with query strings and fragments. (#2639)
+- **E2E side-effect classification**: Guided highlights count as clicks, and lease retirement reports side effects for the full guide chain. (#2628)
+- **Optional E2E startup workaround**: Disposable production pool tests can explicitly simulate SDK health and absent-settings reads when JWT authorization prevents startup. The workaround is disabled by default. (#2615)
+
+### Security
+
+- **Isolated Learn diagrams**: Mermaid diagrams on Grafana Learn pages render in an isolated frame with network access disabled, and the returned SVG is sanitized. Diagram source remains available when rendering fails. (#2601)
+- **Updated container base images**: Refreshed the Node image digests in the CA trust builds through a security dependency update. (#2603)
+
+### Chore
+
+- **One build per release**: Production releases build once from a matching version tag and roll frontend and backend versions through dev, ops, canary, and production in order. Branch builds carry commit-specific versions. (#2620)
+- **Removed inactive signing step**: Removed the unused CI signing step. (#2621)
+- **Published Coda client**: Sandbox terminals use client 1.14.0 for App SDK workspace discovery and reconnection. (#2561)
+- **Locale key parity**: Indonesian, Dutch, Swedish, Turkish, Russian, and Spanish catalogs match the English catalog's keys. Entries awaiting translation fall back to English. (#2609, #2623, #2624, #2626, #2629, #2630)
+- **Shared architecture map**: ESLint and architecture validation use the same frontend tier definitions. (#2642)
+- **Schema-derived guide fields**: Guide field validation derives its known fields from block schemas, with type checks for missing schema fields. (#2641)
+- **Lint suppression explanations**: Validation requires a non-empty explanation inside each suppression comment. (#2640)
+- **Resource-write namespace tests**: Regression coverage pins the namespace guard for resource-write request bodies. (#2625)
+
+## 3.1.0
+
+### Changed
+
+- Interactive learning now requires Grafana 13.3 or later. If you run Grafana 13.1 or 13.2, keep your current plugin version until you upgrade Grafana. (#2600)
+
+### Added
+
+- The Grafana Learn home page lists journeys in order. Journey covers show their metadata under a single title, and notes, warnings, cautions, and tips are easier to distinguish from quotations. (#2593)
+- When a guide includes translation files, the CLI assigns stable IDs to new translatable blocks and steps. Validation flags selectors that rely on English UI text, checks language tags, and reports hidden formatting characters in translations. (#2569, #2583, #2595)
+- Achievement authors can use `grantOnly` for badges earned elsewhere. An operator grants the tier directly. (#2502)
+
+### Chore
+
+- The French and Korean message catalogs now match the English catalog's keys. Entries awaiting translation fall back to English. (#2604, #2605)
+- Updated Grafana frontend dependencies and end-to-end test tooling, expanded translation validation tests, and stabilized the conditional completion test. (#2557, #2574, #2599)
+
+## 3.0.0
+
+### Changed
+
+- Interactive learning now uses the Grafana App SDK to read and save organization settings, custom guides, assignments, and completion records. The existing records and permissions carry forward. Learners can continue their guides, and authors can open and edit existing guides without exporting or importing them. (#2404, #2405, #2407)
+- Administrators who use server-backed features need working SDK routes on their Grafana instance. On self-managed instances without SDK registration, bundled guides, the public recommendations feed, and plugin configuration settings remain available. The minimum supported Grafana version remains 13.1. (#2405)
+- Guide highlights are easier to see against light and dark backgrounds and respect reduced-motion preferences. (#2573)
+
+### Added
+
+- Featured guides can appear together under a named heading in the sidebar. (#2483)
+- On stacks with achievements enabled, learners can see earned badges, tier changes, and progress in the learning hub. (#2330)
+- Guide authors can find verified steps and selectors through MCP. The CLI can assign stable block IDs, rename their references, and keep translation files in sync. Validation reports stale translations, orphaned keys, and unsupported fields. (#2481, #2486, #2493, #2510, #2519, #2556, #2562, #2570)
+
+### Fixed
+
+- The editor keeps your local draft when someone deletes the saved guide. Conditional workflows keep their completion state until reset, and the final instruction closes when you perform the last action. (#2508, #2366, #2495)
+- Concurrent browser tabs reconcile saved progress. Grafana Learn records a completed step within its own journey, and achievement retries retain earned tiers without counting the same event twice. (#2494, #2523, #2463)
+- Personal backend responses tell caches to keep them out of shared storage. (#2522)
+- Package validation and MCP finalization reject guides with no blocks, preventing empty guides from being published. Empty drafts and path or journey containers remain supported. (#2580)
+
+### Chore
+
+- Plugin releases submit frontend and SDK backend rollouts by default for dev, ops and production, including dev branch builds. The release form uses the selected workflow branch as the source and provides a frontend-only option, off by default, to skip backend deployment. Automatic ops and production backend updates require the corresponding deployment tools templates and trigger permissions. (#2585)
+
+## 2.30.0
+
+### Added
+
+- **Faster guide library**: The block editor lists up to 50,000 catalogue entries and downloads a full guide only when an author opens it. This replaces the bulk guide endpoint, whose response limit could hide guides on large instances. (#2328)
+- **Cohort-based guide experiments**: A configured experiment can open a guide when a learner in the treatment group visits a matching page. Visits from eligible control users count toward the experiment without opening the guide. (#2464)
+- **Guide drafts from MCP**: Agent-authored drafts retain steps that still need a selector. Finalizing the draft flags those placeholders for the editor and removes private author notes. (#2308)
+- **Collapsible sections in the CLI**: Authors can create a titled collapsible container with `add-block collapsible` and add text, images, video, and other supported blocks with `--parent`. (#2470)
+- **Shared progress across guide languages**: Localized guide URLs resolve to the same package and progress records as the source guide. (#2427)
+- **Guide translation files**: A translation file can identify the guide text it translates and record the source hash so tooling can detect stale translations. (#2416)
+- **Guide language preferences**: A feature flag gates the preference and fallback logic for choosing a guide language. (#2428)
+
+### Fixed
+
+- **Readable test IDs in the element picker**: The DOM path tooltip uses the theme's warning text color to highlight test IDs in light and dark themes. (#2451)
+
+### Chore
+
+- **Dev version updates**: A successful dev release from main triggers a deployment tools PR to pin the plugin version and record its App SDK manifest. (#2450)
+- **Guide play controls**: Sidebar guide rows use Grafana's standard play button styling and keyboard focus treatment. (#2467)
+- **Storage restoration**: An explicit policy defines which five legacy records the plugin restores on startup. (#2341)
+- **Tooltip theme support**: The DOM path tooltip uses native CSS color mixing so its background can use theme variables. (#2453)
+- **CLI type checks**: The CLI build now checks indexed access with the same settings as the frontend. (#2469)
+
+## 2.29.0
+
+### Added
+
+- **Achievement storage integration**: Connect achievement event and personal-progress routes to App Platform storage so configured stacks can record and retrieve awards. Reads address only the caller's records; the learner-facing achievement interface is still pending. (#2329)
+
+### Fixed
+
+- **Compact kiosks on laptop screens**: Scale headings, padding, action spacing, and illustrations with compact density so kiosk layouts fit smaller screens while retaining scrolling and responsive stacking. Normal and spacious layouts keep their existing sizes. (#2438)
+- **Theme-aware selector indicators**: Use Grafana theme colors for selector quality and match counts in the block editor, including light and dark themes. (#2442)
+- **Theme-aware element tooltips**: Match the DOM path tooltip background to the active Grafana theme while preserving its translucency. (#2437)
+- **Consistent element picker controls**: Use Grafana's standard secondary button for the element picker's cancel action. (#2440)
+- **Consistent duplicate-step controls**: Match the duplicate-step button to the adjacent edit action with standard secondary styling. (#2441)
+- **Consistent help links**: Render footer help links with Grafana's text-fill link buttons while retaining the compact keyboard-shortcuts control. (#2439)
+
+### Chore
+
+- **Windows test compatibility**: Handle native file paths and file URLs correctly in path-sensitive Jest suites, including the check for unscoped requirement-checker consumers. (#2436)
+
+## 2.28.0
+
+### Added
+
+- **Flexible kiosk layouts and previews**: Build branded, responsive kiosk pages with sections, columns, images, Markdown, and theme controls. Preview catalogs and unpublished guides together from a captured PR commit, with progress kept separate from published learning content. Existing catalogs remain supported. (#2358)
+- **Refresh guides from Grafana Assistant**: Reload an open guide and its title when the Assistant sends a refresh event in the same browser tab. Existing content stays visible if the refresh fails. (#2339)
+- **App SDK foundation**: Add managed resource kinds and an app provider for Grafana App Platform registration. Existing plugin resource-proxy routes remain in place. (#2401)
+- **Achievement backend groundwork**: Add an evaluator, App Platform storage adapter, and routes for definitions, events, and personal progress. Achievements are not yet exposed in the learning interface; event and progress routes still require storage wiring. (#2269, #2280, #2281)
+
+### Fixed
+
+- **Keep Grafana Assistant open**: Opening a floating guide preserves a sidebar owned by another plugin, including the Assistant. (#2340)
+- **Readable completion messages**: Waiting reasons display quotes and slashes as text instead of HTML entities. (#2342)
+- **Correct milestone preview destinations**: Learning path previews use each milestone's declared starting page, falling back to the path's page only when the milestone has none. (#2415)
+- **Brazilian Portuguese translations**: Fill missing translations across guide pages, panel actions, and learning navigation, and improve existing wording. (#2372)
+- **Achievement retry reporting**: Report earned tiers after a partially failed save is retried, including awards already stored by the earlier attempt. (#2410)
+
+### Chore
+
+- **Bundled tutorial sync authentication**: Use the repository token to create signed tutorial sync PRs without a separate GitHub App installation. (#2409)
+- **Translation catalog checks**: Reject new missing keys, obsolete keys, and placeholder mismatches, and remove resolved Brazilian Portuguese exceptions from the baseline. (#2411, #2417)
+- **Achievement contract coverage**: Align storage tests with award reporting after a retry. (#2413)
+
+## 2.27.0
+
+### Added
+
+- **Refreshed learning home and Explore**: Find assignments first, browse courses with search and filters, and see clearer progress and badge details. (#2293)
+- **Shared fallback tutorials**: Prefer updated online versions of seven tutorials while retaining bundled copies for offline use. Progress and assignment credit are shared across both copies, with a gated workflow to keep bundled content in sync. (#2304)
+- **Decision-tree validation**: Warn authors about unreachable screens, self-loops, dead ends, duplicate screen IDs, and empty results in Grot guides. (#2331)
+- **Saved onboarding intent experiment**: Add an opt-in experiment that can open a configured guide for signed-in users whose saved onboarding answer indicates they are exploring. The experiment is excluded by default. (#2343)
+
+### Fixed
+
+- **Cloud token steps complete automatically**: Guided and multistep blocks that create a Cloud access-policy token now complete when the token form already shows success, so early creation or a guide reset no longer asks readers to repeat the form. Clicking Create token alone does not complete the step. (#2302)
+- **Lighter token workflow observation**: Observe token form changes only while a step needs them, and log one warning when the expected Cloud token form stays unavailable for over a minute. (#2367)
+- **Eligible public discovery**: Explore respects recommendation consent and shows only eligible public content, while organization guides remain independently available. Requires the recommender eligible-catalog endpoint before rollout. (#2325)
+- **Contextual recommendation ordering**: Rank suggested guides by the current task and prerequisites, demote completed peers, and discard stale context after navigation. (#2205)
+- **Consistent milestone boundaries**: Keep previous and next buttons visible but disabled at learning journey boundaries, and apply the same limits to keyboard shortcuts. (#2307)
+- **Reliable guide saves in large libraries**: Read the individual stored guide before saving, publishing, or unpublishing so truncated library lists cannot make existing guides appear missing. (#2317)
+- **Divider compatibility**: Preserve dividers across publishing and loading, including nested content, and keep stored guides compatible with older readers. (#2289)
+- **Remember collapsed custom guides**: Keep the custom guides section collapsed across sidebar reopening, navigation, and browser refreshes. (#2295)
+- **Consistent edit button styling**: Use Grafana's secondary edit buttons in nested blocks and guided steps for consistent hover and focus states. (#2345)
+
+### Security
+
+- **Dependency advisory fixes**: Update body-parser, fast-uri, and serialize-javascript to address advisories within their existing version ranges. (#2347)
+- **Container base image updates**: Refresh Node.js and CA trust base images with security updates. (#2346, #2355)
+
+### Chore
+
+- **Stable end-of-guide tests**: Remove an observer lookup race from content-renderer tests. (#2324)
+- **Learning launch cleanup**: Remove unreachable sidebar launch code from the learning home. (#2335)
+- **Review evidence requirements**: Strengthen light reviews with pinned evidence and explicit handling of blocking fixes, optional suggestions, and separate work. (#2323)
+- **Collaborator-aware community gate**: Treat collaborators with repository write access as internal while retaining the community checks when permission lookup fails. (#2344)
+
+## 2.26.1
+
+### Fixed
+
+- **Custom path milestones in the hub**: Expand custom learning paths to open any published milestone directly, switch tracks, and return to the next incomplete milestone. Track navigation survives a reload. (#2314)
+- **Open any published milestone**: Learning path cover pages let readers revisit completed milestones or jump ahead without completing earlier modules. Unavailable milestones remain locked. (#2313)
+- **Dashboard guide launches after fullscreen**: Guides launch correctly when navigating from a fullscreen guide to a dashboard after panel mode parameters are cleared. (#2315)
+- **Progress from reader actions**: Sections without their own objectives no longer start an attempt merely because their steps were already satisfied when the guide loaded. (#2297)
+
+### Chore
+
+- **Editor metadata regression coverage**: Add integration tests that verify guide metadata survives visual and JSON edits, publish changes, and restored drafts. (#2316)
+- **Review convergence**: Light reviews account for the review round when judging merge readiness while retaining serious-harm blockers. (#2226)
+
+## 2.26.0
+
+### Added
+
+- **Automatic guide completion**: Guides complete at their last completable block. Prose-only guides complete when the end of the guide is visible. (#2262)
+
+### Fixed
+
+- **Fresh, isolated PR previews**: PR previews fetch updated content after a push and keep preview progress separate from real guide completion records. (#2275)
+- **Completion after a reset**: A late objectives check from before a reset no longer completes a step twice or changes its completion origin. (#2292)
+- **Existing objectives on guide load**: With passive completion off, objectives already met when a guide opens no longer count as new learner progress. (#2256)
+- **Deep-link tab titles**: Learning paths opened from website links replace temporary tab titles with the fetched content title. (#2282)
+- **Sidebar hub spacing**: The Recommended tab uses the same page padding as Explore. (#2287)
+- **Guided steps across tabs**: Guided commands with a `noop` substep now reach the live tab instead of being rejected. (#2253)
+- **Reliable authoring selectors**: The element picker keeps the original selector if cleaning makes it stop uniquely matching the selected element. (#2268)
+- **Spanish translations**: Spanish navigation labels use sentence case. Interactive learning actions and settings now have Spanish text instead of empty or English strings. (#2303)
+
+### Security
+
+- **Go dependency security updates**: Update Go JOSE and related dependencies, including the follow-up RSA key validation fix. (#2187, #2277)
+- **Glob cancellation fix**: Update glob to address filesystem traversal that continues after cancellation. (#2272)
+- **Container base image updates**: Refresh Node.js and CA trust base images with security updates. (#2296, #2300, #2301)
+
+### Chore
+
+- **Sidebar hub enabled for everyone**: Remove the sidebar hub feature flag. The Recommended tab always uses the hub layout. (#2286)
+
+## 2.25.0
+
+### Added
+
+- **Admin learning insights**: Admins get a full-page Learning insights view of recorded learning across the organization, combining completion trends and assignment follow-up. A learner evidence panel explains which guides have credit and why. (#2218)
+- **Next step after a guide**: Finishing a guide shows an inline completion panel that celebrates the milestone and offers an explicit next step, such as continuing to the next milestone, without advancing automatically. (#2151)
+- **Sidebar learning hub**: With the feature flag on, the Recommended tab shows a welcome header, a My learning button, the top recommended course, a resume option, and progress tiles. (#2184)
+- **Automatic recovery for drifted sections**: When a learner drifts out of the state a section's steps set up, the section pauses with a single Restore button that puts the state back. (#2138)
+- **Sticky guide progress bar**: A progress bar pinned to the top of the guide panel shows overall completion at a glance. (#1973)
+- **Guide authors on save**: Guides saved from the block editor carry `manifest.author`, defaulting to the signed-in user, with a notice that lets the author change the name. (#2209)
+- **Author defaults in the authoring CLI and MCP**: Guide-producing tools fill in a default manifest author. (#2206)
+- **Author inheritance for learning-path guides**: `build-repository` gives a guide with no `author.name` the name from the nearest enclosing path or journey. (#2225)
+- **Profiles and Traces Drilldown paths**: The Cloud catalog includes the Profiles and Traces Drilldown journeys, so completing them counts in My learning and awards badges. (#2201)
+- **Session identifier for analytics**: Every `pathfinder_*` analytics event carries a `pathfinder_session_id` that spans one panel session. (#2223)
+- **Toggle step lint in the block editor**: Authors are nudged to declare a target state on button and highlight steps that target a toggle control. (#2157)
+
+### Fixed
+
+- **Nested sections rejected**: Schema validation rejects sections nested inside sections, including through conditional and assistant branches. (#2260)
+- **Guided tour progress**: The progress bar on guided tours now reaches 100%. (#1942)
+- **Closed tours stay closed**: Consumed guide deep links no longer re-enter Grafana router state, so a closed dashboard tour does not reopen when a user edits a panel or changes the time range. (#2239)
+- **Show me below the fold**: The page scrolls when a target sits in a sideways-scrolling wrapper that is below the fold, so the highlight is no longer drawn off-screen. (#2243)
+- **Progress after Mark complete**: Progress is dispatched only after the completion write has settled, so consumers see the updated state. (#2234)
+- **Command checks**: Automatic requirement and objective checks no longer run sandbox commands; they run only on an explicit action such as Check my work. (#2193)
+- **Suggested guides flicker**: The suggested guides list no longer blinks on navigation or dashboard auto-refresh. (#2213)
+- **Milestone starting location**: A milestone's own `startingLocation` takes precedence over its path's. (#2137)
+- **Two-tab links**: Ordinary links to Grafana pages open in the paired main tab and keep the reader on its guide. (#2192)
+- **Interactive window button**: The Open in interactive window button stays available after a guide loads during tab restoration. (#2181)
+- **Terminal reconnection**: Sandbox terminals reconnect automatically to the same VM after a plugin reload, with bounded retries and preserved scrollback. (#2149)
+- **Hidden item notes**: The hidden-item warning appears as a separate note below the tooltip instruction instead of being prepended to it. (#2136)
+- **Grafana visual refresh**: Learning surfaces follow Grafana's visual refresh, and destructive icon buttons use the standard destructive variant. (#2237, #2238)
+- **Featured descriptions**: Featured card descriptions show in full unless the card opts in to expanding. (#2219)
+- **Profiles Drilldown recommendation**: The Profiles Drilldown learning journey is recommended on Cloud. (#2195)
+- **Pyroscope docs matching**: Pyroscope connection docs match on both Echo datasource tags. (#2214)
+- **Terminal credential requests**: Terminal guide blocks use validated `credentials` requests instead of the dropped `gcx` field. (#2197)
+- **Kiosk catalog reporting**: Rejected catalog rules are counted in the load event and logged once per tier. (#2199)
+- **Analytics values**: Property values are reported in snake_case, public catalog topics are reported unbucketed, and private guide completions include guide identity. (#2222, #2221, #2196)
+- **Bundle size**: `module.js` is back under the entry bundle budget with an ES2022 target and lazy enablement imports. (#2250)
+- **CI and tooling**: Grafana 12 E2E startup timeouts, main-branch Playwright failure alerts, Windows `npm run check` launch, and BigQuery load failures are fixed. (#2182, #2180, #2049, #2217, #2215)
+- **Review-lite reports**: Stale reports and state are cleared before finish reads the result. (#2207)
+
+### Security
+
+- **CA trust base images**: Update the CA trust base images to pick up a security digest. (#2227)
+
+### Chore
+
+- **BigQuery catalog load**: The package catalog loads into BigQuery daily, scheduled at 02:07 UTC. (#2212, #2220, #2248)
+- **Review-lite skill**: Add a lighter single-reviewer review skill alongside `/review`. (#2200)
+- **Concern routing audit**: Fix concern routing and add learning-paths and kiosk-mode concerns. (#2208)
+- **Test coverage**: Cover section completion, nested visibility gates, Browse flag sync, and scheme precedence, and loosen a flaky parse-time bound. (#2242, #2202, #2185, #2186, #2249)
+- **E2E docs**: Document the runner-only fixture and RudderStack suppression helper. (#2161)
+
 ## 2.24.0
 
 ### Added

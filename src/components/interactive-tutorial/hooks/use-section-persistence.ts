@@ -35,7 +35,7 @@ import {
 import { notePreviewSectionAcknowledged } from '../../../global-state/completion-store';
 import type { StepInfo } from '../../../types/component-props.types';
 import type { AcknowledgementAnalysis } from '../step-section-utils';
-import { getContentKey } from '../get-content-key';
+import { useGuideContentKeyResolver } from '../../../global-state/guide-content-key-context';
 import { type SectionAction, restoreFromStorage } from '../section-state';
 
 export interface UseSectionPersistenceArgs {
@@ -69,6 +69,7 @@ export function useSectionPersistence({
   gateAnalysis,
   dispatch,
 }: UseSectionPersistenceArgs): UseSectionPersistenceResult {
+  const getContentKey = useGuideContentKeyResolver();
   const clearStepAcknowledgement = useCallback(() => {
     const contentKey = getContentKey();
     if (isPreviewMode) {
@@ -76,7 +77,7 @@ export function useSectionPersistence({
       return;
     }
     sectionAcknowledgementStorage.clear(contentKey, sectionId);
-  }, [sectionId, isPreviewMode]);
+  }, [getContentKey, isPreviewMode, sectionId]);
 
   const setAcknowledgement = useCallback(() => {
     const contentKey = getContentKey();
@@ -88,7 +89,7 @@ export function useSectionPersistence({
       return;
     }
     sectionAcknowledgementStorage.set(contentKey, sectionId, true);
-  }, [sectionId, isPreviewMode]);
+  }, [getContentKey, isPreviewMode, sectionId]);
 
   const clearAckAndCollapseStorage = useCallback(() => {
     const contentKey = getContentKey();
@@ -102,7 +103,7 @@ export function useSectionPersistence({
     // when it flips to false, but the user-facing reset path ought to be
     // atomic — sweep it here too in case the effect runs out of order.
     sectionDoneStorage.clear(contentKey, sectionId);
-  }, [sectionId, isPreviewMode]);
+  }, [getContentKey, isPreviewMode, sectionId]);
 
   // Mount-only restore (#842, Bug 4 fix).
   //

@@ -4,7 +4,7 @@ import { diagnoseGuideError, guideSource } from '../lib/guide-diagnostics';
 // This version ONLY fetches content and extracts basic metadata
 // All DOM processing is moved to React components
 import { RawContent, ContentFetchResult, ContentFetchOptions, ContentType } from '../types/content.types';
-import { parseUrlSafely, isTrustedFinalUrl, isInteractiveLearningUrl } from '../security';
+import { isTrustedFinalUrl, isInteractiveLearningUrl } from '../security';
 import { isDevModeEnabledGlobal } from '../utils/dev-mode';
 import { generateJourneyContentWithExtras } from './learning-journey-helpers';
 import { resolveRelativeUrls } from './resolve-relative-urls';
@@ -15,7 +15,12 @@ import { simpleMarkdownToHtml, injectJourneyExtrasIntoJsonGuide } from './conten
 import { fetchBundledInteractive } from './content-fetcher/bundled';
 import { fetchBackendInteractive } from './content-fetcher/backend-guide';
 import { enforceHttps, fetchRawHtml, generateUserFriendlyError } from './content-fetcher/fetch-raw';
+import { appendLearnHomeDirectory } from './content-fetcher/learn-home';
+import { planLearnJourney } from './content-fetcher/learn-journey';
 import { logger } from '../lib/logging';
+import { contentFileSiblingUrl } from '../lib/guide-content-file';
+import { classifyDocsUrl, isJourneyContent } from '../lib/docs-url-family';
+import { getPrTestFetchId, stripPrTestMarker, withPrTestMarker } from '../lib/pr-test-marker';
 import { recordContentFetch, recordContentFetchFallback, type ContentFetchTier } from '../lib/telemetry';
 
 // Re-exported to keep the barrel surface stable: `injectJourneyExtrasIntoJsonGuide`
@@ -53,6 +58,14 @@ function wrapContentAsJsonGuide(content: string, url: string, title: string): st
   return JSON.stringify(jsonGuide);
 }
 
+function restorePrTestMarker(result: ContentFetchResult, markedUrl: string): ContentFetchResult {
+  const fetchId = getPrTestFetchId(markedUrl);
+  if (!fetchId || !result.content) {
+    return result;
+  }
+  return { ...result, content: { ...result.content, url: withPrTestMarker(result.content.url, fetchId) } };
+}
+
 /**
  * Main unified content fetcher
  * Determines content type and fetches accordingly
@@ -76,15 +89,11 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
 
       if (url.startsWith('bundled:')) {
         tier = 'bundled';
-        const result = await fetchBundledInteractive(url);
-
-        return result;
+        return restorePrTestMarker(await fetchBundledInteractive(stripPrTestMarker(url)), url);
       }
       if (url.startsWith('backend-guide:')) {
         tier = 'backend-guide';
-        const result = await fetchBackendInteractive(url, options.loadContext);
-
-        return result;
+        return restorePrTestMarker(await fetchBackendInteractive(stripPrTestMarker(url), options.loadContext), url);
       }
 
       // SECURITY: Validate URL is from a trusted source before fetching
@@ -107,8 +116,10 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
         };
       }
 
-      const hashFragment = parseHashFragment(url);
+      const hashFragment = parseHashFragment(stripPrTestMarker(url));
       const cleanUrl = removeHashFragment(url);
+      const prTestFetchId = getPrTestFetchId(url);
+      const contentUrl = (resolved: string) => (prTestFetchId ? withPrTestMarker(resolved, prTestFetchId) : resolved);
 
       // SECURITY: Enforce HTTPS to prevent MITM attacks
       if (!enforceHttps(cleanUrl)) {
@@ -120,18 +131,20 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
         };
       }
 
-      const contentType = determineContentType(url);
-      // Whether fetchRawHtml actually attempted the content.json ↔ unstyled.html
-      // ladder for this URL. `contentType === 'learning-journey'` only matches
-      // grafana.com path patterns (/tutorials/, /milestone-N/, ...) — generic
-      // guides on the interactive-learning hostnames get the same ladder via a
-      // separate branch in fetchRawHtml, so they must be included here too.
-      const triedContentJsonLadder = contentType === 'learning-journey' || isInteractiveLearningUrl(url);
+      // Resolved before the page so a section URL can fetch its first step. Learn
+      // publishes no content.json, so a Learn journey never tries that rung.
+      const learnPlan = await planLearnJourney(cleanUrl, options.loadContext);
+      const contentType = learnPlan ? 'learning-journey' : determineContentType(url);
+      // Whether fetchRawHtml attempted the content.json ↔ unstyled.html ladder.
+      // `learning-journey` is `isJourneyContent` (a path rule); interactive-learning
+      // hosts reach the ladder through a separate branch, so they count too.
+      const triedContentJsonLadder =
+        (contentType === 'learning-journey' && !learnPlan) || isInteractiveLearningUrl(url);
 
       // fetchRawHtml resolves the content.json ↔ unstyled.html ladder
       // internally (tryGrafanaDocsContentLadder) — the tier isn't knowable
       // from the requested URL alone, only from its result.
-      const fetchResult = await fetchRawHtml(cleanUrl, options);
+      const fetchResult = await fetchRawHtml(learnPlan?.fetchUrl ?? cleanUrl, options);
       if (!fetchResult.html) {
         // Generate user-friendly error message based on error type
         const userFriendlyError = generateUserFriendlyError(fetchResult.error, cleanUrl);
@@ -157,7 +170,7 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
       }
 
       // Use the final URL (after redirects) if available, otherwise use the requested URL
-      const finalUrl = fetchResult.finalUrl || cleanUrl;
+      const finalUrl = fetchResult.finalUrl || learnPlan?.fetchUrl || cleanUrl;
 
       // Determine if this is native JSON content (content.json) that doesn't need wrapping
       const isNativeJson = fetchResult.isNativeJson || false;
@@ -177,7 +190,7 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
       }
 
       markGuideLoadStage(options.loadContext, 'decode');
-      const metadata = await extractMetadata(fetchResult.html, finalUrl, contentType, isNativeJson);
+      const metadata = await extractMetadata(fetchResult.html, finalUrl, contentType, isNativeJson, learnPlan);
 
       let jsonContent: string;
 
@@ -195,7 +208,7 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
               tierUsed: 'unstyled-html',
               errorType: 'content-json-null',
             });
-            const htmlUrl = finalUrl.replace('/content.json', '/unstyled.html');
+            const htmlUrl = contentFileSiblingUrl(finalUrl, 'unstyled.html') ?? finalUrl;
             const htmlFetchResult = await fetchRawHtml(htmlUrl, options);
 
             if (!htmlFetchResult.html) {
@@ -229,7 +242,7 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
               content: jsonContent,
               metadata: htmlMetadata,
               type: contentType,
-              url: htmlUrl,
+              url: contentUrl(htmlUrl),
               lastFetched: new Date().toISOString(),
               hashFragment,
               isNativeJson: false,
@@ -241,6 +254,7 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
           const validationResult = validateGuide(parsed, {
             allowDuplicateHeading: true,
             allowUnsupportedGuidedAction: true,
+            allowGrotGraphErrors: true,
           });
 
           if (!validationResult.isValid) {
@@ -270,6 +284,7 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
       } else {
         // HTML content - apply learning journey extras then wrap
         let processedHtml = resolveRelativeUrls(fetchResult.html, finalUrl);
+        processedHtml = await appendLearnHomeDirectory(processedHtml, finalUrl, options);
         if (contentType === 'learning-journey' && metadata.learningJourney) {
           processedHtml = generateJourneyContentWithExtras(
             processedHtml,
@@ -285,7 +300,7 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
         content: jsonContent,
         metadata,
         type: contentType,
-        url: finalUrl, // Use final URL to correctly resolve relative links
+        url: contentUrl(finalUrl),
         lastFetched: new Date().toISOString(),
         hashFragment,
         isNativeJson,
@@ -343,26 +358,8 @@ function determineContentType(url: string): ContentType {
     return 'single-doc';
   }
 
-  // Parse URL safely
-  const parsedUrl = parseUrlSafely(url);
-  if (!parsedUrl) {
-    // Invalid URL, treat as single-doc
-    return 'single-doc';
-  }
-
-  // Check pathname for learning journey indicators
-  const pathname = parsedUrl.pathname;
-
-  if (
-    pathname.includes('/docs/learning-journeys/') ||
-    pathname.includes('/docs/learning-paths/') ||
-    pathname.includes('/tutorials/') || // Can be /docs/tutorials/ or /tutorials/
-    pathname.match(/\/milestone-\d+/)
-  ) {
-    return 'learning-journey';
-  }
-
-  return 'single-doc';
+  // An unparseable URL classifies as `other`, which is a single doc
+  return isJourneyContent(classifyDocsUrl(url)) ? 'learning-journey' : 'single-doc';
 }
 
 /**

@@ -12,7 +12,7 @@
 
 ## Completion evidence
 
-Opening a guide starts observing its active branch, including collapsed sections. For interactive, guided, and multistep blocks, every authored objective must return a satisfied verdict before completion, whether the reader acts independently or uses assistance. Existing outcomes count. With no objectives, ordered action evidence and authored verification determine completion. Section objectives retain their child-completion authority; quizzes, challenges, acknowledgement, and **Mark complete** keep their existing rules.
+Opening a guide starts observing its active branch, including collapsed sections. For interactive, guided, and multistep blocks, every authored objective must return a satisfied verdict before completion, whether the reader acts independently or uses assistance. Existing outcomes count. With no objectives, ordered action evidence and authored verification determine completion. A top-level `button` or `highlight` step with no objectives also completes when its control already holds its authored `targetstate`, saved as `objectives`. Section objectives retain their child-completion authority; quizzes, challenges, acknowledgement, and **Mark complete** keep their existing rules.
 
 This extends the completion evidence contract without changing the denominator or storage schema. The `observed` reason identifies manual action detection; `objectives` identifies verified outcomes, and `manual` identifies successful assistance. Tokens that are not condition types, such as legacy prose objectives, are dropped at parse time with an authoring warning and never gate completion; a recognised condition that is unsatisfied or unavailable keeps the block incomplete. A tenant opts out with `enableAutoDetection: false` (the **Automatic completion** setting), and the `pathfinder.passive-completion` flag is the fleet kill switch; either one turns passive observation off and returns sections to their previous rules, where steps and acknowledgement complete them and objectives only complete them early.
 
@@ -41,12 +41,26 @@ argument.
 
 ## The model on one page
 
-| Level     | Progress is                                                    | Reaches 100% by                                                    |
-| --------- | -------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Guide     | completed interactive steps over the guide's total block count | reaching the final counted block, or clicking **Mark complete**    |
-| Milestone | the same as a guide — a milestone _is_ a guide                 | the same, via **Mark complete and continue**                       |
-| Path      | the mean of its resolvable milestones' percentages             | every milestone at 100% (decision 9)                               |
-| Journey   | the mean of its children's percentages, if journeys ever exist | every child at 100% (decision 5 — not built, and not needed to be) |
+| Level     | Progress is                                                    | Reaches 100% by                                                                                                          |
+| --------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Guide     | completed interactive steps over the guide's total block count | reaching the final completable block, seeing the end of a guide with no completable block, or clicking **Mark complete** |
+| Milestone | the same as a guide — a milestone _is_ a guide                 | the same, via **Complete milestone** or the legacy combined control                                                      |
+| Path      | the mean of its resolvable milestones' percentages             | every milestone at 100% (decision 9)                                                                                     |
+| Journey   | the mean of its children's percentages, if journeys ever exist | every child at 100% (decision 5 — not built, and not needed to be)                                                       |
+
+Since 2026-10-29 a guide is complete at its **final completable block**, not at its final block, and a guide with no completable block is complete when the end of its content is visible. A guide's percentage reads 100 when complete, and otherwise `position / totalBlockCount`, capped at 99. **Mark complete** stays as an optional shortcut. See [issue #2258](https://github.com/grafana/grafana-pathfinder-app/issues/2258) and the dated notes under decisions 1 to 3, 6 and 7.
+
+In the sidebar, floating and full-screen readers, completion and continuation are separate actions. The shared reader records completion immediately and presents a named next milestone or authored follow-up content. It advances only after the reader chooses Continue. The controller overlay keeps the legacy footer because sidebar destinations would open behind its opaque overlay.
+
+The completion panel has no rollout flag: it is a bounded UI change using existing completion evidence and storage, with no migration or irreversible writes. Reverting the UI change does not require a data rollback. The package-browser flag still controls catalog suggestions and Explore links.
+
+The panel uses established completed state, not scroll position. Path completion follows the existing best-of-sequences calculation in decision 4, including selected tracks and exclusion of locked entries. Reaching the last milestone alone does not establish completion. Related suggestions do not create enrollment or progress, and author previews retain the existing footer. A PR-tester preview carries a per-fetch `#pf-pr-<fetchId>` URL marker (`src/lib/pr-test-marker.ts`): its progress is keyed per fetch and never matches a real guide's records, and it writes no learning progress, badge, or durable completion record, so the merged guide starts uncompleted.
+
+After path navigation, authored `suggests` can offer related content. Their order is preserved, alternative groups offer one eligible member, and completed groups are skipped. `depends` and `recommends` remain hard and soft prerequisite metadata, respectively; neither is used or resolved as next-content selection. A milestone's manifest and its owning path's manifest remain distinct; terminal path recommendations can use both without treating the parent's metadata as the milestone's own.
+
+Completion cards share a layout with full descriptions and bottom-aligned launch actions. The panel has one Explore and My learning navigation row. Completion actions use Start, Resume, or Continue, with destination-specific accessible names. My learning opens the learning page, not the recommendations tab. Authored suggestions can offer two distinct destinations. A standalone bundled guide can offer one unfinished member after it in an existing curated path, never an earlier member. Topic, title overlap, effort, and onboarding category alone do not establish a useful next step, so the panel does not use them to fill suggestion slots. With no eligible suggestion, My learning is the primary action. Returning to completed content does not replay the completion animation or move focus.
+
+Missing catalog references resolve through bounded metadata-only requests. Official references stay in official repositories, and organization references stay in the current organization. Private content without explicit authored suggestions makes My learning the primary action rather than inferring suggestions. Legacy private percentages cannot establish organization provenance, so private suggestion cards do not infer completion from them.
 
 **A vocabulary warning before you read further.** "Journey" in decision 5 means a
 level _above_ paths — a path of paths. That is not what "journey" means in the
@@ -63,7 +77,8 @@ of the design pressure comes from them:
 
 - **Prose is unmeasurable.** A paragraph emits no signal. A guide with more prose
   than interactive steps therefore has a coarse percentage, and a guide with no
-  interactive steps at all has only two values.
+  interactive steps at all has only two values. (Since 2026-10-29, seeing the end
+  of such a guide is its evidence; see decision 3.)
 - **Nothing above a guide needs a total.** Because a path consumes its
   milestones' _percentages_ and not their block counts, no path-wide step total
   or block total is ever computed, stamped, or reconciled.
@@ -86,11 +101,18 @@ Guides with checkbox groups or section visibility controls use a selected-path e
 
 Within each section, completion evidence credits preceding blocks in that section. It does not credit an independent, unfinished section. Section acknowledgements credit that section's content. Saved choices credit their input block, but an unanswered required group prevents completion.
 
-The universal completion button remains visible. It is disabled for unanswered required groups. A guide mark records the active path, so a later selection cannot complete new content automatically. Completed-step evidence and marked-block snapshots survive deselection and reselection.
+The universal completion button remains visible. It is disabled for unanswered required groups. Since 2026-10-29 a choice guide applies the final-completable-block rule to its active path: it is complete when no required choice is unanswered and the final completable block on the active path is completed. With no completable block on the active path, every active position must be completed. A choice guide with no completable block anywhere can also complete by being viewed, once its required choices are answered. A guide mark records the active path, so a later selection cannot complete new content automatically. Completed-step evidence and marked-block snapshots survive deselection and reselection.
 
-Guides without these features retain the legacy model. Conditional blocks retain their one-block counting rule. Analytics distinguish the selected-path rule with `choice-path-v1` and report `active_block_count` alongside authored counts.
+Guides without these features retain the legacy model. Conditional blocks retain their one-block counting rule. Analytics distinguish the selected-path rule with `choice-path-v2` (`choice-path-v1` before 2026-10-29) and report `active_block_count` alongside authored counts.
 
 ## What the library actually looks like
+
+These numbers describe the library as measured on 2026-08-28, under the old rule
+where only a click could finish a guide with no completable block. They are
+still the authoring statistics, and still the reason the button exists. Since
+2026-10-29 the 308 no longer need the button to reach 100%: they complete when
+read to the end (decision 3). The "no evidence source possible" wording below is
+the pre-2026-10-29 reading.
 
 Two investigations measured the published library before these decisions were
 taken. Their numbers are the strongest justification for
@@ -126,7 +148,24 @@ The 308 are why the completion button cannot be conditional. The 281 are why
 awarding 100% at the last completable block would have been wrong. And the 51.5%
 is why the worry about an understated KPI is not hypothetical.
 
+> **Reopened 2026-10-29.** Awarding 100% at the last completable block is now the
+> rule, because the click-only alternative failed (bet 1). The 32% of tails that
+> carry instruction the reader must still perform are the cost; authors handle
+> them by putting that instruction before the last interactive block or in a
+> block of its own (see `docs/developer/CUSTOM_GUIDES.md`, "Where a guide completes").
+> Completion is a bookmark, not a competence claim.
+
 ## Decision records
+
+### Conditional workflow completion
+
+Conditional blocks retain one published position each. The runtime additionally records which branch is active and its tracked step IDs and nested conditional IDs. For a conditional containing interactive work in either authored branch, automatic guide completion waits for the selected branch to resolve and all of its active tracked steps to have completion evidence. Completing one branch child does not satisfy its remaining siblings. Unresolved nested branches also hold completion. Conditional workflows are completion targets even when every action is nested, so trailing prose does not delay completion after the final action, and scrolling to the end cannot complete their work.
+
+The completion store waits for initial branch registration, including active nested branches, before persisting or announcing a derived percentage. This preserves the stored percentage and load-time completion baseline while the renderer mounts. Anonymous conditional paths shifted by snippet expansion are excluded from the gate, like other unresolvable shifted step identities; use explicit conditional IDs when authoring those workflows.
+
+The completion store applies this gate before producing a terminal percentage. For ordinary guides it caps progress before the first unfinished conditional. Choice guides apply the gate only to conditional positions on the active, unmarked choice path. Explicit guide completion remains authoritative. Branch registration is scoped by content key and is republished after index eviction; inactive step evidence remains available when a branch returns.
+
+This extends the historical position-based rule below without changing published denominators or requiring guide JSON migration. Unfinished branch visibility follows live application state. Completed branches retain their selection until reset, using their stored completion evidence; navigation away from a finished workflow cannot replace it with fallback instructions. Selection is also held during action execution so navigation triggered by Save cannot unmount the step before its completion is recorded.
 
 ### Decision 1 — guide progress is completed interactive steps over total block count
 
@@ -149,6 +188,31 @@ which means either instrumenting it (an authoring change, see
 [bet 4](#bet-4--authors-will-instrument-their-content-once-the-percentage-makes-the-gap-visible))
 or inferring engagement from scroll and dwell, which we rejected as softer than
 evidence.
+
+**Reopened 2026-10-29: the guide completes at its final completable block.**
+Visibility is now an evidence source for guides with no completable block (and
+for docs pages and HTML milestones, which publish no block index at all), so the
+sentence above that rejects inferring engagement from scroll is amended, not
+withdrawn: the rejection stands for partial progress. The denominator and the
+numerator are unchanged. What changed is when the numerator counts as done: a
+guide with `completableBlockCount > 0` is complete when the furthest evidenced
+position is at or beyond `finalCompletablePosition`, and its percentage reads
+100 then, instead of stopping at 99 until a click. Trailing prose after the last
+completable block no longer holds the guide below 100. The old rule is
+`block-position-v1`; the new one is `block-position-v2`.
+
+A reader who finished the last completable block under the old rule sat at 99%
+and recorded nothing. Reopening the guide recomputes the percentage
+(`refreshGuidePercentageOnLoad`), and the load backfill records the completion
+after the 200 ms settle window, without `duration_ms`. It does so only on the
+first crossing: the persisted percentage read before the recompute was below
+100 and the recomputed one is 100. A choice guide computes no percentage until
+its saved responses arrive, so its crossing is judged at the first refresh that
+can compute one, against the same pre-load baseline. The persisted percentage
+lives in the same per-browser record as the evidence that produces it: neither
+the interactive completion record nor step evidence syncs down from Grafana
+storage. A guide that already read 100 in this browser, because it completed
+or was click-marked, records nothing at load.
 
 **Which tree the denominator is counted from.** A `snippet-ref` is one block
 however many it resolves to, so the count is the PRE-inlining one. Two opening
@@ -193,13 +257,22 @@ actually recomputed.
 
 ### Decision 2 — every guide and every milestone ends in a Mark complete button
 
+> **Reopened 2026-10-29 (issue #2258).** The button stays, unconditional, on every
+> guide and milestone. It is no longer the only path to 100%: a guide now
+> completes at its last completable block, or when its end is visible if it has
+> none. The button is an optional shortcut. Removing it is follow-up
+> [#2259](https://github.com/grafana/grafana-pathfinder-app/issues/2259), which
+> must first handle a final completable block after an id-less `snippet-ref`
+> sibling (the index cannot key it, so the button is its only route to 100%).
+> The reasoning below is the original argument for the button.
+
 **Decision.** Every guide and every milestone ends in a button that takes the
 reader to 100%. No predicate. No special cases. Labels differ by context only:
 
-| Context   | Label                          |
-| --------- | ------------------------------ |
-| Guide     | **Mark complete**              |
-| Milestone | **Mark complete and continue** |
+| Context   | Label                                                                                                      |
+| --------- | ---------------------------------------------------------------------------------------------------------- |
+| Guide     | **Mark complete**                                                                                          |
+| Milestone | **Complete milestone** with the completion panel; **Mark complete and continue** in the controller overlay |
 
 (Written in sentence case per the Grafana Writers' Toolkit, as AGENTS.md requires;
 the decision is that the label differs by context, not how it is capitalised.)
@@ -262,6 +335,17 @@ none.
 **Decision.** Accepted as a direct consequence of decisions 1 and 2. A guide with
 no completable block has one evidence source, the Mark complete button, so its
 only reachable values are 0% and 100%.
+
+> **Amended 2026-10-29.** Still 0% or 100%, and still intended. What changed is
+> the evidence: a guide with `completableBlockCount === 0` (or a docs page or
+> HTML milestone, which publishes no index) reaches 100% when the end of its
+> content is within 50px of the bottom of the visible area, as well as by
+> clicking the button. A guide that fits on screen completes when it opens. The
+> trigger is `GuideEndSentinel`, armed only after content is ready, images have
+> settled and the tab is visible, and it latches once per mount. It records as
+> source `objectives`, with no new completion source (see decision 7 and
+> "Rolling this back"). A docs page still produces no durable completion record
+> or `pathfinder_guide_completed` event, as before.
 
 **Why record a consequence as a decision.** Because it was stated explicitly and
 accepted, rather than discovered later. It is the sharpest edge of decision 1's
@@ -341,6 +425,11 @@ in twenty seconds has demonstrated nothing about the eight milestones, and a
 model that credited them would report a path as complete on the strength of a
 reader looking for its last page.
 
+> **Clarified 2026-10-29.** Navigation still earns nothing. Clicking **Next**
+> completes a prose-only milestone only because its end was visible on arrival,
+> and nothing else. A milestone with a completable block still needs evidence at
+> that block. Very fast completions are an analytics signal, not a gate.
+
 **What this changes.** Learning-path completion used to be
 milestone-click-based: the path rollup in
 `src/learning-paths/learning-paths.hook.ts` counted milestones present in a
@@ -360,6 +449,13 @@ for a one-time backfill into `interactiveCompletionStorage` and still cleared,
 never written, by the reset flows.
 
 ### Decision 7 — a separate `markCompleteClicked` event ships alongside the completion event
+
+> **Note 2026-10-29.** `markCompleteClicked` stays click-only. A bottom-visible
+> completion never emits it, which is what keeps "completion without clicks"
+> readable: completions with no click are now expected, and the gap between the
+> two events measures how many readers finish without the button. A viewed
+> completion is reported as an `objectives` completion with
+> `completable_block_count` 0 and `block_progress_rule_version` `block-position-v2`.
 
 **Decision.** Clicking the button emits its own analytics event, distinct from the
 completion event it causes. It joins the `UserInteraction` enum in
@@ -396,6 +492,13 @@ was heard and not taken: firing on every incomplete milestone needs no predicate
 and is the same shape as decision 2. A prose-only milestone remains the
 population where the tip does most of its teaching, which is where bet 2 measures
 it, but that is an evidence population and not a firing condition.
+
+> **Note 2026-10-29.** No conflict, but the premise shrank. The nudge's reason was
+> that a prose milestone has exactly one way to earn something; it now has two,
+> and a reader who clicks **Next** from a prose-only milestone whose end was
+> visible has already completed it, so the nudge does not fire there. It still
+> fires on any milestone that is incomplete when the reader leaves, and still
+> must not block navigation.
 
 **Its frequency and per-reader state are open.** See
 [open questions](#open-questions).
@@ -444,7 +547,7 @@ today's fallback behaviour is preserved
 (`src/package-engine/composite-resolver.ts`). Two schemes carrying the same id
 may therefore be two different guides, so a maximum across schemes would report
 a private guide's progress as a bundled member's. The join consults the schemes
-in the resolver's own precedence order and the first one holding a record
+in bundled-first progress ownership order and the first one holding a record
 answers — including when that record is unreadable, because falling through
 would substitute a different guide's number for a corrupt one.
 
@@ -458,10 +561,15 @@ Platform metadata before the static fallback, and that metadata covers every
 published guide rather than only members of App Platform paths, so a colliding
 CR id can hand the join `backend-guide:<id>` for a member of a static bundled
 path. **Known follow-on for the rollup:** the caller resolving member URLs
-bundled-first, matching the composite resolver, so the join is never handed an
+bundled-first for path ownership, so the join is never handed an
 App Platform URL for a bundled member. Until then, do not read decision 9 as a
 guarantee that a private guide's progress can never surface as a bundled
 member's — only that the join's own scheme fallback will not cause it.
+The seven guides in `src/constants/bundled-tutorials.json` are the content-resolution
+exception: they prefer the enabled recommender but retain shared bundled progress identity.
+Their frozen block index is scoped to the authored block-tree revision: loading a different
+online or offline revision republishes its own positions and denominator. Load-time
+recalculation does not lower the persisted shared percentage; explicit resets still do.
 
 **A present but unreadable record is excluded too, not scored zero.** The
 persisted record is unchecked `JSON.parse` output, so a key may be present and
@@ -599,6 +707,40 @@ comparison — e.g. a badge for finishing the Seller track specifically — is a
 `src/lib/guide-stats` and `path-member-join.ts`. This decision only says which
 of a path's existing sequences its one path-wide percentage/completion follows.
 
+### Decision 11 — a Grafana Learn step is keyed on its path, and a renamed step starts fresh
+
+**Decision.** A Grafana Learn step's durable record uses a source of its own,
+`guideSource: 'grafana-learn'`, with `guideId` set to the step's path below
+`/docs/learning-hub/` (`<journey>/<section>/<step>`), `guideCategory:
+'learning-journey'` and `pathId` set to the journey slug. A finished Learn
+journey writes one journey record, `('grafana-learn', <journey slug>)`. Every
+part of the identity comes from `classifyDocsUrl` (`src/lib/docs-url-family.ts`),
+never from a hand-parsed path. Learn completion never writes into the shared
+completed-guides list (`markGuideCompleted`), never reads the slug-keyed legacy
+milestone store, and never awards a curated-path badge.
+
+**Why.** Every other milestone record is keyed on the milestone's last URL
+segment. Learn step slugs repeat across journeys (`01-course-overview` appears
+in twelve), so that key would credit a step in one journey as done in another,
+and the bare slug in the completed-guides list would feed curated paths and
+badges. The step path is unique, and it is the only identifier the website
+publishes. `guideSource` is documented as free-form on the record, so the new
+source needs no schema change.
+
+**What it costs.** A Learn step that the website renames or moves loses its
+completion, and the reader starts it fresh. Nothing aliases an old path to a new
+one, and existing records are not migrated. Legacy docs paths behave the same
+way. Progress rings are unaffected by the choice: they already read the per-URL
+key in `interactiveCompletionStorage`. A journey is never granted from a tree
+with `hasUnavailableMilestones` set, so a section that failed to load cannot
+complete it.
+
+**What we are not doing here.** Learn badges, Learn curated paths, section-level
+completion and aliases for renamed pages. Each is its own decision. The
+recommender and the public-source analytics allowlist do not include
+`grafana-learn` yet, so Learn records are excluded from completion-based
+recommendations and reported as `other` in analytics.
+
 ## The alternative considered and rejected
 
 One position argued against the path-level half of this model. It was overridden,
@@ -650,6 +792,14 @@ is a measurement, not an opinion. If a falsifier fires, the decision it supports
 is back on the table.
 
 ### Bet 1 — readers will click the button often enough for completion to mean something
+
+> **FALSIFIED 2026-10-29** ([#2258](https://github.com/grafana/grafana-pathfinder-app/issues/2258)).
+> Only 34% of ObsCon workshop attendees clicked every Mark complete button, and
+> workshop attendees used the milestone arrows without recording completion.
+> In product analytics, counting scroll-to-bottom alone moves auto-opened guides
+> from 2.2% to 10.0% completion and clicked-into guides from 27% to 48%. The gap
+> is readers who finished and never did the paperwork. Decision 2 is reopened as
+> a result (see its note). The rest of this section is the original bet.
 
 **We are betting** that an unconditional, always-visible completion button gets
 used, so that a reported completion percentage reflects readers finishing rather
@@ -739,7 +889,10 @@ stamped `GuideStatsSummary`, aggregated over the published library — the same
 counter, `computeGuideBlockIndex`, that produced the numbers above, run again over
 a later snapshot. `src/cli/commands/build-stats.ts` is the stamping path.
 
-**Baseline, 2026-08-28, over 598 published guides:**
+**Baseline, 2026-08-28, over 598 published guides** (these count authoring shape.
+Since 2026-10-29 the 308 no longer "cannot register progress": they complete when
+read to the end, so this bet now measures instrumentation, not whether completion
+is possible):
 
 | Measure                                            | Baseline    |
 | -------------------------------------------------- | ----------- |
@@ -846,13 +999,25 @@ paths a prose-only guide never takes. A reader who wants it gone after a rollbac
 has "Reset all learning progress" and nothing narrower, because the per-guide
 reset affordance is itself gated on the mark counting as progress.
 
+**A bottom-visible completion also writes a 100 that survives a revert** (added
+2026-10-29). Seeing the end of a guide with no completable block writes the same
+mark and the same 100 as a Mark complete click, with `{ method: 'viewed' }` in
+the mark. The durable completion record carries source `objectives`, which the
+backend already accepts (the `CompletionRecord` schema allows `objectives`,
+`manual` and `skipped`), so the backend needs nothing and nothing has to be
+rolled back there. A reverted build does not recognise a `{ method: 'viewed' }`
+mark and reads the guide as unmarked: its footer recomputes 0% and offers the
+button again, while path progress and My learning keep reading the persisted 100
+from `interactiveCompletionStorage` until the reader resets it. The same three reset scopes sweep these marks while
+the code is present.
+
 **The mark keys are swept by all three reset scopes, and only while the code is
 present.** Resetting one guide clears its mark
 (`docs-panel/hooks/resetGuideProgress.ts`); resetting a path clears its members'
 (`learning-paths.hook.ts`); "Reset all learning progress" clears the whole
 namespace (`MyLearningTab.tsx`). A rollback removes those sweepers along with the
 writer, so marks written beforehand stay in localStorage unread — inert, but not
-reachable by any in-app control. `syncFromGrafanaStorage`'s `keysToSync` is a
+reachable by any in-app control. `syncFromGrafanaStorage`'s `LEGACY_RESTORE_KEYS` is a
 fixed list of exact keys and cannot express a prefix, so the Grafana-side copies
 are not reachable either.
 
@@ -874,8 +1039,21 @@ cost the exact-key cross-tab match the store's storage listener depends on.
 
 **Load-bearing — changing these re-opens a decision:**
 
-- **The button is unconditional** (decision 2). Any predicate on whether it
-  renders reintroduces the failure the measurements above document.
+- **The button renders unconditionally** (decision 2). It is no longer the only
+  path to 100% (2026-10-29), but any predicate on whether it renders still
+  reintroduces the failure the measurements above document. Removal is #2259.
+- **Viewed only applies at `completableBlockCount === 0`, or when there is no
+  block index.** The producer guard in `markGuideEndViewed`
+  (`src/global-state/completion-store.ts`) enforces it. Without it, a reader
+  who scrolls past a guide's interactive steps completes it without doing them.
+- **The bottom-visible trigger latches once per mount.** The completion panel
+  replaces the footer and is taller, which moves the sentinel; re-evaluating
+  would flip a finished guide. After a reset it re-arms on the next mount.
+- **The trigger waits for settle.** It is armed only after `onContentReady`,
+  after every image has loaded or errored, and while the tab is visible, and the
+  load backfill waits the 200 ms settle window and records only a load that
+  first takes the persisted percentage to 100 (decision 1). Arming earlier counts zero-height
+  images and the previous milestone's scroll position as the end of content.
 - **The nudge does not block navigation, and fires on any incomplete milestone
   rather than on a prose-only subset** (decision 8).
 - **Navigation credits nothing** (decision 6).
@@ -885,6 +1063,8 @@ cost the exact-key cross-tab match the store's storage listener depends on.
 - **`src/lib/guide-stats` publishes the denominator and the per-block positions
   together**, so a numerator and a denominator can never come from two traversals
   — see `denominator-position-pairing` in `docs/design/CONCERN_DETAILS.md`.
+- **A Grafana Learn step is keyed on its path under `grafana-learn`** (decision
+  11). Keying it on its slug credits same-named steps in other journeys.
 - **An unresolvable member is excluded from the mean, never scored zero**
   (decision 9), and the join reads `interactiveCompletionStorage` by key
   presence, taking the furthest record in `[0, 100]` across a member's

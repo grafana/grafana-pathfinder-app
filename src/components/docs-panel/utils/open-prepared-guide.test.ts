@@ -33,7 +33,12 @@ jest.mock('../../../lib/analytics', () => ({
   reportAppInteraction: jest.fn(),
   UserInteraction: { GuideLaunchSurfaceChosen: 'surface-chosen' },
 }));
-jest.mock('@grafana/runtime', () => ({ locationService: { push: jest.fn() } }));
+jest.mock('@grafana/runtime', () => ({
+  locationService: {
+    push: jest.fn(),
+    getLocation: () => ({ pathname: '/a/grafana-pathfinder-app', search: '', hash: '' }),
+  },
+}));
 
 const launch = {
   url: 'bundled:welcome-to-grafana',
@@ -138,6 +143,19 @@ it('retains official attribution without URL credentials, query, or fragment', (
     requires_grafana_ui: false,
     content_url: 'https://interactive-learning.grafana.net/path/content.json',
   });
+});
+
+it.each(['home_page', 'package_browser'] as const)('attributes a new sidebar open to %s', (source) => {
+  jest.mocked(panelModeManager.getMode).mockReturnValue('sidebar');
+  jest.mocked(sidebarState.getIsSidebarMounted).mockReturnValueOnce(false);
+
+  openPreparedGuide({ ...launch, source, requiresGrafanaUi: true });
+
+  expect(sidebarState.setPendingOpenSource).toHaveBeenCalledWith(source);
+  expect(sidebarState.openSidebar).toHaveBeenCalledWith(
+    'Interactive learning',
+    expect.objectContaining({ url: launch.url })
+  );
 });
 
 describe.each(['sidebar', 'floating', 'fullscreen'] as const)('automatic %s launch analytics', (surface) => {

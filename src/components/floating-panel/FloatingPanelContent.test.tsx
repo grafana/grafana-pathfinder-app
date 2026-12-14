@@ -1,3 +1,4 @@
+jest.mock('../../utils/openfeature', () => ({ useBooleanFlag: () => true }));
 /**
  * Surface-level completion-emission test for FloatingPanelContent, the content
  * owner shared by BOTH the floating and full-screen surfaces (FloatingPanelManager
@@ -14,35 +15,62 @@ jest.mock('@grafana/runtime', () => ({
 
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import { journeyContentHtml } from '../../styles/content-html.styles';
+import type { RawContent } from '../../types/content.types';
 import type { DocsPanelModelOperations } from '../docs-panel/types';
 import { FloatingPanelContent } from './FloatingPanelContent';
 
+jest.mock('../../docs-retrieval', () => ({
+  resolveActiveMilestoneSequence: jest.requireActual('../../docs-retrieval/active-milestone-sequence')
+    .resolveActiveMilestoneSequence,
+  resolveActiveMilestoneToolbarContext: jest.requireActual('../../docs-retrieval/active-milestone-sequence')
+    .resolveActiveMilestoneToolbarContext,
+  isJourneyCoverPage: (content: RawContent) =>
+    content.type === 'learning-journey' && content.metadata.learningJourney?.currentMilestone === 0,
+}));
+
 const mockRenderedCompletions: unknown[] = [];
+const mockRenderedSequences: unknown[] = [];
+const mockRenderedCompletionFlags: boolean[] = [];
+let mockContinueToNextMilestone: (() => Promise<void> | void) | undefined;
 jest.mock('../content-renderer/content-renderer', () => ({
   ContentRenderer: ({
+    className,
     completion,
     onActiveTrackChange,
     initialActiveTrackId,
+    completionSequence,
+    completionPanelEnabled,
+    onContinueToNextMilestone,
   }: {
+    className?: string;
     completion: unknown;
+    completionSequence?: unknown;
+    completionPanelEnabled?: boolean;
+    onContinueToNextMilestone?: () => Promise<void> | void;
     onActiveTrackChange?: (trackId: string | null, milestones: unknown) => void;
     initialActiveTrackId?: string | null;
   }) => {
     mockRenderedCompletions.push(completion);
+    mockRenderedSequences.push(completionSequence);
+    mockRenderedCompletionFlags.push(completionPanelEnabled ?? false);
+    mockContinueToNextMilestone = onContinueToNextMilestone;
     return (
       <>
-        <div data-testid="initial-active-track-id">{initialActiveTrackId ?? ''}</div>
+        <div className={className} data-testid="initial-active-track-id">
+          {initialActiveTrackId ?? ''}
+        </div>
         <button onClick={() => onActiveTrackChange?.('builder', [])}>Select builder track</button>
       </>
     );
   },
 }));
 
-jest.mock('../../docs-retrieval', () => ({
-  isJourneyCoverPage: () => false,
-}));
 jest.mock('../../hooks', () => ({
   usePublishSurfaceContentKey: jest.fn(),
+  useDocumentStepProgressFromEvents: () => undefined,
+  usePathfinderPluginConfig: () => ({ config: {} }),
+  useGuideLanguageOverride: () => ({ enabled: false, applyOneShotOverride: jest.fn() }),
 }));
 
 jest.mock('../docs-panel/link-handler.hook', () => ({
@@ -53,6 +81,26 @@ jest.mock('../docs-panel/components', () => ({
   AlignmentPrompt: () => null,
   GuideVersionNotice: () => null,
   LearningJourneyMilestoneToolbar: jest.fn(() => null),
+}));
+
+jest.mock('../guide-language', () => ({
+  GuideLanguageSlot: ({ guideUrl }: { guideUrl?: string }) => (
+    <div data-testid="guide-language-slot" data-guide-url={guideUrl} />
+  ),
+  TranslationNoticeSlot: ({
+    guideUrl,
+    translation,
+  }: {
+    guideUrl?: string;
+    translation?: { language: string; staleBlockIds: string[] };
+  }) => (
+    <div
+      data-testid="translation-notice-slot"
+      data-guide-url={guideUrl}
+      data-translation-language={translation?.language}
+      data-stale-count={translation?.staleBlockIds.length}
+    />
+  ),
 }));
 
 jest.mock('../InteractiveLearningBanner', () => ({
@@ -80,12 +128,13 @@ jest.mock('../../global-state/active-guide-index', () => ({
   getGuideIndexEvictionRevision: () => 0,
 }));
 
-jest.mock('../../global-state/guide-content-key', () => ({
-  resolveGuideContentKey: (url: string | undefined) => url ?? 'default',
-}));
+jest.mock('../../global-state/guide-content-key', () => {
+  const resolve = (url: string | undefined) => url ?? 'default';
+  return { resolveGuideContentKey: resolve, useResolvedGuideContentKey: () => resolve };
+});
 
 jest.mock('@grafana/ui', () => ({
-  useStyles2: () => ({}),
+  useStyles2: (getStyles: unknown) => (getStyles === journeyContentHtml ? 'journey-prose' : {}),
   useTheme2: () => ({}),
 }));
 
@@ -139,6 +188,9 @@ function panelModel(): DocsPanelModelOperations {
 
 beforeEach(() => {
   mockRenderedCompletions.length = 0;
+  mockRenderedSequences.length = 0;
+  mockRenderedCompletionFlags.length = 0;
+  mockContinueToNextMilestone = undefined;
   useLinkClickHandler.mockClear();
   LearningJourneyMilestoneToolbar.mockClear();
   mockGuideIndex = null;
@@ -147,7 +199,106 @@ beforeEach(() => {
   usePublishSurfaceContentKey.mockClear();
 });
 
+it.each([
+  { count: 0, showProse: true },
+  { count: 1, showProse: false },
+])('sets full-screen cover prose styling to $showProse with $count milestones', ({ count, showProse }) => {
+  const baseUrl = 'https://example.com/course';
+  const milestones = count ? [{ number: 1, title: 'Set up', url: `${baseUrl}/set-up`, isActive: false }] : [];
+  render(
+    <FloatingPanelContent
+      content={content({
+        type: 'learning-journey',
+        url: baseUrl,
+        metadata: {
+          title: 'Course',
+          learningJourney: { baseUrl, currentMilestone: 0, totalMilestones: count, milestones },
+        },
+      })}
+      activeTab={activeTab()}
+      model={panelModel()}
+      surface="fullscreen"
+      fullPageOverview
+    />
+  );
+
+  expect(screen.getByTestId('initial-active-track-id').classList.contains('journey-prose')).toBe(showProse);
+});
+
+describe('FloatingPanelContent guide language slots', () => {
+  it('mounts both slots for the open guide', () => {
+    render(<FloatingPanelContent content={content()} activeTab={activeTab()} model={panelModel()} />);
+
+    expect(screen.getByTestId('guide-language-slot')).toHaveAttribute(
+      'data-guide-url',
+      'https://example.com/remote-guide'
+    );
+    expect(screen.getByTestId('translation-notice-slot')).toHaveAttribute(
+      'data-guide-url',
+      'https://example.com/remote-guide'
+    );
+  });
+
+  it('passes the translation annotation of the open guide to the notice slot', () => {
+    const compiled = content({
+      content: JSON.stringify({
+        id: 'guide',
+        title: 'Guide',
+        blocks: [],
+        translation: {
+          language: 'ja',
+          canonicalLanguage: 'en',
+          canonicalTitle: 'Guide',
+          staleBlockIds: ['a', 'b'],
+          fallbackBlockIds: [],
+        },
+      }),
+    });
+    render(<FloatingPanelContent content={compiled} activeTab={activeTab()} model={panelModel()} />);
+
+    const slot = screen.getByTestId('translation-notice-slot');
+    expect(slot).toHaveAttribute('data-translation-language', 'ja');
+    expect(slot).toHaveAttribute('data-stale-count', '2');
+  });
+
+  it('passes no annotation for a canonical guide', () => {
+    render(<FloatingPanelContent content={content()} activeTab={activeTab()} model={panelModel()} />);
+
+    expect(screen.getByTestId('translation-notice-slot')).not.toHaveAttribute('data-translation-language');
+  });
+
+  it('renders nothing of its own in either slot', () => {
+    const { GuideLanguageSlot, TranslationNoticeSlot } = jest.requireActual('../guide-language');
+    const { container } = render(
+      <>
+        <GuideLanguageSlot />
+        <TranslationNoticeSlot />
+      </>
+    );
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('does not mount them when no guide is open', () => {
+    render(<FloatingPanelContent content={null} activeTab={activeTab()} model={panelModel()} />);
+
+    expect(screen.queryByTestId('guide-language-slot')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('translation-notice-slot')).not.toBeInTheDocument();
+  });
+});
+
 describe('FloatingPanelContent content key publication', () => {
+  it('does not publish a companion key over the primary reader', () => {
+    render(
+      <FloatingPanelContent
+        content={content()}
+        activeTab={activeTab()}
+        model={panelModel()}
+        publishContentKey={false}
+      />
+    );
+    expect(usePublishSurfaceContentKey).toHaveBeenLastCalledWith(undefined);
+  });
   it("publishes the active tab's currentUrl", () => {
     render(<FloatingPanelContent content={content()} activeTab={activeTab()} model={panelModel()} />);
 
@@ -296,6 +447,88 @@ describe('FloatingPanelContent model forwarding', () => {
   });
 });
 
+describe('FloatingPanelContent completion navigation', () => {
+  const milestones = [
+    { number: 1, title: 'First track guide', url: 'https://example.com/track/first', isActive: true },
+    { number: 2, title: 'Next track guide', url: 'https://example.com/track/next', isActive: false },
+  ];
+
+  function renderTrack(canNavigate = true, trackOnly = false) {
+    const guide: any = {
+      url: milestones[0]!.url,
+      type: 'learning-journey',
+      content: '',
+      lastFetched: '',
+      metadata: {
+        trackMemberBaseUrl: 'app-platform:private-path',
+        learningJourney: {
+          baseUrl: 'app-platform:private-path',
+          currentMilestone: 3,
+          totalMilestones: 3,
+          milestones: [{ number: 3, title: 'Base guide', url: milestones[0]!.url, isActive: true }],
+        },
+      },
+    };
+    if (trackOnly) {
+      delete guide.metadata.learningJourney;
+    }
+    const tab: any = {
+      id: 'tab-1',
+      title: 'Track guide',
+      type: 'learning-journey',
+      baseUrl: guide.url,
+      currentUrl: guide.url,
+      content: guide,
+      isLoading: false,
+      activeTrackId: 'builder',
+      activeTrackMilestones: milestones,
+    };
+    const model = panelModel();
+    (model.canNavigateNext as jest.Mock).mockReturnValue(canNavigate);
+    const navigation = Promise.resolve();
+    (model.navigateToNextMilestone as jest.Mock).mockReturnValue(navigation);
+    render(<FloatingPanelContent content={guide} activeTab={tab} model={model} />);
+    return { model, navigation };
+  }
+
+  it('uses the active track rather than the base path and retains its private path identity', () => {
+    renderTrack();
+    expect(mockRenderedSequences.at(-1)).toEqual({
+      currentMilestone: 1,
+      milestones,
+      baseUrl: 'app-platform:private-path',
+    });
+  });
+
+  it('retains the owning path context for a track-only guide with no learning journey metadata', () => {
+    renderTrack(true, true);
+    expect(mockRenderedSequences.at(-1)).toEqual({
+      currentMilestone: 1,
+      milestones,
+      baseUrl: 'app-platform:private-path',
+    });
+  });
+
+  it('always enables the completion panel in the reader', () => {
+    renderTrack();
+    expect(mockRenderedCompletionFlags.at(-1)).toBe(true);
+    expect(mockRenderedSequences.at(-1)).toBeDefined();
+  });
+
+  it('retains navigation promises and requests real load failures', () => {
+    const { model, navigation } = renderTrack();
+    expect(mockContinueToNextMilestone?.()).toBe(navigation);
+    expect(model.navigateToNextMilestone).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(model.navigateToNextMilestone).mock.calls[0]).toEqual([{ rejectOnError: true }]);
+  });
+
+  it('does not offer continuation when the model cannot navigate', () => {
+    const { model } = renderTrack(false);
+    expect(mockContinueToNextMilestone).toBeUndefined();
+    expect(model.navigateToNextMilestone).not.toHaveBeenCalled();
+  });
+});
+
 /**
  * Regression test for PR #1973, Bug 2: floating and full-screen bars can stay absent.
  *
@@ -319,7 +552,11 @@ describe('FloatingPanelContent progress bar visibility (cold open)', () => {
     expect(screen.queryByTestId('guide-progress-bar')).not.toBeInTheDocument();
 
     // Simulate ContentRenderer publishing the index in its passive effect
-    mockGuideIndex = { contentKey: 'guide-key', index: {}, denominatorSource: 'live-pre-inlining' };
+    mockGuideIndex = {
+      contentKey: 'guide-key',
+      index: { completableBlockCount: 1 },
+      denominatorSource: 'live-pre-inlining',
+    };
 
     // Notify publication subscribers (triggers re-render)
     act(() => {

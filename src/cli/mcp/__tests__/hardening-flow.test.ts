@@ -16,7 +16,7 @@
  *   server-level instructions string covering routing vocabulary + selector
  *   discipline + composition rules.
  * - **Layer 2** (`pathfinder_authoring_start` payload): `triggers`, `notFor`,
- *   `compositionRules` ride on the first session-time tool call.
+ *   `interactiveRules` ride on the first session-time tool call.
  * - **Layer 1** (tool descriptions): leaders are use-case-led ("Use this tool
  *   when the user wants to ...") — verified at scale in `server.test.ts`.
  * - **Outcome-time** (`warnings[]`): `MULTISTEP_COMPOSITION_HINT` on
@@ -31,12 +31,15 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { buildServer } from '../server';
+import { useStepIndexFixture } from '../../../test-utils/mcp-step-index';
+import { ungroupFeedback } from '../../../test-utils/ungroup-feedback';
 
 interface Outcome {
   status?: string;
   code?: string;
   artifact?: { content: Record<string, unknown>; manifest?: Record<string, unknown>; __etag?: string };
-  warnings?: Array<{ code: string; message: string; path?: string }>;
+  warnings?: Array<{ blockId?: string; code: string; message: string }>;
+  qualityHints?: { blocks: Array<{ blockId?: string; code: string }> };
   [key: string]: unknown;
 }
 
@@ -47,10 +50,11 @@ async function callTool(client: Client, name: string, args: Record<string, unkno
   if (!text) {
     throw new Error(`tool ${name} returned no text content`);
   }
-  return JSON.parse(text) as Outcome;
+  return ungroupFeedback(JSON.parse(text) as Outcome);
 }
 
 describe('MCP hardening — end-to-end composition', () => {
+  useStepIndexFixture();
   it('an agent walking the canonical flow sees every hardening hint at the right layer', async () => {
     const server = buildServer();
     const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
@@ -70,15 +74,16 @@ describe('MCP hardening — end-to-end composition', () => {
       const ctx = await callTool(client, 'pathfinder_authoring_start');
       expect(ctx.triggers).toEqual(expect.arrayContaining(['create a pathfinder']));
       expect(ctx.notFor).toBeDefined();
-      const compositionRules = ctx.compositionRules as string[];
-      expect(compositionRules.length).toBeGreaterThanOrEqual(3);
-      const compositionJoined = compositionRules.join('\n');
-      expect(compositionJoined).toMatch(/multistep/i);
-      expect(compositionJoined).toMatch(/noop/i);
-      expect(compositionJoined).toMatch(/reftarget/i);
+      const interactiveRules = ctx.interactiveRules as string[];
+      expect(interactiveRules.length).toBeGreaterThanOrEqual(3);
+      const interactiveJoined = interactiveRules.join('\n');
+      expect(interactiveJoined).toMatch(/multistep/i);
+      expect(interactiveJoined).toMatch(/noop/i);
+      expect(interactiveJoined).toMatch(/reftarget/i);
 
       // -------- Setup: fresh artifact for the authoring flow.
       const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'Hardening flow test', type: 'guide' },
       });
       expect(created.status).toBe('ok');
@@ -87,21 +92,22 @@ describe('MCP hardening — end-to-end composition', () => {
       // -------- Control: a markdown block emits no hardening warnings —
       // confirms the warning channel doesn't false-fire on unrelated calls.
       const markdownAdd = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'Intro' } }],
         artifact,
-        opts: { type: 'markdown', content: 'Intro' },
       });
       expect(markdownAdd.status).toBe('ok');
       expect(markdownAdd.warnings).toBeUndefined();
+      expect(markdownAdd.qualityHints).toBeUndefined();
       artifact = markdownAdd.artifact!;
 
       // -------- Issue #8: adding a multistep block fires the composition hint
       // at outcome-time so the agent gets a reinforcing nudge even if it
-      // ignored the same rule in `_start.compositionRules`.
+      // ignored the same rule in `_start.interactiveRules`.
       const multistepAdd = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          { operation: 'add-block', opts: { type: 'multistep', id: 'walk-1', content: 'walkthrough heading' } },
+        ],
         artifact,
-        opts: { type: 'multistep', id: 'walk-1', content: 'walkthrough heading' },
       });
       expect(multistepAdd.status).toBe('ok');
       const compositionHint = multistepAdd.warnings?.find((w) => w.code === 'MULTISTEP_COMPOSITION_HINT');
@@ -112,20 +118,24 @@ describe('MCP hardening — end-to-end composition', () => {
       // unverified-selector signal at outcome-time. The path carries the
       // position so a reviewer can grep for the exact step that took the risk.
       const stepAdd = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-step',
+        operations: [
+          {
+            operation: 'add-step',
+            opts: {
+              parent: 'walk-1',
+              action: 'button',
+              reftarget: '[data-testid="save"]',
+              description: 'Click Save',
+              lazyRender: true,
+            },
+          },
+        ],
         artifact,
-        opts: {
-          parent: 'walk-1',
-          action: 'button',
-          reftarget: '[data-testid="save"]',
-          description: 'Click Save',
-          lazyRender: true,
-        },
       });
       expect(stepAdd.status).toBe('ok');
       const unverified = stepAdd.warnings?.find((w) => w.code === 'UNVERIFIED_SELECTOR');
-      expect(unverified).toBeDefined();
-      expect(unverified?.path).toContain('reftarget');
+      expect(unverified).toBeUndefined();
+      expect(stepAdd.qualityHints?.blocks.find((h) => h.code === 'UNVERIFIED_SELECTOR')?.blockId).toBe('walk-1');
       const multistep = (stepAdd.artifact?.content.blocks as Array<Record<string, unknown>>).find(
         (block) => block.id === 'walk-1'
       );
@@ -152,14 +162,14 @@ describe('MCP hardening — end-to-end composition', () => {
       // to the embed form. The agent gets an INPUT_NORMALIZED warning, the
       // call succeeds, and the persisted block carries the embed URL.
       const videoAdd = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          { operation: 'add-block', opts: { type: 'video', src: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' } },
+        ],
         artifact,
-        opts: { type: 'video', src: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
       });
       expect(videoAdd.status).toBe('ok');
       const normalized = videoAdd.warnings?.find((w) => w.code === 'INPUT_NORMALIZED');
       expect(normalized).toBeDefined();
-      expect(normalized?.path).toBe('src');
       const videoBlock = (videoAdd.artifact?.content.blocks as Array<{ type: string; src?: string }>).find(
         (b) => b.type === 'video'
       );
@@ -177,9 +187,8 @@ describe('MCP hardening — end-to-end composition', () => {
         // agent would echo if it forgot to round-trip cleanly.
       };
       const mutated = await callTool(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'should not be appended' } }],
         artifact: corrupted,
-        opts: { type: 'markdown', content: 'should not be appended' },
       });
       expect(mutated.status).toBe('error');
       expect(mutated.code).toBe('ARTIFACT_MUTATED');

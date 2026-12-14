@@ -21,7 +21,7 @@
 # Use the same digest for both stages. Keep this at Node 24.14.1+ so the
 # bundled npm is >= 11.10.0, which is required for the `allow-git` and
 # `min-release-age` settings in .npmrc to take effect.
-FROM node:24-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f AS builder
+FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS builder
 
 WORKDIR /build
 
@@ -39,12 +39,22 @@ COPY src/types ./src/types
 COPY src/validation ./src/validation
 COPY src/lib/assert-exhaustive.ts ./src/lib/assert-exhaustive.ts
 COPY src/lib/choice-response.ts ./src/lib/choice-response.ts
+COPY src/lib/workflow-objectives.ts ./src/lib/workflow-objectives.ts
 COPY src/lib/runtime-manifest.ts ./src/lib/runtime-manifest.ts
 # src/lib/guide-stats is the canonical block-count computation the
 # build-stats command calls; guide-version.ts is the version comparator the
 # e2e preflight shares with the docs panel.
 COPY src/lib/guide-stats ./src/lib/guide-stats
 COPY src/lib/guide-version.ts ./src/lib/guide-version.ts
+# The sidecar validation seam shares the source hash definition with the
+# compile step; hash.util.ts is the digest that definition calls.
+COPY src/lib/guide-translation ./src/lib/guide-translation
+COPY src/lib/hash.util.ts ./src/lib/hash.util.ts
+# The text-dependent-selector check decides button text with the runtime's isCssSelector.
+COPY src/lib/dom/selector-detector.ts ./src/lib/dom/selector-detector.ts
+# The sidecar language-tag check parses tags the way a reader's language is parsed.
+COPY src/lib/guide-language.ts ./src/lib/guide-language.ts
+COPY src/lib/guide-content-file.ts ./src/lib/guide-content-file.ts
 
 RUN npm ci --no-audit --no-fund
 
@@ -56,7 +66,7 @@ RUN node scripts/cli-build-utils.js runtime-package /build/runtime-package.json
 
 # ---- Runtime stage -------------------------------------------------------
 # Same digest as the build stage above. Refresh both together.
-FROM node:24-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f AS runtime
+FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS runtime
 
 WORKDIR /app
 

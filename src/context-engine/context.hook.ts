@@ -1,6 +1,7 @@
+import { contextLocationKey } from '../lib/context-location';
 // eslint-disable-next-line no-restricted-imports -- [ratchet] Shared resolved settings dependency tracked in PR #1691.
 import { usePathfinderPluginConfig } from '../hooks';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { locationService } from '@grafana/runtime';
 import { ContextService } from './context.service';
 import { getDetectedDatasourceType, getDetectedVisualizationType, onContextChange } from './context-event-bus';
@@ -12,11 +13,17 @@ import { logger } from '../lib/logging';
 import { suggestionState, SUGGESTIONS_UPDATED_EVENT } from '../global-state/suggestion';
 import { subscribeToAutoOpenGuideEnrollment } from '../utils/experiments/auto-open-guide/state';
 import { recommendationsInputKey } from './recommendation-inputs';
+import { AUTHORING_GUIDE_FLAG } from '../constants/authoring-guide';
+import { isAuthoringGuideReference } from '../utils/authoring-guide-enablement';
+import { useBooleanFlag } from '../utils/openfeature';
+import { isPlayPublicCatalogHost } from '../lib/play-public-catalog';
 
 export function useContextPanel(options: UseContextPanelOptions = {}): UseContextPanelReturn {
   const { onOpenLearningJourney, onOpenDocsPage } = options;
 
-  const { config: pluginConfig } = usePathfinderPluginConfig();
+  const { config: pluginConfig, isResolved } = usePathfinderPluginConfig();
+  const authoringGuideEnabled = useBooleanFlag(AUTHORING_GUIDE_FLAG, false);
+  const waitingForPlaySettings = isPlayPublicCatalogHost() && !isResolved;
 
   // State
   const [contextData, setContextData] = useState<ContextData>({
@@ -43,7 +50,6 @@ export function useContextPanel(options: UseContextPanelOptions = {}): UseContex
   const [isLoadingRecommendations, setIsLoadingRecommendations] = useState(true);
   const [hasFetchedRecommendations, setHasFetchedRecommendations] = useState(false);
   const [contextVersion, setContextVersion] = useState(0);
-  const [otherDocsExpanded, setOtherDocsExpanded] = useState(false);
 
   // Track location changes with more detail
   const lastLocationRef = useRef<{
@@ -109,7 +115,7 @@ export function useContextPanel(options: UseContextPanelOptions = {}): UseContex
 
   const fetchRecommendations = useCallback(
     async (contextData: ContextData) => {
-      if (!contextData.currentPath || contextData.isLoading) {
+      if (waitingForPlaySettings || !contextData.currentPath || contextData.isLoading) {
         return;
       }
 
@@ -130,7 +136,11 @@ export function useContextPanel(options: UseContextPanelOptions = {}): UseContex
         // Prepend external suggestions (if any) so they appear first in the featured zone
         const suggestions = suggestionState.getSuggestions();
         const suggestionUrls = new Set(suggestions.map((s) => s.url));
-        const tagged = suggestions.map((s) => ({ ...s, _fromSuggestion: true as const }));
+        const tagged = suggestions.map((s) => ({
+          ...s,
+          _fromSuggestion: true as const,
+          placement: 'suggestion' as const,
+        }));
         const mergedFeatured =
           tagged.length > 0
             ? [...tagged, ...featuredRecommendations.filter((r) => !suggestionUrls.has(r.url))]
@@ -163,7 +173,7 @@ export function useContextPanel(options: UseContextPanelOptions = {}): UseContex
         }
       }
     },
-    [pluginConfig]
+    [pluginConfig, waitingForPlaySettings]
   );
 
   const forcedRefresh = useCallback(() => {
@@ -175,16 +185,14 @@ export function useContextPanel(options: UseContextPanelOptions = {}): UseContex
   useEffect(() => {
     const checkForChanges = () => {
       const location = locationService.getLocation();
-      const currentPath = location.pathname || window.location.pathname || '';
+      const currentPath = contextLocationKey(location.pathname || window.location.pathname || '', location.search);
       const currentUrl = window.location.href;
       const currentSearchParams = window.location.search;
 
-      // Only check pathname changes - EchoSrv handles datasource/viz detection
-      // This prevents unnecessary updates when URL params or hash change
       const hasLocationChanged = lastLocationRef.current.path !== currentPath;
 
       if (hasLocationChanged) {
-        // Get current EchoSrv state for tracking (but don't trigger on changes)
+        // Reading the detectors also expires observations from the previous location.
         const currentVizType = getDetectedVisualizationType();
         const currentSelectedDatasource = getDetectedDatasourceType();
 
@@ -274,7 +282,11 @@ export function useContextPanel(options: UseContextPanelOptions = {}): UseContex
       }
       const suggestionUrls = new Set(suggestions.map((s) => s.url));
       const dedupedExisting = withoutOld.filter((r) => !suggestionUrls.has(r.url));
-      const tagged = suggestions.map((s) => ({ ...s, _fromSuggestion: true as const }));
+      const tagged = suggestions.map((s) => ({
+        ...s,
+        _fromSuggestion: true as const,
+        placement: 'suggestion' as const,
+      }));
       return { ...prev, featuredRecommendations: [...tagged, ...dedupedExisting] };
     });
   }, []);
@@ -291,10 +303,10 @@ export function useContextPanel(options: UseContextPanelOptions = {}): UseContex
 
   // Fetch recommendations when context data changes (but not when loading)
   useEffect(() => {
-    if (contextData.isLoading || !contextData.currentPath) {
+    if (waitingForPlaySettings || contextData.isLoading || !contextData.currentPath) {
       return;
     }
-    const key = recommendationsInputKey(contextData);
+    const key = JSON.stringify([recommendationsInputKey(contextData), authoringGuideEnabled]);
     const last = lastRecommendationsInputRef.current;
     if (!forceRecommendationsRef.current && last?.key === key && last.pluginConfig === pluginConfig) {
       return;
@@ -303,7 +315,7 @@ export function useContextPanel(options: UseContextPanelOptions = {}): UseContex
     lastRecommendationsInputRef.current = { key, pluginConfig };
     fetchRecommendations(contextData);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- contextVersion marks each landed context; depending on contextData would refetch on every list update
-  }, [contextVersion, contextData.isLoading, fetchRecommendations]);
+  }, [contextVersion, contextData.isLoading, fetchRecommendations, authoringGuideEnabled, waitingForPlaySettings]);
 
   // Actions
   const refreshContext = useCallback(() => {
@@ -412,15 +424,25 @@ export function useContextPanel(options: UseContextPanelOptions = {}): UseContex
     locationService.push(path);
   }, []);
 
-  const toggleOtherDocsExpansion = useCallback(() => {
-    setOtherDocsExpanded((prev) => !prev);
-  }, []);
+  const visibleContextData = useMemo(() => {
+    if (authoringGuideEnabled) {
+      return contextData;
+    }
+    const withoutLesson = (recommendations: Recommendation[]) =>
+      recommendations.some((rec) => isAuthoringGuideReference(rec.url))
+        ? recommendations.filter((rec) => !isAuthoringGuideReference(rec.url))
+        : recommendations;
+    return {
+      ...contextData,
+      recommendations: withoutLesson(contextData.recommendations),
+      featuredRecommendations: withoutLesson(contextData.featuredRecommendations),
+    };
+  }, [contextData, authoringGuideEnabled]);
 
   return {
-    contextData,
+    contextData: visibleContextData,
     isLoadingRecommendations,
     hasFetchedRecommendations,
-    otherDocsExpanded,
 
     // Actions
     refreshContext,
@@ -429,7 +451,6 @@ export function useContextPanel(options: UseContextPanelOptions = {}): UseContex
     openDocsPage,
     toggleSummaryExpansion,
     navigateToPath,
-    toggleOtherDocsExpansion,
   };
 }
 

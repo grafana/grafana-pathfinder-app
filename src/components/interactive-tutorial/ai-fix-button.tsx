@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { Icon } from '@grafana/ui';
+import { Button } from '@grafana/ui';
 
 import { AI_FIX_REQUEST_EVENT, type AiFixRequestDetail } from '../../integrations/assistant-integration/ai-fix-event';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
@@ -17,14 +17,21 @@ export function dispatchAiFixRequest(detail: AiFixRequestDetail): void {
 interface AiFixButtonProps {
   detail: AiFixRequestDetail;
   testId: string;
-  className: string;
   disabled?: boolean;
 }
 
-export function AiFixButton({ detail, testId, className, disabled }: AiFixButtonProps) {
+export function AiFixButton({ detail, testId, disabled }: AiFixButtonProps) {
   return (
-    <button className={className} data-testid={testId} disabled={disabled} onClick={() => dispatchAiFixRequest(detail)}>
-      Fix this <Icon name="ai-sparkle" size="sm" />
-    </button>
+    <Button
+      size="sm"
+      variant="secondary"
+      icon="ai-sparkle"
+      iconPlacement="left"
+      data-testid={testId}
+      disabled={disabled}
+      onClick={() => dispatchAiFixRequest(detail)}
+    >
+      Fix this
+    </Button>
   );
 }

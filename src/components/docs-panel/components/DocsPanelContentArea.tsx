@@ -1,8 +1,8 @@
 import { usePathfinderPluginConfig } from '../../../hooks';
 import { useBooleanFlag } from '../../../utils/openfeature';
 import { openGuideInSidebar } from '../utils/open-prepared-guide';
-import React, { Suspense, lazy, useSyncExternalStore } from 'react';
-import { Button, Icon, IconButton } from '@grafana/ui';
+import React, { Suspense, lazy } from 'react';
+import { Icon, IconButton } from '@grafana/ui';
 import { t } from '@grafana/i18n';
 import { testIds } from '../../../constants/testIds';
 import type { LearningJourneyTab, PackageOpenInfo, ContextPanelState } from '../../../types/content-panel.types';
@@ -22,12 +22,15 @@ import {
 } from '../../../lib/analytics';
 import {
   isJourneyCoverPage,
-  journeyProgressFromMilestones,
   resolveActiveMilestoneToolbarContext,
+  resolveActiveMilestoneSequence,
 } from '../../../docs-retrieval';
-import { getGuideProgressRevision, subscribeGuideProgressRevision } from '../../../global-state/progress-events';
 import { ContentRenderer } from '../../content-renderer/content-renderer';
-import { GuideProgressBar } from '../../guide-progress';
+import { getMilestoneScrollKey } from '../../content-renderer/useMilestoneScroll';
+import { GuideReaderToolbar } from './GuideReaderToolbar';
+import { PathLessonProgressBar, usePathLessonProgress } from '../../LearningPaths/PathLessonProgressBar';
+import { GuideLanguageSlot, TranslationNoticeSlot } from '../../guide-language';
+import { readTranslationAnnotation } from '../../guide-language/translation-annotation';
 import { InteractiveLearningBanner } from '../../InteractiveLearningBanner';
 import { AlignmentPendingContext } from '../../../global-state/alignment-pending-context';
 import { SkeletonLoader } from '../../SkeletonLoader';
@@ -39,6 +42,7 @@ import { FullScreenModeNotice } from './FullScreenModeNotice';
 import { LoadingIndicator } from './LoadingIndicator';
 import { LearningJourneyMilestoneToolbar } from './LearningJourneyMilestoneToolbar';
 import { PanelModeActionButtons } from './PanelModeActionButtons';
+import { ReturnToMyLearning } from './ReturnToMyLearning';
 import type { SceneObject } from '@grafana/scenes';
 import type { DocsPanelModelOperations, OpenDocsOptions } from '../types';
 
@@ -117,6 +121,17 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
   const { config: pluginConfig } = usePathfinderPluginConfig();
   const twoTabControllerEnabled = pluginConfig.enableTwoTabController;
   const browseEnabled = useBooleanFlag('pathfinder.package-browser', true);
+  const contentUrl = stableContent?.url;
+  const [completionPanel, setCompletionPanel] = React.useState<{ url?: string; visible: boolean } | null>(null);
+  const handleCompletionPanelVisibilityChange = React.useCallback(
+    (visible: boolean) => {
+      setCompletionPanel((previous) =>
+        previous?.url === contentUrl && previous?.visible === visible ? previous : { url: contentUrl, visible }
+      );
+    },
+    [contentUrl]
+  );
+  const completionPanelVisible = completionPanel?.url === contentUrl && completionPanel?.visible === true;
 
   // A restored track must belong to this cover's manifest ID.
   const stableContentPathId = stableContent?.metadata.packageManifest?.id;
@@ -124,8 +139,28 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
 
   const handleGuideTitleChange = React.useCallback((title: string) => model.updateEditorTabTitle(title), [model]);
 
-  // The loading toolbar also needs fresh completion evidence.
-  useSyncExternalStore(subscribeGuideProgressRevision, getGuideProgressRevision, getGuideProgressRevision);
+  const pathContext =
+    activeTab?.content && activeTab.type === 'learning-journey'
+      ? resolveActiveMilestoneToolbarContext(
+          activeTab.content,
+          activeTab.activeTrackId,
+          activeTab.activeTrackMilestones
+        )
+      : null;
+  const loadingPathContext = activeTab?.isLoading && pathContext?.currentMilestone ? pathContext : null;
+  const loadingPathProgress = usePathLessonProgress(loadingPathContext);
+
+  const activeSequence = stableContent
+    ? resolveActiveMilestoneSequence(stableContent, activeTab?.activeTrackId, activeTab?.activeTrackMilestones)
+    : null;
+  const completionSequence = activeSequence
+    ? {
+        ...activeSequence,
+        baseUrl:
+          (stableContent?.type === 'learning-journey' ? stableContent.metadata.learningJourney?.baseUrl : undefined) ??
+          stableContent?.metadata.trackMemberBaseUrl,
+      }
+    : undefined;
 
   const surfaceCompletionInput = stableContent
     ? {
@@ -193,7 +228,7 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
           return (
             <div className={styles.devToolsContent} data-testid="editor-tab-content">
               <Suspense fallback={<SkeletonLoader type="recommendations" />}>
-                <BlockEditor onGuideTitleChange={handleGuideTitleChange} />
+                <BlockEditor embedded onGuideTitleChange={handleGuideTitleChange} />
               </Suspense>
             </div>
           );
@@ -204,21 +239,9 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
         }
 
         if (activeTab?.isLoading) {
-          const loadingActiveContext = activeTab.content
-            ? resolveActiveMilestoneToolbarContext(
-                activeTab.content,
-                activeTab.activeTrackId,
-                activeTab.activeTrackMilestones
-              )
-            : null;
-          const showBarWhileLoading =
-            Boolean(loadingActiveContext) &&
-            activeTab.content?.type === 'learning-journey' &&
-            (activeTab.type === 'learning-journey' || !isDocsLikeTab(activeTab.type));
-
           return (
-            <div className={isDocsLikeTab(activeTab.type) ? styles.docsContent : styles.journeyContent}>
-              {showBarWhileLoading && loadingActiveContext && (
+            <div className={styles.readerContent}>
+              {loadingPathContext && (
                 <div className={styles.milestoneProgress}>
                   <div className={styles.progressInfo}>
                     <div className={styles.progressHeader}>
@@ -232,16 +255,7 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
                         disabled={true}
                         className={styles.navButton}
                       />
-                      <span className={styles.milestoneText}>
-                        {loadingActiveContext.currentMilestone === 0
-                          ? t('docsPanel.milestoneIntroduction', 'Introduction ({{total}} milestones)', {
-                              total: loadingActiveContext.totalMilestones,
-                            })
-                          : t('docsPanel.milestoneProgress', 'Milestone {{current}} of {{total}}', {
-                              current: loadingActiveContext.currentMilestone,
-                              total: loadingActiveContext.totalMilestones,
-                            })}
-                      </span>
+                      <span className={styles.milestoneText}>{loadingPathProgress.label}</span>
                       <IconButton
                         name="arrow-right"
                         size="sm"
@@ -253,15 +267,7 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
                         className={styles.navButton}
                       />
                     </div>
-                    <div className={styles.progressBar}>
-                      <div
-                        className={styles.progressFill}
-                        style={{
-                          // Completion evidence, rather than navigation, controls the fill.
-                          width: `${journeyProgressFromMilestones(loadingActiveContext.baseUrl, loadingActiveContext.milestones)}%`,
-                        }}
-                      />
-                    </div>
+                    <PathLessonProgressBar className={styles.progressSegments} progress={loadingPathProgress} />
                   </div>
                 </div>
               )}
@@ -273,7 +279,7 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
         if (activeTab?.error && !activeTab.isLoading) {
           return (
             <ErrorDisplay
-              className={isDocsLikeTab(activeTab.type) ? styles.docsContent : styles.journeyContent}
+              className={styles.readerContent}
               contentType={isDocsLikeTab(activeTab.type) ? 'documentation' : 'learning-journey'}
               error={activeTab.error}
               onRetry={() => reloadActiveTab(activeTab)}
@@ -282,21 +288,30 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
         }
 
         if (activeTab?.content && !activeTab.isLoading) {
+          const isCoverPage = stableContent ? isJourneyCoverPage(stableContent) : false;
+          const showCourseOverview =
+            isCoverPage && Boolean(stableContent?.metadata.learningJourney?.milestones?.length);
+          const standaloneGuide = stableContent && !pathContext && !isCoverPage ? stableContent : null;
+          const contentStyles = showCourseOverview
+            ? styles.panelCourseOverview
+            : stableContent?.type === 'learning-journey'
+              ? journeyStyles
+              : docsStyles;
           const isLearningJourneyTab = activeTab.type === 'learning-journey' || !isDocsLikeTab(activeTab.type);
-          // Keep the metadata row and milestone toolbar mutually exclusive.
-          const showMilestoneProgress =
-            isLearningJourneyTab &&
-            activeTab.content?.type === 'learning-journey' &&
-            Boolean(
-              resolveActiveMilestoneToolbarContext(
-                activeTab.content,
-                activeTab.activeTrackId,
-                activeTab.activeTrackMilestones
-              )
-            );
+          const journeyToolbar = (
+            <LearningJourneyMilestoneToolbar
+              panel={model}
+              activeTab={activeTab}
+              surface="sidebar"
+              actionsOnly={showCourseOverview}
+              hasInteractiveProgress={hasInteractiveProgress}
+              progressKey={progressKey}
+              onResetGuide={handleResetGuide}
+            />
+          );
 
           return (
-            <div className={isDocsLikeTab(activeTab.type) ? styles.docsContent : styles.journeyContent}>
+            <div className={styles.readerContent}>
               {isWysiwygPreview && (
                 <div className={styles.returnToEditorBanner} data-testid={testIds.devTools.previewBanner}>
                   <div className={styles.returnToEditorLeft} data-testid={testIds.devTools.previewModeIndicator}>
@@ -313,7 +328,7 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
                   </button>
                 </div>
               )}
-              {isLearningJourneyTab && !showMilestoneProgress && (
+              {!showCourseOverview && !standaloneGuide && isLearningJourneyTab && !pathContext && (
                 <div className={styles.contentMeta}>
                   <div className={styles.metaInfo}>
                     <small>
@@ -326,7 +341,7 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
                   </div>
                 </div>
               )}
-              {isDocsLikeTab(activeTab.type) && (
+              {!showCourseOverview && !standaloneGuide && isDocsLikeTab(activeTab.type) && (
                 <div className={styles.contentMeta}>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginLeft: 'auto' }}>
                     {(() => {
@@ -412,51 +427,69 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
                   </div>
                 </div>
               )}
-              <LearningJourneyMilestoneToolbar
-                panel={model}
-                activeTab={activeTab}
-                surface="sidebar"
-                hasInteractiveProgress={hasInteractiveProgress}
-                progressKey={progressKey}
-                onResetGuide={handleResetGuide}
-              />
-              <div id="inner-docs-content" style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
-                {stableContent && (
-                  <GuideProgressBar contentUrl={stableContent.url} isCoverPage={isJourneyCoverPage(stableContent)} />
-                )}
+              {standaloneGuide ? (
+                <GuideReaderToolbar
+                  activeTab={activeTab}
+                  content={standaloneGuide}
+                  surface="sidebar"
+                  hasInteractiveProgress={hasInteractiveProgress}
+                  progressKey={progressKey}
+                  onResetGuide={handleResetGuide}
+                />
+              ) : (
+                !showCourseOverview && journeyToolbar
+              )}
+              <div id="inner-docs-content" className={styles.innerDocsContent} data-milestone-scroll-container>
                 {stableContent && surfaceCompletionInput && (
                   <AlignmentPendingContext.Provider value={alignmentPendingValue}>
-                    <GuideVersionNotice
-                      manifests={[activeTab?.packageInfo?.packageManifest, stableContent.metadata.packageManifest]}
-                      guideUrl={activeTab?.baseUrl || activeTab?.currentUrl}
-                      guideTitle={activeTab?.title}
-                    />
-                    {activeTab?.pendingAlignment && (
-                      <AlignmentPrompt
-                        startingLocation={activeTab.pendingAlignment.startingLocation}
-                        onConfirm={() => {
-                          void model.confirmAlignment(activeTab.id);
-                        }}
-                        onCancel={() => {
-                          model.dismissAlignment(activeTab.id);
-                        }}
+                    <div className={styles.guideNotices}>
+                      <GuideVersionNotice
+                        manifests={[activeTab?.packageInfo?.packageManifest, stableContent.metadata.packageManifest]}
+                        guideUrl={activeTab?.baseUrl || activeTab?.currentUrl}
+                        guideTitle={activeTab?.title}
                       />
-                    )}
-                    <InteractiveLearningBanner placement="guide" />
+                      <GuideLanguageSlot
+                        guideUrl={activeTab?.baseUrl || activeTab?.currentUrl}
+                        guideTitle={activeTab?.title}
+                      />
+                      <TranslationNoticeSlot
+                        guideUrl={activeTab?.baseUrl || activeTab?.currentUrl}
+                        guideTitle={activeTab?.title}
+                        translation={readTranslationAnnotation(stableContent)}
+                      />
+                      {activeTab?.pendingAlignment && (
+                        <AlignmentPrompt
+                          bottomSpacing={0}
+                          startingLocation={activeTab.pendingAlignment.startingLocation}
+                          onConfirm={() => {
+                            void model.confirmAlignment(activeTab.id);
+                          }}
+                          onCancel={() => {
+                            model.dismissAlignment(activeTab.id);
+                          }}
+                        />
+                      )}
+                      <InteractiveLearningBanner placement="guide" />
+                    </div>
 
                     <ContentRenderer
                       key={activeTab?.currentUrl || stableContent.url}
                       content={stableContent}
+                      showGeneratedTitle={!standaloneGuide && !pathContext?.currentMilestone}
+                      fullPageOverview={showCourseOverview}
+                      panelOverviewActions={showCourseOverview ? journeyToolbar : undefined}
+                      milestoneScrollReader={activeTab.id}
                       containerRef={contentRef}
-                      className={`${
-                        stableContent.type === 'learning-journey' ? journeyStyles : docsStyles
-                      } ${interactiveStyles} ${prismStyles}`}
-                      onContentReady={() => {
-                        restoreScrollPosition();
-                      }}
+                      className={`${contentStyles} ${interactiveStyles} ${prismStyles}`}
+                      onContentReady={getMilestoneScrollKey(stableContent) ? undefined : restoreScrollPosition}
                       completion={{ kind: 'tracked', input: surfaceCompletionInput }}
+                      completionPanelEnabled
+                      onCompletionPanelVisibilityChange={handleCompletionPanelVisibilityChange}
+                      completionSequence={completionSequence}
                       onContinueToNextMilestone={
-                        model.canNavigateNext() ? () => void model.navigateToNextMilestone() : undefined
+                        model.canNavigateNext()
+                          ? () => model.navigateToNextMilestone({ rejectOnError: true })
+                          : undefined
                       }
                       onActiveTrackChange={
                         activeTab
@@ -471,23 +504,12 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
                   </AlignmentPendingContext.Provider>
                 )}
 
-                {/* Go home button - always visible at bottom of content */}
-                <div className={styles.contentFooterAction}>
-                  <Button
-                    variant="secondary"
-                    icon="book-open"
-                    size="md"
-                    onClick={() => {
-                      reportAppInteraction(UserInteraction.DocsPanelInteraction, {
-                        action: 'navigate_to_recommendations',
-                        source: 'content_footer',
-                      });
-                      model.setActiveTab(RECOMMENDATIONS_TAB_ID);
-                    }}
-                  >
-                    {t('docsPanel.returnToMyLearning', 'Return to my learning')}
-                  </Button>
-                </div>
+                {!completionPanelVisible && (
+                  <ReturnToMyLearning
+                    courseOverview={showCourseOverview}
+                    onReturn={() => model.setActiveTab(RECOMMENDATIONS_TAB_ID)}
+                  />
+                )}
               </div>
             </div>
           );

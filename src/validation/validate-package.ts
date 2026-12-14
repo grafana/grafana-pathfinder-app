@@ -9,13 +9,18 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
+import { readPackageSidecars } from '../cli/utils/package-io/sidecars';
+import type { TranslationCoverage } from '../lib/guide-translation/coverage';
 import { GuideStatsSummarySchema } from '../types/guide-stats.schema';
 import { ContentJsonSchema, ManifestJsonSchema } from '../types/package.schema';
 import { CURRENT_SCHEMA_VERSION } from '../types/json-guide.schema';
-import type { DependencyList, ManifestJson } from '../types/package.types';
+import type { ContentJson, DependencyList, ManifestJson } from '../types/package.types';
 import { SEMVER_PATTERN } from './condition-validator';
 import type { ValidationError, ValidationWarning } from './errors';
 import { readJsonFile } from './package-io';
+import { schemaVersionMismatchMessage } from './schema-version-match';
+import type { SidecarFindingCode } from './sidecar/codes';
+import { validateSidecars } from './sidecar';
 import { validateGuide, type ValidationResult } from './validate-guide';
 
 export type MessageSeverity = 'error' | 'warn' | 'info';
@@ -49,7 +54,9 @@ export type PackageValidationMessageCode =
   /** A dependency-list field (depends/recommends/etc) on the manifest is unset and defaulted to []. */
   | 'manifest_dep_field_defaulted'
   /** The manifest carries a `stats` stamp that does not match the stamp shape. */
-  | 'manifest_stats_malformed';
+  | 'manifest_stats_malformed'
+  /** A translation sidecar finding; the codes are declared in `sidecar/codes.ts`. */
+  | SidecarFindingCode;
 
 export interface PackageValidationResult {
   isValid: boolean;
@@ -58,11 +65,19 @@ export interface PackageValidationResult {
   warnings: ValidationWarning[];
   messages: PackageValidationMessage[];
   contentResult: ValidationResult | null;
+  /**
+   * Per-locale translation coverage, set by `validate` after this module
+   * returns and only for a package with a readable sidecar. It never
+   * affects `isValid`.
+   */
+  translationCoverage?: TranslationCoverage[];
 }
 
 export interface PackageValidationOptions {
   strict?: boolean;
   snippetCatalogIds?: ReadonlySet<string>;
+  /** Report stale translations as warnings in `messages` instead of errors. */
+  allowStaleTranslations?: boolean;
 }
 
 /**
@@ -128,6 +143,8 @@ export function validatePackage(packageDir: string, options: PackageValidationOp
 
   // --- Validate manifest.json (optional) ---
 
+  let validManifest: ManifestJson | undefined;
+
   if (fs.existsSync(manifestPath)) {
     const manifestRead = readJsonFile(manifestPath, ManifestJsonSchema);
     if (!manifestRead.ok) {
@@ -153,6 +170,7 @@ export function validatePackage(packageDir: string, options: PackageValidationOp
       }
     } else {
       const manifest = manifestRead.data;
+      validManifest = manifest;
 
       if (manifest.id !== content.id) {
         errors.push({
@@ -160,6 +178,15 @@ export function validatePackage(packageDir: string, options: PackageValidationOp
           path: ['id'],
           code: 'id_mismatch',
         });
+      }
+
+      // The raw manifest value, so a schemaVersion filled in by the schema default is not compared.
+      const schemaVersionMismatch = schemaVersionMismatchMessage(
+        content.schemaVersion,
+        (manifestRead.parsed as Record<string, unknown>).schemaVersion
+      );
+      if (schemaVersionMismatch !== undefined) {
+        errors.push({ message: schemaVersionMismatch, path: ['schemaVersion'], code: 'SCHEMA_VERSION_MISMATCH' });
       }
 
       emitManifestMessages(manifestRead.parsed as Record<string, unknown>, manifest, messages);
@@ -177,9 +204,30 @@ export function validatePackage(packageDir: string, options: PackageValidationOp
     });
   }
 
+  // --- Translation sidecars (i18n/*.json) ---
+
+  const sidecarResult = validateSidecars({
+    // ContentJsonSchema parsed the blocks, but its inferred type widens them to unknown.
+    content: content as ContentJson,
+    manifest: validManifest,
+    sidecars: readPackageSidecars(packageDir),
+    allowStaleTranslations: options.allowStaleTranslations,
+  });
+  errors.push(...sidecarResult.errors);
+  messages.push(...sidecarResult.messages);
+
   // --- Asset reference validation ---
 
   validateAssetReferences(contentRaw, assetsDir, warnings);
+
+  const isKnownGuide = !fs.existsSync(manifestPath) || validManifest?.type === 'guide';
+  if (isKnownGuide && content.blocks.length === 0) {
+    errors.push({
+      message: `Package "${packageId}" of type "guide" needs at least one block`,
+      path: ['content.json', 'blocks'],
+      code: 'empty_guide_blocks',
+    });
+  }
 
   const isValid = errors.length === 0 && (contentResult?.isValid ?? true);
 

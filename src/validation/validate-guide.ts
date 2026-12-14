@@ -15,9 +15,11 @@ import { detectUnknownFields } from './unknown-fields';
 import { validateChoiceReferences } from './choice-references';
 import { validateBlockConditions, type ConditionIssue } from './condition-validator';
 import { customErrorMap } from './error-map';
+import { findNestedSections, isPathAtOrAbove } from './nested-sections';
 import { normalizeJsonGuideAliases } from './normalize-guide-aliases';
 import { validateSnippetReferences } from './snippet-references';
 import { validateGuidedActions } from './guided-action-validator';
+import { validateGrotGuideGraphs } from './grot-guide-validator';
 
 export interface ValidationResult {
   isValid: boolean;
@@ -53,6 +55,14 @@ export interface ValidationOptions {
    * unset so the error blocks before the guide ships.
    */
   allowUnsupportedGuidedAction?: boolean;
+  /**
+   * When true, self-loops and missing result paths in grot-guide blocks stay
+   * warnings instead of failing validation. Same split as `allowDuplicateHeading`:
+   * runtime guide loaders set this so an already-published guide keeps rendering,
+   * while authoring gates (the CLI `validate` command, the block editor, snippet
+   * builders) leave it unset so the error blocks before the guide ships.
+   */
+  allowGrotGraphErrors?: boolean;
 }
 /**
  * Convert a condition issue to a validation warning.
@@ -99,7 +109,12 @@ export function validateGuide(data: unknown, options: ValidationOptions = {}): V
   const result = JsonGuideSchema.safeParse(normalized, { error: customErrorMap });
 
   if (!result.success) {
-    return { isValid: false, errors: formatZodErrors(result.error.issues), warnings: [], guide: null };
+    // The union error for a nested section does not name the block; replace
+    // the issues it produced with one that does.
+    const nested = findNestedSections((normalized as { blocks?: unknown } | null)?.blocks);
+    const kept = result.error.issues.filter((issue) => !nested.some((n) => isPathAtOrAbove(issue.path, n.path)));
+    const nestedErrors = nested.map((n) => ({ message: n.message, path: n.path, code: 'nested_section' }));
+    return { isValid: false, errors: [...formatZodErrors(kept), ...nestedErrors], warnings: [], guide: null };
   }
 
   // 2. Unknown fields check (existing) - single traversal
@@ -120,11 +135,25 @@ export function validateGuide(data: unknown, options: ValidationOptions = {}): V
   // `allowDuplicateHeading` above.
   const advisories: ValidationWarning[] = [];
   const errors: ValidationError[] = [];
+
+  for (const issue of validateGrotGuideGraphs(result.data as JsonGuide)) {
+    const message = `${formatPath(issue.path)}: ${issue.message}`;
+    if (issue.severity === 'error') {
+      if (options.allowGrotGraphErrors) {
+        advisories.push({ message, path: issue.path, type: 'invalid-graph' });
+      } else {
+        errors.push({ message, path: issue.path, code: issue.code });
+      }
+    } else {
+      warnings.push({ message, path: issue.path, type: 'invalid-graph' });
+    }
+  }
+
   const firstBlock = (result.data as JsonGuide).blocks[0];
   if (firstBlock?.type === 'markdown') {
     const leadingHeading = extractLeadingH1(firstBlock.content);
     if (leadingHeading && headingDuplicatesTitle(leadingHeading, result.data.title)) {
-      const message = `blocks[0] starts with a heading ("${leadingHeading}") that duplicates the guide title — the title is already rendered separately; remove this heading.`;
+      const message = `blocks[0] starts with a heading ("${leadingHeading}") that duplicates the guide title; remove it or word it differently from the title.`;
       if (options.allowDuplicateHeading) {
         advisories.push({ message, path: ['blocks', 0], type: 'suggestion' });
       } else {

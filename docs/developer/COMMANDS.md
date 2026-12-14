@@ -28,7 +28,7 @@ npm run test:ci
 # and disposition policy, adversarial-verification policy, and report renderer
 npm run test:review-contract
 
-# Validate the review-lite skill's helper: prepare, context, finish, and sync scan
+# Validate the review-lite skill's helper: prepare, context, read, finish, and sync scan
 npm run test:review-lite
 
 # Run tests in watch mode (for local development)
@@ -126,9 +126,8 @@ mage test
 # Lint Go code
 mage lint
 
-# Regenerate the Go/TypeScript contract goldens under pkg/plugin/testdata/contract
-# (see docs/design/BACKEND_PROXY_PATTERN.md §10)
-go test ./pkg/plugin -run TestContract -update
+# Regenerate the Go/TypeScript contract goldens under pkg/provider/testdata/contract
+go test ./pkg/provider -run TestContract -update
 ```
 
 ## Additional per-platform backend builds
@@ -195,7 +194,9 @@ npm run test:scripts
 
 ```bash
 # Internationalization
-npm run i18n-extract           # extract translatable strings into locales/
+npm run i18n-extract           # extract strings; rewrites every locale
+npm run i18n:check            # check translation parity
+npm run test:i18n             # test the checker and CLI
 
 # Live sessions / WebRTC signaling
 npm run peerjs-server          # start local PeerJS signaling server
@@ -203,6 +204,20 @@ npm run peerjs-server          # start local PeerJS signaling server
 # Coverage in watch mode
 npm run test:coverage:watch
 ```
+
+### Translation parity
+
+`npm run i18n:check` compares every locale catalog with `en-US`. The local pre-merge gate always runs the check.
+
+CI runs translation checks only when `src/locales/`, the checker, its tests, `package.json`, or the CI workflow changes. Unrelated changes skip Node setup, checker tests, and the catalog scan. The job still reports success so CI Gate can complete. If the change base is unavailable, CI runs the checks as a precaution.
+
+Missing keys, obsolete keys, and interpolation mismatches fail the check. The checker does not allow exceptions.
+
+Empty translations produce warnings, not failures. Use an empty value to keep the English fallback until a translation is available. Plural requirements use `Intl.PluralRules` for each locale. The checker also accepts English plural forms and explicit `_zero` overrides.
+
+CI reports structural violations and empty translations in the job summary. The checker does not assess translation quality, compare wording changes, or detect copied English text.
+
+The check reads catalogs only. Strings that exist solely as defaults in code remain outside its scope.
 
 ## Development server
 

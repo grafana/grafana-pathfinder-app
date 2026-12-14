@@ -7,7 +7,7 @@
  * Public API:
  * - BundledPackageResolver / createBundledResolver — resolve package IDs
  * - RecommenderPackageResolver — resolve via recommender HTTP API
- * - CompositePackageResolver / createCompositeResolver — bundled-first fallback chain
+ * - CompositePackageResolver / createCompositeResolver — allowlisted, consent-gated online preference
  * - Loader functions — load content.json and manifest.json from bundles
  *
  * Resolution types (PackageResolution, PackageResolver, etc.) are defined
@@ -19,4 +19,4 @@ export { BundledPackageResolver, createBundledResolver } from './resolver';
 export { RecommenderPackageResolver } from './recommender-resolver';
 export { OnlineCdnPackageResolver } from './online-cdn-resolver';
 export { AppPlatformPackageResolver } from './app-platform-resolver';
-export { CompositePackageResolver, createCompositeResolver } from './composite-resolver';
+export { CompositePackageResolver, createCompositeResolver, createPublicCatalogResolver } from './composite-resolver';

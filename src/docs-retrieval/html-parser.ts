@@ -5,6 +5,12 @@
 
 import { ParseError, ParseResult, ParsedElement, ParsedContent, ContentParseResult } from '../types/content.types';
 import { sanitizeDocumentationHTML } from '../security';
+import {
+  LEARN_COVER_META_CLASS,
+  detectLearnCallout,
+  learnCalloutClassName,
+  learnLocationOf,
+} from './learn-presentation';
 
 // Re-export for convenience
 export type { ParsedElement, ParsedContent };
@@ -138,6 +144,12 @@ function mapHtmlAttributesToReactProps(element: Element, errorCollector: Parsing
   return props;
 }
 
+// Matches whole class tokens only, so a class such as x-language-mermaid declares no language.
+function declaredLanguage(element: Element | null): string | undefined {
+  const token = Array.from(element?.classList ?? []).find((name) => name.startsWith('language-'));
+  return token?.slice('language-'.length) || undefined;
+}
+
 /**
  * Main HTML parser with fail-fast error collection
  * Either succeeds completely or provides meaningful error information
@@ -209,6 +221,7 @@ export function parseHTMLToComponents(html: string, baseUrl?: string): ContentPa
     return errorCollector.getResult<ParsedContent>();
   }
 
+  const learn = learnLocationOf(baseUrl);
   const elements: ParsedElement[] = [];
   let hasInteractiveElements = false;
   let hasCodeBlocks = false;
@@ -378,12 +391,23 @@ export function parseHTMLToComponents(html: string, baseUrl?: string): ContentPa
           // Try to detect language from class names
           const languageMatch =
             (el.className || '').match(/language-([^\s"]+)/) || (codeEl?.className || '').match(/language-([^\s"]+)/);
+          const language = languageMatch ? languageMatch[1] : undefined;
+          const source = code?.trim() ?? '';
+
+          if (learn && source && (declaredLanguage(codeEl) ?? declaredLanguage(el)) === 'mermaid') {
+            return {
+              type: 'mermaid-diagram',
+              props: { code: source, sourceUrl: baseUrl },
+              children: [],
+              originalHTML: el.outerHTML,
+            };
+          }
 
           return {
             type: 'code-block',
             props: {
-              code: code?.trim() ?? '',
-              language: languageMatch ? languageMatch[1] : undefined,
+              code: source,
+              language,
               showCopy: true,
               inline: false,
             },
@@ -575,6 +599,30 @@ export function parseHTMLToComponents(html: string, baseUrl?: string): ContentPa
         // (json-parser.ts). HTML containing these attributes falls through to the generic
         // element handler below and renders as plain HTML. See REMOVE-HTML-DYNAMICS.md.
 
+        // LEARN CALLOUT: a blockquote led by a bold-only label paragraph, rendered with the docs admonition styles
+        const callout = learn && tag === 'blockquote' ? detectLearnCallout(el) : null;
+        if (callout) {
+          const body: Array<ParsedElement | string> = [];
+          callout.body.forEach((child, index) => {
+            const walked = walk(child, `${currentPath}.callout[${index}]`);
+            if (walked) {
+              body.push(walked);
+            }
+          });
+          return {
+            type: 'div',
+            props: { className: learnCalloutClassName(callout.type), 'data-learn-callout': callout.type ?? 'custom' },
+            children: [
+              {
+                type: 'blockquote',
+                props: {},
+                children: [{ type: 'p', props: { className: 'admonition-title' }, children: [callout.label] }, ...body],
+              },
+            ],
+            originalHTML: el.outerHTML,
+          };
+        }
+
         // Process children for normal HTML elements
         const children: Array<ParsedElement | string> = [];
         el.childNodes.forEach((child, index) => {
@@ -598,6 +646,14 @@ export function parseHTMLToComponents(html: string, baseUrl?: string): ContentPa
 
         // Use safe attribute mapping for standard HTML elements
         const safeProps = mapHtmlAttributesToReactProps(el, errorCollector);
+        if (tag === 'dl' && learn?.kind === 'journey') {
+          safeProps.className = [
+            typeof safeProps.className === 'string' ? safeProps.className : '',
+            LEARN_COVER_META_CLASS,
+          ]
+            .filter(Boolean)
+            .join(' ');
+        }
 
         // Render as standard HTML element (div, p, h2, etc)
         return {

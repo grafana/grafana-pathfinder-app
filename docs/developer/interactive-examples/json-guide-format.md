@@ -203,7 +203,7 @@ A single interactive step with "Show me" and "Do it" buttons.
 | Field             | Type     | Required | Default             | Description                                                        |
 | ----------------- | -------- | -------- | ------------------- | ------------------------------------------------------------------ |
 | `action`          | string   | ✅       | —                   | Action type (see below)                                            |
-| `reftarget`       | string   | ✅\*     | —                   | CSS selector or button text (\*optional for `noop` actions)        |
+| `reftarget`       | string   | ✅\*     | —                   | Selector, or button text (English only) (\*optional for `noop`)    |
 | `content`         | string   | ✅       | —                   | Markdown description shown to user                                 |
 | `targetvalue`     | string   | ❌       | —                   | Value for `formfill` actions (supports regex, see below)           |
 | `targetstate`     | string   | ❌       | —                   | Desired end state for a toggle target (see below)                  |
@@ -226,12 +226,14 @@ A single interactive step with "Show me" and "Do it" buttons.
 | Action      | Description                    | `reftarget`             | `targetvalue`                          | `targetstate` |
 | ----------- | ------------------------------ | ----------------------- | -------------------------------------- | ------------- |
 | `highlight` | Highlight an element           | CSS selector            | —                                      | ✅            |
-| `button`    | Click a button                 | Button text or selector | —                                      | ✅            |
+| `button`    | Click a button                 | Selector or button text | —                                      | ✅            |
 | `formfill`  | Enter text in input            | CSS selector            | Text to enter                          | —             |
 | `navigate`  | Navigate to URL                | URL path                | —                                      | —             |
 | `hover`     | Hover over element             | CSS selector            | —                                      | —             |
 | `noop`      | Informational step (no action) | Optional                | —                                      | —             |
 | `popout`    | Dock or undock the docs panel  | —                       | `"floating"` or `"sidebar"` (required) | —             |
+
+**Choosing a `reftarget`:** prefer a `grafana:` selector path, then a `data-testid`, then a structural or ARIA `role` selector. Button text, `:contains()` and `:text()` match only the English Grafana UI, so they break for anyone who runs Grafana in another language. They still work in an English-only guide, but a guide that ships a translation must not use them ([I18N.md §7.1](../../design/I18N.md#71-translation-sidecar-i18nlocalejson)). See [selectors-reference.md](./selectors-reference.md#selector-strategy) for the full order.
 
 **Toggle targets — `targetstate`:**
 
@@ -302,9 +304,15 @@ never instructs someone to flip a control that is already correct. This applies
 to "Show me", to each step of a multistep, and to guided steps, which complete
 straight away rather than waiting for a click that would undo the state.
 
-Note that `targetstate` does not auto-complete a top-level step on arrival — the
-user still presses "Do it", it just does nothing. Auto-completing an
-already-satisfied step is what `objectives` is for.
+A top-level `button` or `highlight` step with no `objectives` completes on its
+own when its control is already in the requested state, and is saved with the
+`objectives` reason. Authored `objectives` stay the only completion evidence for
+a step that has them. A control that exposes no readable state never completes a
+step this way, and neither does a state reached while "Do it" runs, which saves
+as an assisted completion after any `verify`. Steps inside a section still wait
+for "Do it". The check needs passive completion (the **Automatic completion**
+setting) and reads the sidebar's own tab, so a paired pop-out still waits for
+"Do it".
 
 **Formfill Validation:**
 
@@ -452,9 +460,11 @@ Hides its nested blocks behind a toggle. Use it to gate solutions or example out
 
 > A collapsible is presentational: it accepts content blocks only — `markdown` (including fenced code), `html`, `image`, `video`, `callout`, and `divider`. Interactive steps and containers (`section`, `collapsible`, `conditional`) are rejected, so a collapsible never carries completion state. To gate interactive steps, use a `section`.
 
+> A `section` cannot be nested inside another `section`, whether directly or through a `conditional` or `assistant` block. Validation rejects it and names the offending block. A `conditional` inside a section is allowed.
+
 #### Conditional Block
 
-Shows different content based on runtime condition evaluation. Conditions use the same syntax as requirements (e.g., `has-datasource:prometheus`, `is-admin`). When ALL conditions pass, the `whenTrue` branch is shown; otherwise, the `whenFalse` branch is shown.
+Shows different content based on runtime condition evaluation. Conditions use the same syntax as requirements (e.g., `has-datasource:prometheus`, `is-admin`). When ALL conditions pass, the `whenTrue` branch is shown; a confirmed failed condition selects `whenFalse`. An unavailable or invalid check does not select a new branch: the last confirmed branch stays visible, or a retry control appears if no branch has resolved yet.
 
 ```json
 {
@@ -498,6 +508,10 @@ Shows different content based on runtime condition evaluation. Conditions use th
 | --------- | ------------------------------------------------------------------------ |
 | `inline`  | Content renders directly without wrapper (default)                       |
 | `section` | Content wrapped with section styling, collapse controls, and "Do" button |
+
+Within a section, active inline branch steps participate in the section's sequence, resume, and reset. Switching a branch preserves previously completed steps and cancels any section run that was using the old branch. Give each conditional a unique `id`; section-display branches use it to keep their state separate.
+
+Conditions describe current state, not a saved outcome. Use step `objectives` or `verify` to establish outcomes such as a saved configuration. A selector disappearing after navigation does not prove that a save succeeded. Keep page-readiness checks separate from resource-existence checks when absence on the wrong page would be misleading.
 
 **Section Display Mode:**
 
@@ -1050,36 +1064,18 @@ A button that provisions a sandbox VM (via Coda) and opens a terminal panel insi
 }
 ```
 
-| Field         | Type   | Default             | Description                                               |
-| ------------- | ------ | ------------------- | --------------------------------------------------------- |
-| `content`     | string | —                   | Markdown description shown above the button               |
-| `buttonText`  | string | `"Try in terminal"` | Button label                                              |
-| `vmTemplate`  | string | `""` (→ `vm-aws`)   | VM template to provision                                  |
-| `vmApp`       | string | `""`                | App name for `vm-aws-sample-app`                          |
-| `vmScenario`  | string | `""`                | Scenario ID for `vm-aws-alloy-scenario` (may contain `/`) |
-| `credentials` | array  | omitted             | Also install a Grafana credential for the `gcx` CLI       |
+| Field         | Type   | Default             | Description                                                                                                                                                                                                                            |
+| ------------- | ------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content`     | string | —                   | Markdown description shown above the button                                                                                                                                                                                            |
+| `buttonText`  | string | `"Try in terminal"` | Button label                                                                                                                                                                                                                           |
+| `vmTemplate`  | string | `""` (→ `vm-aws`)   | VM template to provision                                                                                                                                                                                                               |
+| `vmApp`       | string | `""`                | App name for `vm-aws-sample-app`                                                                                                                                                                                                       |
+| `vmScenario`  | string | `""`                | On an SDK stack: `grafana/<repository>@<full commit hash>:<directory>`, a workload at a pinned commit, with no `vmTemplate` needed. The step completes when the workload is ready. Otherwise a scenario ID for `vm-aws-alloy-scenario` |
+| `credentials` | array  | omitted             | Legacy; accepted for backward compatibility and ignored                                                                                                                                                                                |
 
-Inside a section the block gates on sequential position (`isEligibleForChecking`), which is a behavior change: a published guide with a `terminal-connect` step after any other step now shows "Complete previous step" where it previously offered the connect button unconditionally. The gate hides the whole action area, including the `gcx` controls below. The block takes no `requirements` or `skippable`, so position is its only gate and a blocked step offers no skip: the learner has to complete the step before it.
+Inside a section the block gates on sequential position (`isEligibleForChecking`), which is a behavior change: a published guide with a `terminal-connect` step after any other step now shows "Complete previous step" where it previously offered the connect button unconditionally. The block takes no `requirements` or `skippable`, so position is its only gate and a blocked step offers no skip: the learner has to complete the step before it.
 
-With `credentials: [{ "tool": "gcx" }]` the step also gives the VM a credential, so the `gcx` CLI that ships in every sandbox
-image can talk to this Grafana as the learner:
-
-```json
-{
-  "type": "terminal-connect",
-  "content": "Connect a sandbox and set up `gcx`:",
-  "buttonText": "Connect and set up gcx",
-  "vmTemplate": "vm-aws",
-  "credentials": [{ "tool": "gcx" }]
-}
-```
-
-Minting the token needs `serviceaccounts:create`, which is an admin permission by default while sandbox
-sessions are open to editors — so the step offers a pasted service account token as well, and that is the
-path most learners take. A refusal never blocks the guide: the terminal is connected either way, so the
-step offers "Continue without gcx" and later `is-terminal-active` steps still run.
-
-> Backend saves require the credentials schema in [grafana-pathfinder-backend#92](https://github.com/grafana/grafana-pathfinder-backend/pull/92). Deploy it before releasing the frontend. Replace the old `gcx: true` flag in bundled or local guides with the list shown above. Only the tool name belongs in guide JSON; never include a token.
+Published guides may still carry `credentials: [{ "tool": "gcx" }]` from the retired gcx setup. The schema still accepts the field, and the block editor preserves it on save, but nothing reads it: the step renders as an ordinary `terminal-connect` step and completes when the terminal connects. It installs no credential and offers no token prompt. Leave it out of new guides.
 
 See [`CODA.md`](../CODA.md) for the full VM template catalog and lifecycle details.
 
@@ -1111,14 +1107,14 @@ A choose-your-own-adventure decision tree where each screen offers options that 
       "id": "prometheus",
       "title": "Set up Prometheus",
       "body": "Open the connections page to add a Prometheus data source.",
-      "links": []
+      "links": [{ "title": "Prometheus docs", "linkText": "View documentation", "href": "https://grafana.com/docs" }]
     },
     {
       "type": "result",
       "id": "loki",
       "title": "Set up Loki",
       "body": "Open the connections page to add a Loki data source.",
-      "links": []
+      "links": [{ "title": "Loki docs", "linkText": "View documentation", "href": "https://grafana.com/docs" }]
     }
   ]
 }
@@ -1131,6 +1127,17 @@ A choose-your-own-adventure decision tree where each screen offers options that 
 | `screens` | `GrotGuideScreen[]` | ✅       | Question and result screens       |
 
 Welcome CTAs and question options use `{ "text", "screenId" }`; every `screenId` must resolve to a screen. A question screen has `type: "question"` and an `options` array. A result screen has `type: "result"`, markdown `body`, and optional links. The block editor includes a YAML import flow for converting Grot Guide YAML directly into JSON.
+
+##### Graph validation guarantees
+
+A post-schema validation pass analyzes the directed graph of screens:
+
+- **Unreachable screens (`unreachable_screen`, warning)**: Screens defined in `screens` that cannot be reached from any welcome CTA.
+- **Duplicate screen IDs (`duplicate_screen_id`, warning)**: Multiple screens sharing the same ID (last-write-wins at runtime).
+- **Empty result screens (`empty_result`, warning)**: Reachable result screens that have no `links`, leaving the learner at a dead end.
+- **No path to result (`no_result_path`, error)**: Reachable question screens that cannot reach any terminal result screen (soft-lock). Cycles with escape edges to a result remain valid; cycles with no escape path fail with this error.
+- **Self-loops (`self_loop`, error)**: An option pointing directly to its enclosing screen ID.
+- **Broken screen references (`dangling_screen_ref`) and empty questions (`empty_question`)**: Rejected by the Zod schema.
 
 #### Challenge block
 
@@ -1284,7 +1291,7 @@ does — see [Actions a guided step accepts](#actions-a-guided-step-accepts).
 | Field             | Type     | Required | Default             | Description                                                                                                                            |
 | ----------------- | -------- | -------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `action`          | string   | ✅       | —                   | Action type: `highlight`, `button`, `formfill`, `navigate`, `hover`, `noop`, `popout`. `guided` blocks exclude `navigate` and `popout` |
-| `reftarget`       | string   | ✅\*     | —                   | CSS selector or button text (\*optional for `noop`)                                                                                    |
+| `reftarget`       | string   | ✅\*     | —                   | Selector, or button text (English only) (\*optional for `noop`)                                                                        |
 | `targetvalue`     | string   | ❌       | —                   | Value for `formfill` actions (supports regex patterns)                                                                                 |
 | `requirements`    | string[] | ❌       | —                   | Requirements for this specific step                                                                                                    |
 | `tooltip`         | string   | ❌       | —                   | Tooltip shown during multistep execution                                                                                               |
@@ -1595,6 +1602,7 @@ The prescriptive coupling checklist and the limits of the automated drift checks
 - [Selectors reference](./selectors-reference.md) — targeting DOM elements with the enhanced selector engine
 - [Requirements reference](./requirements-reference.md) — pre-condition and post-condition system
 - [Guided interactions](./guided-interactions.md) — user-performed action mode
+- [Where a guide completes](../CUSTOM_GUIDES.md#where-a-guide-completes) — a guide completes at its last interactive block; prose-only guides complete when read to the end
 
 ### Website URL inputs
 

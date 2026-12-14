@@ -24,9 +24,12 @@ describe('StorageKeys — stable string contract', () => {
       SETTINGS_GENERATION_PREFIX: 'grafana-pathfinder-settings-generation-v1:',
       // Core learner / progress state
       JOURNEY_COMPLETION: 'grafana-pathfinder-app-journey-completion',
+      LEARN_JOURNEY_RECORDED: 'grafana-pathfinder-app-learn-journey-recorded',
       INTERACTIVE_COMPLETION: 'grafana-pathfinder-app-interactive-completion',
       TABS: 'grafana-pathfinder-app-tabs',
       ACTIVE_TAB: 'grafana-pathfinder-app-active-tab',
+      GUIDE_ACTION_USED_PREFIX: 'grafana-pathfinder-app-guide-action-used:',
+      CUSTOM_GUIDES_COLLAPSED: 'pathfinder-custom-guides-collapsed',
       INTERACTIVE_SKIPPED_STEPS_PREFIX: 'grafana-pathfinder-app-interactive-skipped-steps-',
       INTERACTIVE_STEPS_PREFIX: 'grafana-pathfinder-app-interactive-steps-',
       CONTENT_PROGRESS_V2_PREFIX: 'grafana-pathfinder-app-content-progress-v2:',
@@ -47,6 +50,9 @@ describe('StorageKeys — stable string contract', () => {
       MILESTONE_COMPLETION: 'grafana-pathfinder-app-milestone-completion',
       LEARNING_PROGRESS: 'grafana-pathfinder-app-learning-progress',
       COMPLETION_WRITE_QUEUE_PREFIX: 'grafana-pathfinder-app-completion-write-queue-v2:',
+      ACHIEVEMENT_EVENT_QUEUE_PREFIX: 'grafana-pathfinder-app-achievement-event-queue-v1:',
+      ACHIEVEMENT_ANNOUNCED_PREFIX: 'grafana-pathfinder-app-achievement-announced-v1:',
+      ACHIEVEMENT_SOURCES_PREFIX: 'grafana-pathfinder-app-achievement-sources-v1:',
       GUIDE_RESPONSES: 'grafana-pathfinder-app-guide-responses',
 
       // Experiment / feature-flag state
@@ -54,18 +60,21 @@ describe('StorageKeys — stable string contract', () => {
       EXPERIMENT_EXPOSURE_REPORTED_PREFIX: 'grafana-pathfinder-experiment-exposure-reported-',
       AUTO_OPEN_GUIDE_SHOWN_PREFIX: 'grafana-pathfinder-auto-open-guide-shown-',
       AUTO_OPEN_GUIDE_VISIT_PREFIX: 'grafana-pathfinder-auto-open-guide-visit-',
+      SPOTLIGHT_POP_OUT_SEEN_PREFIX: 'grafana-pathfinder-spotlight-pop-out-seen-',
       INTERACTIVE_LEARNING_BANNER_DISMISSED_PREFIX: 'grafana-pathfinder-interactive-learning-banner-dismissed-',
       DEV_MODE_OPT_IN: 'grafana-pathfinder-app-dev-mode-opt-in',
 
       // UI / panel state
       SUGGESTIONS: 'grafana-pathfinder-app-suggestions',
       PANEL_MODE: 'grafana-pathfinder-app-panel-mode',
+      GUIDE_LANGUAGE: 'grafana-pathfinder-app-guide-language',
       FLOATING_PANEL_GEOMETRY: 'grafana-pathfinder-app-floating-panel-geometry',
       RECOMMENDATIONS_SCROLL_POSITION: 'grafana-pathfinder-app-recommendations-scroll-position',
 
       // Block editor (centralized from block-editor/constants.ts + UI prefs)
       BLOCK_EDITOR_STATE: 'pathfinder-block-editor-state',
       BLOCK_EDITOR_RECORDING_STATE: 'pathfinder-block-editor-recording-state',
+      BLOCK_EDITOR_RECORDING_REVIEW: 'pathfinder-block-editor-recording-review',
       BLOCK_EDITOR_BACKEND_TRACKING: 'pathfinder-block-editor-backend-tracking',
       BLOCK_EDITOR_HEALTH_PANEL_OPEN: 'pathfinder.blockEditor.healthPanel.open',
       BLOCK_EDITOR_CONDITION_RAW_MODE: 'pathfinder.blockEditor.conditionField.rawMode',
@@ -87,6 +96,7 @@ describe('StorageKeys — stable string contract', () => {
       DEVTOOLS_PR_TESTER_MODE: 'pathfinder-pr-tester-mode',
       DEVTOOLS_PR_TESTER_FETCHED_FILES: 'pathfinder-pr-tester-files',
       DEVTOOLS_PR_TESTER_FETCHED_URL: 'pathfinder-pr-tester-fetched-url',
+      DEVTOOLS_PR_TESTER_FETCH_ID: 'pathfinder-pr-tester-fetch-id',
       DEVTOOLS_URL_TESTER_URL: 'pathfinder-url-tester-url',
       DEVTOOLS_PR_TESTER_EXPANDED: 'pathfinder-devtools-pr-tester-expanded',
       DEVTOOLS_URL_TESTER_EXPANDED: 'pathfinder-devtools-url-tester-expanded',

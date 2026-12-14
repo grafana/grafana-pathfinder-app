@@ -60,6 +60,18 @@ describe('classifyGuideSideEffects', () => {
     expect(result.reasons[0]!.message).toContain('Save dashboard');
   });
 
+  it.each([
+    ['guided', 'button:has-text("Save")', 'mutating'],
+    ['guided', '[data-testid="refresh"]', 'possibly_mutating'],
+    ['multistep', 'button:has-text("Save")', 'readonly'],
+  ])('classifies a %s highlight on %s as %s', (type, reftarget, level) => {
+    const result = classifyGuideSideEffectsFromString(
+      JSON.stringify(guide([{ type, steps: [{ action: 'highlight', reftarget }] } as JsonBlock]))
+    );
+
+    expect(result.level).toBe(level);
+  });
+
   it('classifies generic button and formfill actions as possible mutations', () => {
     const result = classifyGuideSideEffects(
       guide([

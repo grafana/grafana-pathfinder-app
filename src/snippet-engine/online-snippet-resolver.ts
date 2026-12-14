@@ -10,10 +10,12 @@
 import { DEFAULT_CONTENT_FETCH_TIMEOUT } from '../constants';
 import { logger } from '../lib/logging';
 import { fetchOnlinePackageRecommendations } from '../lib/package-recommendations-client';
+import { isPlayPublicCatalogHost } from '../lib/play-public-catalog';
 import { JsonSnippetSchema, SnippetCatalogSchema } from '../types/json-snippet.schema';
 import type { JsonSnippet, SnippetCatalog } from '../types/json-snippet.types';
 import { formatPath } from '../validation/errors';
 import { validateGuidedActionsInBlocks } from '../validation/guided-action-validator';
+import { validateGrotGuideGraphsInBlocks } from '../validation/grot-guide-validator';
 
 import type { SnippetCatalogProvider, SnippetResolution, SnippetResolver } from './types';
 
@@ -72,6 +74,9 @@ export class OnlineCdnSnippetResolver implements SnippetResolver, SnippetCatalog
       for (const issue of validateGuidedActionsInBlocks(snippet.blocks)) {
         logger.warn(`[OnlineSnippetResolver] snippet "${snippetId}" ${formatPath(issue.path)}: ${issue.message}`);
       }
+      for (const issue of validateGrotGuideGraphsInBlocks(snippet.blocks)) {
+        logger.warn(`[OnlineSnippetResolver] snippet "${snippetId}" ${formatPath(issue.path)}: ${issue.message}`);
+      }
       return { ok: true, id: snippetId, snippet, source: 'online-cdn' };
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Snippet fetch failed';
@@ -101,6 +106,9 @@ export class OnlineCdnSnippetResolver implements SnippetResolver, SnippetCatalog
   }
 
   private async getBaseUrl(): Promise<string> {
+    if (isPlayPublicCatalogHost()) {
+      return 'https://interactive-learning.grafana.net/guides/shared/snippets';
+    }
     const { baseUrl } = await fetchOnlinePackageRecommendations();
     return deriveSnippetsBaseUrl(baseUrl);
   }

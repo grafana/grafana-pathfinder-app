@@ -1,4 +1,8 @@
+let mockScope = 'default:1:1';
+jest.mock('./user-scope', () => ({ getUserScope: () => mockScope }));
+
 jest.mock('@grafana/runtime', () => ({
+  config: { namespace: 'stacks-123' },
   getBackendSrv: jest.fn(),
 }));
 
@@ -23,6 +27,7 @@ import { isBackendApiAvailable } from '../utils/interactive-guides-api';
 const mockGet = jest.fn();
 
 beforeEach(() => {
+  mockScope = 'default:1:1';
   jest.clearAllMocks();
   (getBackendSrv as jest.Mock).mockReturnValue({ get: mockGet });
   (isBackendApiAvailable as jest.Mock).mockReturnValue(true);
@@ -46,7 +51,7 @@ describe('fetchMyAssignments', () => {
     });
   });
 
-  it('fails when the proxy reports itself unavailable', async () => {
+  it('distinguishes an unavailable capability from a failed request', async () => {
     mockGet.mockResolvedValue({
       capability: { available: false, reason: 'obo-unavailable' },
       assignments: [],
@@ -54,16 +59,16 @@ describe('fetchMyAssignments', () => {
 
     const result = await fetchMyAssignments('stacks-123');
 
-    expect(result).toEqual({ ok: false });
+    expect(result).toEqual({ ok: false, reason: 'capability-unavailable' });
     expect(recordAssignmentsUnavailable).toHaveBeenCalledWith('obo-unavailable');
   });
 
-  it('does not request when the aggregation toggle is off', async () => {
+  it('reports a registered but undiscovered backend as unavailable', async () => {
     (isBackendApiAvailable as jest.Mock).mockReturnValue(false);
 
     const result = await fetchMyAssignments('stacks-123');
 
-    expect(result).toEqual({ ok: true, assignments: [] });
+    expect(result).toEqual({ ok: false, reason: 'capability-unavailable' });
     expect(mockGet).not.toHaveBeenCalled();
     expect(recordAssignmentsUnavailable).not.toHaveBeenCalled();
     expect(logger.warn).not.toHaveBeenCalled();
@@ -77,7 +82,7 @@ describe('fetchMyAssignments', () => {
 
     const result = await fetchMyAssignments('stacks-123');
 
-    expect(result).toEqual({ ok: false });
+    expect(result).toEqual({ ok: false, reason: 'capability-unavailable' });
     expect(recordAssignmentsUnavailable).toHaveBeenCalledWith('feature-toggle-disabled');
   });
 
@@ -88,13 +93,16 @@ describe('fetchMyAssignments', () => {
     expect(mockGet).not.toHaveBeenCalled();
   });
 
-  it('fails when the response is malformed', async () => {
-    mockGet.mockResolvedValue({ capability: { available: true } });
+  it.each([undefined, null, {}, { capability: { available: true } }])(
+    'fails when the response envelope is malformed (%p)',
+    async (response) => {
+      mockGet.mockResolvedValue(response);
 
-    const result = await fetchMyAssignments('stacks-123');
+      const result = await fetchMyAssignments('stacks-123');
 
-    expect(result).toEqual({ ok: false });
-  });
+      expect(result).toEqual({ ok: false });
+    }
+  );
 
   it.each([
     { shape: 'an object', assignments: { fundamentals: {} } },
@@ -154,4 +162,26 @@ describe('fetchMyAssignments', () => {
     await expect(fetchMyAssignments('stacks-123')).resolves.toEqual({ ok: false });
     expect(recordAssignmentsUnavailable).toHaveBeenCalledWith('http-429');
   });
+});
+
+it('does not share assignment requests across callers and discards the old response', async () => {
+  let resolve!: (value: unknown) => void;
+  mockGet.mockImplementationOnce(
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      })
+  );
+  const previous = fetchMyAssignments('stacks-123');
+  mockScope = 'default:1:2';
+  mockGet.mockResolvedValueOnce({ capability: { available: true }, assignments: [] });
+  await expect(fetchMyAssignments('stacks-123')).resolves.toEqual({ ok: true, assignments: [] });
+  resolve({ capability: { available: true }, assignments: [{ targetId: 'private-guide' }] });
+  await expect(previous).resolves.toEqual({ ok: false });
+  expect(mockGet).toHaveBeenCalledTimes(2);
+});
+
+it('rejects a namespace other than the authenticated namespace without requesting', async () => {
+  await expect(fetchMyAssignments('stacks-other')).resolves.toEqual({ ok: false });
+  expect(mockGet).not.toHaveBeenCalled();
 });

@@ -1,3 +1,4 @@
+import { prPreviewContext } from '../../lib/pr-preview-core';
 import type { PreparedGuideLaunch } from '../docs-panel/utils/prepare-guide-launch';
 import { guideLaunchStore } from '../../global-state/guide-launch';
 import { sidebarState } from '../../global-state/sidebar';
@@ -9,12 +10,24 @@ import { panelModeManager } from '../../global-state/panel-mode';
 import { config, getAppEvents, locationService } from '@grafana/runtime';
 import { PATHFINDER_PARAMS, stripPathfinderParams } from '../../utils/pathfinder-search-params';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
+import { toAnalyticsValue } from '../../lib/analytics-values';
 import { getKioskName, getKioskSessionId, reportKioskInteraction } from '../../lib/kiosk-analytics';
+import { setPathfinderHandoff } from '../../lib/telemetry/surface';
 import type { KioskRule } from './kiosk-rules';
 import { parseKioskWebUrl } from '../../security/kiosk-url';
-import { isAllowedContentUrl, validateInternalNavigationPath } from '../../security/url-validator';
+import { isTrustedFinalUrl, isAllowedContentUrl, validateInternalNavigationPath } from '../../security/url-validator';
 
 import type { KioskMode } from '../../types/kiosk-page.schema';
+
+const HANDOFF_GRACE_MS = 5000;
+let handoffTimer: ReturnType<typeof setTimeout> | undefined;
+
+// The kiosk dismisses itself before the deep-link handler opens the sidebar on a 200/500 ms timer.
+function holdPanelSessionForHandoff(): void {
+  clearTimeout(handoffTimer);
+  setPathfinderHandoff(true);
+  handoffTimer = setTimeout(() => setPathfinderHandoff(false), HANDOFF_GRACE_MS);
+}
 
 export function launchKioskGuide(
   rule: KioskRule,
@@ -24,7 +37,12 @@ export function launchKioskGuide(
   blockIndex?: number
 ): void {
   const page = rule.page === undefined ? undefined : validateInternalNavigationPath(rule.page);
-  if (page === null || (rule.interactiveLearning !== false && !isAllowedContentUrl(rule.url))) {
+  if (
+    page === null ||
+    (rule.interactiveLearning !== false &&
+      !isAllowedContentUrl(rule.url) &&
+      !(rule.preview && prPreviewContext(rule.url) && isTrustedFinalUrl(rule.url)))
+  ) {
     return;
   }
   const current = locationService.getLocation();
@@ -52,7 +70,7 @@ export function launchKioskGuide(
         target.searchParams.set(key, value);
       }
       target.hash = destination.hash;
-      reportKioskInteraction(mode, blockIndex, { component: 'guide-links', action: 'open_product', ruleId: rule.id });
+      reportKioskInteraction(mode, blockIndex, { component: 'guide_links', action: 'open_product', ruleId: rule.id });
       window.open(target.href, '_blank', 'noopener,noreferrer');
       return;
     }
@@ -64,7 +82,7 @@ export function launchKioskGuide(
     if (subpath && (destination.pathname === subpath || destination.pathname.startsWith(`${subpath}/`))) {
       destination.pathname = destination.pathname.slice(subpath.length) || '/';
     }
-    reportKioskInteraction(mode, blockIndex, { component: 'guide-links', action: 'open_product', ruleId: rule.id });
+    reportKioskInteraction(mode, blockIndex, { component: 'guide_links', action: 'open_product', ruleId: rule.id });
     onLaunch?.();
     if (sidebarState.getIsSidebarMounted() && !isExtensionSidebarOwnedByOther(pluginJson.id)) {
       getAppEvents().publish({ type: 'close-extension-sidebar', payload: {} });
@@ -97,15 +115,17 @@ export function launchKioskGuide(
   const sessionId = getKioskSessionId() ?? crypto.randomUUID();
   const kioskName = getKioskName() ?? 'unknown';
 
-  reportAppInteraction(UserInteraction.KioskDemoStarted, {
-    kiosk_session_id: sessionId,
-    kiosk_name: kioskName,
-    guide_url: rule.url,
-    guide_title: rule.title,
-    guide_type: rule.type,
-    launch_mode: mode,
-    target_instance: mode === 'instance' ? window.location.origin : rule.targetUrl || window.location.origin,
-  });
+  if (!rule.preview) {
+    reportAppInteraction(UserInteraction.KioskDemoStarted, {
+      kiosk_session_id: sessionId,
+      kiosk_name: kioskName,
+      guide_url: rule.url,
+      guide_title: rule.title,
+      guide_type: rule.type === 'learning-journey' ? toAnalyticsValue(rule.type) : rule.type,
+      launch_mode: mode,
+      target_instance: mode === 'instance' ? window.location.origin : rule.targetUrl || window.location.origin,
+    });
+  }
 
   if (!prepared) {
     url.searchParams.set('doc', rule.url);
@@ -117,6 +137,7 @@ export function launchKioskGuide(
     url.searchParams.set('type', 'learning-journey');
   }
   if (mode === 'instance') {
+    holdPanelSessionForHandoff();
     window.__pathfinderKioskSessionId = sessionId;
     window.__pathfinderKioskName = kioskName;
     if (prepared && (panelModeManager.getMode() === 'floating' || isExtensionSidebarOwnedByOther(pluginJson.id))) {
@@ -150,7 +171,7 @@ export function launchKioskGuide(
           })
         );
       } else {
-        sidebarState.setPendingOpenSource('kiosk_session', 'auto-open');
+        sidebarState.setPendingOpenSource('kiosk_session', 'auto_open');
         sidebarState.openSidebar('Interactive learning', {
           url: prepared.url,
           title: prepared.title,

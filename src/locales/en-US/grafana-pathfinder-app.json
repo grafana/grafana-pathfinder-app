@@ -1,4 +1,22 @@
 {
+  "achievements": {
+    "announce": {
+      "award": "Achievement earned",
+      "dismiss": "Dismiss",
+      "final": "Final tier reached",
+      "progress": "Achievement progress",
+      "tierUp": "Tier up"
+    },
+    "hub": {
+      "empty": "Finish a guide to earn your first achievement.",
+      "progress": "{{units}} of {{next}} toward the next tier",
+      "progressLabel": "Progress toward the next tier",
+      "showAll": "Show all achievements",
+      "title": "Achievements",
+      "truncated": "Some achievements could not be loaded.",
+      "unavailable": "Achievements cannot be shown right now. Try again later."
+    }
+  },
   "contextPanel": {
     "categoryDocsPage": "Docs page",
     "categoryInteractiveGuide": "Interactive guide",
@@ -40,11 +58,13 @@
     "closeTab": "Close {{title}}",
     "closeSidebar": "Close sidebar",
     "copyLinkToGuide": "Copy link to guide",
+    "continueInSidebar": "Continue in sidebar",
     "dock": "Dock",
     "documentation": "Documentation",
     "fullScreen": "Full screen",
     "giveFeedback": "Give feedback",
     "interactiveJourney": "Interactive journey",
+    "learningPathNavigation": "Learning path navigation",
     "linkCopied": "Link copied to clipboard",
     "linkCopyFailed": "Could not copy the link",
     "learningJourney": "Learning path",
@@ -69,10 +89,19 @@
     "previousMilestone": "Previous milestone",
     "previousMilestoneTooltip": "Previous milestone (Alt + ←)",
     "recommendations": "Recommendations",
+    "refreshGuideErrorTitle": "Couldn't refresh the guide",
     "resetGuide": "Reset guide",
     "resetGuideErrorMessage": "Couldn't reset guide progress. Please try again or reload the page.",
     "resetGuideErrorTitle": "Reset failed",
     "resetGuideTooltip": "Resets all interactive steps",
+    "resetStep": "Reset step",
+    "restartJourney": "Restart journey",
+    "restartJourneyBody": "This clears your progress on every step of this journey, and you start again at step 1. Your completion history is kept.",
+    "restartJourneyCancel": "Cancel",
+    "restartJourneyConfirm": "Restart",
+    "restartJourneyErrorMessage": "Couldn't restart the journey. Reload the page and try again.",
+    "restartJourneyErrorTitle": "Restart failed",
+    "restartJourneyTitle": "Restart journey?",
     "settings": "Settings",
     "showMoreTabs_one": "Show {{count}} more tab",
     "showMoreTabs_other": "Show {{count}} more tabs",
@@ -92,12 +121,19 @@
     "body": "Interactive guides walk you through Grafana one step at a time. \"Show me\" highlights the control to use, and \"Do it\" performs the step for you.",
     "title": "Learn by doing"
   },
+  "learnJourney": {
+    "diagramSource": "Diagram source",
+    "sectionFallbackTitle": "Section {{number}}",
+    "stepFallbackTitle": "Step {{number}}"
+  },
   "markComplete": {
     "completed": "Completed",
     "guideButton": "Mark complete",
     "milestoneButton": "Mark complete and continue"
   },
   "myLearning": {
+    "welcome": "Welcome",
+    "welcomeName": "Welcome, {{- name}}",
     "assignedBadge": "Assigned",
     "assignedBy": "Assigned by",
     "assignedTrack": "Track",
@@ -106,8 +142,9 @@
     "assignmentResetConfirm": "Reset and continue",
     "assignmentResetTitle": "Reset local progress?",
     "badges": "Badges",
-    "badgesDescription": "Earn badges by completing paths and maintaining streaks",
+    "badgesDescription": "Earn badges as you complete guides and learning paths.",
     "badgesEarned": "Badges earned",
+    "yourBadges": "Your badges",
     "collapse": "Collapse",
     "completed": "Completed",
     "completedDescription": "Courses and paths you've finished",
@@ -132,7 +169,7 @@
     "guidesCompleted": "Guides completed",
     "launchErrorMessage": "Something went wrong while loading the guide. Please try again.",
     "launchErrorTitle": "Could not open the guide",
-    "learningAltitude": "Learning altitude",
+    "learningAltitude": "Your learning altitude",
     "learningPaths": "Learning paths",
     "loadingGuides": "Loading guides...",
     "myCourses": "My paths",
@@ -143,7 +180,15 @@
     "privatePathsDescription": "Paths published for your organization",
     "resetPathErrorMessage": "Some of this path's progress could not be cleared. Reload the page and try again.",
     "resetPathErrorTitle": "Reset incomplete",
-    "subtitle": "Track your progress, earn badges, and master Grafana"
+    "subtitle": "Track your progress, earn badges, and master Grafana",
+    "summaryOneGuide": "1 guide",
+    "summaryGuides": "{{count}} guides",
+    "summaryOnePath": "1 learning path",
+    "summaryPaths": "{{count}} learning paths",
+    "summaryOneBadge": "1 badge",
+    "summaryBadges": "{{count}} badges",
+    "loadingAssignments": "Loading assignments…",
+    "assignmentsLoadError": "Assignments couldn’t be loaded."
   },
   "sidebarHub": {
     "actionLabel": "{{action}}: {{- title}}",
@@ -154,6 +199,7 @@
     "dueOn": "Due {{- date}}",
     "dueToday": "Due today",
     "dueTomorrow": "Due tomorrow",
+    "groupProgress": "{{done}} of {{total}} complete",
     "inProgress": "In progress",
     "moduleOf": "Module {{current}} of {{total}}",
     "moreRecommended": "More recommended",
@@ -161,27 +207,15 @@
     "showAll": "Show all {{total}}",
     "start": "Start",
     "subtitle": "Learn Grafana at your own pace",
+    "track": "Track",
     "welcomeBack": "Welcome back",
     "welcomeBackName": "Welcome back, {{- name}}"
   },
-  "userProfileBar": {
-    "allComplete": "All paths complete!",
-    "allCompleteTooltip": "You've completed every learning path — nice work!",
-    "badgesTooltip": "{{- earned}} of {{- total}} badges earned",
-    "days": "days",
-    "days_one": "day",
-    "days_other": "days",
-    "guides": "guides",
-    "guides_one": "guide",
-    "guides_other": "guides",
-    "guidesTooltip": "{{- count}} learning guides completed",
-    "guidesTooltip_one": "{{- count}} learning guide completed",
-    "guidesTooltip_other": "{{- count}} learning guides completed",
-    "nextGuide": "Next: {{- title}}",
-    "nextTooltip": "Continue \"{{- pathTitle}}\" — {{- percent}}% done",
-    "streakTooltip": "{{- days}}-day learning streak — keep it going!",
-    "streakTooltip_one": "{{- days}}-day learning streak — keep it going!",
-    "streakTooltip_other": "{{- days}}-day learning streak — keep it going!"
+  "translationNotice": {
+    "fallbackBody": "Some sections are shown in English.",
+    "fallbackTitle": "Some sections are shown in English",
+    "staleTitle": "Parts of this translation may be outdated",
+    "viewInEnglish": "View in English"
   },
   "feedbackButton": {
     "ariaLabel": "Give feedback about this plugin",
@@ -230,5 +264,8 @@
     "message": "Try interactive learning",
     "dismiss": "Dismiss learning hint",
     "learn": "Learn"
+  },
+  "common": {
+    "retry": "Retry"
   }
 }

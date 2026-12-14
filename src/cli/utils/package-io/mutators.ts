@@ -19,6 +19,7 @@ import type {
   JsonBlock,
   JsonChallengeBlock,
   JsonChallengeHint,
+  JsonCollapsibleBlock,
   JsonConditionalBlock,
   JsonGuidedBlock,
   JsonMultistepBlock,
@@ -28,7 +29,7 @@ import type {
   JsonStep,
 } from '../../../types/json-guide.types';
 import type { ContentJson } from '../../../types/package.types';
-import { isContainerBlockType } from '../block-registry';
+import { isContainerBlockType, PRESENTATIONAL_BLOCK_TYPES } from '../block-registry';
 import { nextAutoBlockId } from './auto-id';
 import { PackageIOError } from './errors';
 import { CONTAINER_CHILD_KEYS, CONTAINER_NON_BLOCK_CHILD_KEYS, collectAllIds, findBlockById, walkBlocks } from './tree';
@@ -62,6 +63,8 @@ export interface AppendBlockOptions {
   before?: string;
   after?: string;
   position?: number;
+  /** Give a leaf with no id a `<type>-<n>` id (default true). Off where `stampIds` assigns it instead. */
+  mintId?: boolean;
 }
 
 export interface AppendBlockResult {
@@ -104,7 +107,7 @@ export function appendBlock(
   // expected — duplicating content silently. Containers and leaves with
   // explicit ids fall through to the id-based --if-absent path below.
   if (options.ifAbsent && !isContainer && !block.id) {
-    const target = resolveAppendTarget(content, options);
+    const target = resolveAppendTarget(content, options, block.type);
     const equivalent = findEquivalentLeaf(target.array, block);
     if (equivalent) {
       const equivalentPosition = positionOf(content, equivalent);
@@ -120,7 +123,7 @@ export function appendBlock(
     // "fail if any sibling of this type exists".
   }
 
-  if (!block.id && !isContainer) {
+  if (!block.id && !isContainer && options.mintId !== false) {
     block.id = nextAutoBlockId(content, block.type);
   }
 
@@ -154,7 +157,7 @@ export function appendBlock(
   }
 
   // Resolve target array.
-  const target = resolveAppendTarget(content, options);
+  const target = resolveAppendTarget(content, options, block.type);
   const insertIndex = resolveInsertIndex(content, target, options);
   target.array.splice(insertIndex, 0, block);
 
@@ -271,9 +274,8 @@ export interface EditBlockOptions {
  * Block fields `editBlock` refuses to patch.
  *
  * `type` is a discriminator and the child collections are structure, both owned
- * by other commands. `id` is here because a block-level rename is non-trivial:
- * every conditional / quiz / guided reference and every cross-block link in the
- * package would need updating.
+ * by other commands. `id` is here because a rename has to rewrite references
+ * across the package, which `rename-block` owns.
  *
  * Exported because `edit-block` omits exactly these from its parameter surface, so the
  * two cannot disagree about what is editable.
@@ -363,10 +365,15 @@ export function removeBlock(
       // Promote children into the parent array. Only "block-container" types
       // qualify — multistep/guided/quiz hold steps/choices, not blocks, so
       // promoting them into a JsonBlock[] would corrupt the schema.
-      if (block.type !== 'section' && block.type !== 'assistant' && block.type !== 'conditional') {
+      if (
+        block.type !== 'section' &&
+        block.type !== 'assistant' &&
+        block.type !== 'collapsible' &&
+        block.type !== 'conditional'
+      ) {
         throw new PackageIOError({
           code: 'INVALID_OPTIONS',
-          message: `--orphan-children only works on section, assistant, or conditional blocks (got "${block.type}"). Use --cascade to remove it and its children.`,
+          message: `--orphan-children only works on section, assistant, collapsible, or conditional blocks (got "${block.type}"). Use --cascade to remove it and its children.`,
         });
       }
       const children = collectChildBlocks(block);
@@ -405,7 +412,11 @@ export interface AppendTarget {
  * we'll splice into. Exported for use by `move.ts`'s `moveBlockInto`; not
  * part of the package-io public API.
  */
-export function resolveAppendTarget(content: ContentJson, options: AppendBlockOptions): AppendTarget {
+export function resolveAppendTarget(
+  content: ContentJson,
+  options: AppendBlockOptions,
+  childType: string
+): AppendTarget {
   if (!options.parentId) {
     return { array: content.blocks, path: 'blocks' };
   }
@@ -434,6 +445,17 @@ export function resolveAppendTarget(content: ContentJson, options: AppendBlockOp
   if (parent.type === 'section' || parent.type === 'assistant') {
     const container = parent as JsonSectionBlock | JsonAssistantBlock;
     return { array: container.blocks, path: pathToBlock(content, parent, 'blocks') };
+  }
+
+  if (parent.type === 'collapsible') {
+    if (!PRESENTATIONAL_BLOCK_TYPES.includes(childType)) {
+      throw new PackageIOError({
+        code: 'WRONG_PARENT_KIND',
+        message: `Parent "${options.parentId}" is a collapsible, which can only hold ${PRESENTATIONAL_BLOCK_TYPES.join(', ')} blocks, not ${childType}`,
+      });
+    }
+    const collapsible = parent as JsonCollapsibleBlock;
+    return { array: collapsible.blocks, path: pathToBlock(content, parent, 'blocks') };
   }
 
   // These are containers but NOT block-containers — they hold steps, choices,

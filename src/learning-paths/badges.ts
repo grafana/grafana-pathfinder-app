@@ -219,7 +219,7 @@ export function getBadgesByTriggerType(type: BadgeTrigger['type']): Badge[] {
 }
 
 /**
- * Gets the badge (if any) a path/course earns on completion. A pure lookup
+ * Gets the badges a path/course earns on completion. A pure lookup
  * against the badge definitions — independent of progress or completion
  * state, so it can preview "earns X badge" before the user has started.
  *
@@ -231,8 +231,12 @@ export function getBadgesByTriggerType(type: BadgeTrigger['type']): Badge[] {
  * recognizing it would preview a badge a package-backed course can never
  * actually earn.
  */
+export function getBadgesForPath(pathId: string): Badge[] {
+  return BADGES.filter((badge) => badge.trigger.type === 'path-completed' && badge.trigger.pathId === pathId);
+}
+
 export function getBadgeForPath(pathId: string): Badge | undefined {
-  return BADGES.find((b) => b.trigger.type === 'path-completed' && b.trigger.pathId === pathId);
+  return getBadgesForPath(pathId)[0];
 }
 
 // ============================================================================

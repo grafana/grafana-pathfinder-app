@@ -14,6 +14,7 @@ import type {
   LearningPath,
   LearningProgress,
   PathGuide,
+  PathProgressRollup,
   EarnedBadge,
   UseLearningPathsReturn,
   StreakInfo,
@@ -40,13 +41,11 @@ import {
   pathMemberContentKeys,
   pathMemberIdSchemeKeys,
   resolvePathMemberPercentages,
-  type PathMember,
 } from '../global-state/path-member-join';
-import { meanOfMemberPercentages, type MemberRollupProgress } from '../lib/guide-stats';
 import { BADGES } from './badges';
 import { getStreakInfo } from './streak-tracker';
 import { getPathsData } from './paths-data';
-import { pathSequences } from './path-sequences';
+import { pathSequences, rollupPathSequence } from './path-sequences';
 import { fetchPathGuides, type FetchedPathGuides } from './fetch-path-guides';
 import { fetchAppPlatformLearningPaths, type AppPlatformPathsResult } from './app-platform-paths';
 import { markGuideCompleted as coordinatorMarkGuideCompleted } from './badge-coordinator';
@@ -96,6 +95,7 @@ const DEFAULT_PROGRESS: LearningProgress = {
   lastActivityDate: '',
   pendingCelebrations: [],
 };
+const EMPTY_PATH_ROLLUP: PathProgressRollup = { percent: 0, complete: false };
 
 // ============================================================================
 // HELPER FUNCTIONS
@@ -113,61 +113,30 @@ function formatLegacyBadgeTitle(badgeId: string): string {
 }
 
 /**
- * One sequence's rollup: the mean of its members' percentages
- * (docs/design/COMPLETION-MODEL.md, decision 4), joined to each member's
- * persisted percentage by content key (decision 9). Equal weight per
- * member, regardless of length.
- *
- * `resolveMemberUrl` is load-bearing for a URL-based path (`path.url` set):
- * its members are addressed by a docs URL that cannot be derived from the
- * member id, so without it the join can form no key, every member resolves
- * `'unresolved'`, and the mean is taken over the completed ones alone — one
- * finished module out of six would read 100%. An App Platform member also
- * carries one (`backend-guide:<id>`, stamped by `app-platform-paths.ts`),
- * which the join then treats as the member's only candidate group — narrower,
- * and correct, since that is the scheme it was published under. Only a
- * bundled member arrives without one and falls back to the id schemes.
- */
-function calculateSequenceRollup(
-  guideIds: readonly string[],
-  path: LearningPath,
-  completedGuides: readonly string[],
-  resolveMemberUrl: (guideId: string, pathId: string) => string | undefined
-): MemberRollupProgress {
-  const members: PathMember[] = guideIds.map((id) => {
-    const url = resolveMemberUrl(id, path.id);
-    return url ? { id, url } : { id };
-  });
-  const { resolvedPercentages } = resolvePathMemberPercentages(members, {
-    pathBaseUrl: path.url,
-    completedMemberIds: completedGuides,
-    // interactiveCompletionStorage, and only that — see path-member-join.ts's
-    // own doc comment for why journeyCompletionStorage would systematically
-    // exclude every partially-progressed App Platform member.
-    persistedPercentages: interactiveCompletionStorage.peekAll(),
-  });
-  return meanOfMemberPercentages(resolvedPercentages);
-}
-
-/**
- * A path's rollup for My Learning: the BEST of its sequences' own rollups
- * (Foundations, plus each track), not a blended average across every guide
- * in every track — a track hitting 100% moves the path to Completed even
- * if Foundations or another track isn't done. `meanOfMemberPercentages`
- * reserves `percent: 100` for `complete`, so the sequence with the highest
- * percent is always also the one driving `complete` correctly (a complete
- * sequence's 100 beats any incomplete sequence's capped-at-99).
+ * Return the percentage and counts for the furthest-along sequence.
+ * Resolved member URLs keep URL-based and App Platform progress scoped to
+ * the guide that was actually opened. Bundled members can fall back to IDs.
  */
 function calculatePathRollup(
   path: LearningPath,
   completedGuides: readonly string[],
-  resolveMemberUrl: (guideId: string, pathId: string) => string | undefined
-): MemberRollupProgress {
-  const sequences = pathSequences(path);
-  return sequences.reduce<MemberRollupProgress>((best, guideIds) => {
-    const rollup = calculateSequenceRollup(guideIds, path, completedGuides, resolveMemberUrl);
-    return rollup.percent > best.percent ? rollup : best;
-  }, meanOfMemberPercentages([]));
+  resolveMemberUrl: (guideId: string) => string | undefined,
+  persistedPercentages: Record<string, number>
+): PathProgressRollup {
+  let best: PathProgressRollup | undefined;
+  for (const guideIds of pathSequences(path)) {
+    const members = guideIds.map((id) => ({ id, url: resolveMemberUrl(id) }));
+    const { resolvedPercentages } = resolvePathMemberPercentages(members, {
+      pathBaseUrl: path.url,
+      completedMemberIds: completedGuides,
+      persistedPercentages,
+    });
+    const rollup = rollupPathSequence(resolvedPercentages, guideIds.length);
+    if (!best || rollup.percent > best.percent) {
+      best = rollup;
+    }
+  }
+  return best ?? EMPTY_PATH_ROLLUP;
 }
 
 /**
@@ -316,9 +285,7 @@ export function useLearningPaths(): UseLearningPathsReturn {
     };
   }, []);
 
-  // Build effective paths: merge dynamic guides into URL-based paths, then
-  // append App Platform paths (bundled-first — matches the composite
-  // resolver's precedence convention, RFC §6.6).
+  // Bundled paths retain ownership; only the seven migrated tutorial guides resolve online-first.
   const paths = useMemo((): LearningPath[] => {
     const merged = rawPaths.map((path) => {
       const dynamic = dynamicGuideData[path.id];
@@ -330,20 +297,21 @@ export function useLearningPaths(): UseLearningPathsReturn {
     return [...merged, ...appPlatformData.paths];
   }, [rawPaths, dynamicGuideData, appPlatformData]);
 
-  /**
-   * Gets guide metadata, scoped to a specific path when provided.
-   *
-   * URL-based paths can share guide slugs (e.g. two paths each have an
-   * "intro" guide). When `pathId` is supplied, only that path's dynamic
-   * metadata is consulted, preventing cross-path collisions. When `pathId`
-   * is omitted (callers without path context), all dynamic metadata is
-   * scanned for backwards compatibility.
-   *
-   * Falls back to App Platform catalogue metadata, then to static metadata
-   * from paths.json / paths-cloud.json.
-   */
   const resolveGuideMetadata = useCallback(
-    (guideId: string, pathId?: string): GuideMetadataEntry => {
+    (guideId: string, pathId?: string, selectedPath?: LearningPath): GuideMetadataEntry => {
+      const fallback = { title: guideId, estimatedMinutes: 5 };
+      const customMetadata = Object.hasOwn(appPlatformData.guideMetadata, guideId)
+        ? appPlatformData.guideMetadata[guideId]
+        : undefined;
+      if (
+        selectedPath?.isPrivate ||
+        (!selectedPath &&
+          pathId &&
+          !rawPaths.some((path) => path.id === pathId) &&
+          appPlatformData.paths.some((path) => path.id === pathId))
+      ) {
+        return customMetadata ?? fallback;
+      }
       if (pathId) {
         const scoped = dynamicGuideData[pathId]?.guideMetadata[guideId];
         if (scoped) {
@@ -356,16 +324,16 @@ export function useLearningPaths(): UseLearningPathsReturn {
           }
         }
       }
-      if (appPlatformData.guideMetadata[guideId]) {
-        return appPlatformData.guideMetadata[guideId];
+      if (!pathId && customMetadata) {
+        return customMetadata;
       }
       const { guideMetadata } = getPathsData();
       // Bundled JSON keeps Object.prototype, so gate on own keys — otherwise a
       // guide id of `toString` resolves to a function and renders untitled.
       const staticEntry = Object.hasOwn(guideMetadata, guideId) ? guideMetadata[guideId] : undefined;
-      return staticEntry || { title: guideId, estimatedMinutes: 5 };
+      return staticEntry || fallback;
     },
-    [dynamicGuideData, appPlatformData]
+    [dynamicGuideData, appPlatformData, rawPaths]
   );
 
   // Load progress from storage
@@ -468,8 +436,8 @@ export function useLearningPaths(): UseLearningPathsReturn {
 
   // Get guides for a specific path with completion status
   const getPathGuides = useCallback(
-    (pathId: string): PathGuide[] => {
-      const path = paths.find((p) => p.id === pathId);
+    (pathId: string, selectedPath?: LearningPath): PathGuide[] => {
+      const path = selectedPath ?? paths.find((p) => p.id === pathId);
       if (!path) {
         return [];
       }
@@ -478,7 +446,7 @@ export function useLearningPaths(): UseLearningPathsReturn {
         path.guides.map((guideId) => {
           // Scope metadata to this path so two paths sharing a guide slug do
           // not bleed URLs/titles across each other.
-          const metadata = resolveGuideMetadata(guideId, pathId);
+          const metadata = resolveGuideMetadata(guideId, pathId, path);
 
           return {
             id: guideId,
@@ -499,8 +467,8 @@ export function useLearningPaths(): UseLearningPathsReturn {
   // Path-scoped per-guide URL lookup. Used by handlers that receive
   // (guideId, pathId) and need to navigate to the correct module.
   const getGuideUrlForPath = useCallback(
-    (guideId: string, pathId: string): string | undefined => {
-      return resolveGuideMetadata(guideId, pathId).url;
+    (guideId: string, pathId: string, selectedPath?: LearningPath): string | undefined => {
+      return resolveGuideMetadata(guideId, pathId, selectedPath).url;
     },
     [resolveGuideMetadata]
   );
@@ -514,32 +482,32 @@ export function useLearningPaths(): UseLearningPathsReturn {
     getGuideProgressRevision
   );
 
-  // Get completion percentage for a path
-  const getPathProgress = useCallback(
-    (pathId: string): number => {
-      const path = paths.find((p) => p.id === pathId);
-      if (!path) {
-        return 0;
-      }
-      return calculatePathRollup(path, progress.completedGuides, getGuideUrlForPath).percent;
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the revision is not read here, it is what re-identifies this callback so a consumer memoising on it (My Learning's card list) recomputes when the evidence moves
-    [paths, progress.completedGuides, getGuideUrlForPath, guideProgressRevision]
-  );
+  // Share a storage snapshot and each path's result until progress or metadata changes.
+  const getPathProgressRollup = useMemo(() => {
+    const persistedPercentages = interactiveCompletionStorage.peekAll();
+    const readRollup = (path: LearningPath) =>
+      calculatePathRollup(
+        path,
+        progress.completedGuides,
+        (id) => getGuideUrlForPath(id, path.id, path),
+        persistedPercentages
+      );
+    const rollups = new Map(paths.map((path) => [path, readRollup(path)]));
 
-  // Check if a path is completed. Not `getPathProgress(pathId) === 100` — a
-  // fully-finished path can legitimately round to 99 (meanOfMemberPercentages
-  // reserves 100 for `complete`), so that comparison would strand it.
-  const isPathCompleted = useCallback(
-    (pathId: string): boolean => {
-      const path = paths.find((p) => p.id === pathId);
-      if (!path) {
-        return false;
-      }
-      return calculatePathRollup(path, progress.completedGuides, getGuideUrlForPath).complete;
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- as above: the revision re-identifies the callback, it is not an input the body reads
-    [paths, progress.completedGuides, getGuideUrlForPath, guideProgressRevision]
+    return (pathId: string, selectedPath?: LearningPath): PathProgressRollup => {
+      const path = selectedPath ?? paths.find((p) => p.id === pathId);
+      return path ? (rollups.get(path) ?? readRollup(path)) : EMPTY_PATH_ROLLUP;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a progress event invalidates the cached storage snapshot and rollups
+  }, [paths, progress.completedGuides, getGuideUrlForPath, guideProgressRevision]);
+
+  const getPathProgress = useCallback<UseLearningPathsReturn['getPathProgress']>(
+    (pathId, path) => getPathProgressRollup(pathId, path).percent,
+    [getPathProgressRollup]
+  );
+  const isPathCompleted = useCallback<UseLearningPathsReturn['isPathCompleted']>(
+    (pathId, path) => getPathProgressRollup(pathId, path).complete,
+    [getPathProgressRollup]
   );
 
   // Mark a guide as completed.
@@ -669,13 +637,17 @@ export function useLearningPaths(): UseLearningPathsReturn {
   );
 
   const resetPathGuides = useCallback(
-    async (pathId: string, guides: ReadonlyArray<Pick<PathGuide, 'id' | 'url'>>): Promise<void> => {
+    async (
+      pathId: string,
+      guides: ReadonlyArray<Pick<PathGuide, 'id' | 'url'>>,
+      selectedPath?: LearningPath | null
+    ): Promise<void> => {
       if (guides.length === 0) {
         return;
       }
       reportPathReset('assignment', 'learning_path_assignment_reset_modal', undefined, guides.length);
       const guideIds = guides.map((guide) => guide.id);
-      const path = paths.find((p) => p.id === pathId);
+      const path = selectedPath === undefined ? paths.find((p) => p.id === pathId) : selectedPath;
 
       if (path?.url) {
         const targets = guides.map((guide) => ({
@@ -733,6 +705,7 @@ export function useLearningPaths(): UseLearningPathsReturn {
     progress,
     getPathGuides,
     getPathProgress,
+    getPathProgressRollup,
     isPathCompleted,
     getGuideUrlForPath,
     markGuideCompleted,

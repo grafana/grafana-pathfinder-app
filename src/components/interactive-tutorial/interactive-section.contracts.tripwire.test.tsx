@@ -100,6 +100,7 @@ import { memoryStore, resetSectionHarness, silenceSectionWarnings } from '../../
 import { publishGuideIndex, evictAllGuideIndexes } from '../../global-state/active-guide-index';
 import { computeGuideBlockIndex, type CountableBlock } from '../../lib/guide-stats';
 import { peekGuidePercentage } from '../../global-state/completion-store';
+import { sectionDoneStorage } from '../../lib/user-storage';
 
 const NON_PREVIEW_KEY = '/';
 const PREVIEW_KEY = 'block-editor://preview/test-guide';
@@ -217,6 +218,7 @@ describe('InteractiveSection — an acknowledgement moves the guide percentage',
       contentKey: NON_PREVIEW_KEY,
       index: computeGuideBlockIndex([
         { type: 'section', id: 'mixed', blocks: [{ type: 'interactive', id: MIXED_STEP_ID }, { type: 'markdown' }] },
+        { type: 'interactive', id: 'after-mixed' },
       ]),
       denominatorSource: 'live-pre-inlining',
     });
@@ -262,8 +264,9 @@ describe('InteractiveSection — an acknowledgement moves the guide percentage',
       act(() => {
         screen.getByTestId(completeBtn(MIXED_STEP_ID)).click();
       });
-      // The step is block 1 of 2; the section's trailing prose is block 2.
-      await waitFor(() => expect(guidePercentages(events)).toContain(50));
+      // The step is block 1 of 3; the section's trailing prose is block 2. A
+      // later interactive block keeps the guide from completing at the step.
+      await waitFor(() => expect(guidePercentages(events)).toContain(33));
 
       act(() => {
         screen.getByTestId(testIds.interactive.markSectionCompleteButton(MIXED_SECTION_ID)).click();
@@ -271,9 +274,9 @@ describe('InteractiveSection — an acknowledgement moves the guide percentage',
 
       // Acknowledging evidences the section's last block, so both the reported
       // and the persisted percentage have to move with it.
-      await waitFor(() => expect(guidePercentages(events)).toContain(100));
-      expect(peekGuidePercentage(NON_PREVIEW_KEY)).toBe(100);
-      expect(memoryStore.get(`interactive-completion::${NON_PREVIEW_KEY}`)).toBe(100);
+      await waitFor(() => expect(guidePercentages(events)).toContain(66));
+      expect(peekGuidePercentage(NON_PREVIEW_KEY)).toBe(66);
+      expect(memoryStore.get(`interactive-completion::${NON_PREVIEW_KEY}`)).toBe(66);
     } finally {
       unsubscribe();
     }
@@ -341,11 +344,10 @@ describe('InteractiveSection contracts — Phase 0 tripwire', () => {
       }
     });
 
-    it('tags the section event with the owning renderer key as resolved at completion time', async () => {
+    it('tags section evidence with the owning renderer key after milestone navigation', async () => {
       const { events, unsubscribe } = recordSectionEvents();
-      let ownerKey = 'https://grafana.com/docs/journey/milestone-1/';
-      try {
-        render(
+      function Reader({ ownerKey }: { ownerKey: string }) {
+        return (
           <GuideContentKeyContext.Provider value={() => ownerKey}>
             <InteractiveSection id="contracts" title="Contracts section" autoCollapse={false}>
               <InteractiveStep targetAction="highlight" refTarget=".a">
@@ -354,8 +356,11 @@ describe('InteractiveSection contracts — Phase 0 tripwire', () => {
             </InteractiveSection>
           </GuideContentKeyContext.Provider>
         );
+      }
+      try {
+        const view = render(<Reader ownerKey="https://grafana.com/docs/journey/milestone-1/" />);
         await waitFor(() => expect(screen.getByTestId(completeBtn(STEP_ID))).toBeInTheDocument());
-        ownerKey = 'https://grafana.com/docs/journey/milestone-2/';
+        view.rerender(<Reader ownerKey="https://grafana.com/docs/journey/milestone-2/" />);
         act(() => {
           screen.getByTestId(completeBtn(STEP_ID)).click();
         });
@@ -396,6 +401,58 @@ describe('InteractiveSection contracts — Phase 0 tripwire', () => {
       }
     });
 
+    it.each([false, true])(
+      'does not delay section completion behind storage (reset before resolution: %s)',
+      async (reset) => {
+        let resolveWrite!: () => void;
+        const pendingWrite = new Promise<void>((resolve) => {
+          resolveWrite = resolve;
+        });
+        jest.mocked(sectionDoneStorage.set).mockImplementationOnce(() => pendingWrite);
+        const { events, unsubscribe } = recordSectionEvents();
+
+        try {
+          renderSingleStepSection();
+          await waitFor(() => expect(screen.getByTestId(completeBtn(STEP_ID))).toBeInTheDocument());
+          act(() => {
+            screen.getByTestId(completeBtn(STEP_ID)).click();
+          });
+
+          await waitFor(() => expect(sectionDoneStorage.set).toHaveBeenCalledWith(NON_PREVIEW_KEY, SECTION_ID, true));
+          const completions = () =>
+            events.filter(
+              (event) =>
+                event.name === 'pathfinder:progress' && event.detail.kind === 'section' && event.detail.completed
+            );
+          if (reset) {
+            await waitFor(() =>
+              expect(screen.getByTestId(testIds.interactive.section(SECTION_ID))).toHaveClass('completed')
+            );
+            act(() => {
+              screen.getByTestId(resetButton(SECTION_ID)).click();
+            });
+            await waitFor(() => expect(document.getElementById(SECTION_ID)).not.toHaveClass('completed'));
+          } else {
+            expect(completions()).toHaveLength(1);
+          }
+          const countBeforeResolution = completions().length;
+
+          await act(async () => {
+            resolveWrite();
+            await pendingWrite;
+          });
+
+          expect(completions()).toHaveLength(countBeforeResolution);
+          if (reset) {
+            expect(document.getElementById(SECTION_ID)).not.toHaveClass('completed');
+          }
+        } finally {
+          resolveWrite();
+          unsubscribe();
+        }
+      }
+    );
+
     it('dispatches `pathfinder-step-progress` with the documented detail shape', async () => {
       const { events, unsubscribe } = recordSectionEvents();
       try {
@@ -427,7 +484,9 @@ describe('InteractiveSection contracts — Phase 0 tripwire', () => {
         act(() => {
           screen.getByTestId(completeBtn(STEP_ID)).click();
         });
-        await waitFor(() => expect(screen.getByTestId(resetButton(SECTION_ID))).toBeInTheDocument());
+        await waitFor(() =>
+          expect(screen.getByTestId(testIds.interactive.section(SECTION_ID))).toHaveClass('completed')
+        );
 
         // Clear the events buffer so we observe only the reset's dispatches.
         events.length = 0;
@@ -553,7 +612,9 @@ describe('InteractiveSection contracts — Phase 0 tripwire', () => {
 
         // Now reset and confirm the cleared event still fires.
         events.length = 0;
-        await waitFor(() => expect(screen.getByTestId(resetButton(SECTION_ID))).toBeInTheDocument());
+        await waitFor(() =>
+          expect(screen.getByTestId(testIds.interactive.section(SECTION_ID))).toHaveClass('completed')
+        );
         act(() => {
           screen.getByTestId(resetButton(SECTION_ID)).click();
         });
@@ -642,15 +703,13 @@ describe('InteractiveSection contracts — Phase 0 tripwire', () => {
         // `handleStepComplete` closure captures `completedSteps` from the
         // most recent commit; if the prior store flip didn't refresh that
         // snapshot, the section would still see only step-2 completed and
-        // `stepsCompleted` would stay false (Do Section, not Reset). The
-        // appearance of `resetSectionButton` is the visible-DOM
-        // confirmation that the cross-step re-render contract holds.
+        // the section would stay incomplete.
         act(() => {
           screen.getByTestId(`harness-complete-step-2`).click();
         });
         await flushMicrotasks();
         await waitFor(() => {
-          expect(screen.getByTestId(resetButton(SECTION_ID))).toBeInTheDocument();
+          expect(screen.getByTestId(testIds.interactive.section(SECTION_ID))).toHaveClass('completed');
         });
       } finally {
         unsubscribe();

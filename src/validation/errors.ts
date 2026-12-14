@@ -11,12 +11,13 @@ export interface ValidationError {
   message: string;
   path: Array<string | number>;
   code: string;
+  remediation?: string;
 }
 
 export interface ValidationWarning {
   message: string;
   path: Array<string | number>;
-  type: 'unknown-field' | 'deprecation' | 'suggestion' | 'invalid-condition' | 'missing-asset';
+  type: 'unknown-field' | 'deprecation' | 'suggestion' | 'invalid-condition' | 'missing-asset' | 'invalid-graph';
 }
 
 export function formatPath(path: Array<string | number>): string {

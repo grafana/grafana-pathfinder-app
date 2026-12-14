@@ -2,15 +2,15 @@
  * Element Picker Component
  *
  * A full-screen overlay that captures element clicks for selector generation.
- * Shows DOM path tooltip on hover and returns the selector when clicked.
+ * Shows the selector a click would record on hover and returns it when clicked.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { useStyles2 } from '@grafana/ui';
+import { Button, useStyles2 } from '@grafana/ui';
 import { GrafanaTheme2 } from '@grafana/data';
 import { css } from '@emotion/css';
-import { generateSelectorFromEvent, generateFullDomPath } from '../../utils/devtools';
+import { generateSelectorFromEvent, generateSelectorForElement } from '../../utils/devtools';
 import { DomPathTooltip } from '../DomPathTooltip';
 import { logger } from '../../lib/logging';
 
@@ -48,21 +48,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
   bannerIcon: css({
     fontSize: '14px',
   }),
-  stopButton: css({
-    padding: `${theme.spacing(0.25)} ${theme.spacing(1.5)}`,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    border: '1px solid rgba(255, 255, 255, 0.4)',
-    borderRadius: theme.shape.radius.default,
-    color: theme.colors.primary.contrastText,
-    cursor: 'pointer',
-    fontSize: theme.typography.bodySmall.fontSize,
-    fontWeight: theme.typography.fontWeightMedium,
-    transition: 'all 0.15s ease',
-
-    '&:hover': {
-      backgroundColor: 'rgba(255, 255, 255, 0.3)',
-    },
-  }),
   highlight: css({
     position: 'fixed',
     zIndex: 99997,
@@ -80,9 +65,6 @@ export interface ElementPickerProps {
   onCancel: () => void;
 }
 
-/**
- * Element Picker - full screen overlay for selecting elements
- */
 export function ElementPicker({ onSelect, onCancel }: ElementPickerProps) {
   const styles = useStyles2(getStyles);
   const [hoveredElement, setHoveredElement] = useState<HTMLElement | null>(null);
@@ -184,6 +166,7 @@ export function ElementPicker({ onSelect, onCancel }: ElementPickerProps) {
   const handleKeyDown = useCallback(
     (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.stopPropagation();
         onCancel();
       }
     },
@@ -193,19 +176,29 @@ export function ElementPicker({ onSelect, onCancel }: ElementPickerProps) {
   useEffect(() => {
     document.addEventListener('click', handleClick, { capture: true });
     document.addEventListener('mousemove', handleMouseMove, { capture: true });
-    document.addEventListener('keydown', handleKeyDown);
+    // Capture: runs before the modal's Floating UI Escape handlers, wherever focus is.
+    document.addEventListener('keydown', handleKeyDown, { capture: true });
 
     document.body.style.overflow = 'hidden';
 
     return () => {
       document.removeEventListener('click', handleClick, { capture: true });
       document.removeEventListener('mousemove', handleMouseMove, { capture: true });
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keydown', handleKeyDown, { capture: true });
       document.body.style.overflow = '';
     };
   }, [handleClick, handleMouseMove, handleKeyDown]);
 
-  const domPath = hoveredElement ? generateFullDomPath(hoveredElement) : '';
+  const hoveredSelector = useMemo(() => {
+    if (!hoveredElement) {
+      return '';
+    }
+    try {
+      return generateSelectorForElement(hoveredElement);
+    } catch {
+      return '';
+    }
+  }, [hoveredElement]);
 
   return createPortal(
     <>
@@ -227,12 +220,14 @@ export function ElementPicker({ onSelect, onCancel }: ElementPickerProps) {
       <div className={styles.banner} data-element-picker="banner">
         <span className={styles.bannerIcon}>🎯</span>
         <span className={styles.bannerText}>Click any element to capture its selector</span>
-        <button className={styles.stopButton} onClick={onCancel} type="button">
+        <Button variant="secondary" size="sm" type="button" onClick={onCancel}>
           Cancel (Esc)
-        </button>
+        </Button>
       </div>
 
-      {cursorPosition && <DomPathTooltip domPath={domPath} position={cursorPosition} visible={!!domPath} />}
+      {cursorPosition && (
+        <DomPathTooltip domPath={hoveredSelector} position={cursorPosition} visible={!!hoveredSelector} />
+      )}
     </>,
     document.body
   );

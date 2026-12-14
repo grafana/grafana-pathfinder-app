@@ -8,7 +8,10 @@
 
 import { panelModeManager, requestSidebarHandoffAndWait, isGrafanaDrivingHandoffNeeded } from './panel-mode';
 import { StorageKeys } from '../lib/storage-keys';
+import { EXTENSION_SIDEBAR_DOCKED_KEY } from '../lib/storage/extension-sidebar';
+import pluginJson from '../plugin.json';
 import { REQUEST_SIDEBAR_HANDOFF_EVENT } from '../lib/event-names';
+import { getPanelSessionId, getPathfinderSurface, reportPathfinderSurface } from '../lib/telemetry/surface';
 
 const publishMock = jest.fn();
 
@@ -65,6 +68,27 @@ describe('panelModeManager', () => {
     it('publishes close-extension-sidebar when entering floating (regression)', () => {
       panelModeManager.setMode('floating');
       expect(publishMock).toHaveBeenCalledWith(expect.objectContaining({ type: 'close-extension-sidebar' }));
+    });
+
+    describe('extension sidebar ownership', () => {
+      const dock = (pluginId: string) =>
+        localStorage.setItem(EXTENSION_SIDEBAR_DOCKED_KEY, JSON.stringify({ pluginId, componentTitle: 'x' }));
+      const closePublished = () =>
+        publishMock.mock.calls.some(([event]) => (event as { type: string }).type === 'close-extension-sidebar');
+
+      describe.each(['floating', 'fullscreen'] as const)('entering %s', (mode) => {
+        it('keeps another plugin’s sidebar open', () => {
+          dock('grafana-assistant-app');
+          panelModeManager.setMode(mode);
+          expect(closePublished()).toBe(false);
+        });
+
+        it('closes the sidebar when Pathfinder owns it', () => {
+          dock(pluginJson.id);
+          panelModeManager.setMode(mode);
+          expect(closePublished()).toBe(true);
+        });
+      });
     });
 
     it('does not publish close-extension-sidebar when returning to sidebar', () => {
@@ -154,6 +178,8 @@ describe('panelModeManager', () => {
   describe('priorPath capture', () => {
     it('round-trips a captured prior path once via consume', () => {
       panelModeManager.capturePriorPath('/dashboards?tab=foo');
+      expect(panelModeManager.getPriorPath()).toBe('/dashboards?tab=foo');
+      expect(panelModeManager.getPriorPath()).toBe('/dashboards?tab=foo');
       expect(panelModeManager.consumePriorPath()).toBe('/dashboards?tab=foo');
       // Cleared after consume so a future Exit doesn't replay a stale path.
       expect(panelModeManager.consumePriorPath()).toBeNull();
@@ -499,6 +525,52 @@ describe('panelModeManager', () => {
       // may do that. See FullScreenPanel.tsx's handleSidebarHandoffRequest.
       void requestSidebarHandoffAndWait();
       expect(publishMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('panel session across surface handoffs', () => {
+    const flushMicrotasks = () => Promise.resolve();
+
+    beforeEach(async () => {
+      reportPathfinderSurface('closed');
+      await flushMicrotasks();
+    });
+
+    it('keeps the id when the sidebar pops out to floating', async () => {
+      reportPathfinderSurface('sidebar');
+      const id = getPanelSessionId();
+
+      panelModeManager.setModePersisted('floating');
+      await flushMicrotasks();
+
+      expect(getPathfinderSurface()).toBe('floating');
+      expect(getPanelSessionId()).toBe(id);
+    });
+
+    it('keeps the id when floating docks back to the sidebar', async () => {
+      panelModeManager.setModePersisted('floating');
+      reportPathfinderSurface('floating');
+      const id = getPanelSessionId();
+
+      panelModeManager.setModePersisted('sidebar');
+      reportPathfinderSurface('sidebar');
+      await flushMicrotasks();
+
+      expect(getPanelSessionId()).toBe(id);
+    });
+
+    it('ends the session when floating closes without another surface opening', async () => {
+      panelModeManager.setModePersisted('floating');
+      reportPathfinderSurface('floating');
+      const id = getPanelSessionId();
+
+      panelModeManager.setMode('sidebar');
+      expect(getPanelSessionId()).toBeNull();
+      await flushMicrotasks();
+
+      reportPathfinderSurface('sidebar');
+      expect(getPanelSessionId()).not.toBeNull();
+      expect(getPanelSessionId()).not.toBe(id);
     });
   });
 });

@@ -1,3 +1,5 @@
+import { bundledTutorialContentKey } from '../lib/bundled-tutorial-identity';
+import { CANONICAL_CONTENT_FILE, canonicalContentFileUrl, stripContentFile } from '../lib/guide-content-file';
 /**
  * The content-key join for a path member.
  *
@@ -15,9 +17,9 @@
  *    and each keeps its own step progress, so within a scheme the FURTHEST
  *    record wins.
  *  - Across schemes the same id may be two DIFFERENT guides, so schemes are
- *    consulted in `createCompositeResolver` precedence (bundled first) and the
- *    first holding a record answers. A maximum here could report a private App
- *    Platform guide's progress as a bundled member's.
+ *    consulted bundled-first for local progress; the first holding a record answers. A maximum here could report a private App
+ *    Platform guide's progress as a bundled member's. The seven migrated
+ *    tutorials share bundled progress even when their content resolves online-first.
  *  - A supplied `url` is trusted verbatim and forms one group: this module is
  *    pure and cannot consult the bundled repository to second-guess it.
  *  - A candidate key must survive `sanitizeContentKey` unchanged. That map is
@@ -121,7 +123,7 @@ export interface PathMemberJoinResult {
 
 const BUNDLED_PREFIX = 'bundled:';
 const BACKEND_GUIDE_PREFIX = 'backend-guide:';
-const PACKAGE_CONTENT_SUFFIX = '/content.json';
+const PACKAGE_CONTENT_SUFFIX = `/${CANONICAL_CONTENT_FILE}`;
 const MIN_PERCENT = 0;
 const MAX_PERCENT = 100;
 
@@ -173,19 +175,18 @@ export function pathMemberIdSchemeKeys(memberId: string): readonly string[] {
   return idSchemeKeyGroups(memberId).flat();
 }
 
-/** A resolved `bundled:` URL and its sibling shape; anything else, unchanged. */
+/** A resolved, canonical `bundled:` URL and its sibling shape; anything else, unchanged. */
 function bundledLaunchShapes(url: string): readonly string[] {
   if (!url.startsWith(BUNDLED_PREFIX)) {
     return [url];
   }
-  return url.endsWith(PACKAGE_CONTENT_SUFFIX)
-    ? [url, url.slice(0, -PACKAGE_CONTENT_SUFFIX.length)]
-    : [url, `${url}${PACKAGE_CONTENT_SUFFIX}`];
+  const bare = stripContentFile(url);
+  return bare === url ? [url, `${url}${PACKAGE_CONTENT_SUFFIX}`] : [url, bare];
 }
 
 /**
  * The member's candidate keys grouped by the guide they identify, schemes in
- * `createCompositeResolver` precedence order. Keys within a group are launch
+ * bundled-first progress ownership order. Keys within a group are launch
  * shapes of one guide and rank by percentage; groups rank by precedence. A
  * supplied `url` is one group — it is trusted as the guide the caller
  * resolved.
@@ -197,7 +198,9 @@ function bundledLaunchShapes(url: string): readonly string[] {
  * then find nothing and score a real record as an unopened zero.
  */
 function pathMemberContentKeyGroups(member: PathMember, pathBaseUrl?: string): ReadonlyArray<readonly string[]> {
-  const groups = member.url ? [bundledLaunchShapes(member.url)] : pathBaseUrl ? [] : idSchemeKeyGroups(member.id);
+  const memberUrl = member.url && canonicalContentFileUrl(member.url).url;
+  const url = memberUrl && !memberUrl.startsWith('bundled:') ? bundledTutorialContentKey(memberUrl) : memberUrl;
+  const groups = url ? [bundledLaunchShapes(url)] : pathBaseUrl ? [] : idSchemeKeyGroups(member.id);
   if (!groups.every((group) => group.every(isNormalizedCandidate))) {
     return [];
   }

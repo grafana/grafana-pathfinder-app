@@ -1,5 +1,7 @@
+import { matchesBackendRoute } from './helpers/backend-route';
 import { test, expect } from './fixtures';
 import { testIds } from '../src/constants/testIds';
+import { openReaderActionsMenu } from './helpers/reader-menu.helpers';
 
 const guideUrl = 'https://interactive-learning.grafana.net/packages/passive-completion-test/content.json';
 
@@ -24,7 +26,7 @@ for (const kind of ['guided', 'multistep'] as const) {
           json: { ...body, jsonData: { ...body.jsonData, enableTwoTabController: true } },
         });
       });
-      await context.route('**/api/plugins/grafana-pathfinder-app/resources/pathfinder-settings', (route) =>
+      await context.route(matchesBackendRoute('pathfinder-settings'), (route) =>
         route.fulfill({
           json: {
             metadata: { name: 'default', resourceVersion: '1' },
@@ -74,6 +76,7 @@ for (const kind of ['guided', 'multistep'] as const) {
       }
       let reader = page;
       if (surface !== 'sidebar') {
+        await openReaderActionsMenu(page);
         const opened = context.waitForEvent('page');
         await page.getByTestId(testIds.docsPanel.openControllerTabButton).click();
         reader = await opened;

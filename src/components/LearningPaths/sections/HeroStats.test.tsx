@@ -20,7 +20,7 @@ describe('HeroStats', () => {
     render(<HeroStats guidesCompleted={4} badgesEarned={2} streakDays={3} styles={styles} />);
 
     const badgesStat = screen.getByText('Badges earned').parentElement!;
-    expect(badgesStat).toHaveTextContent(/^2Badges earned$/);
+    expect(badgesStat).toHaveTextContent(/^Badges earned2$/);
   });
 
   it('gives the badge count its own accent treatment, distinct from guides completed', () => {
@@ -28,5 +28,12 @@ describe('HeroStats', () => {
 
     expect(screen.getByText('2')).toHaveClass('statValueBadges');
     expect(screen.getByText('4')).toHaveClass('statValue');
+  });
+
+  it('hides the badge count when it is null', () => {
+    render(<HeroStats guidesCompleted={4} badgesEarned={null} streakDays={3} styles={styles} />);
+
+    expect(screen.queryByText('Badges earned')).not.toBeInTheDocument();
+    expect(screen.getByText('Guides completed')).toBeInTheDocument();
   });
 });

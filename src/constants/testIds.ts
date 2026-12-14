@@ -25,6 +25,7 @@ export const testIds = {
     nextMilestoneButton: 'docs-panel-next-milestone-button',
     previousMilestoneButton: 'docs-panel-previous-milestone-button',
     resetGuideButton: 'docs-panel-reset-guide-button',
+    restartJourneyButton: 'docs-panel-restart-journey-button',
   },
 
   // Full screen mode page (sibling of the sidebar / floating panel)
@@ -50,49 +51,17 @@ export const testIds = {
     container: 'guide-version-notice-container',
   },
 
+  // Translation staleness notice - shown above a translated guide
+  translationNotice: {
+    container: 'translation-notice-container',
+    viewInEnglishButton: 'translation-notice-view-in-english-button',
+  },
+
   // Context Panel - Recommendations and content
   contextPanel: {
     container: 'context-panel-container',
     scrollContainer: 'context-panel-scroll-container',
-    userProfileBar: 'user-profile-bar',
-    userProfileBarLoading: 'user-profile-bar-loading',
-    userProfileBarNextAction: 'user-profile-bar-next-action',
-    userProfileBarAllComplete: 'user-profile-bar-all-complete',
-    recommendationsContainer: 'context-panel-recommendations-container',
-    recommendationsGrid: 'context-panel-recommendations-grid',
-    recommendationsLoading: 'context-panel-recommendations-loading',
-    recommendationCard: (index: number) => `context-panel-recommendation-card-${index}`,
-    recommendationTitle: (index: number) => `context-panel-recommendation-title-${index}`,
-    recommendationStartButton: (index: number) => `context-panel-recommendation-start-${index}`,
-    recommendationSummaryButton: (index: number) => `context-panel-recommendation-summary-${index}`,
-    recommendationSummaryContent: (index: number) => `context-panel-recommendation-summary-content-${index}`,
-    recommendationMilestones: (index: number) => `context-panel-recommendation-milestones-${index}`,
-    recommendationMilestoneItem: (index: number, milestoneIndex: number) =>
-      `context-panel-recommendation-milestone-${index}-${milestoneIndex}`,
-    customGuidesSection: 'context-panel-custom-guides-section',
-    customGuidesToggle: 'context-panel-custom-guides-toggle',
-    customGuidesList: 'context-panel-custom-guides-list',
-    customGuideItem: (index: number) => `context-panel-custom-guide-item-${index}`,
-    customGuideStartButton: (index: number) => `context-panel-custom-guide-start-${index}`,
-    customGuidePathCard: (index: number) => `context-panel-custom-guide-path-card-${index}`,
-    customGuidePathStartButton: (index: number) => `context-panel-custom-guide-path-start-${index}`,
-    customGuidePathDrillInButton: (index: number) => `context-panel-custom-guide-path-drillin-${index}`,
-    customGuidePathMembers: (index: number) => `context-panel-custom-guide-path-members-${index}`,
-    customGuidePathMemberItem: (index: number, memberIndex: number) =>
-      `context-panel-custom-guide-path-member-${index}-${memberIndex}`,
-    customGuideOrphanSection: 'context-panel-custom-guide-orphan-section',
-    suggestedGuidesToggle: 'context-panel-suggested-guides-toggle',
-    otherDocsSection: 'context-panel-other-docs-section',
-    otherDocsToggle: 'context-panel-other-docs-toggle',
-    otherDocsList: 'context-panel-other-docs-list',
-    otherDocItem: (index: number) => `context-panel-other-doc-item-${index}`,
-    emptyState: 'context-panel-empty-state',
-    emptyStateMyLearningButton: 'context-panel-empty-state-my-learning',
     errorAlert: 'context-panel-error-alert',
-    featuredSection: 'context-panel-featured-section',
-    featuredCard: (index: number) => `context-panel-featured-card-${index}`,
-    featuredStartButton: (index: number) => `context-panel-featured-start-${index}`,
-    featuredSummaryButton: (index: number) => `context-panel-featured-summary-${index}`,
     interactiveLearningBanner: 'context-panel-interactive-learning-banner',
   },
 
@@ -160,13 +129,6 @@ export const testIds = {
     terminalCopyButton: (stepId: string) => `interactive-terminal-copy-${stepId}`,
     terminalExecButton: (stepId: string) => `interactive-terminal-exec-${stepId}`,
     terminalConnectButton: (stepId: string) => `interactive-terminal-connect-button-${stepId}`,
-    gcxMintButton: (stepId: string) => `interactive-gcx-mint-${stepId}`,
-    gcxTokenInput: (stepId: string) => `interactive-gcx-token-${stepId}`,
-    gcxTokenLifetime: (stepId: string) => `interactive-gcx-token-lifetime-${stepId}`,
-    gcxInstallButton: (stepId: string) => `interactive-gcx-install-${stepId}`,
-    gcxSkipButton: (stepId: string) => `interactive-gcx-skip-${stepId}`,
-    gcxReady: (stepId: string) => `interactive-gcx-ready-${stepId}`,
-    gcxError: (stepId: string) => `interactive-gcx-error-${stepId}`,
     lazyScrollRetryButton: (stepId: string) => `interactive-lazy-retry-${stepId}`,
   },
 
@@ -295,6 +257,10 @@ export const testIds = {
     formCancelButton: 'block-editor-form-cancel',
     recordStartButton: 'block-editor-record-start',
     recordStopButton: 'block-editor-record-stop',
+    poorSelectorCount: 'block-editor-poor-selector-count',
+    poorSelectorReview: 'block-editor-poor-selector-review',
+    poorSelectorKeep: 'block-editor-poor-selector-keep',
+    poorSelectorDrop: 'block-editor-poor-selector-drop',
     mergeMultistepButton: 'block-editor-merge-multistep',
     mergeGuidedButton: 'block-editor-merge-guided',
     bulkDeleteButton: 'block-editor-bulk-delete',
@@ -318,7 +284,6 @@ export const testIds = {
     confirmResetButton: (pathId: string) => `learning-path-confirm-reset-${pathId}`,
     cancelResetButton: (pathId: string) => `learning-path-cancel-reset-${pathId}`,
     expandButton: (pathId: string) => `learning-path-expand-${pathId}`,
-    viewBadgesButton: 'learning-paths-view-badges',
     badgesModal: 'learning-paths-badges-modal',
     badgesModalClose: 'learning-paths-badges-modal-close',
     badgeItem: (badgeId: string) => `learning-paths-badge-${badgeId}`,
@@ -338,6 +303,21 @@ export const testIds = {
     coverHero: 'learning-paths-cover-hero',
     tracksTabs: 'learning-paths-toc-tracks-tabs',
     tracksTab: (trackId: string) => `learning-paths-toc-track-${trackId}`,
+  },
+
+  achievements: {
+    hubSection: 'my-learning-achievements-section',
+    hubEmpty: 'my-learning-achievements-empty',
+    hubUnavailable: 'my-learning-achievements-unavailable',
+    homeShelf: 'home-achievements-shelf',
+    pageList: 'badges-page-achievements-list',
+    hubRow: (achievementId: string) => `my-learning-achievement-${achievementId}`,
+    toast: (achievementId: string) => `achievement-toast-${achievementId}`,
+    toastDismiss: 'achievement-toast-dismiss',
+    toastStack: 'achievement-toast-stack',
+    overlay: 'achievement-tier-up-overlay',
+    overlayDismiss: 'achievement-tier-up-overlay-dismiss',
+    overlayAnnouncement: 'achievement-tier-up-announcement',
   },
 
   // Live Session
@@ -396,15 +376,7 @@ export const testIds = {
     searchNext: 'coda-terminal-search-next',
     searchClose: 'coda-terminal-search-close',
     vmExpiry: 'coda-terminal-vm-expiry',
-    gcxButton: 'coda-terminal-gcx',
     openIdeButton: 'coda-open-workspace', // Preserve the existing selector across the IDE rename.
-    gcxMint: 'coda-terminal-gcx-mint',
-    gcxToken: 'coda-terminal-gcx-token',
-    gcxTokenLifetime: 'coda-terminal-gcx-token-lifetime',
-    gcxInstall: 'coda-terminal-gcx-install',
-    gcxReady: 'coda-terminal-gcx-ready',
-    gcxRedo: 'coda-terminal-gcx-redo',
-    gcxError: 'coda-terminal-gcx-error',
   },
 
   // Home Page
@@ -447,6 +419,10 @@ export const testIds = {
     customGuidesToggle: 'sidebar-hub-custom-guides-toggle',
     customGuidesLoading: 'sidebar-hub-custom-guides-loading',
     customRow: (index: number) => `sidebar-hub-custom-row-${index}`,
+    customRowToggle: (index: number) => `sidebar-hub-custom-row-toggle-${index}`,
+    customRowDetails: (index: number) => `sidebar-hub-custom-row-details-${index}`,
+    customRowDetailsLoading: (index: number) => `sidebar-hub-custom-row-details-loading-${index}`,
+    customRowModule: (row: number, index: number) => `sidebar-hub-custom-row-${row}-module-${index}`,
   },
 
   // Help Footer

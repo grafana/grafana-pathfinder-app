@@ -11,6 +11,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { runCreate } from '../../commands/create';
+import { useStepIndexFixture } from '../../../test-utils/mcp-step-index';
 import { readPackage } from '../../utils/package-io';
 import { InMemorySessionStore, SESSION_GENERATION_ABSENT, type SessionStore } from '../lib/session-store';
 import { buildServer } from '../server';
@@ -84,6 +85,7 @@ async function seedSession(store: SessionStore, token: string, title = 'Fixture'
 }
 
 describe('mutation tools — session-mode dispatch', () => {
+  useStepIndexFixture();
   let h: Harness;
   beforeEach(async () => {
     h = await newHarness();
@@ -95,8 +97,7 @@ describe('mutation tools — session-mode dispatch', () => {
   describe('input mode validation', () => {
     it('pathfinder_manage_block — add-block: errors INPUT_MODE_MISSING when neither artifact nor sessionToken is provided', async () => {
       const r = await h.call('pathfinder_manage_block', {
-        operation: 'add-block',
-        opts: { type: 'markdown', content: 'x' },
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'x' } }],
       });
       expect(r.code).toBe('INPUT_MODE_MISSING');
     });
@@ -104,19 +105,17 @@ describe('mutation tools — session-mode dispatch', () => {
     it('pathfinder_manage_block — add-block: errors INPUT_MODE_AMBIGUOUS when both are provided', async () => {
       await seedSession(h.store, TOKEN);
       const r = await h.call('pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'x' } }],
         sessionToken: TOKEN,
         artifact: { content: { id: 'x', title: 'x', blocks: [] } },
-        opts: { type: 'markdown', content: 'x' },
       });
       expect(r.code).toBe('INPUT_MODE_AMBIGUOUS');
     });
 
     it('pathfinder_manage_block — add-block: errors INVALID_SESSION_TOKEN when sessionToken is malformed', async () => {
       const r = await h.call('pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'x' } }],
         sessionToken: 'not-a-token',
-        opts: { type: 'markdown', content: 'x' },
       });
       expect(r.code).toBe('INVALID_SESSION_TOKEN');
     });
@@ -126,9 +125,8 @@ describe('mutation tools — session-mode dispatch', () => {
     it('pathfinder_manage_block — add-block: appends, returns ack with sessionToken + generation, no artifact echo', async () => {
       await seedSession(h.store, TOKEN);
       const r = await h.call('pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'Hello' } }],
         sessionToken: TOKEN,
-        opts: { type: 'markdown', content: 'Hello' },
       });
       expect(r.status).toBe('ok');
       expect(r.sessionToken).toBe(TOKEN);
@@ -145,9 +143,8 @@ describe('mutation tools — session-mode dispatch', () => {
 
     it('pathfinder_manage_block — add-block: returns SESSION_NOT_FOUND for an unknown token', async () => {
       const r = await h.call('pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'x' } }],
         sessionToken: TOKEN,
-        opts: { type: 'markdown', content: 'x' },
       });
       expect(r.code).toBe('SESSION_NOT_FOUND');
     });
@@ -171,24 +168,29 @@ describe('mutation tools — session-mode dispatch', () => {
     it('pathfinder_manage_block — add-hint: appends to a challenge and returns an ack', async () => {
       await seedSession(h.store, TOKEN);
       const challenge = await h.call('pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [
+          {
+            operation: 'add-block',
+            opts: {
+              type: 'challenge',
+              id: 'repair-dashboard',
+              mode: 'standard',
+              title: 'Repair the dashboard',
+              brief: 'Find and fix the broken dashboard.',
+              successCriteria: 'is-admin',
+            },
+          },
+        ],
         sessionToken: TOKEN,
-        opts: {
-          type: 'challenge',
-          id: 'repair-dashboard',
-          mode: 'standard',
-          title: 'Repair the dashboard',
-          brief: 'Find and fix the broken dashboard.',
-          successCriteria: 'is-admin',
-        },
       });
       expect(challenge.status).toBe('ok');
       expect(challenge.generation).toBe(2);
 
       const hinted = await h.call('pathfinder_manage_block', {
-        operation: 'add-hint',
+        operations: [
+          { operation: 'add-hint', opts: { parent: 'repair-dashboard', text: 'Check the dashboard variables.' } },
+        ],
         sessionToken: TOKEN,
-        opts: { parent: 'repair-dashboard', text: 'Check the dashboard variables.' },
       });
       expect(hinted.status).toBe('ok');
       expect(hinted.generation).toBe(3);
@@ -205,18 +207,16 @@ describe('mutation tools — session-mode dispatch', () => {
       await seedSession(h.store, TOKEN);
       // Add
       const added = await h.call('pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', id: 'md-1', content: 'original' } }],
         sessionToken: TOKEN,
-        opts: { type: 'markdown', id: 'md-1', content: 'original' },
       });
       expect(added.status).toBe('ok');
       expect(added.generation).toBe(2);
 
       // Edit
       const edited = await h.call('pathfinder_manage_block', {
-        operation: 'edit-block',
+        operations: [{ operation: 'edit-block', opts: { id: 'md-1', content: 'rewritten' } }],
         sessionToken: TOKEN,
-        opts: { id: 'md-1', content: 'rewritten' },
       });
       expect(edited.status).toBe('ok');
       expect(edited.generation).toBe(3);
@@ -227,9 +227,8 @@ describe('mutation tools — session-mode dispatch', () => {
 
       // Remove
       const removed = await h.call('pathfinder_manage_block', {
-        operation: 'remove-block',
+        operations: [{ operation: 'remove-block', opts: { id: 'md-1' } }],
         sessionToken: TOKEN,
-        opts: { id: 'md-1' },
       });
       expect(removed.status).toBe('ok');
       expect(removed.generation).toBe(4);
@@ -242,10 +241,9 @@ describe('mutation tools — session-mode dispatch', () => {
     it('pathfinder_manage_block — add-block: proceeds when expectedGeneration matches', async () => {
       await seedSession(h.store, TOKEN);
       const r = await h.call('pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'x' } }],
         sessionToken: TOKEN,
         expectedGeneration: 1,
-        opts: { type: 'markdown', content: 'x' },
       });
       expect(r.status).toBe('ok');
       expect(r.generation).toBe(2);
@@ -261,10 +259,9 @@ describe('mutation tools — session-mode dispatch', () => {
       await h.store.save(TOKEN, cur.artifact, cur.generation); // -> gen=2
 
       const r = await h.call('pathfinder_manage_block', {
-        operation: 'add-block',
         sessionToken: TOKEN,
         expectedGeneration: 1, // stale
-        opts: { type: 'markdown', content: 'x' },
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'x' } }],
       });
       expect(r.code).toBe('CONCURRENT_MODIFICATION');
       expect(r.data).toEqual({ expected: 1, actual: 2 });
@@ -276,9 +273,8 @@ describe('mutation tools — session-mode dispatch', () => {
       // Seed an unrelated session so we can verify the store stays untouched.
       await seedSession(h.store, TOKEN);
       const r = await h.call('pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'inline-mode' } }],
         artifact: { content: { id: 'inline', title: 'Inline', blocks: [] } },
-        opts: { type: 'markdown', content: 'inline-mode' },
       });
       expect(r.status).toBe('ok');
       expect(r.artifact).toBeDefined();

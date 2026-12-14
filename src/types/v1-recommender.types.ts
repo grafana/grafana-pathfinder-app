@@ -1,3 +1,4 @@
+import type { RecommendationRelevance } from './context.types';
 /**
  * V1 Recommender API Response Types
  *
@@ -65,6 +66,9 @@ export interface V1PackageManifest {
  * is still surfaced for graceful client-side degradation.
  */
 export interface V1Recommendation {
+  groupTitle?: string;
+  spotlightPath?: string;
+  relevance?: RecommendationRelevance;
   type: string;
   title: string;
   description?: string;

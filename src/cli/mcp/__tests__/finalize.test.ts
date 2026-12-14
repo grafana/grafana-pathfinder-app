@@ -11,6 +11,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { CURRENT_SCHEMA_VERSION } from '../../../types/json-guide.schema';
+import { useStepIndexFixture } from '../../../test-utils/mcp-step-index';
 import { PERSISTED_DIVIDER_MARKDOWN } from '../../../types/app-platform-guide-compat';
 import { InMemorySessionStore, SESSION_GENERATION_ABSENT } from '../lib/session-store';
 import { generateSessionToken } from '../lib/session-token';
@@ -101,6 +102,7 @@ async function callFinalizeWithStore(store: InMemorySessionStore, args: Record<s
 }
 
 describe('pathfinder_finalize_for_app_platform contract', () => {
+  useStepIndexFixture();
   it('matches the App Platform handoff snapshot', async () => {
     const payload = await callFinalize();
     expect(payload).toMatchInlineSnapshot(`
@@ -141,24 +143,22 @@ describe('pathfinder_finalize_for_app_platform contract', () => {
         },
         "clientGuidance": {
           "grafanaAppPlatform": {
-            "appliesWhen": "You are a Grafana-aware client (e.g., Grafana Assistant) running inside a Grafana instance that has the Pathfinder backend aggregator enabled (featureToggles["aggregation.pathfinderbackend-ext-grafana-app.enabled"] === true). If you are unsure, try this branch first; on a 404 from the collection POST or from pathfinder_manage_guide_drafts, switch to grafanaOss.",
+            "appliesWhen": "You are a Grafana-aware client (e.g., Grafana Assistant) running inside a Grafana instance that has the Pathfinder backend aggregator enabled (featureToggles["aggregation.pathfinderbackend-ext-grafana-app.enabled"] === true). If you are unsure, try this branch first; on a 404 from the collection POST, switch to grafanaOss.",
             "confirmationPrompt": "Publish guide "Snapshot Fixture" to <namespace> as <status>?",
             "errorHandling": [
-              "pathfinder_manage_guide_drafts conflict response (concurrent edit): the tool returns the current server-side resourceVersion in its conflict artifact. Re-read it, ask the user to confirm overwrite, then call op=apply again. A second conflict means concurrent edits are racing — tell the user and offer localExport.",
-              "pathfinder_publish_guide 404 (named draft does not exist): save the guide first with pathfinder_manage_guide_drafts op=apply, then re-attempt publish.",
+              "Preferred tools (pathfinder_manage_guide_drafts, pathfinder_publish_guide): for conflicts, refusals, missing drafts and any other 4xx except 403, follow the result's own text; it is authoritative for that write. If that leaves the guide unsaved, tell the user and offer localExport; this response's \`artifact\` still holds the full guide.",
               "Either preferred tool returning 403 or a "requires Editor or Admin role" error: the user lacks the role on this Grafana instance. Tell the user, then offer localExport. Do not retry.",
-              "Preferred-path refusal to mutate a currently-published guide: call pathfinder_publish_guide op=unpublish first (with user confirmation), then retry pathfinder_manage_guide_drafts op=apply.",
               "Generic-write 404 on collection POST: the InteractiveGuide CRD or the aggregator is not installed in this instance. Switch to the grafanaOss branch (localExport). Do not retry.",
               "Generic-write 403: the user lacks interactiveguides.create permission. Tell the user, then offer localExport. Do not retry.",
               "Generic-write 409 on PUT: stale resourceVersion. Re-GET the resource, copy the new metadata.resourceVersion, merge the current metadata.annotations into the outgoing resource so the retry preserves them, ask the user to confirm overwrite, and retry once. A second 409 means concurrent edits — tell the user and offer localExport.",
               "5xx, network error, or timeout (any path): retry once with short backoff. If it still fails, surface the error and offer localExport.",
-              "Any other 4xx (any path): surface the error verbatim to the user and offer localExport. Do not retry.",
+              "Any other 4xx (generic-write path): surface the error verbatim to the user and offer localExport. Do not retry.",
             ],
             "preferredTools": {
               "availability": "These are Grafana Assistant frontend tools (web sidebar / Workspace surfaces). Registered only when the Pathfinder backend aggregator feature toggle is on AND the user holds Editor or Admin role. If absent from your environment, fall through to the "generic-write fallback" step below.",
               "drafts": {
                 "name": "pathfinder_manage_guide_drafts",
-                "note": "op=apply forces spec.status === "draft" server-side regardless of what you send, strips metadata.resourceVersion on create, and refuses to mutate currently-published guides (use pathfinder_publish_guide op=unpublish first if you need to edit a published guide). Confirmation is prompted on apply/delete; list/get execute without prompting.",
+                "note": "Saves the draft: pass this response's \`resource\` as \`guide\` on op=apply. The tool's own description and results govern confirmation, resourceVersion, conflicts, and published or deleted guides.",
                 "operations": [
                   "list",
                   "get",
@@ -168,7 +168,7 @@ describe('pathfinder_finalize_for_app_platform contract', () => {
               },
               "publish": {
                 "name": "pathfinder_publish_guide",
-                "note": "Always requires explicit user confirmation; this is enforced by the harness and cannot be bypassed by skill-level allowedTools. Operates on an existing saved draft — call pathfinder_manage_guide_drafts op=apply first to create or update the draft.",
+                "note": "Publishes or unpublishes a saved draft, only when the user asks. The tool's own description and results govern confirmation and resourceVersion.",
                 "operations": [
                   "publish",
                   "unpublish",
@@ -177,10 +177,10 @@ describe('pathfinder_finalize_for_app_platform contract', () => {
             },
             "steps": [
               "Resolve the current Grafana namespace from your runtime config.",
-              "Ask the user whether to save the guide as a draft only, or save and then publish (default draft). A draft is private authoring state; a published guide is visible to every user on this Grafana instance.",
-              "Preferred path — save the draft. If pathfinder_manage_guide_drafts is available, call it with op=apply, namespace=<resolved namespace>, guide=<resource object from this response>. The harness will prompt the user to confirm before the write executes. On success you have a saved draft regardless of what status field you sent.",
-              "Preferred path — publish if requested. If the user chose to publish AND pathfinder_publish_guide is available, call it with op=publish, namespace=<resolved namespace>, name=<resource.metadata.name> after the draft save succeeds. The harness always prompts for explicit user confirmation on this call — do not try to bypass it.",
-              "Generic-write fallback — only if the preferred tools above are not registered in your environment. POST resource to appPlatform.collectionPathTemplate (substitute {namespace}) using appPlatform.createMethod (POST). To overwrite an existing resource, GET appPlatform.itemPathTemplate first, copy metadata.resourceVersion into resource.metadata.resourceVersion, merge the response metadata.annotations into resource.metadata.annotations so existing annotations survive the whole-object PUT, then PUT to appPlatform.itemPathTemplate using appPlatform.updateMethod (PUT). Set resource.spec.status to "draft" or "published" as the user chose. Show the user the confirmationPrompt copy before writing and proceed only on explicit yes.",
+              "Save the guide as a draft right after this response, without asking; the user needs the draft to see the guide. Publish only if the user asks to. A draft is private authoring state; a published guide is visible to every user on this Grafana instance.",
+              "Preferred path — save the draft. If pathfinder_manage_guide_drafts is available, call it with op=apply, namespace=<resolved namespace>, guide=<resource object from this response>. On success you have a saved draft regardless of what status field you sent.",
+              "Preferred path — publish if requested. If the user then asks to publish AND pathfinder_publish_guide is available, call it as its description directs after the draft save succeeds.",
+              "Generic-write fallback — only if the preferred tools above are not registered in your environment. POST resource to appPlatform.collectionPathTemplate (substitute {namespace}) using appPlatform.createMethod (POST). To overwrite an existing resource, GET appPlatform.itemPathTemplate first, copy metadata.resourceVersion into resource.metadata.resourceVersion, merge the response metadata.annotations into resource.metadata.annotations so existing annotations survive the whole-object PUT, then PUT to appPlatform.itemPathTemplate using appPlatform.updateMethod (PUT). Create the new draft without asking; set resource.spec.status to "draft", or to "published" only if the user asked to publish. Show the user the confirmationPrompt copy only before publishing or before overwriting an existing guide, and proceed only on explicit yes.",
               "On success (either path), resolve viewer.floatingPath against the user's Grafana instance origin to produce an absolute URL (e.g., https://example.grafana.net + /a/grafana-pathfinder-app?...) and surface that URL to the user. Do NOT surface a relative path.",
             ],
           },
@@ -210,7 +210,8 @@ describe('pathfinder_finalize_for_app_platform contract', () => {
           "  - clientGuidance.grafanaAppPlatform: you are running inside Grafana with App Platform available. Prefer the named tools in clientGuidance.grafanaAppPlatform.preferredTools (pathfinder_manage_guide_drafts, pathfinder_publish_guide) when they are registered; otherwise follow the generic-write fallback step.",
           "  - clientGuidance.grafanaOss: you are running inside Grafana without App Platform (OSS, or aggregator off).",
           "  - clientGuidance.nonGrafanaClient: you have no Grafana session (Cursor, Claude Desktop, CI).",
-          "If unsure, try grafanaAppPlatform first; on a 404 from either the preferred tools or the collection POST, fall through to grafanaOss. The localExport block at the end of this response is the fallback used by both grafanaOss and nonGrafanaClient.",
+          "If validation.warnings lists a PLACEHOLDER_SELECTOR entry, still save the draft, then list each of its \`locations\` as a step for the user and say they need verified selectors before the guide will run. When the user replaces a placeholder selector, they must also delete that step's \`**⚠️ TODO: add the selector for <target>**\` lead from the block content.",
+          "If unsure, try grafanaAppPlatform first; on a 404 from the collection POST, fall through to grafanaOss. The localExport block at the end of this response is the fallback used by both grafanaOss and nonGrafanaClient.",
         ],
         "localExport": {
           "files": [
@@ -231,6 +232,16 @@ describe('pathfinder_finalize_for_app_platform contract', () => {
             "Do NOT surface the viewer link from this response — it only resolves after a successful App Platform write, not for local-export.",
           ],
           "summary": "Fallback used by the grafanaOss and nonGrafanaClient branches to preserve the authored guide as files on disk that the user can later import via the block editor.",
+        },
+        "qualityHints": {
+          "blocks": [],
+          "guide": [
+            {
+              "code": "KIND_NOT_GIVEN",
+              "locations": [],
+              "steer": "No guide kind was given, so kind checks were skipped. Pass \`kind\` to check against it.",
+            },
+          ],
         },
         "resource": {
           "apiVersion": "pathfinderbackend.ext.grafana.app/v1alpha1",
@@ -276,6 +287,38 @@ describe('pathfinder_finalize_for_app_platform contract', () => {
         },
       }
     `);
+  });
+
+  it('warns about a placeholder selector nested in a multistep step without blocking finalize', async () => {
+    const payload = await callFinalize({
+      blocks: [
+        {
+          type: 'multistep',
+          id: 'ms',
+          content: 'Do it',
+          authorNote: 'private note',
+          steps: [{ action: 'highlight', reftarget: '[data-testid="TODO-save-button"]' }],
+        },
+      ],
+    });
+    expect(payload.status).toBe('ready');
+    expect(JSON.stringify(payload.artifact)).not.toContain('authorNote');
+    expect(JSON.stringify(payload.resource)).not.toContain('authorNote');
+    expect((payload.validation as { warnings: unknown[] }).warnings).toEqual([
+      expect.objectContaining({
+        code: 'PLACEHOLDER_SELECTOR',
+        locations: [{ path: 'blocks[0].steps[0]/reftarget' }],
+      }),
+    ]);
+  });
+
+  it('also warns about an unquoted placeholder selector', async () => {
+    const payload = await callFinalize({
+      blocks: [{ type: 'interactive', action: 'highlight', reftarget: '[data-testid=TODO-x]', content: 'Click' }],
+    });
+    expect((payload.validation as { warnings: Array<{ code: string }> }).warnings).toEqual([
+      expect.objectContaining({ code: 'PLACEHOLDER_SELECTOR' }),
+    ]);
   });
 
   it('encodes dividers in the App Platform resource without changing the export artifact', async () => {
@@ -350,10 +393,16 @@ describe('pathfinder_finalize_for_app_platform contract', () => {
 });
 
 describe('pathfinder_finalize_for_app_platform — session mode', () => {
+  useStepIndexFixture();
   it('loads the artifact from the session store and returns the same shape as stateless mode', async () => {
     const store = new InMemorySessionStore();
     const token = generateSessionToken();
-    await store.save(token, { content: fixtureContent, manifest: fixtureManifest }, SESSION_GENERATION_ABSENT);
+    await store.save(
+      token,
+      { content: fixtureContent, manifest: fixtureManifest },
+      SESSION_GENERATION_ABSENT,
+      'reference'
+    );
 
     const payload = await callFinalizeWithStore(store, { sessionToken: token, status: 'draft' });
 
@@ -365,7 +414,12 @@ describe('pathfinder_finalize_for_app_platform — session mode', () => {
   it('deletes the session on a successful finalize so the token becomes unusable', async () => {
     const store = new InMemorySessionStore();
     const token = generateSessionToken();
-    await store.save(token, { content: fixtureContent, manifest: fixtureManifest }, SESSION_GENERATION_ABSENT);
+    await store.save(
+      token,
+      { content: fixtureContent, manifest: fixtureManifest },
+      SESSION_GENERATION_ABSENT,
+      'reference'
+    );
     expect(await store.load(token)).not.toBeNull();
 
     const payload = await callFinalizeWithStore(store, { sessionToken: token, status: 'draft' });
@@ -398,6 +452,28 @@ describe('pathfinder_finalize_for_app_platform — session mode', () => {
 
     // Caller still has a usable session to fix and re-finalize.
     expect(await store.load(token)).not.toBeNull();
+  });
+
+  it('groups the issues of an invalid finalize like validate does', async () => {
+    const store = new InMemorySessionStore();
+    const token = generateSessionToken();
+    const bad = ['a', 'b', 'c'].map(
+      (id) => ({ type: 'markdown', id }) as unknown as (typeof fixtureContent.blocks)[number]
+    );
+    await store.save(
+      token,
+      { content: { ...fixtureContent, blocks: bad }, manifest: fixtureManifest },
+      SESSION_GENERATION_ABSENT
+    );
+
+    const payload = (await callFinalizeWithStore(store, { sessionToken: token, status: 'draft' })) as {
+      status: string;
+      validation: { message: string; issues: Array<{ message: string; locations: unknown[] }> };
+    };
+    expect(payload.status).toBe('invalid');
+    expect(payload.validation.message).not.toContain('\n');
+    expect(JSON.stringify(payload.validation.issues)).not.toContain('content.json: ');
+    expect(payload.validation.issues.some((group) => group.locations.length === 3)).toBe(true);
   });
 
   it('rejects ambiguous input (both artifact and sessionToken)', async () => {

@@ -1,5 +1,6 @@
 import type { PackageOpenInfo } from './content-panel.types';
 import type { LearningPath } from './learning-paths.types';
+import type { GuideTargeting } from './package.types';
 
 export interface CatalogPackage {
   key: string;
@@ -9,12 +10,24 @@ export interface CatalogPackage {
   format: 'guide' | 'path';
   source: 'grafana' | 'organization';
   category?: string;
+  targeting?: GuideTargeting;
   url: string;
   estimatedMinutes?: number;
   activityCount?: number;
   memberIds?: string[];
+  /** Members confirmed published by the organization catalog. */
+  publishedMemberIds?: string[];
   packageInfo?: PackageOpenInfo;
   curatedPath?: LearningPath;
+}
+
+export interface EligibleCatalogEntry {
+  id: string;
+  title: string;
+  contentUrl: string;
+  manifestUrl: string;
+  repository: string;
+  manifest: Record<string, unknown>;
 }
 
 export interface CatalogFilters {

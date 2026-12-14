@@ -1,13 +1,5 @@
 jest.mock('../../../utils/openfeature', () => ({ useBooleanFlag: () => true }));
 
-/**
- * Tests for DocsPanelContentArea.
- *
- * Focused on the "Return to my learning" footer button, which must switch the
- * panel back to the recommendations tab in place (issue #1051) rather than
- * navigating away from the Grafana UI.
- */
-
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { config } from '@grafana/runtime';
@@ -31,6 +23,8 @@ jest.mock('@grafana/data', () => ({
 jest.mock('../../../lib/analytics', () => ({
   reportAppInteraction: jest.fn(),
   getContentTypeForAnalytics: jest.fn(() => 'docs'),
+  tabTypeToContentType: jest.fn(() => 'docs'),
+  AnalyticsLinkType: { ExternalBrowser: 'external_browser' },
   UserInteraction: {
     GuideVersionUnsupportedShown: 'guide_version_unsupported_shown',
     DocsPanelInteraction: 'docs_panel_interaction',
@@ -39,30 +33,57 @@ jest.mock('../../../lib/analytics', () => ({
 }));
 
 jest.mock('../../../docs-retrieval', () => ({
-  journeyProgressFromMilestones: jest.fn(() => 0),
+  journeyMilestonePercentages: jest.fn((_baseUrl, milestones: unknown[]) =>
+    milestones.map((milestone) => ({ milestone, percent: 0 }))
+  ),
   isJourneyCoverPage: (content: any) =>
     content.type === 'learning-journey' && content.metadata.learningJourney?.currentMilestone === 0,
   resolveActiveMilestoneToolbarContext: jest.requireActual('../../../docs-retrieval/active-milestone-sequence')
     .resolveActiveMilestoneToolbarContext,
+  resolveActiveMilestoneSequence: jest.requireActual('../../../docs-retrieval/active-milestone-sequence')
+    .resolveActiveMilestoneSequence,
 }));
 
 // Heavy leaf children are irrelevant to these tests — stub them out so the
 // branch renders without their dependency trees. ContentRenderer reports the
 // completion prop it was mounted with so the completion-boundary tests can read it.
 const mockRenderedCompletions: unknown[] = [];
+const mockRenderedSequences: unknown[] = [];
+const mockRenderedCourseOverviews: boolean[] = [];
+const mockRenderedCompletionFlags: boolean[] = [];
+let mockContinueToNextMilestone: (() => Promise<void> | void) | undefined;
+let mockCompletionPanelVisibilityChange: ((visible: boolean) => void) | undefined;
 jest.mock('../../content-renderer/content-renderer', () => ({
   ContentRenderer: ({
     completion,
+    fullPageOverview,
+    showGeneratedTitle,
     onActiveTrackChange,
     initialActiveTrackId,
+    completionSequence,
+    completionPanelEnabled,
+    onContinueToNextMilestone,
+    onCompletionPanelVisibilityChange,
   }: {
     completion: unknown;
+    fullPageOverview?: boolean;
+    showGeneratedTitle?: boolean;
+    completionSequence?: unknown;
+    completionPanelEnabled?: boolean;
+    onCompletionPanelVisibilityChange?: (visible: boolean) => void;
+    onContinueToNextMilestone?: () => Promise<void> | void;
     onActiveTrackChange?: (trackId: string | null, milestones: unknown) => void;
     initialActiveTrackId?: string | null;
   }) => {
     mockRenderedCompletions.push(completion);
+    mockRenderedCourseOverviews.push(Boolean(fullPageOverview));
+    mockRenderedSequences.push(completionSequence);
+    mockRenderedCompletionFlags.push(completionPanelEnabled ?? false);
+    mockContinueToNextMilestone = onContinueToNextMilestone;
+    mockCompletionPanelVisibilityChange = onCompletionPanelVisibilityChange;
     return (
       <>
+        <div data-testid="guide-content" data-show-generated-title={showGeneratedTitle} />
         <div data-testid="initial-active-track-id">{initialActiveTrackId ?? ''}</div>
         <button onClick={() => onActiveTrackChange?.('builder', [])}>Select builder track</button>
       </>
@@ -88,11 +109,47 @@ jest.mock('../../SelectorDebugPanel', () => ({
     </button>
   ),
 }));
+jest.mock('../../guide-language', () => ({
+  GuideLanguageSlot: ({ guideUrl }: { guideUrl?: string }) => (
+    <div data-testid="guide-language-slot" data-guide-url={guideUrl} />
+  ),
+  TranslationNoticeSlot: ({
+    guideUrl,
+    translation,
+  }: {
+    guideUrl?: string;
+    translation?: { language: string; staleBlockIds: string[] };
+  }) => (
+    <div
+      data-testid="translation-notice-slot"
+      data-guide-url={guideUrl}
+      data-translation-language={translation?.language}
+      data-stale-count={translation?.staleBlockIds.length}
+    />
+  ),
+}));
+
+jest.mock('../../../hooks/usePathfinderPluginConfig', () => ({
+  usePathfinderPluginConfig: () => ({ config: {} }),
+}));
+
 jest.mock('./LearningJourneyMilestoneToolbar', () => ({ LearningJourneyMilestoneToolbar: () => null }));
 jest.mock('./PanelModeActionButtons', () => ({ PanelModeActionButtons: () => null }));
 
+const originalResizeObserver = global.ResizeObserver;
+beforeAll(() => {
+  global.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+afterAll(() => {
+  global.ResizeObserver = originalResizeObserver;
+});
+
 const { reportAppInteraction } = jest.requireMock('../../../lib/analytics');
-const { journeyProgressFromMilestones } = jest.requireMock('../../../docs-retrieval');
+const { journeyMilestonePercentages } = jest.requireMock('../../../docs-retrieval');
 
 function makeProps(overrides: Partial<DocsPanelContentAreaProps> = {}): DocsPanelContentAreaProps {
   const activeTab: any = {
@@ -160,7 +217,7 @@ describe('sidebar sticky progress eligibility', () => {
     if (kind === 'cover') {
       publishGuideIndex({
         contentKey: url,
-        index: computeGuideBlockIndex([{ type: 'markdown' }]),
+        index: computeGuideBlockIndex([{ type: 'quiz' }]),
         denominatorSource: 'live-pre-inlining',
       });
     }
@@ -169,7 +226,7 @@ describe('sidebar sticky progress eligibility', () => {
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
-  it('shows sticky progress when the displayed guide index publishes', async () => {
+  it('keeps the guide completion percentage when the guide publishes a step count', async () => {
     const props = makeProps();
     const url = props.stableContent!.url;
     setActiveTabUrl(url);
@@ -179,11 +236,98 @@ describe('sidebar sticky progress eligibility', () => {
     act(() =>
       publishGuideIndex({
         contentKey: url,
-        index: computeGuideBlockIndex([{ type: 'markdown' }]),
+        index: computeGuideBlockIndex([{ type: 'quiz' }]),
         denominatorSource: 'live-pre-inlining',
       })
     );
-    expect(await screen.findByRole('progressbar')).toBeInTheDocument();
+    expect(await screen.findByText('0% complete')).toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('pathfinder-step-progress', { detail: { completedCount: 1, totalSteps: 5 } })
+      );
+    });
+    const bar = screen.getByRole('progressbar', { name: 'Guide progress: 0% complete' });
+    expect(bar).toHaveAttribute('aria-valuenow', '0');
+    expect(bar.querySelector('[style*="width"]')).toHaveStyle({ width: '0%' });
+  });
+
+  it('hides guide progress for a path lesson with tracked exercises', async () => {
+    const props = makeProps();
+    const url = props.stableContent!.url;
+    const content = {
+      ...props.stableContent!,
+      type: 'learning-journey' as const,
+      metadata: {
+        title: 'Lesson',
+        learningJourney: {
+          baseUrl: 'backend-guide:path',
+          currentMilestone: 1,
+          totalMilestones: 1,
+          milestones: [{ number: 1, url, title: 'Lesson', isActive: true }],
+        },
+      },
+    };
+    publishGuideIndex({
+      contentKey: url,
+      index: computeGuideBlockIndex([{ type: 'quiz' }]),
+      denominatorSource: 'live-pre-inlining',
+    });
+
+    render(<DocsPanelContentArea {...props} activeTab={{ ...props.activeTab!, content }} stableContent={content} />);
+    await act(async () => {});
+
+    expect(screen.queryByTestId(testIds.guideProgress.bar)).not.toBeInTheDocument();
+  });
+});
+
+describe('DocsPanelContentArea guide language slots', () => {
+  it('mounts both slots for the open guide on the sidebar surface', () => {
+    render(<DocsPanelContentArea {...makeProps()} />);
+
+    expect(screen.getByTestId('guide-language-slot')).toHaveAttribute('data-guide-url', 'https://example.com/guide');
+    expect(screen.getByTestId('translation-notice-slot')).toHaveAttribute(
+      'data-guide-url',
+      'https://example.com/guide'
+    );
+  });
+
+  it('passes the translation annotation of the open guide to the notice slot', () => {
+    const stableContent: any = {
+      url: 'https://example.com/guide',
+      type: 'docs',
+      metadata: {},
+      lastFetched: '',
+      content: JSON.stringify({
+        id: 'guide',
+        title: 'Guide',
+        blocks: [],
+        translation: {
+          language: 'ja',
+          canonicalLanguage: 'en',
+          canonicalTitle: 'Guide',
+          staleBlockIds: ['a', 'b'],
+          fallbackBlockIds: [],
+        },
+      }),
+    };
+    render(<DocsPanelContentArea {...makeProps({ stableContent })} />);
+
+    const slot = screen.getByTestId('translation-notice-slot');
+    expect(slot).toHaveAttribute('data-translation-language', 'ja');
+    expect(slot).toHaveAttribute('data-stale-count', '2');
+  });
+
+  it('passes no annotation for a canonical guide', () => {
+    render(<DocsPanelContentArea {...makeProps()} />);
+
+    expect(screen.getByTestId('translation-notice-slot')).not.toHaveAttribute('data-translation-language');
+  });
+
+  it('does not mount them before content has loaded', () => {
+    render(<DocsPanelContentArea {...makeProps({ stableContent: null })} />);
+
+    expect(screen.queryByTestId('guide-language-slot')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('translation-notice-slot')).not.toBeInTheDocument();
   });
 });
 
@@ -191,23 +335,106 @@ describe('DocsPanelContentArea', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockRenderedCompletions.length = 0;
+    mockRenderedSequences.length = 0;
+    mockRenderedCompletionFlags.length = 0;
+    mockContinueToNextMilestone = undefined;
+    mockCompletionPanelVisibilityChange = undefined;
   });
-  it('uses the stable reset selector for docs-like guides', () => {
+  it('uses the shared actions menu to reset a standalone guide', () => {
     const base = makeProps();
+    const handleResetGuide = jest.fn();
     render(
       <DocsPanelContentArea
         {...makeProps({
           activeTab: { ...base.activeTab, type: 'interactive' } as any,
           hasInteractiveProgress: true,
           progressKey: 'bundled:e2e-test',
+          handleResetGuide,
         })}
       />
     );
 
-    expect(screen.getByTestId(testIds.docsPanel.resetGuideButton)).toHaveAccessibleName('Reset guide');
+    expect(screen.getByRole('heading', { name: 'My guide' })).toBeInTheDocument();
+    expect(screen.queryByTestId(testIds.docsPanel.nextMilestoneButton)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId(testIds.docsPanel.milestoneMoreActionsButton));
+    const reset = screen.getByTestId(testIds.docsPanel.resetGuideButton);
+    expect(reset).toHaveAccessibleName('Reset guide');
+    fireEvent.click(reset);
+    expect(handleResetGuide).toHaveBeenCalledWith('bundled:e2e-test', expect.objectContaining({ id: 'tab-1' }));
+  });
+
+  it.each([0, 1])('applies cover rendering options at milestone %s', (currentMilestone) => {
+    const base = makeProps();
+    const url = base.activeTab!.baseUrl;
+    const content = {
+      ...base.stableContent!,
+      url,
+      type: 'learning-journey' as const,
+      metadata: {
+        title: 'Course',
+        learningJourney: {
+          baseUrl: url,
+          currentMilestone,
+          totalMilestones: 1,
+          milestones: [{ number: 1, title: 'First lesson', url: `${url}/first`, isActive: currentMilestone === 1 }],
+        },
+      },
+    };
+
+    render(<DocsPanelContentArea {...base} activeTab={{ ...base.activeTab!, content }} stableContent={content} />);
+    expect(mockRenderedCourseOverviews.at(-1)).toBe(currentMilestone === 0);
+    expect(screen.getByTestId('guide-content')).toHaveAttribute(
+      'data-show-generated-title',
+      String(currentMilestone === 0)
+    );
   });
 
   describe('Return to my learning footer button', () => {
+    it.each(['docs', 'cover', 'preview', 'in-progress'] as const)(
+      'keeps quiet home navigation on %s content with the completion panel enabled',
+      (kind) => {
+        const props = makeProps({
+          isWysiwygPreview: kind === 'preview',
+          hasInteractiveProgress: kind === 'in-progress',
+        });
+        if (kind === 'cover') {
+          props.stableContent = {
+            ...props.stableContent!,
+            type: 'learning-journey',
+            metadata: { learningJourney: { currentMilestone: 0 } },
+          } as any;
+        }
+        render(<DocsPanelContentArea {...props} />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Return to my learning' }));
+
+        expect(props.model.setActiveTab).toHaveBeenCalledWith('recommendations');
+        expect(reportAppInteraction).toHaveBeenCalledWith('docs_panel_interaction', {
+          action: 'navigate_to_recommendations',
+          source: 'content_footer',
+        });
+      }
+    );
+
+    it('leaves home navigation to the completed panel and restores the footer after reset', () => {
+      render(<DocsPanelContentArea {...makeProps()} />);
+      act(() => mockCompletionPanelVisibilityChange?.(true));
+      expect(screen.queryByRole('button', { name: 'Return to my learning' })).not.toBeInTheDocument();
+
+      act(() => mockCompletionPanelVisibilityChange?.(false));
+      expect(screen.getByRole('button', { name: 'Return to my learning' })).toBeInTheDocument();
+    });
+
+    it('does not hide a newly opened guide behind the previous guide completion state', () => {
+      const props = makeProps();
+      const { rerender } = render(<DocsPanelContentArea {...props} />);
+      act(() => mockCompletionPanelVisibilityChange?.(true));
+      rerender(
+        <DocsPanelContentArea {...props} stableContent={{ ...props.stableContent!, url: 'https://example.com/next' }} />
+      );
+      expect(screen.getByRole('button', { name: 'Return to my learning' })).toBeInTheDocument();
+    });
+
     it('switches to the recommendations tab in place instead of navigating away', () => {
       const props = makeProps();
       render(<DocsPanelContentArea {...props} />);
@@ -402,16 +629,15 @@ describe('DocsPanelContentArea', () => {
   });
 
   describe('loading-state milestone bar', () => {
-    // Decision 4 (docs/design/COMPLETION-MODEL.md): the bar shown while a
-    // journey tab is loading must use the shared calculation — earned
-    // progress, not currentMilestone/totalMilestones navigation position —
-    // so a reader never sees two different numbers for the same journey on
-    // adjacent screens.
-    it('sizes the fill from the shared journeyProgressFromMilestones calculation', () => {
-      journeyProgressFromMilestones.mockReturnValue(31);
+    const milestones = [
+      { number: 1, title: 'First lesson', url: 'backend-guide:first', isActive: false },
+      { number: 2, title: 'Second lesson', url: 'backend-guide:second', isActive: true },
+    ];
+    const lj = { baseUrl: 'backend-guide:path', totalMilestones: 2, currentMilestone: 2, milestones };
+
+    function loadingLessonProps(currentMilestone = lj.currentMilestone) {
       const base = makeProps();
-      const lj = { baseUrl: 'backend-guide:path', totalMilestones: 4, currentMilestone: 2, milestones: [] };
-      const props = makeProps({
+      return makeProps({
         activeTab: {
           ...base.activeTab,
           type: 'learning-journey',
@@ -420,55 +646,54 @@ describe('DocsPanelContentArea', () => {
             url: base.activeTab!.baseUrl,
             type: 'learning-journey',
             content: '',
-            metadata: { learningJourney: lj },
+            metadata: { learningJourney: { ...lj, currentMilestone } },
           },
         } as any,
       });
+    }
 
-      const { container } = render(<DocsPanelContentArea {...props} />);
+    it('shows the current lesson in the segmented bar without counting it as complete', () => {
+      render(<DocsPanelContentArea {...loadingLessonProps()} />);
 
-      expect(journeyProgressFromMilestones).toHaveBeenCalledWith(lj.baseUrl, lj.milestones);
-      const fill = container.querySelector('.progressFill') as HTMLElement;
-      expect(fill.style.width).toBe('31%');
+      expect(journeyMilestonePercentages).toHaveBeenCalledWith(lj.baseUrl, lj.milestones);
+      const bar = screen.getByRole('progressbar', { name: 'Learning path' });
+      expect(bar).toHaveAttribute('aria-valuenow', '0');
+      expect(bar.querySelector('[data-segment-state="current"]')).toBeInTheDocument();
     });
 
-    // The bar reads storage during render, so it goes stale once mounted
-    // unless the component re-renders on the completion store's own
-    // announcement — the same revision seam useLearningPaths and the
-    // milestone toolbar already subscribe to (round 5). Without that
-    // subscription here, this test fails: the fill stays at 10%.
+    it('keeps lesson navigation out of the loading course cover', () => {
+      render(<DocsPanelContentArea {...loadingLessonProps(0)} />);
+
+      expect(screen.queryByRole('button', { name: 'Previous milestone' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Next milestone' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('progressbar', { name: 'Learning path' })).not.toBeInTheDocument();
+    });
+
     it('follows new evidence without an unrelated prop change forcing the re-render', () => {
-      journeyProgressFromMilestones.mockReturnValue(10);
-      const base = makeProps();
-      const lj = { baseUrl: 'backend-guide:path', totalMilestones: 4, currentMilestone: 2, milestones: [] };
-      const props = makeProps({
-        activeTab: {
-          ...base.activeTab,
-          type: 'learning-journey',
-          isLoading: true,
-          content: {
-            url: base.activeTab!.baseUrl,
-            type: 'learning-journey',
-            content: '',
-            metadata: { learningJourney: lj },
-          },
-        } as any,
-      });
+      let firstLessonPercent = 0;
+      journeyMilestonePercentages.withImplementation(
+        () => [
+          { milestone: milestones[0], percent: firstLessonPercent },
+          { milestone: milestones[1], percent: 0 },
+        ],
+        () => {
+          render(<DocsPanelContentArea {...loadingLessonProps()} />);
+          const bar = screen.getByRole('progressbar', { name: 'Learning path' });
+          expect(bar).toHaveAttribute('aria-valuenow', '0');
 
-      const { container } = render(<DocsPanelContentArea {...props} />);
-      const fill = container.querySelector('.progressFill') as HTMLElement;
-      expect(fill.style.width).toBe('10%');
+          firstLessonPercent = 100;
+          act(() => {
+            window.dispatchEvent(
+              new CustomEvent('pathfinder:progress', {
+                detail: { kind: 'guide', contentKey: milestones[0]!.url, percentage: 100, hasProgress: true },
+              })
+            );
+          });
 
-      journeyProgressFromMilestones.mockReturnValue(30);
-      act(() => {
-        window.dispatchEvent(
-          new CustomEvent('pathfinder:progress', {
-            detail: { kind: 'guide', contentKey: 'irrelevant', percentage: 30, hasProgress: true },
-          })
-        );
-      });
-
-      expect(fill.style.width).toBe('30%');
+          expect(bar).toHaveAttribute('aria-valuenow', '1');
+          expect(bar.querySelector('[data-segment-state="done"]')).toBeInTheDocument();
+        }
+      );
     });
   });
 
@@ -511,7 +736,7 @@ describe('DocsPanelContentArea', () => {
       expect(screen.queryByText(/\d+ milestones$/)).not.toBeInTheDocument();
     });
 
-    it('shows the legacy meta row when a guide has neither learningJourney nor track membership', () => {
+    it('shows the guide toolbar when a guide has neither learningJourney nor track membership', () => {
       const base = makeProps();
       const props = makeProps({
         activeTab: {
@@ -524,7 +749,9 @@ describe('DocsPanelContentArea', () => {
 
       render(<DocsPanelContentArea {...props} />);
 
-      expect(screen.getByText('Interactive journey')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'My guide' })).toBeInTheDocument();
+      expect(screen.getByTestId(testIds.docsPanel.milestoneMoreActionsButton)).toBeInTheDocument();
+      expect(screen.queryByText('Interactive journey')).not.toBeInTheDocument();
     });
 
     it('shows the loading bar scoped to the track for a track-only guide', () => {
@@ -548,8 +775,12 @@ describe('DocsPanelContentArea', () => {
 
       render(<DocsPanelContentArea {...props} />);
 
-      expect(screen.getByText('Milestone 1 of 2')).toBeInTheDocument();
-      expect(journeyProgressFromMilestones).toHaveBeenCalledWith(
+      expect(screen.getByText('0 of 2 completed')).toBeInTheDocument();
+      expect(screen.getByRole('progressbar', { name: 'Learning path' })).toHaveAttribute(
+        'aria-valuetext',
+        '0 of 2 completed'
+      );
+      expect(journeyMilestonePercentages).toHaveBeenCalledWith(
         'https://example.com/path',
         expect.arrayContaining([expect.objectContaining({ number: 1 })])
       );
@@ -566,9 +797,9 @@ describe('DocsPanelContentArea', () => {
         } as any,
       });
 
-      const { container } = render(<DocsPanelContentArea {...props} />);
+      render(<DocsPanelContentArea {...props} />);
 
-      expect(container.querySelector('.progressFill')).not.toBeInTheDocument();
+      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     });
 
     it('scopes the loading bar to the active track for a dual-membership guide, not the base sequence', () => {
@@ -601,9 +832,8 @@ describe('DocsPanelContentArea', () => {
 
       render(<DocsPanelContentArea {...props} />);
 
-      // The base learningJourney says 1 of 5 — the active track (2 of 2) must win.
-      expect(screen.getByText('Milestone 2 of 2')).toBeInTheDocument();
-      expect(screen.queryByText('Milestone 1 of 5')).not.toBeInTheDocument();
+      expect(screen.getByText('0 of 2 completed')).toBeInTheDocument();
+      expect(screen.getByRole('progressbar', { name: 'Learning path' })).toHaveAttribute('aria-valuemax', '2');
     });
   });
 
@@ -792,4 +1022,95 @@ describe('guide warning impression lifecycle', () => {
       expect.objectContaining({ guide_url: props.activeTab!.baseUrl })
     );
   });
+});
+
+describe('DocsPanelContentArea completion navigation', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+  const milestones = [
+    { number: 1, title: 'First track guide', url: 'https://example.com/track/first', isActive: true },
+    { number: 2, title: 'Next track guide', url: 'https://example.com/track/next', isActive: false },
+  ];
+
+  function renderTrack(canNavigate = true, trackOnly = false) {
+    const guide: any = {
+      url: milestones[0]!.url,
+      type: 'learning-journey',
+      content: '',
+      lastFetched: '',
+      metadata: {
+        trackMemberBaseUrl: 'app-platform:private-path',
+        learningJourney: {
+          baseUrl: 'app-platform:private-path',
+          currentMilestone: 3,
+          totalMilestones: 3,
+          milestones: [{ number: 3, title: 'Base guide', url: milestones[0]!.url, isActive: true }],
+        },
+      },
+    };
+    if (trackOnly) {
+      delete guide.metadata.learningJourney;
+    }
+    const tab: any = {
+      id: 'tab-1',
+      title: 'Track guide',
+      type: 'learning-journey',
+      baseUrl: guide.url,
+      currentUrl: guide.url,
+      content: guide,
+      isLoading: false,
+      activeTrackId: 'builder',
+      activeTrackMilestones: milestones,
+    };
+    const model = makeProps().model;
+    (model.canNavigateNext as jest.Mock).mockReturnValue(canNavigate);
+    const navigation = Promise.resolve();
+    (model.navigateToNextMilestone as jest.Mock).mockReturnValue(navigation);
+    render(<DocsPanelContentArea {...makeProps({ activeTab: tab, stableContent: guide, model })} />);
+    return { model, navigation };
+  }
+
+  it('uses the active track rather than the base path and retains its private path identity', () => {
+    renderTrack();
+    expect(mockRenderedSequences.at(-1)).toEqual({
+      currentMilestone: 1,
+      milestones,
+      baseUrl: 'app-platform:private-path',
+    });
+  });
+
+  it('retains the owning path context for a track-only guide with no learning journey metadata', () => {
+    renderTrack(true, true);
+    expect(mockRenderedSequences.at(-1)).toEqual({
+      currentMilestone: 1,
+      milestones,
+      baseUrl: 'app-platform:private-path',
+    });
+  });
+
+  it('always enables the completion panel in the reader', () => {
+    renderTrack();
+    expect(mockRenderedCompletionFlags.at(-1)).toBe(true);
+    expect(mockRenderedSequences.at(-1)).toBeDefined();
+  });
+
+  it('retains navigation promises and requests real load failures', () => {
+    const { model, navigation } = renderTrack();
+    expect(mockContinueToNextMilestone?.()).toBe(navigation);
+    expect(model.navigateToNextMilestone).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(model.navigateToNextMilestone).mock.calls[0]).toEqual([{ rejectOnError: true }]);
+  });
+
+  it('does not offer continuation when the model cannot navigate', () => {
+    const { model } = renderTrack(false);
+    expect(mockContinueToNextMilestone).toBeUndefined();
+    expect(model.navigateToNextMilestone).not.toHaveBeenCalled();
+  });
+});
+
+it('omits the duplicate reader footer when the completion panel owns navigation', () => {
+  render(<DocsPanelContentArea {...makeProps()} />);
+  act(() => mockCompletionPanelVisibilityChange?.(true));
+  expect(screen.queryByRole('button', { name: 'Return to my learning' })).not.toBeInTheDocument();
 });

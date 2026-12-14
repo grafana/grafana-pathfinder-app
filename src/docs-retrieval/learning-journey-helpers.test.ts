@@ -61,6 +61,10 @@ describe('getMilestoneSlug', () => {
     expect(getMilestoneSlug('https://grafana.com/docs/learning-paths/linux/select-platform/')).toBe('select-platform');
     expect(getMilestoneSlug('https://grafana.com/docs/.../select-platform/content.json')).toBe('select-platform');
   });
+
+  it('keys a localized content file on the same milestone slug', () => {
+    expect(getMilestoneSlug('https://interactive-learning.grafana.net/packages/m1/content.ja.json')).toBe('m1');
+  });
 });
 
 function ljMetadata(currentMilestone: number, milestones: Milestone[]): LearningJourneyMetadata {
@@ -245,14 +249,14 @@ describe('generateJourneyContentWithExtras — locked-milestone handling', () =>
     expect(html).not.toContain('data-journey-start');
   });
 
-  // Static content generation can't decide real Next/Previous visibility —
+  // Static content generation can't decide real Next/Previous disabled state —
   // it runs at fetch time, before a tab's active Path Track (if any) is
   // known, and a track can make either button correct or incorrect
   // regardless of the raw Foundations milestone sequence (see
   // appendBottomNavigationToContent's own doc comment). Both buttons always
-  // render now; useLinkClickHandler's layout effect corrects real visibility
+  // render now; useLinkClickHandler's layout effect corrects real disabled state
   // against the live, track-aware canNavigateNext()/canNavigatePrevious().
-  it('always renders "Next →" and "← Previous" regardless of the raw milestone sequence — real visibility is decided live, not here', () => {
+  it('always renders "Next →" and "← Previous" regardless of the raw milestone sequence — real disabled state is decided live, not here', () => {
     const lockedHtml = generateJourneyContentWithExtras(
       '',
       ljMetadata(2, [milestone(1), milestone(2), milestone(3, { isLocked: true, url: '' })])

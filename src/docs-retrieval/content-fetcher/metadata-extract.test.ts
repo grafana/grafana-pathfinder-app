@@ -1,6 +1,7 @@
 import {
   extractTitleFromJson,
   extractTitleFromHtml,
+  extractMetadata,
   extractSingleDocMetadata,
   extractJourneySummary,
   extractDocSummary,
@@ -45,6 +46,15 @@ describe('metadata-extract', () => {
       expect(extractTitleFromHtml('<title>  Spaced  </title>')).toBe('Spaced');
       expect(extractTitleFromHtml('<div>no title here</div>')).toBe('Documentation');
     });
+  });
+
+  it.each([
+    ['<h1 id="heading"><em>Article heading</em></h1>', true],
+    ['<!-- <h1>Commented heading</h1> --><h2>Article section</h2>', false],
+    ['<p>Article text</p>', false],
+  ])('records a rendered level-one heading in HTML metadata (%s)', async (html, hasHeading) => {
+    const metadata = await extractMetadata(html, 'https://grafana.com/docs/grafana/latest/', 'single-doc', false);
+    expect(Boolean(metadata.hasHtmlHeading)).toBe(hasHeading);
   });
 
   describe('extractJourneySummary (300-char truncation)', () => {
@@ -106,6 +116,10 @@ describe('metadata-extract', () => {
     it('strips /content.json and /unstyled.html suffixes before matching', () => {
       expect(findCurrentMilestoneFromUrl(`${JOURNEY_BASE}/first/content.json`, milestones)).toBe(1);
       expect(findCurrentMilestoneFromUrl(`${JOURNEY_BASE}/second/unstyled.html`, milestones)).toBe(2);
+    });
+
+    it('strips a localized content file to the same milestone', () => {
+      expect(findCurrentMilestoneFromUrl(`${JOURNEY_BASE}/second/content.ja.json`, milestones)).toBe(2);
     });
 
     it('matches the legacy /milestone-N pattern when no milestone matches', () => {

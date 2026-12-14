@@ -342,7 +342,15 @@ export interface CountedBlock {
  * Total plus per-block positions. The total alone would let a consumer
  * recompute positions and drift; this carries both so it never has to.
  */
+function containsCompletableWork(block: CountableBlock): boolean {
+  return (
+    emitsCompletionEvidence(block) ||
+    [...(block.blocks ?? []), ...(block.whenTrue ?? []), ...(block.whenFalse ?? [])].some(containsCompletableWork)
+  );
+}
+
 export interface GuideBlockIndex {
+  conditionalPositions?: ReadonlyMap<string, number>;
   /** The completion denominator. */
   totalBlockCount: number;
   /** Counted blocks in document order; `blocks[i].position === i + 1`. */
@@ -393,9 +401,7 @@ export interface GuideBlockIndex {
   completableBlockCount: number;
   /**
    * Position of the last completable counted block, or 0 when the guide has
-   * none. An authoring signal, not a rendering predicate: the foot-of-guide
-   * "Mark as complete" button is unconditional, so do not re-derive one from
-   * this field without re-opening `docs/design/COMPLETION-MODEL.md`.
+   * none. Evidence reaching it completes the guide (`guideProgressAtPosition`).
    */
   finalCompletablePosition: number;
 }
@@ -411,6 +417,7 @@ export function computeGuideBlockIndex(
   options?: BlockIndexOptions
 ): GuideBlockIndex {
   const counted: CountedBlock[] = [];
+  const conditionalPositions = new Map<string, number>();
   const positionsById = new Map<string, number>();
   const positionsByStepId = new Map<string, number>();
   const containerEndPositions = new Map<string, number>();
@@ -490,6 +497,13 @@ export function computeGuideBlockIndex(
 
       const completable = emitsCompletionEvidence(block);
       const position = counted.length + 1;
+      if (
+        block.type === 'conditional' &&
+        containsCompletableWork(block) &&
+        (block.id || (!jsonPathShifted && !sawSnippetRefSibling))
+      ) {
+        conditionalPositions.set(block.id ?? blockJsonPath, position);
+      }
       counted.push({ position, type: block.type, ...(block.id ? { id: block.id } : {}), path, completable });
       if (typeof block.id === 'string' && block.id.length > 0 && !positionsById.has(block.id)) {
         positionsById.set(block.id, position);
@@ -529,6 +543,7 @@ export function computeGuideBlockIndex(
   visit(blocks, [], STANDALONE_PARENT_ID, 'blocks', false, false);
 
   return {
+    conditionalPositions,
     totalBlockCount: counted.length,
     blocks: counted,
     positionsById,

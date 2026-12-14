@@ -11,6 +11,8 @@ import { builtinModules } from 'module';
 import * as path from 'path';
 import * as ts from 'typescript';
 
+import frontendTiers from './frontend-tiers.json';
+
 export const SRC_DIR = path.resolve(__dirname, '..');
 export const REPO_ROOT = path.resolve(SRC_DIR, '..');
 
@@ -18,30 +20,10 @@ export const REPO_ROOT = path.resolve(SRC_DIR, '..');
  * Tier model: lower number = more foundational.
  * A file in tier N may import from tier N or any tier < N.
  * Importing from tier > N is a violation.
+ * Read from frontend-tiers.json, which eslint.config.mjs also builds its
+ * import-boundary rules from.
  */
-export const TIER_MAP: Record<string, number> = {
-  types: 0,
-  constants: 0,
-  lib: 1,
-  security: 1,
-  styles: 1,
-  'global-state': 1,
-  utils: 1,
-  validation: 1,
-  recovery: 1,
-  'completion-records': 1,
-  'context-engine': 2,
-  'docs-retrieval': 2,
-  'interactive-engine': 2,
-  'requirements-manager': 2,
-  'learning-paths': 2,
-  'package-engine': 2,
-  'snippet-engine': 2,
-  hooks: 2,
-  integrations: 3,
-  components: 4,
-  pages: 4,
-};
+export const TIER_MAP: Record<string, number> = frontendTiers;
 
 export const TIER_2_ENGINES = Object.entries(TIER_MAP)
   .filter(([, tier]) => tier === 2)

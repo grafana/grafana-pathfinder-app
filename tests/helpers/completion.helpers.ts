@@ -14,7 +14,7 @@
 
 import { expect, type Page, type Route } from '@playwright/test';
 
-import pluginJson from '../../src/plugin.json';
+import { matchesBackendRoute } from './backend-route';
 import { StorageKeys } from '../../src/lib/storage-keys';
 import { LEASE_TTL_MS } from '../../src/completion-records/completion-write-timing';
 import { testIds } from '../../src/constants/testIds';
@@ -27,17 +27,6 @@ import {
   fixtureManifest,
   type PackageFixture,
 } from './completion.fixtures';
-
-const RESOURCES_URL = `/api/plugins/${pluginJson.id}/resources`;
-
-/** The write route `postCompletionRecord` POSTs to. */
-const COMPLETION_WRITE_URL = `${RESOURCES_URL}/completion-records`;
-
-/** The catalogue route the online CDN package resolver reads. */
-const PACKAGE_RECOMMENDATIONS_URL = `${RESOURCES_URL}/package-recommendations`;
-
-/** The App Platform resource a `?doc=api:<id>` share link resolves to. */
-const APP_PLATFORM_GUIDES_GLOB = `**${RESOURCES_URL}/custom-guide?*`;
 
 /** One completion fact as the queue persisted it. */
 export interface QueuedFact {
@@ -83,7 +72,7 @@ export interface WriteRouteRecorder {
 export async function stubCompletionWriteRoute(page: Page, status = 404): Promise<WriteRouteRecorder> {
   const recorder: WriteRouteRecorder = { requests: [] };
 
-  await page.route(`**${COMPLETION_WRITE_URL}`, async (route: Route) => {
+  await page.context().route(matchesBackendRoute('completion-records'), async (route: Route) => {
     if (route.request().method() !== 'POST') {
       await route.fallback();
       return;
@@ -108,7 +97,7 @@ export async function stubCompletionWriteRoute(page: Page, status = 404): Promis
  * live CDN index or on network egress from the test host.
  */
 export async function stubPackageCatalogue(page: Page, fixtures: PackageFixture[] = ALL_FIXTURES): Promise<void> {
-  await page.route(`**${PACKAGE_RECOMMENDATIONS_URL}`, async (route: Route) => {
+  await page.route(matchesBackendRoute('package-recommendations'), async (route: Route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -154,7 +143,7 @@ export async function stubPackageCatalogue(page: Page, fixtures: PackageFixture[
  * loader behind a `?doc=api:<id>` share link reads it.
  */
 export async function stubAppPlatformGuide(page: Page, fixture: PackageFixture): Promise<void> {
-  await page.route(APP_PLATFORM_GUIDES_GLOB, async (route: Route) => {
+  await page.route(matchesBackendRoute('custom-guide'), async (route: Route) => {
     if (new URL(route.request().url()).searchParams.get('name') !== fixture.id) {
       await route.fallback();
       return;
@@ -274,27 +263,19 @@ async function armPathfinderStorageReset(page: Page): Promise<void> {
   });
 }
 
-/**
- * Persist a single tab and make it active, so the next load restores it.
- *
- * Tab restore is a live launch shape, and the shape that matters here is a
- * persisted tab carrying no `packageInfo`: the content then loads through the
- * plain fetch path with no resolved manifest, which is how a bundled guide
- * comes to be identified by its content key alone.
- */
-export async function seedRestoredTab(
-  page: Page,
-  tab: { id: string; title: string; baseUrl: string; currentUrl?: string; type: string }
-): Promise<void> {
+type RestoredTab = { id: string; title: string; baseUrl: string; currentUrl?: string; type: string };
+
+export async function seedRestoredTabs(page: Page, active: RestoredTab, ...others: RestoredTab[]): Promise<void> {
   await page.evaluate(
-    ({ tabsKey, activeKey, persisted }) => {
-      localStorage.setItem(tabsKey, JSON.stringify([persisted]));
-      localStorage.setItem(activeKey, JSON.stringify(persisted.id));
+    ({ tabsKey, activeKey, tabs, activeId }) => {
+      localStorage.setItem(tabsKey, JSON.stringify(tabs));
+      localStorage.setItem(activeKey, JSON.stringify(activeId));
     },
     {
       tabsKey: StorageKeys.TABS,
       activeKey: StorageKeys.ACTIVE_TAB,
-      persisted: { ...tab, currentUrl: tab.currentUrl ?? tab.baseUrl },
+      tabs: [active, ...others].map((tab) => ({ ...tab, currentUrl: tab.currentUrl ?? tab.baseUrl })),
+      activeId: active.id,
     }
   );
 }
@@ -323,6 +304,39 @@ export async function openDocsPanel(page: Page): Promise<void> {
   await container.waitFor({ state: 'visible', timeout: 15_000 });
 }
 
+async function stubPluginUserStorage(page: Page): Promise<void> {
+  const store = new Map<string, string>();
+  await page.route('**/apis/userstorage.grafana.app/**/user-storage/**', async (route) => {
+    const request = route.request();
+    const key = new URL(request.url()).pathname;
+    if (request.method() === 'GET') {
+      const value = store.get(key);
+      if (value === undefined) {
+        await route.fulfill({
+          status: 404,
+          contentType: 'application/json',
+          body: JSON.stringify({ status: 404, message: 'Not Found' }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: value,
+      });
+      return;
+    }
+    if (request.method() === 'DELETE') {
+      store.delete(key);
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+      return;
+    }
+    const body = request.postData() ?? JSON.stringify({ spec: { data: {} } });
+    store.set(key, body);
+    await route.fulfill({ status: 200, contentType: 'application/json', body });
+  });
+}
+
 /**
  * Arm every stub and the one-shot storage reset, ready for the case's own
  * first navigation. Navigates nothing itself.
@@ -336,6 +350,7 @@ export async function primeCompletionSession(
   options: { writeStatus?: number } = {}
 ): Promise<WriteRouteRecorder> {
   await armPathfinderStorageReset(page);
+  await stubPluginUserStorage(page);
   const recorder = await stubCompletionWriteRoute(page, options.writeStatus);
   await stubPackageCatalogue(page);
   return recorder;
@@ -354,8 +369,55 @@ export async function launchDoc(page: Page, docParam: string, options?: { asPath
   if (options?.asPath) {
     params.set('type', 'learning-journey');
   }
+  const priorTabId = await readActiveTabId(page);
   await page.goto(`/?${params.toString()}`);
-  await page.getByTestId(testIds.docsPanel.container).waitFor({ state: 'visible', timeout: 30_000 });
+  await waitForActiveGuide(page, docParam, { replacingTabId: priorTabId });
+}
+
+/**
+ * The active tab's id on the page as it stands, or null when there is no panel
+ * to read (a fresh page, or one mid-navigation).
+ */
+async function readActiveTabId(page: Page): Promise<string | null> {
+  try {
+    return await page.evaluate(
+      (testId) => document.querySelector(`[data-testid="${testId}"]`)?.getAttribute('data-test-active-tab-id') ?? null,
+      testIds.docsPanel.container
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** The tab URL a `?doc=` value opens under; mirrors `findDocPage`'s `api:` normalization. */
+function tabUrlForDocParam(docParam: string): string {
+  const match = /^(?:api|backend-guide):(.*)$/.exec(docParam);
+  return match ? `backend-guide:${match[1]!.trim()}` : docParam;
+}
+
+/**
+ * Wait until the docs panel's active tab is the linked guide. The panel mounts
+ * showing the restored tab and opens the deep-linked one after a delay, so the
+ * container being visible says nothing about which guide is on screen.
+ *
+ * Opening a guide always adds a new tab, and tabs survive a reload, so
+ * relaunching the guide that is already active shows the right guide from the
+ * restored tab alone. Pass `replacingTabId`, the active tab's id from before
+ * the navigation, to also wait for a different tab to take over. The `doc=`
+ * param is no help: the deep-link handler strips it before the tab opens.
+ */
+export async function waitForActiveGuide(
+  page: Page,
+  docParam: string,
+  options?: { replacingTabId?: string | null }
+): Promise<void> {
+  const container = page.getByTestId(testIds.docsPanel.container);
+  await expect(container).toHaveAttribute('data-test-active-guide', tabUrlForDocParam(docParam), { timeout: 30_000 });
+  if (options?.replacingTabId) {
+    await expect(container).not.toHaveAttribute('data-test-active-tab-id', options.replacingTabId, {
+      timeout: 30_000,
+    });
+  }
 }
 
 /**
@@ -380,15 +442,10 @@ export async function pathPercentage(page: Page): Promise<number> {
   return Number(raw);
 }
 
-/** Retains the footer readiness gate for callers that interact with Mark complete next. */
-export async function footerPercentage(page: Page): Promise<number> {
+/** Read saved guide completion once the reader has hydrated its stored progress. */
+export async function storedGuidePercentage(page: Page, contentUrl: string): Promise<number> {
   await waitForFooterHydrated(page);
-  const text = await page.getByTestId(testIds.guideProgress.percentage).first().innerText();
-  const match = /(\d+)%/.exec(text);
-  if (!match) {
-    throw new Error(`Guide progress bar reported no percentage: ${JSON.stringify(text)}`);
-  }
-  return Number(match[1]);
+  return (await readStoredProgress(page)).interactiveCompletion[contentUrl] ?? 0;
 }
 
 /** Wait until Mark complete can act on the stored mark. */
@@ -418,19 +475,6 @@ export async function completeInteractiveStep(page: Page, stepIndex = 0): Promis
   await page
     .locator(`[data-test-step-id="${stepId}"][data-test-step-state="completed"]`)
     .waitFor({ state: 'attached', timeout: 30_000 });
-}
-
-/**
- * Click "Mark complete and continue" on a milestone and wait for the NEXT
- * milestone to render unmarked.
- *
- * The control dwells on a short celebration before continuing, so the real
- * condition for "the reader has moved on" is an unmarked footer again — never
- * a fixed wait on the animation's duration.
- */
-export async function markMilestoneCompleteAndContinue(page: Page): Promise<void> {
-  await markComplete(page);
-  await page.getByTestId(testIds.markComplete.button).first().waitFor({ state: 'visible', timeout: 30_000 });
 }
 
 /** Click Mark complete and wait for the footer to settle on its completed state. */

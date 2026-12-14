@@ -1,6 +1,7 @@
+import { recordGuideAction } from '../../lib/guide-action-history';
 import { useObservedCompletion } from '../../global-state/observation/use-observed-completion';
 import React, { useState, useCallback, forwardRef, useImperativeHandle, useEffect, useMemo, useRef } from 'react';
-import { Button } from '@grafana/ui';
+import { Button, Icon } from '@grafana/ui';
 
 import { waitForReactUpdates } from '../../lib/async-utils';
 import { getPostVerifyExplanation, useStepChecker, validateInteractiveRequirements } from '../../requirements-manager';
@@ -22,11 +23,13 @@ import { useAiFixEnabled } from '../../integrations/assistant-integration/use-ai
 import { CodeBlock } from '../../docs-retrieval';
 import { resolveWithRetry } from '../../lib/dom/selector-retry';
 import { revealStep } from '../../lib/dom/reveal-step';
+import { readTargetState } from '../../lib/dom/target-state-read';
 import { isGrafanaDrivingHandoffNeeded } from '../../global-state/panel-mode';
 import { STEP_STATES, type StepStateValue } from './step-states';
 import { AiFixButton } from './ai-fix-button';
 import { CompletionWaitingStatus } from './completion-waiting-status';
-import { resetStep, useStepCompletion } from '../../global-state/completion-store';
+import { useStepCompletion } from '../../global-state/completion-store';
+import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import { useInteractiveMode } from '../../global-state/interactive-mode-context';
 import { useControllerChannel } from '../../global-state/controller-channel';
 import { getTrackedStepRootAttributes } from './tracked-step-root-attributes';
@@ -237,7 +240,7 @@ export const InteractiveStep = forwardRef<
     const controllerChannel = useControllerChannel();
     const [isShowRunning, setIsShowRunning] = useState(false);
     const [isDoRunning, setIsDoRunning] = useState(false);
-    useReportExecuting(isShowRunning || isDoRunning, onExecutingChange);
+    useReportExecuting(isShowRunning || isDoRunning || isCurrentlyExecuting, onExecutingChange);
     const [postVerifyError, setPostVerifyError] = useState<string | null>(null);
     const [lazyScrollError, setLazyScrollError] = useState<string | null>(null);
     const [lastAttemptedAction, setLastAttemptedAction] = useState<'show' | 'do' | null>(null);
@@ -245,13 +248,14 @@ export const InteractiveStep = forwardRef<
     // Completion state lives in the store. Section-managed steps still notify
     // the parent via `onStepComplete` (which writes through the section's
     // persist effect); standalone steps must write to the store themselves.
+    const { resetStep } = useScopedCompletionStore();
     const { completed: storedCompleted } = useStepCompletion(renderedStepId, sectionId);
     const isStandalone = !notifyStepComplete;
     const persistReset = useCallback(() => {
       if (isStandalone) {
         resetStep(renderedStepId, sectionId);
       }
-    }, [isStandalone, renderedStepId, sectionId]);
+    }, [isStandalone, renderedStepId, resetStep, sectionId]);
 
     // Check for customized value from parent AssistantBlockWrapper context
     const assistantBlockValue = useAssistantBlockValue();
@@ -276,11 +280,24 @@ export const InteractiveStep = forwardRef<
       setCurrentTargetValue(newValue);
     }, []);
 
+    const isPartOfSection = renderedStepId.includes('section-') && renderedStepId.includes('-step-');
+
     const observation = useObservedCompletion({
       stepId: renderedStepId,
       sectionId,
       objectives,
       verify: postVerify,
+      readTargetState:
+        !isPartOfSection &&
+        mode !== 'controller' &&
+        (targetAction === 'button' || targetAction === 'highlight') &&
+        refTarget &&
+        targetState !== undefined
+          ? async () => {
+              const { state } = await readTargetState(refTarget, targetAction, targetState);
+              return state === 'blocked' ? undefined : state === 'satisfied';
+            }
+          : undefined,
       actions: [{ targetAction, refTarget, targetValue: currentTargetValue }],
       eligible: isEligibleForChecking && !disabled,
       executing: isShowRunning || isDoRunning || isCurrentlyExecuting,
@@ -313,8 +330,6 @@ export const InteractiveStep = forwardRef<
 
     // For section steps, use a simplified checker that respects section authority
     // For standalone steps, use the full global checker
-    const isPartOfSection = renderedStepId.includes('section-') && renderedStepId.includes('-step-');
-
     const rawChecker = useStepChecker({
       observedCompletion: observation.completion,
       requirements,
@@ -724,6 +739,7 @@ export const InteractiveStep = forwardRef<
       setLazyScrollError(null);
       setLastAttemptedAction('show');
 
+      recordGuideAction();
       reportAppInteraction(
         UserInteraction.ShowMeButtonClick,
         buildInteractiveStepProperties(
@@ -843,6 +859,7 @@ export const InteractiveStep = forwardRef<
       setPostVerifyError(null);
       setLazyScrollError(null);
       setLastAttemptedAction('do');
+      recordGuideAction();
       reportAppInteraction(
         UserInteraction.DoItButtonClick,
         buildInteractiveStepProperties(
@@ -1211,25 +1228,31 @@ export const InteractiveStep = forwardRef<
             className="interactive-step-execution-error"
             data-testid={testIds.interactive.errorMessage(renderedStepId)}
           >
-            {postVerifyError}
+            <span className="interactive-notice-icon" aria-hidden="true">
+              <Icon name="exclamation-triangle" size="md" />
+            </span>
+            <span>{postVerifyError}</span>
           </div>
         )}
 
         {/* Lazy scroll failure message with retry */}
         {!isCompletedWithObjectives && lazyScrollError && (
           <div className="interactive-step-lazy-error" data-testid={testIds.interactive.errorMessage(renderedStepId)}>
-            <span className="interactive-lazy-error-text">{lazyScrollError}</span>
-            <button
-              className="interactive-lazy-retry-btn"
+            <span className="interactive-notice-icon" aria-hidden="true">
+              <Icon name="info-circle" size="md" />
+            </span>
+            <span>{lazyScrollError}</span>
+            <Button
+              size="sm"
+              variant="secondary"
               onClick={handleLazyScrollRetry}
               disabled={isShowRunning || isDoRunning}
               data-testid={testIds.interactive.lazyScrollRetryButton(renderedStepId)}
             >
               Retry
-            </button>
+            </Button>
             {aiFixEnabled && /^Element not found/i.test(lazyScrollError) && (
               <AiFixButton
-                className="interactive-requirement-ai-fix-btn"
                 testId={testIds.interactive.requirementAiFixButton(`${renderedStepId}-lazy`)}
                 disabled={isShowRunning || isDoRunning}
                 detail={{
@@ -1263,7 +1286,9 @@ export const InteractiveStep = forwardRef<
                 className="interactive-step-form-hint-warning"
                 data-testid={testIds.interactive.formHintWarning(renderedStepId)}
               >
-                <span className="interactive-form-warning-icon">⚠</span>
+                <span className="interactive-notice-icon" aria-hidden="true">
+                  <Icon name="exclamation-triangle" size="md" />
+                </span>
                 <span className="interactive-form-hint-text">{formValidation.hint}</span>
               </div>
             )}
@@ -1280,6 +1305,9 @@ export const InteractiveStep = forwardRef<
               className={`interactive-step-requirement-explanation${checker.isChecking ? ' rechecking' : ''}`}
               data-testid={testIds.interactive.requirementCheck(renderedStepId)}
             >
+              <span className="interactive-notice-icon" aria-hidden="true">
+                <Icon name="lock" size="md" />
+              </span>
               <span id={`requirement-explanation-${renderedStepId}`}>{explanationText}</span>
               {checker.isChecking && <span className="interactive-requirement-spinner">⟳</span>}
               {isEligibleForChecking && recoveryHint && (
@@ -1295,8 +1323,9 @@ export const InteractiveStep = forwardRef<
               <div className="interactive-step-requirement-buttons">
                 {/* Retry button for eligible steps or fixable requirements */}
                 {(isEligibleForChecking || checker.canFixRequirement) && (
-                  <button
-                    className="interactive-requirement-retry-btn"
+                  <Button
+                    size="sm"
+                    variant="secondary"
                     data-testid={
                       checker.canFixRequirement
                         ? testIds.interactive.requirementFixButton(renderedStepId)
@@ -1317,7 +1346,7 @@ export const InteractiveStep = forwardRef<
                     }}
                   >
                     {checker.canFixRequirement ? 'Fix this' : 'Retry'}
-                  </button>
+                  </Button>
                 )}
 
                 {isEligibleForChecking &&
@@ -1326,7 +1355,6 @@ export const InteractiveStep = forwardRef<
                   !checker.canFixRequirement &&
                   !checker.isEnabled && (
                     <AiFixButton
-                      className="interactive-requirement-ai-fix-btn"
                       testId={testIds.interactive.requirementAiFixButton(renderedStepId)}
                       detail={{
                         stepId: stepId ?? renderedStepId,
@@ -1339,13 +1367,14 @@ export const InteractiveStep = forwardRef<
 
                 {/* Skip button only for eligible steps with failed requirements */}
                 {isEligibleForChecking && checker.canSkip && checker.markSkipped && !checker.isEnabled && (
-                  <button
-                    className="interactive-requirement-skip-btn"
+                  <Button
+                    size="sm"
+                    variant="secondary"
                     data-testid={testIds.interactive.requirementSkipButton(renderedStepId)}
                     onClick={() => handleSkip('requirements_unmet')}
                   >
                     Skip
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>

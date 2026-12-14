@@ -318,6 +318,31 @@ describe('HTTP transport', () => {
     }
   });
 
+  it('logs every allowlisted verb of an operations list, in order, and skips unknown ones', async () => {
+    const h = await start();
+    try {
+      const post = (operations: unknown) =>
+        fetch(`${h.base}/mcp`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 'call',
+            method: 'tools/call',
+            params: { name: 'pathfinder_manage_block', arguments: { operations } },
+          }),
+        });
+      await post([{ operation: 'add-block' }, { operation: 'add-step' }]);
+      expect(h.logs.at(-1)!.rpcToolOperation).toBe('add-block,add-step');
+      await post([{ operation: 'add-block' }, { operation: 'drop-everything' }, { operation: 7 }, null]);
+      expect(h.logs.at(-1)!.rpcToolOperation).toBe('add-block');
+      await post([{ operation: 'drop-everything' }]);
+      expect(h.logs.at(-1)!.rpcToolOperation).toBeUndefined();
+    } finally {
+      await h.close();
+    }
+  });
+
   it('emits sessionTokenPrefix and sessionTokenHash on tools/call args that carry a sessionToken (P7 task 17)', async () => {
     const h = await start();
     try {

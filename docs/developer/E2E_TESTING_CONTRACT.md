@@ -106,11 +106,10 @@ Terminal roots retain their tracked kind and stable step ID. The root test IDs a
 | `data-test-terminal-status`       | Live connection status from the terminal context                     |
 | `data-test-terminal-unavailable`  | A disconnected terminal has an unmet availability or permission gate |
 | `data-test-terminal-checking`     | The Coda availability probe has not settled                          |
-| `data-test-terminal-gcx`          | Connection step requests credential provisioning                     |
 | `data-test-terminal-vm-requested` | Connection step specifies a VM template, app, or scenario            |
 | `data-test-skippable`             | Command step permits an authored Skip                                |
 
-The controls use `interactive-terminal-connect-button-${stepId}` and `interactive-terminal-exec-${stepId}`. `interactive-terminal-skip-${stepId}` is Skip on a blocked command step and Continue on a connected connection step. The runner never uses Copy or the gcx refusal controls as execution substitutes.
+The controls use `interactive-terminal-connect-button-${stepId}` and `interactive-terminal-exec-${stepId}`. `interactive-terminal-skip-${stepId}` is Skip on a blocked command step and Continue on a connected connection step. The runner does not use Copy to execute a command.
 
 Errors use `interactive-error-${stepId}`. Requirement and availability messages use `interactive-requirement-${stepId}`. Command dispatch errors and connection errors expose `data-test-step-state="error"`.
 
@@ -118,7 +117,7 @@ After an action, success requires an attached root with `data-test-step-state="c
 
 A command completion proves product dispatch only. It does not prove process exit, exit code zero, or expected output. The runner sends no extra shell commands and does not use the Coda exec API.
 
-The runner refuses `credentials: [{ "tool": "gcx" }]` before connection because credential provisioning is outside this implementation. An explicit VM request also refuses an existing connection rather than silently accepting an unverified VM. This includes connected or connecting sessions started by earlier steps in the same run; a later VM-requesting step fails as an unmet prerequisite. A missing `data-test-terminal-status` fails with a plugin-contract diagnostic.
+Current builds do not emit `data-test-terminal-gcx`, and the runner no longer reads it. A published guide with credential metadata connects normally. An explicit VM request also refuses an existing connection rather than silently accepting an unverified VM. This includes connected or connecting sessions started by earlier steps in the same run; a later VM-requesting step fails as an unmet prerequisite. A missing `data-test-terminal-status` fails with a plugin-contract diagnostic.
 
 Component tests in `terminal-step.test.tsx` and `terminal-connect-step.test.tsx` cover these attributes and controls. `tests/e2e-runner/terminal-driver.spec.ts` covers driver execution with browser DOM fixtures.
 
@@ -133,7 +132,9 @@ The guide runner must establish a ready Pathfinder panel before it can load guid
 - **Panel readiness**: the inner panel renders `data-testid="docs-panel-container"` when it is ready for guide content. Once this container is visible, the panel must be able to receive the content-open event below.
 - **Content open**: the panel listens for `pathfinder-auto-open-docs` on `document` with detail `{ url: string; title: string; source?: string }`.
 
-The Grafana-owned Help button and `grafana.navigation.extensionSidebarDocked` storage entry are recovery hints, not Pathfinder-owned contracts. A docs-panel or sidebar refactor must preserve the four Pathfinder signals above, or update the guide runner, contract tests, and this document in the same change.
+The Grafana-owned Help button and `grafana.navigation.extensionSidebarDocked` storage entry are recovery hints, not Pathfinder-owned contracts. A docs-panel or sidebar refactor must preserve the four Pathfinder signals above and the two test attributes below, or update the guide runner, contract tests, and this document in the same change.
+
+The container also carries two test attributes. **`data-test-active-guide`** is the active tab's `baseUrl`; it is empty on every tab that is not a guide (recommendations, browse, devtools, editor). **`data-test-active-tab-id`** is the active tab's id. The panel mounts showing the restored tab and opens a `?doc=` deep link afterwards, so container visibility does not identify the guide on screen. Wait for `data-test-active-guide` to match the linked guide (`waitForActiveGuide` in `tests/helpers/completion.helpers.ts`) before acting on a URL-launched guide. Opening a guide always adds a new tab and tabs survive a reload, so relaunching the guide that is already active matches from the restored tab alone; `launchDoc` therefore also waits for `data-test-active-tab-id` to differ from its value before the navigation. `doc=` leaves the URL before the tab opens, so it cannot serve as that signal.
 
 Pathfinder-owned window globals are declared in `src/types/window-globals.ts`; add new globals there and access them through `window` directly.
 
@@ -247,19 +248,19 @@ A header refactor that renames or removes these rows must update `tests/block-ed
 
 ---
 
-## My learning page contract
+## Learn page contract
 
-The My learning page exposes stable section and action testids so E2E tests can assert progress partitioning and launch specific Discover more paths without depending on text or DOM structure:
+The Learn Home page uses `home-page-container` (`testIds.homePage.container`). Its content is assignments first, followed by Continue learning when there is progress, available learning paths, and topic links to full-page Explore. When `pathfinder.package-browser` is false, Home hides its Explore action and topic section.
 
-- **`my-learning-courses-section`** (`testIds.learningPaths.myCoursesSection`): the My courses section boundary.
-- **`my-learning-badges-section`** (`testIds.learningPaths.badgesSection`): the badges section boundary.
-- **`my-learning-discover-section`** (`testIds.learningPaths.discoverMoreSection`): the Discover more section boundary.
-- **`my-learning-completed-section`** (`testIds.learningPaths.completedSection`): the completed-paths section boundary.
-- **`discover-more-card-${id}`** (`testIds.learningPaths.discoverMoreCard(id)`): a Discover more card keyed by its upstream package ID.
-- **`discover-more-start-${id}`** (`testIds.learningPaths.discoverMoreStart(id)`): the start action for that upstream package ID.
-- **`discover-more-expand-${id}`** (`testIds.learningPaths.discoverMoreExpand(id)`): the description disclosure for that upstream package ID. Only rendered when the package index supplies a description — there is nothing to reveal otherwise.
+- **`learning-path-card-${pathId}`** (`testIds.learningPaths.card(pathId)`): a learning path card.
+- **`my-learning-badges-section`** (`testIds.learningPaths.badgesSection`): the Home badge summary or full Badges page collection.
+- **`learning-paths-badges-modal`** and **`learning-paths-badges-modal-close`**: badge details and its close control. Details render through a portal outside the page layout.
+- **`package-browser`**: the Explore catalogue. Page mode exposes search and filters directly. Reading-only content opens full screen. Content that needs the live Grafana UI opens beside Grafana in the sidebar or popout.
+- **`learning-paths-reset-progress`**: the global reset action.
 
-A My learning layout or selector refactor must preserve these values or update the E2E selectors and this document in the same change.
+`my-learning-courses-section`, `my-learning-private-paths-section`, `my-learning-discover-section`, `my-learning-completed-section`, and the `discover-more-*` actions belong to the legacy `MyLearningTab` layout (`homepage=false`). The shipped Home page does not render those sections; passing legacy tests does not verify Home's layout.
+
+A Learn layout or selector refactor must preserve its current selectors or update the E2E selectors and this document in the same change.
 
 ---
 
@@ -269,7 +270,7 @@ The course/learning-path cover page exposes stable testids for its hero and tabl
 
 - **`learning-paths-cover-hero`** (`testIds.learningPaths.coverHero`): the cover page's hero section boundary (title, description, module count, duration, badge preview).
 - **`learning-paths-toc`** (`testIds.learningPaths.tableOfContents`): the table of contents boundary, and the element that carries the path progress attribute below.
-- **`learning-paths-toc-cta`** (`testIds.learningPaths.tableOfContentsCta`): the table of contents' get-started/resume action.
+- **`learning-paths-toc-cta`** (`testIds.learningPaths.tableOfContentsCta`): the **Get started** or **Resume** action. Use it to enter the path from the cover.
 
 A cover-page layout or selector refactor must preserve these values or update the E2E selectors and this document in the same change.
 
@@ -285,9 +286,14 @@ The attribute exists because the progress ring beside it is hidden at 0%, and 0%
 
 It used to be absent until the cover page's own `progressLoaded` state — tracking an async read of stored milestone progress — resolved. That async read is gone: `journeyProgressFromMilestones` and `journeyMilestonePercentages` now read the consolidated store synchronously, so the rendered value is correct at first paint and the attribute is emitted unconditionally. A test still waits for the table-of-contents root to attach before reading the attribute; there is no separate "not loaded yet" window to wait out.
 
-The guide-level percentage is exposed by the sticky progress bar:
+The guide progress bar displays progress in the active reader:
 
-- **`guide-progress-percentage`** (`testIds.guideProgress.percentage`): the guide's integer percentage, including a stored completion mark. It appears after the bar resolves the current content key following layout effects and a guide index is available. Journey cover pages and content without a guide index have no bar. Wait for this locator to be visible before reading it; the footer's readiness does not control the bar.
+- **`guide-progress-bar`** (`testIds.guideProgress.bar`) exposes guide completion on a 0–100 scale once the guide index has completable blocks.
+- **`guide-progress-percentage`** (`testIds.guideProgress.percentage`) displays the same guide-completion percentage as the bar. This is the percentage supplied by the completion store to My learning.
+
+Use `storedGuidePercentage` from `tests/helpers/completion.helpers.ts` to assert the saved completion percentage for a specific guide or milestone. The path reader shows path progress in the lesson toolbar, and the cover exposes the path's rolled-up percentage separately.
+
+The block editor preview keeps completion in memory. A preview without runnable steps may have no progress bar. The choice-driven preview test reads guide percentages from the preview's `pathfinder:progress` events.
 
 The Mark complete footer has a separate interaction-readiness gate:
 
@@ -304,9 +310,11 @@ Milestone navigation is addressed by testid rather than by the buttons' translat
 - **`docs-panel-next-milestone-button`** (`testIds.docsPanel.nextMilestoneButton`): advance to the next milestone.
 - **`docs-panel-previous-milestone-button`** (`testIds.docsPanel.previousMilestoneButton`): return to the previous milestone, and from milestone 1 to the cover page.
 
-Both are disabled at the ends of the path, which is how a test knows it has walked the whole of it. The loading-state toolbar renders the same two controls without testids: they are permanently disabled placeholders, so a test never has a reason to address them.
+Next is disabled on the last lesson. Previous on the first lesson returns to the cover. A lesson loading state may show disabled placeholders without test IDs.
 
 The source-level tripwire for the two testids lives in `src/components/docs-panel/docs-panel.contract.test.tsx`.
+
+To reset a standalone guide with progress, open **More actions** (`testIds.docsPanel.milestoneMoreActionsButton`), then select **Reset guide** (`testIds.docsPanel.resetGuideButton`).
 
 ---
 
@@ -542,6 +550,18 @@ await page.waitForSelector('[data-test-form-state="valid"]', { timeout: 3000 });
 
 Applied to comment box elements created by `NavigationManager` and `GuidedHandler`.
 
+#### `data-guided-state`
+
+**Value**: `completed`, present only on a retained final guided box after Skip or after a final noop step is continued. Active boxes omit it.
+
+The retained box stays at 100% with only a focused Close button until dismissed, another guided action starts, or its session is cancelled. Action listeners, timers, highlights, and target tracking are already cleaned up; completion and persistence do not wait for Close.
+
+When the user performs the final action on the page themselves (click, hover, or form fill), the box is removed at once and no `[data-guided-state="completed"]` box remains. Cancelled, timed-out, and failed actions do not retain a box either.
+
+The retained box keeps its instructional content and original `data-test-*` metadata, but those attributes no longer describe a live action. Runners must not treat `[data-guided-state="completed"]` as ready for another substep. Starting a guided action removes completed boxes from previous handlers synchronously, before target resolution or a new noop box.
+
+**Contract test**: `comment-box.contract.test.ts` exercises the live noop-to-completed transition, progress paint, keyboard focus, and dismissal.
+
 #### `data-test-action`
 
 **Purpose**: Action type being performed (on comment boxes during guided execution)
@@ -692,7 +712,6 @@ Contract tests enforce the stability of E2E attributes at build time, preventing
 - `src/interactive-engine/comment-box.contract.test.ts` - DOM-created element attributes
 - `src/components/docs-panel/docs-panel.contract.test.tsx` - Docs panel test IDs (constant values, source reference mapping, auto-derived exhaustiveness, bootstrap signals, scroll-restoration)
 - `src/components/LearningPaths/BadgeUnlockedToast.contract.test.ts` - Badge celebration test IDs and source references
-- `src/integrations/coda/GcxSetupPanel.contract.test.tsx` - gcx credential test IDs, source references, and the form's visibility states
 
 ### Pattern: Dual Assertion
 
@@ -769,7 +788,7 @@ Guided steps run a substep loop driven by the comment box. The runner uses only 
 
 1. **Wait for execution to start**: After clicking "Do it", wait for the step element to have `data-test-step-state="executing"`.
 2. **Read substep bounds**: From the step element, read `data-test-substep-index` (current substep, 0-based) and `data-test-substep-total` (total substeps).
-3. **Locate the comment box**: Use `.interactive-comment-box` (visible while the guided step is executing).
+3. **Locate the comment box**: Use `.interactive-comment-box:not([data-guided-state="completed"])`. A completed box can remain visible after execution, but is not a live substep.
 4. **Read the comment box contract**: From the comment box, read `data-test-action` (e.g. `button`, `highlight`, `formfill`, `hover`, `noop`), `data-test-reftarget` (selector for the current target; see [Comment Boxes](#comment-boxes) — absent for noop), and `data-test-target-value` (for formfill).
 5. **Perform the substep**: For noop, click the Continue button; for button/highlight, resolve the target from `data-test-reftarget` and click; for hover, resolve and hover; for formfill, resolve and fill with `data-test-target-value`.
 6. **Wait for advance**: Poll the step element until `data-test-substep-index` increases or `data-test-step-state` becomes `"completed"`. If the step becomes `"error"` or `"cancelled"`, fail.
@@ -792,7 +811,7 @@ const totalStr = await stepElement.getAttribute('data-test-substep-total');
 const total = parseInt(totalStr ?? '1', 10);
 
 // Each substep: read comment box, perform action, wait for advance
-const commentBox = page.locator('.interactive-comment-box').first();
+const commentBox = page.locator('.interactive-comment-box:not([data-guided-state="completed"])').first();
 const action = await commentBox.getAttribute('data-test-action');
 const reftarget = await commentBox.getAttribute('data-test-reftarget');
 const targetValue = await commentBox.getAttribute('data-test-target-value');
@@ -847,48 +866,9 @@ await page.waitForSelector('[data-step-id="my-step"][data-test-step-state="compl
 
 ---
 
-### gcx credential setup
+### Published guides with GCX metadata
 
-A `terminal-connect` block with `credentials: [{ "tool": "gcx" }]` does not finish at `connected`: the step stays incomplete
-until a credential is installed, so a runner that waits only for the connection hangs. The same form
-appears in the terminal toolbar's **gcx** modal, keyed by fixed ids rather than a step id.
-
-| Control                       | Step id (`testIds.interactive.*`)          | Toolbar id (`testIds.codaTerminal.*`) | Rendered when                                                         |
-| ----------------------------- | ------------------------------------------ | ------------------------------------- | --------------------------------------------------------------------- |
-| Open the toolbar modal        | —                                          | `coda-terminal-gcx`                   | The terminal is connected                                             |
-| Mint a token                  | `interactive-gcx-mint-${stepId}`           | `coda-terminal-gcx-mint`              | No mint has been refused for this session yet                         |
-| Paste a token                 | `interactive-gcx-token-${stepId}`          | `coda-terminal-gcx-token`             | Always, while the form is shown — the paste path is primary           |
-| Pasted-token lifetime warning | `interactive-gcx-token-lifetime-${stepId}` | `coda-terminal-gcx-token-lifetime`    | Always, while the form is shown                                       |
-| Install the pasted token      | `interactive-gcx-install-${stepId}`        | `coda-terminal-gcx-install`           | Always, while the form is shown; disabled until the field has a value |
-| Continue without gcx          | `interactive-gcx-skip-${stepId}`           | — (dismiss the modal instead)         | Always, while the form is shown                                       |
-| Credential installed          | `interactive-gcx-ready-${stepId}`          | `coda-terminal-gcx-ready`             | A credential exists for this session                                  |
-| Set up again                  | —                                          | `coda-terminal-gcx-redo`              | A credential exists for this session                                  |
-| Refusal message               | `interactive-gcx-error-${stepId}`          | `coda-terminal-gcx-error`             | The last attempt was refused                                          |
-
-Lifecycle notes a runner has to honour:
-
-- **The whole form disappears while provisioning.** `state === 'provisioning'` renders a spinner and
-  nothing else, so mint, paste and install all detach mid-flight. Poll for the ready line or the error,
-  not for the control you just clicked.
-- **The step's controls are gated on the `gcx` flag, not on the store.** A `terminal-connect` step
-  without `gcx` never renders any of the step-scoped ids above, even while another surface is installing
-  a credential into the same session. It completes on its **Continue** button
-  (`interactive-terminal-skip-${stepId}`) as it always did.
-- **A sequentially blocked step renders none of the form either.** Inside a section the whole action
-  area — connect button, **Continue**, and every step-scoped id above — sits behind the step's own
-  eligibility gate, so a `terminal-connect` step whose predecessor is incomplete shows only
-  "Complete previous step" at `data-test-step-state="requirements-unmet"`. The block takes no
-  `skippable`, so there is no skip control to fall back on: drive the earlier steps first.
-- **A credential belongs to one session.** After a reconnect the ready line detaches and the form
-  returns, because the new VM holds no credential.
-- **A held-back mint brings its own button back.** A mint whose preflight could not reach an answer is
-  retryable rather than refused, so the error appears _and_ the mint control re-attaches. Only a refusal
-  detaches it for the rest of the session.
-- **Skipping still completes the step.** "Continue without gcx" marks it complete, so
-  `data-test-step-state` reaches `completed` on that path too.
-
-The values and the visibility states above are pinned by
-`src/integrations/coda/GcxSetupPanel.contract.test.tsx`.
+A connected terminal completes a legacy GCX step without prompting for a token. `src/components/interactive-tutorial/terminal-connect-step.test.tsx` covers that behavior. `src/integrations/coda/TerminalPanel.test.tsx` checks that the connected toolbar has no GCX action.
 
 ---
 

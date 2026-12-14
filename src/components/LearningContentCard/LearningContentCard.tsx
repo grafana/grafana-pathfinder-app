@@ -1,16 +1,29 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Button, useStyles2 } from '@grafana/ui';
+import { Button, Icon, useStyles2 } from '@grafana/ui';
 import { t } from '@grafana/i18n';
 import { cx } from '@emotion/css';
+import type { PathCompletionCounts } from '../../types/learning-paths.types';
+
+import { LearningCardMetadata } from './LearningCardMetadata';
+import { ProgressRing } from '../LearningPaths/ProgressRing';
 import { LearningDetailsToggle } from './LearningDetailsToggle';
 import { LearningTopicIcon } from './LearningTopicIcon';
+import { LearningCardPreview } from './LearningCardPreview';
 import { getLearningAction } from './learning-action';
 import { getLearningTopicMetadata } from './learning-topic-visual';
 import { getLearningContentCardStyles } from './learning-content-card.styles';
+import type { LearningPreview } from './learning-previews';
 
 export interface LearningContentCardProps {
   title: string;
-  variant?: 'compact' | 'featured';
+  estimatedMinutes?: number;
+  courseCompletion?: PathCompletionCounts;
+  preview?: Pick<LearningPreview, 'src' | 'alt'>;
+  presentation?: 'resume' | 'compact';
+  tile?: boolean;
+  selected?: boolean;
+  onViewPath?: () => void | Promise<void>;
+  variant?: 'compact' | 'featured' | 'completion-primary' | 'completion-alternative';
   eyebrow?: string;
   expandableDescription?: boolean;
   actionAtBottom?: boolean;
@@ -21,6 +34,8 @@ export interface LearningContentCardProps {
   organization?: boolean;
   progress?: number;
   badges?: React.ReactNode;
+  actionLabel?: string;
+  actionAriaLabel?: string;
   onLaunch: () => void | Promise<void>;
   launching?: boolean;
   launchDisabled?: boolean;
@@ -42,6 +57,13 @@ const FEATURED_DESCRIPTION_LINES = 4;
 
 export function LearningContentCard({
   title,
+  estimatedMinutes,
+  courseCompletion,
+  preview,
+  presentation,
+  tile = false,
+  selected = false,
+  onViewPath,
   variant = 'compact',
   eyebrow,
   expandableDescription = false,
@@ -54,6 +76,8 @@ export function LearningContentCard({
   progress,
   badges,
   onLaunch,
+  actionLabel,
+  actionAriaLabel,
   launching = false,
   launchDisabled = false,
   launchError,
@@ -70,11 +94,16 @@ export function LearningContentCard({
   actionRef,
 }: LearningContentCardProps) {
   const styles = useStyles2(getLearningContentCardStyles);
-  const featured = variant === 'featured';
-  const topicLabel = getLearningTopicMetadata(topic, kind).label;
+  const completion = variant === 'completion-primary' || variant === 'completion-alternative';
+  const featured = variant === 'featured' || variant === 'completion-primary';
+  const spacious = featured || completion;
+  const topicMetadata = getLearningTopicMetadata(topic, kind);
+  const topicLabel = topicMetadata.label;
   const detailsId = useId();
   const [localExpanded, setLocalExpanded] = useState(false);
   const [pending, setPending] = useState(false);
+  const busy = launching || pending;
+  const disabled = launchDisabled || busy;
   const [error, setError] = useState(false);
   const mounted = useRef(true);
   const lock = useRef(false);
@@ -90,7 +119,9 @@ export function LearningContentCard({
       const lineHeight =
         parseFloat(style.lineHeight) * (style.lineHeight.endsWith('px') ? 1 : parseFloat(style.fontSize));
       const lines = featured ? FEATURED_DESCRIPTION_LINES : 2;
-      setTruncated((!featured || expandableDescription) && element.scrollHeight > lineHeight * lines + 1);
+      setTruncated(
+        !completion && (!featured || expandableDescription) && element.scrollHeight > lineHeight * lines + 1
+      );
     };
     measure();
     if (typeof ResizeObserver === 'undefined') {
@@ -100,7 +131,7 @@ export function LearningContentCard({
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [description, featured, expandableDescription]);
+  }, [description, completion, featured, expandableDescription]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -108,7 +139,7 @@ export function LearningContentCard({
     };
   }, []);
   const isExpanded = expanded ?? localExpanded;
-  const canExpand = Boolean(details || truncated);
+  const canExpand = Boolean(!completion && (details || truncated));
   const percent = typeof progress === 'number' && Number.isFinite(progress) ? Math.min(100, Math.max(0, progress)) : 0;
   const action = getLearningAction(kind, percent);
   const label =
@@ -128,7 +159,7 @@ export function LearningContentCard({
     lock.current = true;
     setError(false);
     try {
-      const result = onLaunch();
+      const result = tile && onViewPath ? onViewPath() : onLaunch();
       if (result && typeof result.then === 'function') {
         setPending(true);
         void result
@@ -153,21 +184,24 @@ export function LearningContentCard({
   };
 
   const bottomAction = featured && actionAtBottom;
-  const launchButton = (
+  const launchButton = !tile && (
     <Button
       ref={actionRef}
+      aria-label={actionAriaLabel}
+      variant={featured ? 'primary' : 'secondary'}
       className={bottomAction ? undefined : styles.action}
       size={bottomAction ? 'md' : 'sm'}
       fullWidth={bottomAction}
       icon={kind === 'docs' ? 'file-alt' : 'play'}
-      disabled={launchDisabled || launching || pending}
+      disabled={disabled}
       onClick={launch}
       data-testid={actionTestId}
     >
-      {launching || pending ? t('learningCard.opening', 'Opening…') : label}
+      {launching || pending ? t('learningCard.opening', 'Opening…') : (actionLabel ?? label)}
     </Button>
   );
-  const toggle = canExpand && (
+  const viewDetails = () => (onToggleDetails ? onToggleDetails() : setLocalExpanded((value) => !value));
+  const toggle = canExpand && !tile && (
     <LearningDetailsToggle
       expanded={isExpanded}
       hasDetails={Boolean(details)}
@@ -176,7 +210,7 @@ export function LearningContentCard({
       controls={detailsId}
       subtle={bottomAction}
       testId={disclosureTestId}
-      onToggle={() => (onToggleDetails ? onToggleDetails() : setLocalExpanded((value) => !value))}
+      onToggle={viewDetails}
     />
   );
   const progressLabel = percent > 0 && (
@@ -187,13 +221,137 @@ export function LearningContentCard({
     </span>
   );
 
+  const imageDuration =
+    tile && typeof estimatedMinutes === 'number' && Number.isFinite(estimatedMinutes) && estimatedMinutes > 0;
+
+  if (tile) {
+    return (
+      <article
+        className={cx(
+          styles.card,
+          styles.tile,
+          styles.tileWithPreview,
+          presentation === 'compact' && styles.compactTile,
+          presentation === 'resume' && styles.resumeTile
+        )}
+        data-learning-card
+        data-selected={selected || undefined}
+        data-learning-resume={presentation === 'resume' ? true : undefined}
+        data-testid={testId}
+        aria-busy={busy || undefined}
+        onClick={(event) => {
+          if (event.target instanceof Element && !event.target.closest('button, a, input')) {
+            launch();
+          }
+        }}
+      >
+        <LearningCardPreview
+          preview={preview}
+          topic={topic}
+          kind={kind}
+          estimatedMinutes={estimatedMinutes}
+          organization={organization}
+          className={presentation === 'resume' ? styles.resumePreview : undefined}
+        />
+        <div className={styles.tileBody} data-learning-card-body>
+          <div className={styles.tileEyebrow}>
+            <Icon
+              name={topicMetadata.icon}
+              size="sm"
+              className={topicMetadata.icon === 'graph-bar' ? styles.tileEyebrowMetricIcon : undefined}
+            />
+            <span>
+              {topicLabel ??
+                (kind === 'path'
+                  ? t('learningCard.path', 'Learning path')
+                  : kind === 'guide'
+                    ? t('learningCard.guide', 'Guide')
+                    : t('learningCard.docs', 'Documentation'))}
+            </span>
+          </div>
+          <div className={styles.tileHeading}>
+            <h3 data-testid={titleTestId}>
+              <button
+                ref={actionRef}
+                type="button"
+                className={styles.titleButton}
+                onClick={launch}
+                aria-disabled={disabled || undefined}
+                aria-current={selected || undefined}
+              >
+                {title}
+              </button>
+            </h3>
+          </div>
+          {description && presentation !== 'compact' && (
+            <p className={cx(styles.tileDescription, presentation === 'resume' && styles.resumeDescription)}>
+              {description}
+            </p>
+          )}
+
+          {badges && <div className={styles.badges}>{badges}</div>}
+          {presentation === 'resume' && (
+            <div className={styles.resumeAction}>
+              <Button icon="play" size="md" variant="primary" onClick={launch} disabled={disabled}>
+                {busy ? t('learningCard.opening', 'Opening…') : t('learningCard.resume', 'Resume')}
+              </Button>
+            </div>
+          )}
+        </div>
+        <div className={styles.tileFooter} data-learning-card-footer>
+          <div className={styles.tileProgress}>
+            {kind !== 'docs' && (
+              <ProgressRing
+                progress={percent}
+                size={presentation === 'compact' ? 32 : percent === 100 ? 34 : 36}
+                strokeWidth={2}
+                isCompleted={percent === 100}
+                showPercentage
+              />
+            )}
+            <div className={styles.tileMetadata}>
+              {busy && kind === 'docs' && <span role="status">{t('learningCard.opening', 'Opening…')}</span>}
+              {percent === 100 && kind === 'docs' && (
+                <span className={styles.completedLabel}>{t('learningCard.completed', 'Completed')}</span>
+              )}
+              {kind !== 'docs' && (
+                <LearningCardMetadata
+                  kind={kind}
+                  progress={percent}
+                  completion={courseCompletion}
+                  effort={effort}
+                  opening={busy}
+                />
+              )}
+              {kind === 'docs' && effort && <span>{effort}</span>}
+              {presentation !== 'compact' &&
+                !imageDuration &&
+                typeof estimatedMinutes === 'number' &&
+                estimatedMinutes > 0 && (
+                  <span>{t('packageBrowser.time', 'About {{minutes}} min', { minutes: estimatedMinutes })}</span>
+                )}
+            </div>
+          </div>
+        </div>
+        {(launchError || error) && (
+          <p role="alert" className={styles.error}>
+            {launchError || t('learningCard.launchError', 'Could not open this content. Try again.')}
+          </p>
+        )}
+      </article>
+    );
+  }
+
   return (
-    <article className={cx(styles.card, featured && styles.featured)} data-testid={testId}>
-      {!featured && <LearningTopicIcon topic={topic} kind={kind} />}
+    <article
+      className={cx(styles.card, completion && styles.completion, featured && styles.featured)}
+      data-testid={testId}
+    >
+      {!spacious && <LearningTopicIcon topic={topic} kind={kind} />}
       <div className={styles.content}>
-        {featured ? (
+        {spacious ? (
           <div className={styles.featuredHeader}>
-            <LearningTopicIcon topic="getting-started" size="lg" />
+            <LearningTopicIcon topic={topic ?? 'getting-started'} kind={kind} size="lg" />
             <div className={styles.featuredHeading}>
               <div className={styles.eyebrow}>
                 {eyebrow ?? t('learningCard.starterEyebrow', 'A good place to start')}
@@ -250,14 +408,14 @@ export function LearningContentCard({
             data-testid={isExpanded && !details ? detailsTestId : undefined}
             className={cx(
               styles.description,
-              featured && styles.featuredDescription,
-              !isExpanded && (featured ? expandableDescription && styles.featuredClamp : styles.excerpt)
+              spacious && styles.featuredDescription,
+              !isExpanded && !completion && (featured ? expandableDescription && styles.featuredClamp : styles.excerpt)
             )}
           >
             {description}
           </p>
         )}
-        {featured ? (
+        {spacious ? (
           bottomAction ? null : (
             <div className={styles.featuredFooter}>
               {effort && <div className={styles.metadata}>{effort}</div>}
@@ -265,7 +423,7 @@ export function LearningContentCard({
             </div>
           )
         ) : (
-          effort && <div className={styles.metadata}>{effort}</div>
+          !bottomAction && effort && <div className={styles.metadata}>{effort}</div>
         )}
         {bottomAction
           ? (effort || canExpand || percent > 0) && (

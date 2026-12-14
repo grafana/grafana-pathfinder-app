@@ -6,9 +6,12 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { getBackendSrv, config } from '@grafana/runtime';
 import { lastValueFrom } from 'rxjs';
 import type { JsonGuide } from '../types';
-import { fetchBackendGuides } from '../../../utils/fetchBackendGuides';
-import { APP_PLATFORM_API_VERSION, collectionUrl, itemUrl } from '../../../utils/interactive-guides-api';
-import { stripAuthorNotes } from '../utils/block-export';
+import {
+  fetchCustomGuideCatalogue,
+  type CustomGuideRepositoryEntry,
+} from '../../../lib/custom-guide-repository-client';
+import { APP_PLATFORM_API_VERSION, collectionUrl, guideReadUrl, itemUrl } from '../../../utils/interactive-guides-api';
+import { stripAuthorNotes } from '../../../types/author-notes';
 import {
   APP_PLATFORM_REPOSITORY,
   applyAuthor,
@@ -21,6 +24,7 @@ import {
 import { currentUserAuthorName } from '../../../utils/current-user-name';
 import { CURRENT_SCHEMA_VERSION } from '../../../types/json-guide.schema';
 import { logger } from '../../../lib/logging';
+import { extractFetchErrorStatus } from '../../../lib/fetch-error';
 import { encodeAppPlatformGuideBlocks } from '../../../types/app-platform-guide-compat';
 
 export type BackendGuideMetadata = {
@@ -37,7 +41,7 @@ export interface BackendGuideSpec {
   id: string;
   title: string;
   schemaVersion?: string;
-  blocks: any[];
+  blocks: unknown[];
   status?: 'draft' | 'published';
   /** Package metadata. Absent on legacy content-only guides; derived on every editor save. */
   manifest?: Record<string, unknown>;
@@ -125,19 +129,55 @@ function specWithAuthorDefault(spec: BackendGuideSpec, status: 'draft' | 'publis
   };
 }
 
+/**
+ * The stored resource, read singly. The library's catalogue cannot stand in for it: entries carry no
+ * blocks and no resourceVersion. Only a 404 means the guide is gone; any other failure becomes an
+ * Error, because the save flow shows `message` only for Error instances.
+ */
+async function readStoredGuide(resourceName: string): Promise<BackendGuide | undefined> {
+  try {
+    const response = await lastValueFrom(
+      getBackendSrv().fetch<BackendGuide>({ url: guideReadUrl(resourceName), method: 'GET', showErrorAlert: false })
+    );
+    return response.data;
+  } catch (err) {
+    const status = extractFetchErrorStatus(err);
+    if (status === 404) {
+      return undefined;
+    }
+    // Grafana errors carry `data.message`; the SDK handler returns its reason as `data.error`.
+    const data = (err as { data?: { message?: string; error?: string } } | null)?.data;
+    const reason = data?.message || data?.error || (err instanceof Error ? err.message : 'request failed');
+    const suffix = status === undefined ? '' : ` (HTTP ${status})`;
+    throw Object.assign(new Error(`Could not read the saved guide "${resourceName}": ${reason}${suffix}`), { status });
+  }
+}
+
 /** What a save tells the editor about the author it wrote. */
 export interface SaveGuideResult {
   /** The name this save chose for the guide, set only when it was not already authored by a real name. */
   defaultedAuthor?: DefaultedAuthor;
+  /** The resource the write answered with, carrying the resourceVersion the next save must echo. */
+  written?: BackendGuide;
+}
+
+/** The stored resource a write answered with, when the answer is one. */
+function writtenResource(data: unknown, resourceName: string): BackendGuide | undefined {
+  const resource = data as Partial<BackendGuide> | null | undefined;
+  return resource?.metadata?.name === resourceName && resource.metadata.resourceVersion && resource.spec
+    ? (resource as BackendGuide)
+    : undefined;
 }
 
 export interface UseBackendGuidesReturn {
-  guides: BackendGuide[];
+  /** The library's slim catalogue: no blocks, no resourceVersion. Read a guide with `readGuide`. */
+  guides: CustomGuideRepositoryEntry[];
   isLoading: boolean;
   error: string | null;
   /** True once the initial fetch has resolved (success or failure). */
   hasLoaded: boolean;
-  refreshGuides: () => Promise<BackendGuide[]>;
+  refreshGuides: () => Promise<CustomGuideRepositoryEntry[]>;
+  readGuide: (resourceName: string) => Promise<BackendGuide | undefined>;
   saveGuide: (
     guide: JsonGuide,
     existingResourceName?: string,
@@ -146,8 +186,8 @@ export interface UseBackendGuidesReturn {
     replacesForeignResource?: boolean,
     details?: GuideDetails
   ) => Promise<SaveGuideResult>;
-  publishGuide: (resourceName: string, currentMetadata: Partial<BackendGuideMetadata> | null) => Promise<void>;
-  unpublishGuide: (resourceName: string, currentMetadata: Partial<BackendGuideMetadata> | null) => Promise<void>;
+  publishGuide: (resourceName: string) => Promise<BackendGuide | undefined>;
+  unpublishGuide: (resourceName: string) => Promise<BackendGuide | undefined>;
   deleteGuide: (resourceName: string) => Promise<void>;
   isSaving: boolean;
 }
@@ -169,7 +209,7 @@ export function hasManageableBackendGuides(
  * Hook to manage guides from the Pathfinder backend
  */
 export function useBackendGuides(): UseBackendGuidesReturn {
-  const [guides, setGuides] = useState<BackendGuide[]>([]);
+  const [guides, setGuides] = useState<CustomGuideRepositoryEntry[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -177,11 +217,11 @@ export function useBackendGuides(): UseBackendGuidesReturn {
 
   const namespace = config.namespace;
 
-  /**
-   * Fetch all guides from backend
-   */
   const isMountedRef = useRef(true);
-  const refreshGuides = useCallback(async (): Promise<BackendGuide[]> => {
+  // Refreshes overlap (mount, then one after every write), and a catalogue drain can be slow, so only the
+  // latest one may write state: an older drain landing last would restore pre-write rows or a stale error.
+  const refreshSeq = useRef(0);
+  const refreshGuides = useCallback(async (): Promise<CustomGuideRepositoryEntry[]> => {
     if (!namespace) {
       if (isMountedRef.current) {
         setError('No namespace available');
@@ -189,25 +229,32 @@ export function useBackendGuides(): UseBackendGuidesReturn {
       return [];
     }
 
+    const seq = ++refreshSeq.current;
+    const isLatest = () => isMountedRef.current && seq === refreshSeq.current;
     if (isMountedRef.current) {
       setIsLoading(true);
       setError(null);
     }
 
     try {
-      const fetchedGuides = await fetchBackendGuides(namespace);
-      if (isMountedRef.current) {
-        setGuides(fetchedGuides);
+      // Bypasses the client cache so a guide just saved or deleted shows up as such.
+      const catalogue = await fetchCustomGuideCatalogue(namespace, { refresh: true });
+      // An unavailable catalogue is an empty list on the wire; showing it as "no guides" would hide them all.
+      if (!catalogue.available && catalogue.reason !== 'unsupported') {
+        throw new Error(`The guide library is unavailable (${catalogue.reason ?? 'unknown'}).`);
       }
-      return fetchedGuides;
+      if (isLatest()) {
+        setGuides(catalogue.entries);
+      }
+      return catalogue.entries;
     } catch (err) {
       logger.error('[useBackendGuides] Failed to fetch guides', { error: err });
-      if (isMountedRef.current) {
+      if (isLatest()) {
         setError(err instanceof Error ? err.message : 'Failed to fetch guides');
       }
       return [];
     } finally {
-      if (isMountedRef.current) {
+      if (isLatest()) {
         setIsLoading(false);
         setHasLoaded(true);
       }
@@ -245,25 +292,16 @@ export function useBackendGuides(): UseBackendGuidesReturn {
           throw new Error('Guide title or ID must contain at least one alphanumeric character');
         }
 
-        let existing = existingResourceName ? guides.find((g) => g.metadata.name === existingResourceName) : undefined;
-        // An absent entry does not mean an absent resource: a transient LIST failure resolves to an
-        // empty list rather than an error, so confirm with the server before refusing. Without this
-        // one failed refresh would make the guide permanently unsaveable. Probed rather than
-        // refreshed: committing the result would clear a live error and store an empty catalogue,
-        // hiding the guide-library entry that is the only way back.
-        if (existingResourceName && !existing) {
-          const probed = await fetchBackendGuides(namespace);
-          existing = probed.find((g) => g.metadata.name === existingResourceName);
-        }
+        const existing = existingResourceName ? await readStoredGuide(existingResourceName) : undefined;
         // Fail closed rather than replace a resource whose current spec is not in hand: the write
         // would drop spec.manifest and the provenance annotations, and with no resourceVersion it
         // would not even 409 against a concurrent writer.
         if (existingResourceName && !existing) {
-          throw new Error(`Could not read the saved guide "${existingResourceName}" — try saving again.`);
+          throw Object.assign(new Error(`Could not read the saved guide "${existingResourceName}"`), { status: 404 });
         }
 
-        // Caller metadata wins per field, not wholesale — partial metadata must not suppress the
-        // snapshot's resourceVersion and take the conflict check with it.
+        // Caller metadata wins per field: its resourceVersion is the version the editor's content is
+        // based on, so a concurrent write still 409s. Partial metadata falls back to the read's.
         const priorMetadata = existing ? { ...existing.metadata, ...(existingMetadata ?? {}) } : undefined;
 
         // A name-collision overwrite writes a guide that did not come from the stored resource, so
@@ -288,8 +326,8 @@ export function useBackendGuides(): UseBackendGuidesReturn {
           details,
         })?.defaulted;
 
-        await lastValueFrom(
-          getBackendSrv().fetch({
+        const response = await lastValueFrom(
+          getBackendSrv().fetch<unknown>({
             url: existingResourceName ? itemUrl(namespace, existingResourceName) : collectionUrl(namespace),
             method: existingResourceName ? 'PUT' : 'POST',
             data: k8sResource,
@@ -297,100 +335,60 @@ export function useBackendGuides(): UseBackendGuidesReturn {
           })
         );
 
-        await refreshGuides();
-        return { defaultedAuthor };
+        // Not awaited: the save needs nothing from the list, and a drain on a large instance can take long.
+        void refreshGuides();
+        return { defaultedAuthor, written: writtenResource(response.data, resourceName) };
       } finally {
         setIsSaving(false);
       }
     },
-    [namespace, guides, refreshGuides]
+    [namespace, refreshGuides]
   );
 
   /**
-   * Publish an existing guide — sets spec.status to 'published' without changing content.
+   * Re-PUT the stored spec with only its status flipped. Metadata comes from the read alone: the
+   * content written is the stored content, so there is no editor-held version to conflict against.
    */
-  const publishGuide = useCallback(
-    async (resourceName: string, currentMetadata: Partial<BackendGuideMetadata> | null) => {
+  const writeStatus = useCallback(
+    async (resourceName: string, status: 'draft' | 'published'): Promise<BackendGuide | undefined> => {
       if (!namespace) {
         throw new Error('No namespace available');
       }
 
       setIsSaving(true);
       try {
-        const existing = guides.find((g) => g.metadata.name === resourceName);
+        const existing = await readStoredGuide(resourceName);
         if (!existing) {
-          throw new Error(`Guide "${resourceName}" not found in local list`);
+          throw Object.assign(new Error(`Guide "${resourceName}" was not found on the server`), { status: 404 });
         }
 
-        const metadata = preservedMetadata(resourceName, namespace, {
-          ...existing.metadata,
-          ...(currentMetadata ?? {}),
-        });
-
-        await lastValueFrom(
-          getBackendSrv().fetch({
+        const response = await lastValueFrom(
+          getBackendSrv().fetch<unknown>({
             url: itemUrl(namespace, resourceName),
             method: 'PUT',
             data: {
               apiVersion: APP_PLATFORM_API_VERSION,
               kind: 'InteractiveGuide',
-              metadata,
-              spec: specWithAuthorDefault(existing.spec, 'published'),
+              metadata: preservedMetadata(resourceName, namespace, existing.metadata),
+              spec: specWithAuthorDefault(existing.spec, status),
             },
             showErrorAlert: false,
           })
         );
 
-        await refreshGuides();
+        void refreshGuides();
+        return writtenResource(response.data, resourceName);
       } finally {
         setIsSaving(false);
       }
     },
-    [namespace, guides, refreshGuides]
+    [namespace, refreshGuides]
   );
 
-  /**
-   * Unpublish a guide — sets spec.status to 'draft', removing it from the docs panel.
-   */
-  const unpublishGuide = useCallback(
-    async (resourceName: string, currentMetadata: Partial<BackendGuideMetadata> | null) => {
-      if (!namespace) {
-        throw new Error('No namespace available');
-      }
+  const publishGuide = useCallback((resourceName: string) => writeStatus(resourceName, 'published'), [writeStatus]);
 
-      setIsSaving(true);
-      try {
-        const existing = guides.find((g) => g.metadata.name === resourceName);
-        if (!existing) {
-          throw new Error(`Guide "${resourceName}" not found in local list`);
-        }
-
-        const metadata = preservedMetadata(resourceName, namespace, {
-          ...existing.metadata,
-          ...(currentMetadata ?? {}),
-        });
-
-        await lastValueFrom(
-          getBackendSrv().fetch({
-            url: itemUrl(namespace, resourceName),
-            method: 'PUT',
-            data: {
-              apiVersion: APP_PLATFORM_API_VERSION,
-              kind: 'InteractiveGuide',
-              metadata,
-              spec: specWithAuthorDefault(existing.spec, 'draft'),
-            },
-            showErrorAlert: false,
-          })
-        );
-
-        await refreshGuides();
-      } finally {
-        setIsSaving(false);
-      }
-    },
-    [namespace, guides, refreshGuides]
-  );
+  /** Sets the guide back to draft, removing it from the docs panel. */
+  const unpublishGuide = useCallback((resourceName: string) => writeStatus(resourceName, 'draft'), [writeStatus]);
 
   /**
    * Delete guide from backend
@@ -440,6 +438,7 @@ export function useBackendGuides(): UseBackendGuidesReturn {
     error,
     hasLoaded,
     refreshGuides,
+    readGuide: readStoredGuide,
     saveGuide,
     publishGuide,
     unpublishGuide,

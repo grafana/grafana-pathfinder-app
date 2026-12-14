@@ -44,6 +44,7 @@ import {
 } from '../../utils/package-io';
 import type { CommandOutcome } from '../../utils/output';
 import { MCP_TMPDIR_PREFIX } from '../lib/constants';
+import type { GuideKind } from '../lib/quality-hints';
 import { SessionPreconditionFailedError, type LoadedSession, type SessionStore } from '../lib/session-store';
 
 export interface ArtifactInput {
@@ -61,6 +62,8 @@ export interface ArtifactOutcome {
    * strictly additive; the full artifact still ships alongside.
    */
   summary: TreeNode[];
+  /** The content the runner started from, kept so a mutation ack can report only what the edit introduced. */
+  before: ContentJson;
 }
 
 export interface SessionOutcome extends ArtifactOutcome {
@@ -72,6 +75,8 @@ export interface SessionOutcome extends ArtifactOutcome {
    * key off this to detect "the write actually happened."
    */
   generation: number | undefined;
+  /** The kind the session was created with. */
+  kind?: GuideKind;
 }
 
 /**
@@ -157,7 +162,7 @@ export async function withArtifact(
     const outcome = await runner(dir);
 
     if (outcome.status !== 'ok') {
-      return { outcome, artifact, summary: buildArtifactSummary(artifact.content) };
+      return { outcome, artifact, summary: buildArtifactSummary(artifact.content), before: artifact.content };
     }
 
     const updated = readPackage(dir);
@@ -166,6 +171,7 @@ export async function withArtifact(
       outcome,
       artifact: updatedArtifact,
       summary: buildArtifactSummary(updatedArtifact.content),
+      before: artifact.content,
     };
   } finally {
     try {
@@ -265,14 +271,14 @@ async function attemptMutation(
 ): Promise<SessionOutcome | SessionTooLargeResult> {
   const result = await withArtifact(session.artifact, runner);
   if (result.outcome.status !== 'ok') {
-    return { ...result, generation: undefined };
+    return { ...result, generation: undefined, kind: session.kind };
   }
   const quotaFailure = checkSessionQuota(result.artifact);
   if (quotaFailure) {
     return quotaFailure;
   }
-  const saved = await store.save(token, result.artifact, session.generation);
-  return { ...result, generation: saved.generation };
+  const saved = await store.save(token, result.artifact, session.generation, session.kind);
+  return { ...result, generation: saved.generation, kind: session.kind };
 }
 
 export async function dispatchSessionMutation(

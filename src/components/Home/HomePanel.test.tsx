@@ -7,34 +7,43 @@
  */
 
 import React from 'react';
+import { OrgRole } from '@grafana/data';
 import { render, screen } from '@testing-library/react';
-import { HomePanelRenderer } from './HomePanel';
+import { HomePageActions, HomePanelRenderer } from './HomePanel';
 import { sidebarState } from '../../global-state/sidebar';
 import { guideLaunchStore } from '../../global-state/guide-launch';
 import { linkInterceptionState } from '../../global-state/link-interception';
 import { panelModeManager } from '../../global-state/panel-mode';
 import { isExtensionSidebarOwnedByOther } from '../../lib/storage/extension-sidebar';
 import { REQUEST_FLOATING_GUIDE_EVENT, REQUEST_FULLSCREEN_GUIDE_EVENT } from '../../lib/event-names';
-import { locationService } from '@grafana/runtime';
+import { config, locationService } from '@grafana/runtime';
 import type { PreparedGuideLaunch } from '../docs-panel/utils/prepare-guide-launch';
 import type { PreparedRawContent } from '../../types/content.types';
 import type { PackageOpenInfo } from '../../types/content-panel.types';
 import { testIds } from '../../constants/testIds';
+import { getFeatureFlagValue, useBooleanFlag } from '../../utils/openfeature';
 
 // ---------------------------------------------------------------------------
 // Mocks
 // ---------------------------------------------------------------------------
+
+jest.mock('../../utils/openfeature', () => ({ getFeatureFlagValue: jest.fn(), useBooleanFlag: jest.fn() }));
 
 jest.mock('@grafana/scenes', () => ({
   SceneObjectBase: class SceneObjectBase {},
 }));
 
 jest.mock('@grafana/runtime', () => ({
-  locationService: { push: jest.fn() },
+  locationService: {
+    push: jest.fn(),
+    getLocation: () => ({ pathname: '/a/grafana-pathfinder-app', search: '', hash: '' }),
+  },
+  config: { bootData: { user: { orgRole: 'Viewer' } } },
 }));
 
 jest.mock('@grafana/ui', () => ({
   useStyles2: (fn: any) => fn(mockTheme),
+  LinkButton: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 
 const mockTheme = {
@@ -50,6 +59,8 @@ const mockTheme = {
     error: { text: '#f00' },
   },
   typography: {
+    h1: { fontFamily: 'Inter' },
+    pxToRem: (px: number) => `${px / 16}rem`,
     h3: { fontSize: '24px' },
     h5: { fontSize: '16px' },
     body: { fontSize: '14px' },
@@ -60,11 +71,21 @@ const mockTheme = {
 };
 
 let capturedOnOpenGuide: ((launch: PreparedGuideLaunch) => void) | undefined;
+let capturedHomepage: boolean | undefined;
 
 jest.mock('../LearningPaths', () => ({
-  MyLearningTab: ({ onOpenGuide }: { onOpenGuide: (launch: PreparedGuideLaunch) => void }) => {
+  MyLearningTab: ({
+    onOpenGuide,
+    homepage,
+    header: Header,
+  }: {
+    onOpenGuide: (launch: PreparedGuideLaunch) => void;
+    homepage?: boolean;
+    header?: React.ComponentType<{ children: React.ReactNode }>;
+  }) => {
     capturedOnOpenGuide = onOpenGuide;
-    return <div data-testid="my-learning-tab">MyLearningTab</div>;
+    capturedHomepage = homepage;
+    return <div data-testid="my-learning-tab">{Header && <Header>Learning summary</Header>}MyLearningTab</div>;
   },
 }));
 
@@ -132,11 +153,52 @@ describe('HomePanelRenderer', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     capturedOnOpenGuide = undefined;
+    jest.mocked(getFeatureFlagValue).mockReturnValue(true);
+    jest.mocked(useBooleanFlag).mockReturnValue(true);
+    config.bootData.user.orgRole = OrgRole.Viewer;
     (isExtensionSidebarOwnedByOther as jest.Mock).mockReturnValue(false);
     (panelModeManager.getMode as jest.Mock).mockReturnValue('sidebar');
   });
 
   describe('composition', () => {
+    it('discovers insights only for current-org administrators', () => {
+      config.bootData.user.orgRole = OrgRole.Admin;
+      const { rerender } = render(<HomePageActions />);
+      expect(screen.getByRole('link', { name: 'Learning insights' })).toHaveAttribute(
+        'href',
+        '/a/grafana-pathfinder-app/learning-insights'
+      );
+      config.bootData.user.orgRole = OrgRole.Viewer;
+      rerender(<HomePageActions />);
+      expect(screen.queryByRole('link', { name: 'Learning insights' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Explore learning' })).toHaveAttribute(
+        'href',
+        '/a/grafana-pathfinder-app/browse?view=all'
+      );
+    });
+
+    it('hides insights from admins when the rollout flag is off without hiding Explore learning', () => {
+      config.bootData.user.orgRole = OrgRole.Admin;
+      jest.mocked(getFeatureFlagValue).mockReturnValue(false);
+      render(<HomePageActions />);
+      expect(screen.getByRole('link', { name: 'Explore learning' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Learning insights' })).not.toBeInTheDocument();
+      expect(getFeatureFlagValue).toHaveBeenCalledWith('pathfinder.learning-insights', false);
+    });
+
+    it('hides Explore when browsing is disabled while keeping enabled admin insights', () => {
+      config.bootData.user.orgRole = OrgRole.Admin;
+      jest.mocked(useBooleanFlag).mockReturnValue(false);
+      render(<HomePageActions />);
+      expect(screen.getByRole('link', { name: 'Learning insights' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Explore learning' })).not.toBeInTheDocument();
+    });
+
+    it('renders MyLearningTab as the Learn home, the surface that lists finished Learn journeys', () => {
+      render(<HomePanelRenderer />);
+      expect(capturedHomepage).toBe(true);
+    });
+
     it('renders MyLearningTab', () => {
       render(<HomePanelRenderer />);
       expect(screen.getByTestId('my-learning-tab')).toBeInTheDocument();

@@ -92,7 +92,7 @@ export function splitArtifactEtag<T extends { content: unknown; manifest?: unkno
  * (semantically meaningful in a guide artifact). Non-finite numbers and
  * functions are out of scope — the artifact is JSON to begin with.
  */
-function canonicalize(value: unknown): string {
+export function canonicalize(value: unknown): string {
   if (value === null) {
     return 'null';
   }

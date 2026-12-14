@@ -3,15 +3,22 @@ import { StorageKeys } from '../lib/storage-keys';
 import { PANEL_MODE_CHANGE_EVENT, REQUEST_SIDEBAR_HANDOFF_EVENT } from '../lib/event-names';
 // Surgical imports (not the ../lib/telemetry barrel): panel-mode is
 // entry-eager, and the barrel would pull the telemetry package into module.js.
-import { reportPathfinderSurfaceClosed } from '../lib/telemetry/surface';
+import { reportPathfinderSurface, reportPathfinderSurfaceClosed } from '../lib/telemetry/surface';
 import { pushFaroUserAction } from '../lib/telemetry/bridge';
 import { type FloatingPanelGeometry, getDefaultFloatingPanelGeometry } from '../constants/floating-panel';
 import { GRAFANA_DRIVING_ACTIONS } from '../constants/interactive-actions';
 import type { PackageOpenInfo } from '../types/content-panel.types';
 import type { PreparedRawContent } from '../types/content.types';
 import type { LaunchSource } from '../recovery';
+import { isExtensionSidebarOwnedByOther } from '../lib/storage/extension-sidebar';
+import pluginJson from '../plugin.json';
 
 export type PanelMode = 'sidebar' | 'floating' | 'fullscreen';
+
+interface FullScreenOrigin {
+  path: string;
+  surface?: Exclude<PanelMode, 'fullscreen'>;
+}
 
 export interface PendingGuide {
   /**
@@ -96,7 +103,7 @@ export interface PendingGuide {
  */
 class PanelModeManager {
   private _pendingGuide: PendingGuide | null = null;
-  private _priorPath: string | null = null;
+  private _fullScreenOrigin: FullScreenOrigin | null = null;
   /**
    * In-memory current surface, and the single source of truth for whether a
    * transient auto-launch session is active (`_transientMode !== null`). When
@@ -167,7 +174,8 @@ class PanelModeManager {
    * to localStorage ONLY when no transient session is active; during a session
    * it updates the in-memory surface without touching the stored preference
    * (decision 2). Dispatches `pathfinder-panel-mode-change` and closes the
-   * extension sidebar when switching to floating/fullscreen. Deliberate surface
+   * extension sidebar when switching to floating/fullscreen, except when going
+   * floating while another plugin owns the docked sidebar. Deliberate surface
    * ADOPTIONS must use `setModePersisted` — see the class-level contract.
    */
   public setMode(mode: PanelMode): void {
@@ -224,15 +232,15 @@ class PanelModeManager {
     }
 
     if (mode === 'floating' || mode === 'fullscreen') {
-      // Close the Grafana extension sidebar to free the slot. Full screen
-      // also closes the sidebar so the two CombinedLearningJourneyPanel
-      // instances do not collide on the __DocsPluginActiveTabId window
-      // global or on tab storage writes.
-      getAppEvents().publish({ type: 'close-extension-sidebar', payload: {} });
-      reportPathfinderSurfaceClosed(previous);
+      // Close the docked Pathfinder instance before switching surfaces. Grafana's
+      // close event applies to the current sidebar, so check who owns it first.
+      if (!isExtensionSidebarOwnedByOther(pluginJson.id)) {
+        getAppEvents().publish({ type: 'close-extension-sidebar', payload: {} });
+      }
+      reportPathfinderSurface(mode);
     } else if (previous === 'floating' || previous === 'fullscreen') {
-      // 'sidebar' mode does not mean the sidebar is open — its mount reports
-      // 'sidebar' itself; until then the surface is closed.
+      // 'sidebar' mode does not mean the sidebar is open — `openSidebar` or its
+      // mount reports 'sidebar' itself; until then the surface is closed.
       reportPathfinderSurfaceClosed(previous);
     }
 
@@ -293,24 +301,24 @@ class PanelModeManager {
   }
 
   /**
-   * Capture the Grafana route the user was on right before entering full
-   * screen, so the explicit "Return to sidebar" button can land them back
-   * where they came from instead of the plugin home (My Learning).
-   *
-   * Called from the sidebar / floating "switch to full screen" handlers,
-   * immediately before the route push to `/fullscreen`.
+   * Remember the route and any reader surface the user explicitly expanded.
    */
-  public capturePriorPath(path: string): void {
-    this._priorPath = path;
+  public capturePriorPath(path: string, surface?: FullScreenOrigin['surface']): void {
+    this._fullScreenOrigin = { path, surface };
   }
 
-  /**
-   * Consume and clear the captured prior path. Returns null if nothing
-   * was captured (e.g. cold-loaded `/fullscreen` URL with no entry route).
-   */
+  public getFullScreenOrigin(): Readonly<FullScreenOrigin> | null {
+    return this._fullScreenOrigin;
+  }
+
+  public getPriorPath(): string | null {
+    return this._fullScreenOrigin?.path ?? null;
+  }
+
+  /** Consume the entry route once; cold-loaded full-screen URLs have none. */
   public consumePriorPath(): string | null {
-    const path = this._priorPath;
-    this._priorPath = null;
+    const path = this.getPriorPath();
+    this._fullScreenOrigin = null;
     return path;
   }
 }

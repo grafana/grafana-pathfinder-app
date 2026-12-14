@@ -69,9 +69,13 @@ If validation fails, fix the guide through MCP tools. Do not ask the user to deb
 
 ### 5. Finalize
 
-Call `pathfinder_finalize_for_app_platform`.
+Call `pathfinder_finalize_for_app_platform`. It returns one of three statuses:
 
-The finalization response contains:
+- `invalid`: validation failed; fix the guide and call again.
+- `review`: quality hints are open and nothing is saved. Fix each hint, or call again with `keep: [{ code, blockId, reason }]` for the ones to keep, until the status is `ready`. A keep covers every instance of that code inside the named block.
+- `ready`: the payload below. A session-mode `ready` lists the decisions in `keptHints`; the session is deleted.
+
+The `ready` response contains:
 
 - App Platform resource payload
 - Endpoint templates

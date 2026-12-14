@@ -1,11 +1,11 @@
-import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import { ThemeContext } from '@grafana/data';
 import { config, locationService } from '@grafana/runtime';
 import { CombinedLearningJourneyPanel } from '../docs-panel/docs-panel';
 import { consumePendingGuideOnMount, initializePanelTabsOnMount } from '../docs-panel/pendingGuideRouter';
-import { useContentReset, useAutoOpenListener } from '../docs-panel/hooks';
+import { useContentReset, useAutoOpenListener, useAssistantPathfinderListener } from '../docs-panel/hooks';
 import { useKeyboardShortcuts } from '../docs-panel/keyboard-shortcuts.hook';
-import { isNonContentTab } from '../docs-panel/utils';
+import { isNonContentTab, RECOMMENDATIONS_TAB_ID } from '../docs-panel/utils';
 import { PathfinderFeatureProvider } from '../OpenFeatureProvider';
 import { useGuideProgressState, useAutoLaunchTutorial, useStepProgressFromEvents } from '../../hooks';
 import { panelModeManager, type PanelMode } from '../../global-state/panel-mode';
@@ -16,6 +16,8 @@ import { PANEL_MODE_CHANGE_EVENT, REQUEST_FLOATING_GUIDE_EVENT } from '../../lib
 import { buildFullScreenRouteUrl } from '../../utils/pathfinder-search-params';
 import { FloatingPanel } from './FloatingPanel';
 import { FloatingPanelContent } from './FloatingPanelContent';
+import { CompanionGuidePanel } from './CompanionGuidePanel';
+import { getCompanionGuide, subscribeCompanionGuide, closeCompanionGuide } from '../../global-state/companion-guide';
 import { enrollInteractiveLearningBannerExperiment } from '../../utils/experiments/interactive-learning-banner';
 import { SkeletonLoader } from '../SkeletonLoader';
 import { reportPathfinderSurface } from '../../lib/telemetry/surface';
@@ -39,6 +41,7 @@ const EDITOR_FLOATING_TITLE = 'Guide editor';
 export function FloatingPanelManager() {
   const [mode, setMode] = useState<PanelMode>(() => panelModeManager.getMode());
   const theme = useGrafanaTheme();
+  const companionGuide = useSyncExternalStore(subscribeCompanionGuide, getCompanionGuide);
 
   // Listen for mode changes
   useEffect(() => {
@@ -51,6 +54,12 @@ export function FloatingPanelManager() {
       document.removeEventListener(PANEL_MODE_CHANGE_EVENT, handleModeChange as EventListener);
     };
   }, []);
+
+  useEffect(() => {
+    if (mode !== 'sidebar') {
+      closeCompanionGuide();
+    }
+  }, [mode]);
 
   // Re-sync from the singleton on a floating launch. A quiet transient-Back exit
   // (#1448) clears the session without emitting PANEL_MODE_CHANGE_EVENT, so our
@@ -68,14 +77,14 @@ export function FloatingPanelManager() {
     };
   }, []);
 
-  if (mode !== 'floating') {
+  if (mode !== 'floating' && !(mode === 'sidebar' && companionGuide)) {
     return null;
   }
 
   return (
     <ThemeContext.Provider value={theme}>
       <PathfinderFeatureProvider>
-        <FloatingPanelInner />
+        {mode === 'sidebar' && companionGuide ? <CompanionGuidePanel guide={companionGuide} /> : <FloatingPanelInner />}
       </PathfinderFeatureProvider>
     </ThemeContext.Provider>
   );
@@ -122,6 +131,7 @@ function FloatingPanelInner() {
   // Prevents the fallback from firing before the guide has loaded.
   const guideOpenInFlightRef = useRef(false);
   const initializationRef = useRef<Promise<boolean> | null>(null);
+  const dockingToSidebar = useRef(false);
 
   // Fire panel-mounted event so auto-launch and MCP flows work
   useEffect(() => {
@@ -194,25 +204,28 @@ function FloatingPanelInner() {
   // Receive intercepted docs links while the floating panel owns the surface
   // (#1450). Mode-gated to 'floating' so a dock-back can't double-open.
   useAutoOpenListener(panel, 'floating');
+  useAssistantPathfinderListener(panel, 'floating');
 
   // Get active tab content
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const isEditorTab = activeTab?.type === 'editor';
   const content = activeTab?.content ?? null;
   const title = isEditorTab ? EDITOR_FLOATING_TITLE : activeTab?.title || 'Interactive learning';
-  // hasActiveGuide drives the dock pill pulse and step-progress polling. Chrome
-  // tabs (recommendations, Dev Tools, editor) are not guides.
   const hasActiveGuide = activeTab != null && !isNonContentTab(activeTab);
 
-  // Track interactive step progress via the `pathfinder-step-progress`
-  // event — shared subscription with FullScreenPanel via the hook.
   const stepProgress = useStepProgressFromEvents(hasActiveGuide);
 
   // After restoration completes, if there's no guide to show and none
   // is being loaded, fall back to sidebar mode. The editor tab counts as
   // valid floating content, so don't fall back when it's active.
   useEffect(() => {
-    if (restorationDone && !hasActiveGuide && !isEditorTab && !guideOpenInFlightRef.current) {
+    if (
+      restorationDone &&
+      !hasActiveGuide &&
+      !isEditorTab &&
+      !guideOpenInFlightRef.current &&
+      !dockingToSidebar.current
+    ) {
       panelModeManager.setMode('sidebar');
     }
   }, [restorationDone, hasActiveGuide, isEditorTab]);
@@ -241,6 +254,7 @@ function FloatingPanelInner() {
   // global-state/panel-mode.ts.
   const dockToSidebar = useCallback(
     async (persist: boolean) => {
+      dockingToSidebar.current = true;
       reportAppInteraction(UserInteraction.FloatingPanelDock, {
         guide_url: guideUrl || '',
         guide_title: title,
@@ -327,7 +341,8 @@ function FloatingPanelInner() {
       packageInfo: activeTab?.packageInfo,
     });
     // Remember where the user was so explicit Exit can land back there.
-    panelModeManager.capturePriorPath(window.location.pathname + window.location.search);
+    const { pathname, search, hash } = locationService.getLocation();
+    panelModeManager.capturePriorPath(pathname + search + hash, 'floating');
     await saveTabs;
     panelModeManager.setModePersisted('fullscreen');
     // Include type in the URL so refresh/share rehydrates as a journey
@@ -341,6 +356,11 @@ function FloatingPanelInner() {
       })
     );
   }, [isEditorTab, guideUrl, title, activeTab?.id, activeTab?.type, activeTab?.packageInfo, panel]);
+
+  const handleReturnToMyLearning = () => {
+    panel.setActiveTab(RECOMMENDATIONS_TAB_ID);
+    void dockToSidebar(false);
+  };
 
   // Symmetric counterpart to the sidebar's `pathfinder-request-full-screen`
   // listener — lets surface-aware components (notably the BlockEditor toolbar)
@@ -381,7 +401,7 @@ function FloatingPanelInner() {
     >
       {isEditorTab ? (
         <Suspense fallback={<SkeletonLoader type="documentation" />}>
-          <BlockEditor onGuideTitleChange={(newTitle) => panel.updateEditorTabTitle(newTitle)} />
+          <BlockEditor embedded onGuideTitleChange={(newTitle) => panel.updateEditorTabTitle(newTitle)} />
         </Suspense>
       ) : (
         <FloatingPanelContent
@@ -394,6 +414,7 @@ function FloatingPanelInner() {
           hasInteractiveProgress={hasInteractiveProgress}
           progressKey={progressKey}
           onResetGuide={handleResetGuide}
+          onReturnToMyLearning={handleReturnToMyLearning}
         />
       )}
     </FloatingPanel>

@@ -9,7 +9,8 @@
 
 import { z } from 'zod';
 
-import type { JsonBlock } from './json-guide.types';
+import type { JsonGuideFieldAlias } from './json-guide-aliases';
+import type { JsonBlock, JsonGuide } from './json-guide.types';
 import { isValidRequirement, unknownRequirementMessage } from './requirements.types';
 
 // ============ COMPLETENESS MESSAGES ============
@@ -186,7 +187,7 @@ export const JsonStepSchema = z
       .string()
       .optional()
       .describe(
-        'Verified Grafana DOM selector (CSS or data-testid) for the target element. Required for non-noop actions. Do NOT invent or guess. If you do not have an explicit, verified selector, do one of: (a) use `action: button` with the visible button text, (b) drop the step and write a markdown block describing what the user would do, (c) ask the user. A wrong selector silently breaks the guide at runtime — the validator cannot catch this.'
+        'Verified Grafana DOM selector (CSS or data-testid) for the target element, taken from pathfinder_find_steps or given by the user. Required for non-noop actions. Prefer a `grafana:` selector path, a `data-testid` or a structural or ARIA `role` selector. Button text, `:contains()` and `:text()` match only the English Grafana UI and are not allowed in a guide that ships a translation. Never invent or guess one; without a verified selector, use `[data-testid="TODO-<target>"]` and start the enclosing `multistep` or `guided` block\'s `content` with `**⚠️ TODO: add the selector for <target>**` (step descriptions are not always shown). A wrong selector silently breaks the guide at runtime — the validator cannot catch this.'
       ),
 
     targetvalue: z
@@ -356,7 +357,7 @@ export const JsonInteractiveBlockSchema = z
       .string()
       .optional()
       .describe(
-        'Verified Grafana DOM selector (CSS or data-testid) for the target element. Required for non-noop actions. Do NOT invent or guess. If you do not have an explicit, verified selector, do one of: (a) use `action: button` with the visible button text, (b) drop the step and write a markdown block describing what the user would do, (c) ask the user. A wrong selector silently breaks the guide at runtime — the validator cannot catch this.'
+        'Verified Grafana DOM selector (CSS or data-testid) for the target element, taken from pathfinder_find_steps or given by the user. Required for non-noop actions. Prefer a `grafana:` selector path, a `data-testid` or a structural or ARIA `role` selector. Button text, `:contains()` and `:text()` match only the English Grafana UI and are not allowed in a guide that ships a translation. Never invent or guess one; without a verified selector, use `[data-testid="TODO-<target>"]` and start the block\'s `content` with `**⚠️ TODO: add the selector for <target>**`. A wrong selector silently breaks the guide at runtime — the validator cannot catch this.'
       ),
 
     targetvalue: z
@@ -706,11 +707,16 @@ export const JsonTerminalConnectBlockSchema = z.object({
   buttonText: z.string().optional().describe('Connect button label'),
   vmTemplate: z.string().optional().describe('VM template to provision'),
   vmApp: z.string().optional().describe('App to launch in the VM'),
-  vmScenario: z.string().optional().describe('Scenario to run in the VM'),
+  vmScenario: z
+    .string()
+    .optional()
+    .describe(
+      'Scenario to prepare in the sandbox. On a stack with SDK sandboxes: grafana/<repository>@<full commit hash>:<directory>, one directory of a Grafana repository at a pinned commit. Otherwise a legacy alloy-scenario name.'
+    ),
   credentials: z
     .array(z.object({ tool: z.literal('gcx') }).strict())
     .optional()
-    .describe('Named tools that need Grafana credentials'),
+    .describe('Legacy credential requests; accepted for published guides and ignored'),
   ...AuthorAnnotatedSchema.shape,
 });
 
@@ -744,7 +750,12 @@ export const JsonChallengeBlockSchema = z.object({
     .string()
     .optional()
     .describe('VM template to provision (defaults to vm-aws); ignored when mode is standard'),
-  vmScenario: z.string().optional().describe('Scenario for alloy-scenario template'),
+  vmScenario: z
+    .string()
+    .optional()
+    .describe(
+      'Scenario to prepare in the sandbox. On a stack with SDK sandboxes: grafana/<repository>@<full commit hash>:<directory>, one directory of a Grafana repository at a pinned commit. Otherwise a legacy alloy-scenario name.'
+    ),
   vmApp: z.string().optional().describe('App for sample-app template'),
   setupCommands: z
     .array(z.string().min(1, 'Setup command cannot be empty'))
@@ -784,7 +795,7 @@ export const JsonCodeBlockBlockSchema = z.object({
     .string()
     .min(1, 'Code block reftarget is required')
     .describe(
-      'Verified Grafana DOM selector for the target Monaco editor. Do NOT invent or guess. Confirm against the live Grafana DOM or ask the user for the selector — Monaco editors have stable data-testid attributes in Grafana. A wrong selector silently breaks the guide at runtime; the validator cannot catch this.'
+      'Verified Grafana DOM selector for the target Monaco editor, taken from pathfinder_find_steps or given by the user. Never invent or guess one; without a verified selector, use `[data-testid="TODO-<target>"]` and start the block\'s `content` with `**⚠️ TODO: add the selector for <target>**`. A wrong selector silently breaks the guide at runtime; the validator cannot catch this.'
     ),
   language: z.string().optional().describe('Source language hint (e.g., promql, logql, sql)'),
   code: z.string().min(1, 'Code is required').describe('Code to insert into the editor'),
@@ -1064,7 +1075,7 @@ const ConditionalProps = {
     .string()
     .optional()
     .describe(
-      'Verified Grafana DOM selector consumed by certain conditional styles. Do NOT invent or guess; confirm against the live Grafana DOM. A wrong selector silently fails at runtime — the validator cannot catch this.'
+      'Verified Grafana DOM selector consumed by certain conditional styles, taken from pathfinder_find_steps or given by the user. Never invent or guess one; without a verified selector, use `[data-testid="TODO-<target>"]` (conditionals have no visible text to carry a lead; validate and finalize flag this placeholder) and tell the user which conditional still needs a selector. A wrong selector silently fails at runtime — the validator cannot catch this.'
     ),
   whenTrueSectionConfig: ConditionalSectionConfigSchema.optional().describe(
     'Section config applied to the whenTrue branch'
@@ -1074,29 +1085,33 @@ const ConditionalProps = {
   ),
 };
 
-const MAX_NESTING_DEPTH = 5;
+export const MAX_NESTING_DEPTH = 5;
 
 // Helper to create depth-limited block schema
-function createBlockSchemaWithDepth(currentDepth: number): z.ZodType {
+function createBlockSchemaWithDepth(currentDepth: number, insideSection = false): z.ZodType {
   if (currentDepth >= MAX_NESTING_DEPTH) {
     // At max depth, only allow non-recursive blocks
     return NonRecursiveBlockSchema;
   }
 
-  const nestedBlockSchema = z.lazy(() => createBlockSchemaWithDepth(currentDepth + 1));
+  const nestedBlockSchema = z.lazy(() => createBlockSchemaWithDepth(currentDepth + 1, insideSection));
+  const sectionChildSchema = z.lazy(() => createBlockSchemaWithDepth(currentDepth + 1, true));
+  // A section cannot sit beneath another section, directly or through a
+  // conditional or assistant block (the editor enforces the same rule).
+  const sectionArm = z
+    .object({
+      ...SectionProps,
+      blocks: z.array(sectionChildSchema),
+      ...AuthorAnnotatedSchema.shape,
+    })
+    .refine(hasStableVisibilityId, visibilityIdIssue);
 
   // Each container arm spreads AuthorAnnotatedSchema.shape so `authorNote`
   // survives validation (Zod's default strip would otherwise drop it — leaf
   // block schemas already include it, so containers must too).
   return z.union([
     NonRecursiveBlockSchema,
-    z
-      .object({
-        ...SectionProps,
-        blocks: z.array(nestedBlockSchema),
-        ...AuthorAnnotatedSchema.shape,
-      })
-      .refine(hasStableVisibilityId, visibilityIdIssue),
+    ...(insideSection ? [] : [sectionArm]),
     // Collapsible is presentational: it holds only content blocks (no
     // interactive/step types, no containers). See PresentationalBlockSchema.
     z.object({
@@ -1127,24 +1142,26 @@ export const JsonBlockSchema = createBlockSchemaWithDepth(0);
 // Variant that excludes snippet-ref at every nesting level. Used by the
 // snippet root schema (json-snippet.schema.ts) so a snippet cannot
 // contain a ref to another snippet.
-function createBlockSchemaWithDepthNoRef(currentDepth: number): z.ZodType {
+function createBlockSchemaWithDepthNoRef(currentDepth: number, insideSection = false): z.ZodType {
   if (currentDepth >= MAX_NESTING_DEPTH) {
     return NonRecursiveBlockSchemaNoRef;
   }
 
-  const nestedBlockSchema = z.lazy(() => createBlockSchemaWithDepthNoRef(currentDepth + 1));
+  const nestedBlockSchema = z.lazy(() => createBlockSchemaWithDepthNoRef(currentDepth + 1, insideSection));
+  const sectionChildSchema = z.lazy(() => createBlockSchemaWithDepthNoRef(currentDepth + 1, true));
+  const sectionArm = z
+    .object({
+      ...SectionProps,
+      blocks: z.array(sectionChildSchema),
+      ...AuthorAnnotatedSchema.shape,
+    })
+    .refine(hasStableVisibilityId, visibilityIdIssue);
 
   // See createBlockSchemaWithDepth: container arms spread
   // AuthorAnnotatedSchema.shape so `authorNote` is preserved, not stripped.
   return z.union([
     NonRecursiveBlockSchemaNoRef,
-    z
-      .object({
-        ...SectionProps,
-        blocks: z.array(nestedBlockSchema),
-        ...AuthorAnnotatedSchema.shape,
-      })
-      .refine(hasStableVisibilityId, visibilityIdIssue),
+    ...(insideSection ? [] : [sectionArm]),
     // Collapsible holds only content blocks (PresentationalBlockSchema has no
     // snippet-ref, so the NoRef variant needs no separate union here).
     z.object({
@@ -1180,7 +1197,7 @@ export const JsonBlockSchemaNoRef = createBlockSchemaWithDepthNoRef(0);
 export const JsonSectionBlockSchema = z
   .object({
     ...SectionProps,
-    blocks: z.lazy(() => z.array(JsonBlockSchema)),
+    blocks: z.lazy(() => z.array(createBlockSchemaWithDepth(1, true))),
     ...AuthorAnnotatedSchema.shape,
   })
   .refine(hasStableVisibilityId, visibilityIdIssue);
@@ -1227,6 +1244,18 @@ export const JsonConditionalBlockSchema = z.object({
 export const CURRENT_SCHEMA_VERSION = '1.1.0';
 
 /**
+ * Root annotation on a guide compiled for a locale (docs/design/I18N.md §7.2).
+ * @coupling Type: GuideTranslationAnnotation
+ */
+export const GuideTranslationAnnotationSchema = z.object({
+  language: z.string().min(1),
+  canonicalLanguage: z.string().min(1),
+  canonicalTitle: z.string(),
+  staleBlockIds: z.array(z.string()),
+  fallbackBlockIds: z.array(z.string()),
+});
+
+/**
  * Root schema for JSON guide (strict - no extra fields allowed).
  * @coupling Type: JsonGuide
  */
@@ -1235,7 +1264,8 @@ export const JsonGuideSchemaStrict = z.object({
   id: z.string().min(1, 'Guide id is required'),
   title: z.string().min(1, 'Guide title is required'),
   blocks: z.array(JsonBlockSchema),
-});
+  translation: GuideTranslationAnnotationSchema.optional(),
+} satisfies Record<keyof JsonGuide, z.ZodType>);
 
 /**
  * Root schema for JSON guide with passthrough (allows unknown fields).
@@ -1263,206 +1293,55 @@ export type InferredJsonQuizChoice = z.infer<typeof JsonQuizChoiceSchema>;
 type KnownFieldsMetaKey = '_guide' | '_step' | '_choice' | '_conditionalSectionConfig';
 
 /**
- * Known fields for each block type.
- * Used by unknown-fields.ts to detect unknown fields for forward compatibility warnings.
- *
- * The `satisfies` clause is the ratchet: this registry must be **total** over
- * `JsonBlock['type']`. A block type with no entry here is invisible to
- * `detectUnknownFields`, which silently returns no warnings for it — so a
- * typo'd optional field would pass `validate --strict`. The public type stays
- * `Record<string, …>` so callers can index with an unvalidated `block.type`.
+ * Each block schema's shape must carry every key of its TypeScript block
+ * interface, so an interface field with no schema field fails to compile.
+ * Interactive blocks exclude the legacy aliases, which are normalized on load.
  */
-export const KNOWN_FIELDS: Record<string, ReadonlySet<string>> = {
-  _guide: new Set(['schemaVersion', 'id', 'title', 'blocks']),
-  _step: new Set([
-    'id',
-    'action',
-    'reftarget',
+type BlockSchemas = {
+  [Kind in JsonBlock['type']]: {
+    shape: Record<
+      Exclude<keyof Extract<JsonBlock, { type: Kind }>, Kind extends 'interactive' ? JsonGuideFieldAlias : never>,
+      z.ZodType
+    > & { type: z.ZodLiteral<Kind> };
+  };
+};
 
-    'targetvalue',
-    'targetstate',
-    'requirements',
-    'tooltip',
-    'description',
-    'skippable',
-    'formHint',
-    'validateInput',
-    'lazyRender',
-    'scrollContainer',
-  ]),
-  _choice: new Set(['id', 'text', 'correct', 'hint', 'pinned']),
-  // `authorNote` is the editor-only annotation spread from
-  // `AuthorAnnotatedSchema` into every block type. It's stripped on
-  // export, but stays in the schema so authoring tools can persist it.
-  markdown: new Set(['type', 'id', 'content', 'assistantEnabled', 'assistantId', 'assistantType', 'authorNote']),
-  divider: new Set(['type', 'id', 'authorNote']),
-  html: new Set(['type', 'id', 'content', 'authorNote']),
-  image: new Set(['type', 'id', 'src', 'alt', 'width', 'height', 'authorNote']),
-  video: new Set(['type', 'id', 'src', 'provider', 'title', 'start', 'end', 'authorNote']),
-  callout: new Set(['type', 'id', 'title', 'content', 'authorNote']),
-  interactive: new Set([
-    'type',
-    'id',
-    'action',
-    'reftarget',
+const fieldSchemas = {
+  markdown: JsonMarkdownBlockSchema,
+  divider: JsonDividerBlockSchema,
+  html: JsonHtmlBlockSchema,
+  image: JsonImageBlockSchema,
+  video: JsonVideoBlockSchema,
+  callout: JsonCalloutBlockSchema,
+  interactive: JsonInteractiveBlockSchema,
+  multistep: JsonMultistepBlockSchema,
+  guided: JsonGuidedBlockSchema,
+  section: JsonSectionBlockSchema,
+  collapsible: JsonCollapsibleBlockSchema,
+  conditional: JsonConditionalBlockSchema,
+  quiz: JsonQuizBlockSchema,
+  input: JsonInputBlockSchema,
+  assistant: JsonAssistantBlockSchema,
+  terminal: JsonTerminalBlockSchema,
+  'terminal-connect': JsonTerminalConnectBlockSchema,
+  'code-block': JsonCodeBlockBlockSchema,
+  challenge: JsonChallengeBlockSchema,
+  'grot-guide': JsonGrotGuideBlockSchema,
+  'snippet-ref': JsonSnippetRefBlockSchema,
+  _guide: JsonGuideSchemaStrict,
+  _step: JsonStepSchema,
+  _choice: JsonQuizChoiceSchema,
+  _conditionalSectionConfig: ConditionalSectionConfigSchema,
+} satisfies BlockSchemas & Record<KnownFieldsMetaKey, z.ZodObject>;
 
-    'targetvalue',
-    'targetstate',
-    'content',
-    'tooltip',
-    'requirements',
-    'objectives',
-    'skippable',
-    'hint',
-    'formHint',
-    'validateInput',
-    'showMe',
-    'doIt',
-    'completeEarly',
-    'verify',
-    'lazyRender',
-    'scrollContainer',
-    'openGuide',
-    'assistantEnabled',
-    'assistantId',
-    'assistantType',
-    'authorNote',
-  ]),
-  multistep: new Set(['type', 'id', 'content', 'steps', 'requirements', 'objectives', 'skippable', 'authorNote']),
-  guided: new Set([
-    'type',
-    'id',
-    'content',
-    'steps',
-    'stepTimeout',
-    'requirements',
-    'objectives',
-    'skippable',
-    'completeEarly',
-    'authorNote',
-  ]),
-  section: new Set([
-    'type',
-    'id',
-    'title',
-    'blocks',
-    'requirements',
-    'objectives',
-    'autoCollapse',
-    'whenRequirementsUnmet',
-    'authorNote',
-  ]),
-  collapsible: new Set(['type', 'id', 'title', 'collapsed', 'blocks', 'authorNote']),
-  conditional: new Set([
-    'type',
-    'id',
-    'conditions',
-    'whenTrue',
-    'whenFalse',
-    'description',
-    'display',
-    'reftarget',
-    'whenTrueSectionConfig',
-    'whenFalseSectionConfig',
-    'authorNote',
-  ]),
-  _conditionalSectionConfig: new Set(['title', 'requirements', 'objectives']),
-  quiz: new Set([
-    'type',
-    'id',
-    'question',
-    'choices',
-    'multiSelect',
-    'completionMode',
-    'maxAttempts',
-    'requirements',
-    'skippable',
-    'shuffle',
-    'authorNote',
-  ]),
-  input: new Set([
-    'type',
-    'id',
-    'prompt',
-    'inputType',
-    'format',
-    'variableName',
-    'placeholder',
-    'checkboxLabel',
-    'choices',
-    'defaultValue',
-    'required',
-    'pattern',
-    'validationMessage',
-    'requirements',
-    'skippable',
-    'datasourceFilter',
-    'dataCheckQuery',
-    'dataCheckFailureMessage',
-    'dataCheckTimeFrom',
-    'dataCheckTimeTo',
-    'dataCheckBlocking',
-    'authorNote',
-  ]),
-  assistant: new Set(['type', 'id', 'assistantId', 'assistantType', 'blocks', 'authorNote']),
-  terminal: new Set([
-    'type',
-    'id',
-    'command',
-    'content',
-    'requirements',
-    'objectives',
-    'skippable',
-    'hint',
-    'authorNote',
-  ]),
-  'terminal-connect': new Set([
-    'type',
-    'id',
-    'content',
-    'buttonText',
-    'vmTemplate',
-    'vmApp',
-    'vmScenario',
-    'credentials',
-    'authorNote',
-  ]),
-  'code-block': new Set([
-    'type',
-    'id',
-    'reftarget',
-
-    'language',
-    'code',
-    'content',
-    'requirements',
-    'objectives',
-    'skippable',
-    'hint',
-    'authorNote',
-  ]),
-  challenge: new Set([
-    'type',
-    'id',
-    'mode',
-    'title',
-    'brief',
-    'vmTemplate',
-    'vmScenario',
-    'vmApp',
-    'setupCommands',
-    'setupScript',
-    'successCriteria',
-    'hintLevels',
-    'failureMessage',
-    'requirements',
-    'objectives',
-    'skippable',
-    'authorNote',
-  ]),
-  'grot-guide': new Set(['type', 'id', 'welcome', 'screens', 'authorNote']),
-  'snippet-ref': new Set(['type', 'id', 'snippetId', 'authorNote']),
-} satisfies Record<JsonBlock['type'] | KnownFieldsMetaKey, ReadonlySet<string>>;
+/**
+ * Known fields for each block type, derived from the schemas above.
+ * Used by unknown-fields.ts to detect unknown fields for forward compatibility warnings.
+ * The public type stays `Record<string, …>` so callers can index with an unvalidated `block.type`.
+ */
+export const KNOWN_FIELDS: Record<string, ReadonlySet<string>> = Object.fromEntries(
+  Object.entries(fieldSchemas).map(([kind, schema]) => [kind, new Set(Object.keys(schema.shape))])
+);
 
 /**
  * All valid block type names. Derived from `KNOWN_FIELDS` so the two cannot

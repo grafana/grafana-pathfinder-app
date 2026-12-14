@@ -24,6 +24,8 @@ import type {
 } from './types';
 
 const listeners = new Set<CompletionListener>();
+// Observers see every emitted fact but never count as durable acceptance and never end the startup buffer.
+const observers = new Set<(fact: CompletionFact) => void>();
 
 // Facts recorded before any listener is armed, replayed on the first
 // `onCompletionRecorded`. Scoped to the queue owner (user/stack): an owner
@@ -31,6 +33,7 @@ const listeners = new Set<CompletionListener>();
 interface PendingCompletion {
   fact: CompletionFact;
   attemptEligible: boolean;
+  onAccepted?: () => void;
 }
 const pending = new Map<string, PendingCompletion>();
 const MAX_PENDING_COMPLETIONS = 100;
@@ -92,6 +95,13 @@ function emit(fact: CompletionFact): boolean {
       logger.warn('Completion listener threw', { error });
     }
   }
+  for (const observer of observers) {
+    try {
+      observer(fact);
+    } catch (error) {
+      logger.warn('Completion observer threw', { error });
+    }
+  }
   return accepted;
 }
 
@@ -119,8 +129,8 @@ export function recordGuideCompletion(fact: GuideCompletionFact, options: Record
  * that has no single home in the codebase today. Fired when the final milestone
  * crosses the all-milestones-complete threshold. Same exactly-once guarantee.
  */
-export function recordJourneyCompletion(fact: JourneyCompletionFact): void {
-  record(fact, false);
+export function recordJourneyCompletion(fact: JourneyCompletionFact, onAccepted?: () => void): void {
+  record(fact, false, onAccepted);
 }
 
 // WRITE the canonical (normalized) key, but READ every legacy spelling too:
@@ -140,16 +150,16 @@ export function hasEmittedGuideCompletion(guideSource: string, guideId: string):
   return isEmitted('guide', guideSource, guideId);
 }
 
-function record(fact: CompletionFact, attemptEligible: boolean): void {
+function record(fact: CompletionFact, attemptEligible: boolean, onAccepted?: () => void): void {
   const owner = currentCompletionQueueOwnerKey();
   withAttemptLock(() => {
     if (owner === currentCompletionQueueOwnerKey()) {
-      recordLocked(fact, attemptEligible);
+      recordLocked(fact, attemptEligible, onAccepted);
     }
   });
 }
 
-function recordLocked(fact: CompletionFact, attemptEligible: boolean): void {
+function recordLocked(fact: CompletionFact, attemptEligible: boolean, onAccepted?: () => void): void {
   try {
     const owner = synchronizePendingOwner();
     const variants = bundledGuideIdReadVariants(fact.guideId);
@@ -157,6 +167,7 @@ function recordLocked(fact: CompletionFact, attemptEligible: boolean): void {
     if (isEmitted(fact.kind, fact.guideSource, fact.guideId)) {
       pending.delete(key);
       emitted.add(key);
+      onAccepted?.();
       return;
     }
     const attemptKey = { guideSource: fact.guideSource, guideId: variants[0] };
@@ -172,7 +183,7 @@ function recordLocked(fact: CompletionFact, attemptEligible: boolean): void {
         return;
       }
       if (!pending.has(key)) {
-        pending.set(key, { fact: { ...fact }, attemptEligible });
+        pending.set(key, { fact: { ...fact }, attemptEligible, onAccepted });
       }
       return;
     }
@@ -191,6 +202,7 @@ function recordLocked(fact: CompletionFact, attemptEligible: boolean): void {
         closeAttempt(attemptKey, attempt.attemptId);
         raiseHighWater(attemptKey, 100);
       }
+      onAccepted?.();
     }
   } catch (error) {
     logger.warn('Failed to record completion', { error });
@@ -200,11 +212,18 @@ function recordLocked(fact: CompletionFact, attemptEligible: boolean): void {
 export function onCompletionRecorded(listener: CompletionListener): () => void {
   synchronizePendingOwner();
   listeners.add(listener);
-  for (const { fact, attemptEligible } of [...pending.values()]) {
-    record(fact, attemptEligible);
+  for (const { fact, attemptEligible, onAccepted } of [...pending.values()]) {
+    record(fact, attemptEligible, onAccepted);
   }
   return () => {
     listeners.delete(listener);
+  };
+}
+
+export function onCompletionObserved(observer: (fact: CompletionFact) => void): () => void {
+  observers.add(observer);
+  return () => {
+    observers.delete(observer);
   };
 }
 
@@ -261,5 +280,6 @@ export function __resetRecorderForTests(): void {
   emitted.clear();
   reported.clear();
   listeners.clear();
+  observers.clear();
   __resetAttemptsForTests();
 }

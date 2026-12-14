@@ -140,7 +140,8 @@ export function useFullScreenHandoff(model: FullScreenModel, isSessionActive: bo
 
       // Remember where we came from so explicit Exit can land back on the
       // user's prior Grafana page instead of the plugin home.
-      panelModeManager.capturePriorPath(window.location.pathname + window.location.search);
+      const { pathname, search, hash } = locationService.getLocation();
+      panelModeManager.capturePriorPath(pathname + search + hash, 'sidebar');
       panelModeManager.setModePersisted('fullscreen');
       // Encode the tab type in the URL so a refresh / shared link rehydrates
       // the right kind of tab. Without this, FullScreenPanel's URL fallback

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'sha256-MERMAID_HASH'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <script>
+      /* MERMAID_RUNTIME */
+      globalThis.mermaid.startOnLoad = false;
+
+      // The parent sends the source only after both CSP directives have taken effect.
+      if (window.origin === 'null' && window.parent !== window) {
+        window.addEventListener('message', async function draw(event) {
+          const port = event.ports[0];
+          if (event.source !== window.parent || !port || event.data?.type !== 'render-mermaid') {
+            return;
+          }
+          window.removeEventListener('message', draw);
+          try {
+            const { source, config } = event.data;
+            globalThis.mermaid.initialize(config);
+            const { svg } = await globalThis.mermaid.render('learn-diagram', source);
+            port.postMessage(svg);
+          } catch {
+            port.postMessage(null);
+          } finally {
+            port.close();
+          }
+        });
+      }
+    </script>
+    <meta http-equiv="Content-Security-Policy" content="script-src 'none'" />
+  </head>
+  <body></body>
+</html>

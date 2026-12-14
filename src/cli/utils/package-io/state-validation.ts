@@ -24,6 +24,8 @@ import {
 import { ContentJsonSchema, ManifestJsonSchema } from '../../../types/package.schema';
 import type { ContentJson, ManifestJson } from '../../../types/package.types';
 import { validateGuide } from '../../../validation/validate-guide';
+import { findNestedSections, isPathAtOrAbove } from '../../../validation/nested-sections';
+import { schemaVersionMismatchMessage } from '../../../validation/schema-version-match';
 import type { PackageIOErrorCode, PackageIOIssue } from './errors';
 
 export interface ValidationOutcome {
@@ -65,8 +67,19 @@ export function validatePackageState(
 
   const contentParsed = ContentJsonSchema.safeParse(content);
   if (!contentParsed.success) {
+    const nested = findNestedSections(content.blocks);
+    for (const n of nested) {
+      issues.push({
+        code: 'SCHEMA_VALIDATION',
+        message: `content.json: ${n.message}`,
+        path: ['content.json', ...n.path.map(String)],
+      });
+    }
     for (const issue of contentParsed.error.issues) {
       if (isEmptyContainerCompletenessMessage(issue.message)) {
+        continue;
+      }
+      if (nested.some((n) => isPathAtOrAbove(issue.path, n.path))) {
         continue;
       }
       issues.push({
@@ -128,17 +141,11 @@ export function validatePackageState(
       // in-memory mutations (e.g. set-manifest after parsing through the
       // schema) keep the historical strict semantics.
       const manifestSchemaVersionAuthored = options.manifestSchemaVersionAuthored ?? true;
-      if (
-        manifestSchemaVersionAuthored &&
-        content.schemaVersion !== undefined &&
-        manifest.schemaVersion !== undefined &&
-        manifest.schemaVersion !== content.schemaVersion
-      ) {
-        issues.push({
-          code: 'SCHEMA_VERSION_MISMATCH',
-          message: `schemaVersion mismatch: content.json has "${content.schemaVersion}", manifest.json has "${manifest.schemaVersion}". Use set-manifest --schema-version to align them (the manifest patch mirrors to content.json automatically).`,
-          path: ['schemaVersion'],
-        });
+      const schemaVersionMismatch = manifestSchemaVersionAuthored
+        ? schemaVersionMismatchMessage(content.schemaVersion, manifest.schemaVersion)
+        : undefined;
+      if (schemaVersionMismatch !== undefined) {
+        issues.push({ code: 'SCHEMA_VERSION_MISMATCH', message: schemaVersionMismatch, path: ['schemaVersion'] });
       }
     }
   }

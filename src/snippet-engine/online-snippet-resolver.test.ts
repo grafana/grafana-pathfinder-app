@@ -7,6 +7,12 @@ jest.mock('../lib/package-recommendations-client', () => ({
 
 import { fetchOnlinePackageRecommendations } from '../lib/package-recommendations-client';
 
+let mockPublicDemo = false;
+jest.mock('../lib/play-public-catalog', () => ({ isPlayPublicCatalogHost: () => mockPublicDemo }));
+afterEach(() => {
+  mockPublicDemo = false;
+});
+
 const mockRecommendations = fetchOnlinePackageRecommendations as jest.MockedFunction<
   typeof fetchOnlinePackageRecommendations
 >;
@@ -24,6 +30,23 @@ const validSnippet = {
 function mockFetchResolved(value: { ok: boolean; status?: number; json?: () => Promise<unknown> }) {
   global.fetch = jest.fn().mockResolvedValue(value) as unknown as typeof fetch;
 }
+
+it('loads Play snippets and their catalog without waiting for the SDK package index', async () => {
+  mockPublicDemo = true;
+  mockRecommendations.mockClear().mockImplementation(() => new Promise(() => {}));
+  mockFetchResolved({ ok: true, json: async () => validSnippet });
+  const resolver = createOnlineSnippetResolver();
+  expect(await resolver.resolve('datasource-picker')).toMatchObject({ ok: true, snippet: validSnippet });
+  expect(global.fetch).toHaveBeenCalledWith(`${SNIPPETS_BASE}/datasource-picker.json`, expect.anything());
+
+  const catalog = {
+    'datasource-picker': { id: 'datasource-picker', title: 'Datasource picker', description: 'Select the datasource.' },
+  };
+  mockFetchResolved({ ok: true, json: async () => catalog });
+  expect(await resolver.list()).toEqual(catalog);
+  expect(global.fetch).toHaveBeenCalledWith(`${SNIPPETS_BASE}/index.json`, expect.anything());
+  expect(mockRecommendations).not.toHaveBeenCalled();
+});
 
 describe('deriveSnippetsBaseUrl', () => {
   it('swaps a trailing /packages segment for /guides/shared/snippets', () => {
@@ -122,6 +145,44 @@ describe('OnlineCdnSnippetResolver.resolve', () => {
 
     expect(result).toMatchObject({ ok: true, id: 'datasource-picker', source: 'online-cdn' });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('navigate'));
+    warn.mockRestore();
+  });
+
+  it('resolves a published snippet whose grot-guide block has an unreachable screen, warning instead of dropping it', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+    mockFetchResolved({
+      ok: true,
+      json: async () => ({
+        ...validSnippet,
+        blocks: [
+          {
+            type: 'grot-guide',
+            welcome: { title: 'W', body: 'B', ctas: [{ text: 'Go', screenId: 'r1' }] },
+            screens: [
+              {
+                type: 'result',
+                id: 'r1',
+                title: 'R1',
+                body: 'Done',
+                links: [{ title: 'D', linkText: 'L', href: '/d' }],
+              },
+              {
+                type: 'result',
+                id: 'orphan',
+                title: 'Orphan',
+                body: 'Never seen',
+                links: [{ title: 'D', linkText: 'L', href: '/d' }],
+              },
+            ],
+          },
+        ],
+      }),
+    });
+
+    const result = await createOnlineSnippetResolver().resolve('datasource-picker');
+
+    expect(result).toMatchObject({ ok: true, id: 'datasource-picker', source: 'online-cdn' });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('unreachable_screen'));
     warn.mockRestore();
   });
 

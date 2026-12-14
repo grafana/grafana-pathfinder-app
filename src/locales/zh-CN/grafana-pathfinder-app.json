@@ -1,21 +1,34 @@
 {
+  "achievements": {
+    "announce": {
+      "award": "",
+      "dismiss": "",
+      "final": "",
+      "progress": "",
+      "tierUp": ""
+    },
+    "hub": {
+      "empty": "",
+      "progress": "",
+      "progressLabel": "",
+      "showAll": "",
+      "title": "",
+      "truncated": "",
+      "unavailable": ""
+    }
+  },
   "contextPanel": {
     "categoryDocsPage": "文档页面",
     "categoryInteractiveGuide": "交互式指南",
     "categoryLearningJourney": "学习路径",
     "failedToLoad": "加载推荐失败：{{error}}",
-    "giveFeedback": "提供反馈",
     "items_one": "{{count}} 项",
     "items_other": "{{count}} 项",
-    "menuAriaLabel": "更多选项",
-    "menuTooltip": "更多选项",
     "milestones": "里程碑：",
     "noRecommendations": "当前上下文没有可用的推荐",
     "otherDocumentation": "其他文档",
     "percentComplete": "{{percent}}% 完成",
-    "recommendedLearning": "推荐文档",
     "resume": "继续",
-    "settings": "设置",
     "start": "开始",
     "startInteractiveGuide": "开始交互式指南",
     "startLearningJourney": "开始学习之旅",
@@ -31,6 +44,7 @@
     "giveFeedback": "提供反馈",
     "interactiveJourney": "互动之旅",
     "learningJourney": "学习之旅",
+    "learningPathNavigation": "学习路径导航",
     "loading": "加载中...",
     "menuAriaLabel": "更多选项",
     "menuTooltip": "更多选项",
@@ -52,12 +66,30 @@
     "resetGuideErrorMessage": "无法重置指南进度，请重试或重新加载页面。",
     "resetGuideErrorTitle": "重置失败",
     "resetGuideTooltip": "重置所有交互步骤",
+    "resetStep": "",
+    "restartJourney": "",
+    "restartJourneyBody": "",
+    "restartJourneyCancel": "",
+    "restartJourneyConfirm": "",
+    "restartJourneyErrorMessage": "",
+    "restartJourneyErrorTitle": "",
+    "restartJourneyTitle": "",
     "settings": "设置",
     "showMoreTabs_one": "显示更多 {{count}} 个标签页",
     "showMoreTabs_other": "显示更多 {{count}} 个标签页",
     "switchToTab": "切换到 {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "copyLinkToGuide": "",
+    "continueInSidebar": "",
+    "dock": "",
+    "fullScreen": "",
+    "linkCopied": "",
+    "linkCopyFailed": "",
+    "moreActions": "",
+    "popOut": "",
+    "refreshGuideErrorTitle": "",
+    "milestoneEstimatedMinutes_other": ""
   },
   "feedbackButton": {
     "ariaLabel": "对此插件反馈",
@@ -91,11 +123,15 @@
     "body": "",
     "title": ""
   },
+  "learnJourney": {
+    "diagramSource": "",
+    "sectionFallbackTitle": "",
+    "stepFallbackTitle": ""
+  },
   "markComplete": {
     "completed": "",
     "guideButton": "",
-    "milestoneButton": "",
-    "percentComplete": ""
+    "milestoneButton": ""
   },
   "sidebarHub": {
     "actionLabel": "",
@@ -106,6 +142,7 @@
     "dueOn": "",
     "dueToday": "",
     "dueTomorrow": "",
+    "groupProgress": "",
     "inProgress": "",
     "moduleOf": "",
     "moreRecommended": "",
@@ -114,26 +151,14 @@
     "start": "",
     "subtitle": "",
     "welcomeBack": "",
-    "welcomeBackName": ""
+    "welcomeBackName": "",
+    "track": ""
   },
-  "userProfileBar": {
-    "allComplete": "所有路径已完成！",
-    "allCompleteTooltip": "您已完成所有学习路径——干得漂亮！",
-    "badgesTooltip": "已获得 {{- earned}} / {{- total}} 个徽章",
-    "days": "天",
-    "days_one": "天",
-    "days_other": "天",
-    "guides": "指南",
-    "guides_one": "指南",
-    "guides_other": "指南",
-    "guidesTooltip": "已完成 {{- count}} 个学习指南",
-    "guidesTooltip_one": "已完成 {{- count}} 个学习指南",
-    "guidesTooltip_other": "已完成 {{- count}} 个学习指南",
-    "nextGuide": "下一步：{{- title}}",
-    "nextTooltip": "继续「{{- pathTitle}}」——已完成 {{- percent}}%",
-    "streakTooltip": "连续学习 {{- days}} 天 — 继续保持！",
-    "streakTooltip_one": "连续学习 {{- days}} 天 — 继续保持！",
-    "streakTooltip_other": "连续学习 {{- days}} 天 — 继续保持！"
+  "translationNotice": {
+    "fallbackBody": "",
+    "fallbackTitle": "",
+    "staleTitle": "",
+    "viewInEnglish": ""
   },
   "appConfig": {
     "beta": "Beta",
@@ -154,5 +179,86 @@
     "message": "试试交互式学习",
     "dismiss": "关闭学习提示",
     "learn": "学习"
+  },
+  "coverPage": {
+    "tableOfContents": "",
+    "getStarted": "",
+    "resume": "",
+    "earnsBadge": "",
+    "upNext": "",
+    "locked": "",
+    "foundationsTab": "",
+    "moduleCount_other": "",
+    "estimatedMinutes_other": "",
+    "totalMinutes_other": "",
+    "totalHours_other": ""
+  },
+  "guideProgress": {
+    "label": "",
+    "percentComplete": ""
+  },
+  "guideVersionNotice": {
+    "body": "",
+    "title": ""
+  },
+  "myLearning": {
+    "welcome": "",
+    "welcomeName": "",
+    "assignedBadge": "",
+    "assignedBy": "",
+    "assignedTrack": "",
+    "assignmentResetBody": "",
+    "assignmentResetCancel": "",
+    "assignmentResetConfirm": "",
+    "assignmentResetTitle": "",
+    "badges": "",
+    "badgesDescription": "",
+    "badgesEarned": "",
+    "yourBadges": "",
+    "collapse": "",
+    "completed": "",
+    "completedDescription": "",
+    "completedDone": "",
+    "completedEmpty": "",
+    "dayStreak": "",
+    "discoverMore": "",
+    "discoverMoreDescription": "",
+    "discoverMoreEmpty": "",
+    "discoverMoreOpening": "",
+    "discoverMoreStart": "",
+    "dueDetail": "",
+    "dueLeft": "",
+    "dueOverdue": "",
+    "dueRelativeToday": "",
+    "expand": "",
+    "fundamentals": "",
+    "guidesCompleted": "",
+    "launchErrorMessage": "",
+    "launchErrorTitle": "",
+    "learningAltitude": "",
+    "learningPaths": "",
+    "loadingGuides": "",
+    "myCourses": "",
+    "myCoursesDescription": "",
+    "myCoursesEmpty": "",
+    "pathsDescription": "",
+    "privatePaths": "",
+    "privatePathsDescription": "",
+    "resetPathErrorMessage": "",
+    "resetPathErrorTitle": "",
+    "subtitle": "",
+    "summaryOneGuide": "",
+    "summaryGuides": "",
+    "summaryOnePath": "",
+    "summaryPaths": "",
+    "summaryOneBadge": "",
+    "summaryBadges": "",
+    "loadingAssignments": "",
+    "assignmentsLoadError": "",
+    "discoverMoreMilestones_other": "",
+    "dueDayCount_other": ""
+  },
+  "common": {
+    "retry": ""
   }
 }

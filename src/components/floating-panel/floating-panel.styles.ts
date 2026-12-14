@@ -20,8 +20,8 @@ export const getFloatingPanelStyles = (theme: GrafanaTheme2) => ({
     display: 'flex',
     flexDirection: 'column',
     backgroundColor: theme.colors.background.primary,
-    border: `1px solid ${theme.colors.border.medium}`,
-    borderRadius: theme.shape.radius.default,
+    border: `1px solid ${theme.colors.border.weak}`,
+    borderRadius: theme.shape.radius.lg,
     boxShadow: theme.shadows.z3,
     overflow: 'hidden',
     transition: 'box-shadow 300ms ease, border-color 300ms ease',
@@ -43,8 +43,10 @@ export const getFloatingPanelStyles = (theme: GrafanaTheme2) => ({
     display: 'flex',
     alignItems: 'center',
     gap: theme.spacing(0.5),
-    padding: `${theme.spacing(0.5)} ${theme.spacing(1)}`,
-    backgroundColor: theme.colors.background.secondary,
+    boxSizing: 'content-box',
+    minHeight: theme.spacing(4.5),
+    padding: theme.spacing(0, 1),
+    backgroundColor: theme.colors.background.primary,
     borderBottom: `1px solid ${theme.colors.border.weak}`,
     cursor: 'grab',
     userSelect: 'none',
@@ -79,7 +81,7 @@ export const getFloatingPanelStyles = (theme: GrafanaTheme2) => ({
   headerActions: css({
     display: 'flex',
     alignItems: 'center',
-    gap: theme.spacing(0.25),
+    gap: theme.spacing(0.5),
     flexShrink: 0,
   }),
 
@@ -89,6 +91,8 @@ export const getFloatingPanelStyles = (theme: GrafanaTheme2) => ({
     overflow: 'auto',
     minHeight: 0,
     padding: theme.spacing(1),
+    backgroundColor: theme.colors.background.page,
+    '&:has(> [data-panel-course-overview], > [data-embedded-guide-editor])': { padding: 0 },
   }),
 
   /** Resize handle in bottom-right corner */

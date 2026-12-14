@@ -12,6 +12,7 @@ import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { LintBadge } from './LintBadge';
 import { getNestedBlockItemStyles } from './BlockList.styles';
 import { BLOCK_TYPE_METADATA } from './constants';
+import { stopRowDragKeys } from './dnd-helpers';
 import type { BlockType, JsonBlock } from './types';
 
 export interface NestedBlockItemProps {
@@ -160,6 +161,7 @@ export function NestedBlockItem({
         draggable={false}
         onMouseDown={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={stopRowDragKeys}
       >
         {/* Secondary actions — hidden by default, revealed on row hover
             or keyboard focus. Edit stays anchored to the right edge.
@@ -168,7 +170,6 @@ export function NestedBlockItem({
         <div className={styles.secondaryActions} data-secondary-actions>
           <ConfirmDeleteButton
             onConfirm={onDelete ?? (() => {})}
-            className={styles.deleteButton}
             tooltip="Delete block"
             ariaLabel="Delete"
             blockType={meta?.name.toLowerCase() ?? block.type}

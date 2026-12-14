@@ -15,20 +15,26 @@
  * read — see `stubCompletionWriteRoute`.
  */
 
-import { test, expect } from './fixtures';
+// The plugin-e2e boot-data tab also drains shared storage. These cases exercise a single reader.
+import { test, expect } from '@playwright/test';
 import { testIds } from '../src/constants/testIds';
 import { TIMEOUTS } from './constants';
+import { dismissWhatsNewOnInteraction } from './helpers/grafana.helpers';
+import { openReaderActionsMenu } from './helpers/reader-menu.helpers';
 import {
+  ALL_FIXTURES,
   APP_PLATFORM_GUIDE,
   APP_PLATFORM_REPOSITORY,
   BUNDLED_GUIDE_ID,
   BUNDLED_GUIDE_TITLE,
   BUNDLED_REPOSITORY,
   FIXTURE_REPOSITORY,
+  LONG_PROSE_GUIDE,
   NO_REPOSITORY_PATH,
   PATH_FIXTURE,
   PATH_MILESTONES,
   PATH_MILESTONE_COUNT,
+  SECTIONED_GUIDE,
   STANDALONE_GUIDE,
   expectedPercentAtPosition,
   fixtureBlockCount,
@@ -38,17 +44,17 @@ import {
 import {
   completeInteractiveStep,
   factsFor,
-  footerPercentage,
   launchDoc,
   markComplete,
-  markMilestoneCompleteAndContinue,
   openDocsPanel,
   pathPercentage,
   primeCompletionSession,
   readQueuedFacts,
   readStoredProgress,
-  seedRestoredTab,
+  seedRestoredTabs,
+  storedGuidePercentage,
   stubAppPlatformGuide,
+  waitForFooterHydrated,
   waitForQueuedFacts,
   waitForWriteAttemptAfter,
 } from './helpers/completion.helpers';
@@ -66,6 +72,10 @@ const DEFAULT_GUIDE_SOURCE = 'interactive-tutorials';
 // budgets past the drain lease's TTL, which alone sums close to two minutes.
 test.describe.configure({ timeout: 180_000 });
 
+test.beforeEach(async ({ page }) => {
+  await dismissWhatsNewOnInteraction(page);
+});
+
 test.describe('completion tracking', () => {
   /**
    * Decision 6: back and next navigation is not evidence. A reader who pages
@@ -79,20 +89,18 @@ test.describe('completion tracking', () => {
     await launchDoc(page, fixtureContentUrl(PATH_FIXTURE), { asPath: true });
 
     await expect(page.getByTestId(testIds.learningPaths.tableOfContents)).toBeVisible({ timeout: TIMEOUTS.UI_READY });
-    // Every read below goes through a helper that waits for the surface to have
-    // read its stored progress first. Both surfaces report 0 before that, for
-    // every guide and every path, so an assertion made inside that window
-    // cannot fail — which would make this case prove nothing at all.
     await expect
       .poll(() => pathPercentage(page), { message: 'path percentage on the cover', timeout: TIMEOUTS.UI_READY })
       .toBe(0);
 
-    for (let milestone = 1; milestone <= PATH_MILESTONE_COUNT; milestone++) {
-      await page.getByTestId(testIds.docsPanel.nextMilestoneButton).click();
-      await expect(page.getByTestId(testIds.markComplete.footer).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
-      await expect
-        .poll(() => footerPercentage(page), { message: `milestone ${milestone} forward`, timeout: TIMEOUTS.UI_READY })
-        .toBe(0);
+    await expect(page.getByTestId(testIds.docsPanel.nextMilestoneButton)).toHaveCount(0);
+    await page.getByTestId(testIds.learningPaths.tableOfContentsCta).click();
+    for (const [index, milestone] of PATH_MILESTONES.entries()) {
+      if (index > 0) {
+        await page.getByTestId(testIds.docsPanel.nextMilestoneButton).click();
+      }
+      await expect(page.getByText(`${milestone.title} step 1`, { exact: true })).toBeVisible();
+      expect(await storedGuidePercentage(page, fixtureContentUrl(milestone))).toBe(0);
     }
 
     // The last milestone is the end of the path: there is nowhere further to
@@ -101,12 +109,10 @@ test.describe('completion tracking', () => {
       timeout: TIMEOUTS.UI_READY,
     });
 
-    for (let milestone = PATH_MILESTONE_COUNT - 1; milestone >= 1; milestone--) {
+    for (const milestone of PATH_MILESTONES.slice(0, -1).reverse()) {
       await page.getByTestId(testIds.docsPanel.previousMilestoneButton).click();
-      await expect(page.getByTestId(testIds.markComplete.footer).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
-      await expect
-        .poll(() => footerPercentage(page), { message: `milestone ${milestone} back`, timeout: TIMEOUTS.UI_READY })
-        .toBe(0);
+      await expect(page.getByText(`${milestone.title} step 1`, { exact: true })).toBeVisible();
+      expect(await storedGuidePercentage(page, fixtureContentUrl(milestone))).toBe(0);
     }
 
     await page.getByTestId(testIds.docsPanel.previousMilestoneButton).click();
@@ -134,29 +140,79 @@ test.describe('completion tracking', () => {
    * counted blocks with the canonical counter, so it cannot drift from the
    * guide it describes.
    */
-  test('completing one interactive step earns exactly its share of the block count', async ({ page }) => {
+  test('the guide reader and My learning show the same partial completion', async ({ page }) => {
     await primeCompletionSession(page);
-    await launchDoc(page, fixtureContentUrl(STANDALONE_GUIDE));
+    const contentUrl = fixtureContentUrl(SECTIONED_GUIDE);
+    await launchDoc(page, contentUrl);
 
-    await expect(page.getByTestId(testIds.markComplete.footer).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
-    expect(await footerPercentage(page)).toBe(0);
+    const bar = page.getByTestId(testIds.guideProgress.bar);
+    const progress = page.getByTestId(testIds.guideProgress.percentage);
+    await expect(progress).toHaveText('0% complete');
+    expect(await storedGuidePercentage(page, contentUrl)).toBe(0);
 
-    const position = fixtureCompletablePosition(STANDALONE_GUIDE, 1);
-    const expectedPercent = expectedPercentAtPosition(STANDALONE_GUIDE, position);
+    const position = fixtureCompletablePosition(SECTIONED_GUIDE, 1);
+    const expectedPercent = expectedPercentAtPosition(SECTIONED_GUIDE, position);
     // Guard the fixture itself: a share of 0 or 100 would make the assertion
     // below pass without measuring anything.
     expect(expectedPercent).toBeGreaterThan(0);
     expect(expectedPercent).toBeLessThan(100);
-    expect(position).toBeLessThan(fixtureBlockCount(STANDALONE_GUIDE));
+    expect(position).toBeLessThan(fixtureBlockCount(SECTIONED_GUIDE));
 
     await completeInteractiveStep(page, 0);
 
+    await expect(progress).toHaveText(`${expectedPercent}% complete`);
+    await expect(bar).toHaveAttribute('aria-valuenow', String(expectedPercent));
     await expect
-      .poll(() => footerPercentage(page), {
-        message: 'footer percentage after one completed step',
+      .poll(() => storedGuidePercentage(page, contentUrl), {
+        message: 'saved percentage after one completed step',
         timeout: TIMEOUTS.UI_READY,
       })
       .toBe(expectedPercent);
+
+    await page.goto('/a/grafana-pathfinder-app');
+    const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: SECTIONED_GUIDE.title }) });
+    await expect(card.getByText(`${expectedPercent}%`, { exact: true })).toBeVisible({ timeout: TIMEOUTS.UI_READY });
+
+    await launchDoc(page, contentUrl);
+    await expect(progress).toHaveText(`${expectedPercent}% complete`);
+    await markComplete(page);
+    await expect(progress).toHaveText('100% complete');
+    await expect(bar).toHaveAttribute('aria-valuenow', '100');
+    await expect.poll(() => storedGuidePercentage(page, contentUrl)).toBe(100);
+  });
+
+  /**
+   * Decision 3: a prose-only guide completes when the end of its content is
+   * seen (#2258). jsdom has no layout, so only a browser can show the end is
+   * judged against the panel's scroll container: a guide whose end starts out
+   * of view must stay incomplete until the reader scrolls to it.
+   */
+  test('a long prose-only guide completes only once its end is scrolled into view', async ({ page }) => {
+    await primeCompletionSession(page);
+    await launchDoc(page, fixtureContentUrl(LONG_PROSE_GUIDE));
+    const contentUrl = fixtureContentUrl(LONG_PROSE_GUIDE);
+    const sentinel = page.getByTestId('guide-end-sentinel');
+
+    await waitForFooterHydrated(page);
+    // Guard the fixture itself: an end already on screen would complete on
+    // arrival and make the negative half below measure nothing.
+    await expect(sentinel).not.toBeInViewport();
+    // A negative cannot be polled for; give the sentinel time to arm and misfire.
+    await page.waitForTimeout(1_000);
+    expect((await readStoredProgress(page)).interactiveCompletion[contentUrl] ?? 0).toBe(0);
+    expect(await readQueuedFacts(page)).toHaveLength(0);
+
+    await page.getByTestId(testIds.markComplete.footer).first().scrollIntoViewIfNeeded();
+
+    await expect
+      .poll(async () => (await readStoredProgress(page)).interactiveCompletion[contentUrl], {
+        message: 'guide persisted at 100% once its end was seen',
+        timeout: TIMEOUTS.UI_READY,
+      })
+      .toBe(100);
+    const facts = factsFor(await waitForQueuedFacts(page, 1), FIXTURE_REPOSITORY, LONG_PROSE_GUIDE.id);
+    expect(facts).toHaveLength(1);
+    expect(facts[0]!.body.source).toBe('objectives');
   });
 
   /**
@@ -177,17 +233,36 @@ test.describe('completion tracking', () => {
     await expect(page.getByTestId(testIds.learningPaths.tableOfContents)).toBeVisible({ timeout: TIMEOUTS.UI_READY });
     expect(await pathPercentage(page)).toBe(0);
 
-    // Milestone 1 all the way, which continues to milestone 2.
-    await page.getByTestId(testIds.docsPanel.nextMilestoneButton).click();
+    await page.getByTestId(testIds.learningPaths.tableOfContentsCta).click();
     await expect(page.getByTestId(testIds.markComplete.footer).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
-    await markMilestoneCompleteAndContinue(page);
+    await markComplete(page);
+    await expect
+      .poll(
+        async () => (await readStoredProgress(page)).interactiveCompletion[fixtureContentUrl(PATH_MILESTONES[0]!)],
+        { message: 'completed milestone persisted at 100%', timeout: TIMEOUTS.UI_READY }
+      )
+      .toBe(100);
+    const completedFacts = await waitForQueuedFacts(page, 1);
+    expect(factsFor(completedFacts, FIXTURE_REPOSITORY, PATH_MILESTONES[0]!.id)).toHaveLength(1);
 
-    // Milestone 2 one step's worth, derived from its own counted blocks.
+    const completionPanel = page.getByTestId('completion-panel');
+    await expect(completionPanel).toBeVisible({ timeout: TIMEOUTS.UI_READY });
+    await completionPanel
+      .getByRole('button', { name: `Continue to ${PATH_MILESTONES[1]!.title}`, exact: true })
+      .click();
     const partialMilestone = PATH_MILESTONES[1]!;
+    const partialMilestoneUrl = fixtureContentUrl(partialMilestone);
+    await expect(page.getByTestId(testIds.markComplete.button).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
+    expect(await storedGuidePercentage(page, partialMilestoneUrl)).toBe(0);
+    expect(await readQueuedFacts(page)).toHaveLength(1);
+
     const partialPercent = expectedPercentAtPosition(partialMilestone, fixtureCompletablePosition(partialMilestone, 1));
     await completeInteractiveStep(page, 0);
     await expect
-      .poll(() => footerPercentage(page), { message: 'partly finished milestone', timeout: TIMEOUTS.UI_READY })
+      .poll(() => storedGuidePercentage(page, partialMilestoneUrl), {
+        message: 'partly finished milestone',
+        timeout: TIMEOUTS.UI_READY,
+      })
       .toBe(partialPercent);
 
     // Back to the cover, one milestone at a time. Milestone 1 is marked, so its
@@ -244,7 +319,7 @@ test.describe('completion tracking', () => {
     test('the same bundled guide launched by package path', async ({ page }) => {
       await primeCompletionSession(page);
       await page.goto('/');
-      await seedRestoredTab(page, {
+      await seedRestoredTabs(page, {
         id: 'restored-bundled-package-path',
         title: BUNDLED_GUIDE_TITLE,
         baseUrl: `bundled:${BUNDLED_GUIDE_ID}/content.json`,
@@ -285,7 +360,7 @@ test.describe('completion tracking', () => {
       await launchDoc(page, fixtureContentUrl(PATH_FIXTURE), { asPath: true });
 
       await expect(page.getByTestId(testIds.learningPaths.tableOfContents)).toBeVisible({ timeout: TIMEOUTS.UI_READY });
-      await page.getByTestId(testIds.docsPanel.nextMilestoneButton).click();
+      await page.getByTestId(testIds.learningPaths.tableOfContentsCta).click();
       await expect(page.getByTestId(testIds.markComplete.footer).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
 
       await markComplete(page);
@@ -327,18 +402,37 @@ test.describe('completion tracking', () => {
       await launchDoc(page, fixtureContentUrl(NO_REPOSITORY_PATH), { asPath: true });
 
       await expect(page.getByTestId(testIds.learningPaths.tableOfContents)).toBeVisible({ timeout: TIMEOUTS.UI_READY });
-      await page.getByTestId(testIds.docsPanel.nextMilestoneButton).click();
+      await page.getByTestId(testIds.learningPaths.tableOfContentsCta).click();
 
+      // Each milestone is prose-only and fits on screen, so it completes on
+      // arrival, with no click: the end of its content is visible (#2258).
       const milestoneIds = NO_REPOSITORY_PATH.milestones!;
       for (let index = 0; index < milestoneIds.length; index++) {
         await expect(page.getByTestId(testIds.markComplete.footer).first()).toBeVisible({ timeout: TIMEOUTS.UI_READY });
-        await markComplete(page);
+        const milestone = ALL_FIXTURES.find((fixture) => fixture.id === milestoneIds[index])!;
         await expect
-          .poll(async () => (await readQueuedFacts(page)).length, {
-            message: 'facts after each milestone',
+          .poll(async () => (await readStoredProgress(page)).interactiveCompletion[fixtureContentUrl(milestone)], {
+            message: `milestone ${index + 1} persisted at 100%`,
             timeout: TIMEOUTS.UI_READY,
           })
-          .toBeGreaterThan(index);
+          .toBe(100);
+        const milestoneFacts = await waitForQueuedFacts(page, index + 1);
+        const milestoneFact = factsFor(milestoneFacts, DEFAULT_GUIDE_SOURCE, milestoneIds[index]!);
+        expect(milestoneFact).toHaveLength(1);
+        expect(milestoneFact[0]!.body.source).toBe('objectives');
+        const completionPanel = page.getByTestId('completion-panel');
+        await expect(completionPanel).toBeVisible({ timeout: TIMEOUTS.UI_READY });
+
+        const nextMilestoneId = milestoneIds[index + 1];
+        if (nextMilestoneId) {
+          const nextMilestone = ALL_FIXTURES.find((fixture) => fixture.id === nextMilestoneId)!;
+          await completionPanel
+            .getByRole('button', { name: `Continue to ${nextMilestone.title}`, exact: true })
+            .click();
+        } else {
+          await expect(completionPanel.getByRole('heading', { name: 'Path complete', exact: true })).toBeVisible();
+          await expect(completionPanel.getByRole('button', { name: /^Continue to / })).toHaveCount(0);
+        }
       }
 
       // One fact per milestone, plus the whole-path record, and nothing else.
@@ -349,6 +443,85 @@ test.describe('completion tracking', () => {
         expect(factsFor(facts, DEFAULT_GUIDE_SOURCE, milestoneId)).toHaveLength(1);
       }
     });
+  });
+
+  test('a PR preview completion leaves its real guide uncredited', async ({ page }) => {
+    const recorder = await primeCompletionSession(page);
+    const real = fixtureContentUrl(STANDALONE_GUIDE);
+    const preview = real + '#pf-pr-e2e2454';
+    await launchDoc(page, real);
+    expect(await storedGuidePercentage(page, real)).toBe(0);
+
+    await launchDoc(page, preview);
+    await markComplete(page);
+    await expect.poll(async () => (await readStoredProgress(page)).interactiveCompletion[preview]).toBe(100);
+
+    expect((await readStoredProgress(page)).interactiveCompletion[real] ?? 0).toBe(0);
+    expect(await readQueuedFacts(page)).toEqual([]);
+    expect(recorder.requests).toEqual([]);
+  });
+
+  test('reopening after a UI reset mints no new completion fact', async ({ page }) => {
+    const recorder = await primeCompletionSession(page);
+    const guide = fixtureContentUrl(STANDALONE_GUIDE);
+    await launchDoc(page, guide);
+    await completeInteractiveStep(page);
+    await markComplete(page);
+    const earned = await waitForQueuedFacts(page, 1);
+    expect(earned).toHaveLength(1);
+    expect(earned[0]!.body.guideId).toBe(STANDALONE_GUIDE.id);
+    const checkpoint = earned[0]!.id;
+    await waitForWriteAttemptAfter(recorder, 0);
+
+    await openReaderActionsMenu(page, page.getByTestId(testIds.docsPanel.resetGuideButton));
+    await page.getByTestId(testIds.docsPanel.resetGuideButton).click();
+    await expect(page.getByTestId(testIds.markComplete.button)).toBeVisible();
+    await expect.poll(() => storedGuidePercentage(page, guide), { timeout: TIMEOUTS.UI_READY }).toBe(0);
+    const attemptsBeforeReopen = recorder.requests.length;
+    await launchDoc(page, guide);
+    expect(await storedGuidePercentage(page, guide)).toBe(0);
+    await waitForWriteAttemptAfter(recorder, attemptsBeforeReopen);
+
+    expect((await readQueuedFacts(page)).map((fact) => fact.id)).toEqual([checkpoint]);
+    expect(new Set(recorder.requests.map((request) => request.idempotencyKey))).toEqual(new Set([checkpoint]));
+  });
+
+  test('switching guide tabs mid-progress leaves the second guide uncredited', async ({ page }) => {
+    const recorder = await primeCompletionSession(page);
+    const guideA = fixtureContentUrl(STANDALONE_GUIDE);
+    const second = PATH_MILESTONES[0]!;
+    const guideB = fixtureContentUrl(second);
+    await page.goto('/');
+    await seedRestoredTabs(
+      page,
+      { id: STANDALONE_GUIDE.id, title: STANDALONE_GUIDE.title, baseUrl: guideA, type: 'interactive' },
+      { id: second.id, title: second.title, baseUrl: guideB, type: 'interactive' }
+    );
+    await page.reload();
+    await openDocsPanel(page);
+    await expect(page.getByText('Guide step 1', { exact: true })).toBeVisible();
+    await completeInteractiveStep(page);
+    const earned = expectedPercentAtPosition(STANDALONE_GUIDE, fixtureCompletablePosition(STANDALONE_GUIDE, 1));
+    expect(earned).toBeGreaterThan(0);
+    expect(earned).toBeLessThan(100);
+    await expect.poll(async () => (await readStoredProgress(page)).interactiveCompletion[guideA]).toBe(earned);
+
+    const visibleTab = page.getByTestId(testIds.docsPanel.tabList).getByTitle(second.title, { exact: true });
+    const overflowButton = page.getByTestId(testIds.docsPanel.tabOverflowButton);
+    await expect(visibleTab.or(overflowButton)).toBeVisible({ timeout: 15_000 });
+    if (await visibleTab.isVisible()) {
+      await visibleTab.click();
+    } else {
+      await overflowButton.click();
+      await page.getByRole('menuitem', { name: `Switch to ${second.title}`, exact: true }).click();
+    }
+    await expect(page.getByText('Milestone 1 step 1', { exact: true })).toBeVisible();
+    expect(await storedGuidePercentage(page, guideB)).toBe(0);
+    const stored = (await readStoredProgress(page)).interactiveCompletion;
+    expect(stored[guideA]).toBe(earned);
+    expect(stored[guideB] ?? 0).toBe(0);
+    expect(await readQueuedFacts(page)).toEqual([]);
+    expect(recorder.requests).toEqual([]);
   });
 
   /**

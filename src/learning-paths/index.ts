@@ -7,16 +7,14 @@
 
 // Main hook
 export { useLearningPaths, useGuideCompletion } from './learning-paths.hook';
-
-// Profile summary hook
-export { useNextLearningAction, computeNextAction } from './useNextLearningAction';
-export type { LearningProfileSummary, NextLearningAction } from './useNextLearningAction';
+export { pathSequences } from './path-sequences';
 
 // Discover More (external package index)
 export { useDiscoverMore, toDiscoverMoreItem } from './useDiscoverMore';
 export type { DiscoverMoreItem, UseDiscoverMoreReturn } from './useDiscoverMore';
 
 // Badge utilities
+export { getCourseCompletionBadges } from './course-badges';
 export {
   BADGES,
   getBadgesToAward,
@@ -43,7 +41,7 @@ export {
 } from './streak-tracker';
 
 // Path data (runtime platform selection)
-export { getPathsData } from './paths-data';
+export { findPathByUrl, getPathsData, matchesPathUrl } from './paths-data';
 export type { PathsDataSet } from './paths-data';
 
 // Guide-completion coordinator (badge eval + analytics + event dispatch)
@@ -68,6 +66,8 @@ export {
   compareResolvedAssignments,
   formatDueDate,
   getDueStatus,
+  getAssignmentGuideState,
+  getPathAssignment,
 } from './assignments-core';
 export type { DueStatus } from './assignments-core';
 export type { ResolvedAssignment } from '../types/learning-paths.types';
@@ -82,3 +82,8 @@ export { useCatalogProgress } from './catalog-progress.hook';
 export type { CatalogProgress } from './catalog-progress.hook';
 
 export { catalogIdentity, pathCatalogIdentities, selectContinueLearning } from './catalog-learning-core';
+
+export { selectLearningPathEntries, selectPathAssignmentEntries } from './learning-path-entries';
+export type { LearningPathEntry } from './learning-path-entries';
+
+export { selectGuideAssignmentEntries } from './guide-assignment-entries';

@@ -181,7 +181,7 @@ The split is mechanical; the exit criterion above belongs to P1b.
   - `pathfinder_create_package`, `pathfinder_manage_block`, `pathfinder_manage_guide`.
   - `pathfinder_inspect`, `pathfinder_validate`.
   - `pathfinder_finalize_for_app_platform` — returns the handoff structure defined in [`APP-PLATFORM-PUBLISH-HANDOFF.md`](./APP-PLATFORM-PUBLISH-HANDOFF.md), including the `localExport` fallback.
-- `pathfinder_manage_block` and `pathfinder_manage_guide` are intentionally permissive — the CLI-named operation and opaque opts are forwarded; the CLI command function is the sole content validator.
+- `pathfinder_manage_block` and `pathfinder_manage_guide` are intentionally permissive — each CLI-named operation (an `operations` list for `manage_block`) and its opaque opts are forwarded; the CLI command function is the sole content validator.
 - CLI-backed parameters for create, tree/guide mutations, inspect, and schema are carried in opaque `opts` bags discovered through `pathfinder_help`; transport and MCP-only orchestration remain top-level.
 - Failure-mode coverage: validation failure, finalization failure, schema mismatch, transport-level failures (stdio pipe closed, HTTP 5xx).
 - Documentation pass for the new tools (developer docs + agent context update in `AGENTS.md`).
@@ -238,7 +238,7 @@ The split is mechanical; the exit criterion above belongs to P1b.
 
 - Two web-surface tools registered with Assistant's existing `tool()` factory: `pathfinder_manage_guide_drafts` (`list`/`get`/`apply`/`delete`) and `pathfinder_publish_guide` (`publish`/`unpublish`).
 - Both register with `deferLoading: true` — they only enter conversation context when the agent searches for them, driven by the existing tool-search hooks in our `clientGuidance.grafanaAppPlatform` text.
-- Registration gated on `aggregation.pathfinderbackend-ext-grafana-com.enabled` + frontend `isEditor()`. Writes flow through Assistant's session-authenticated `getBackendSrv()` — consistent with our "MCP holds no per-instance credentials" posture, no MCP server change required.
+- Registration gated on `aggregation.pathfinderbackend-ext-grafana-app.enabled` + frontend `isEditor()`. (This note originally named the retired CAP `aggregation.pathfinderbackend-ext-grafana-com.enabled` toggle; the current group is `pathfinderbackend.ext.grafana.app`.) Writes flow through Assistant's session-authenticated `getBackendSrv()` — consistent with our "MCP holds no per-instance credentials" posture, no MCP server change required.
 - Safety invariants: `apply` forces `spec.status === 'draft'` and refuses to mutate currently-published guides; `metadata.resourceVersion` is stripped on create; `pathfinder_publish_guide` is `alwaysRequiresConfirmation` (cannot be bypassed by skill-level `allowedTools`).
 - Scope is web sidebar / Workspace only — Slack / MS Teams / A2A / CLI surfaces are explicitly deferred (an earlier Go-handler draft was removed because it was unregistered dead code). A `Pathfinder authoring` skill template ships in the same PR to prime the agent on tool selection.
 - An Assistant-team-owned follow-up tracks consolidating the pair into a generic `app_platform_write` tool with an allow-list registry; the per-resource tools land first as the concrete shipping vehicle.

@@ -48,21 +48,26 @@ type FeatureFlag =
  * Naming convention: prefix with component name (e.g., pathfinder.feature-name)
  */
 const pathfinderFeatureFlags = {
+  'pathfinder.authoring-guide': {
+    valueType: 'boolean',
+    values: [true, false],
+    defaultValue: false,
+  },
   'pathfinder.package-browser': {
     valueType: 'boolean',
     values: [true, false],
     defaultValue: true,
     trackingKey: 'package_browser',
   },
-  'pathfinder.sidebar-hub': {
+  'pathfinder.learning-insights': {
     valueType: 'boolean',
     values: [true, false],
     defaultValue: false,
-    trackingKey: 'sidebar_hub',
+    trackingKey: 'learning_insights',
   },
   'pathfinder.help-button-nudge-experiment': {
     valueType: 'object',
-    values: ['excluded', 'control', 'learn', 'learn_hint'].map((variant) => ({ variant })),
+    values: ['excluded', 'control', 'treatment'].map((variant) => ({ variant })),
     defaultValue: { variant: 'excluded' },
   },
   /**
@@ -134,12 +139,18 @@ const pathfinderFeatureFlags = {
     defaultValue: false,
     trackingKey: 'auto_open_sidebar',
   },
-  /**
-   * Auto-open guide A/B experiment, run on `@grafana-experiments/sdk`. Treatment
-   * pops Pathfinder open with a configured guide on matched pages; control and
-   * excluded keep today's behaviour. No trackingKey: the SDK owns the exposure.
-   * Payload schema and enrollment live in `src/utils/experiments/auto-open-guide/`.
-   */
+  'pathfinder.cohort-auto-open-experiment': {
+    valueType: 'object',
+    values: EXPERIMENT_VARIANTS.map((variant) => ({ variant })),
+    defaultValue: { variant: 'excluded' },
+  },
+  /** Saved-exploring cohort; a separate flag keeps older clients from bypassing its eligibility gate. */
+  'pathfinder.onboarding-exploring-auto-open-experiment': {
+    valueType: 'object',
+    values: EXPERIMENT_VARIANTS.map((variant) => ({ variant })),
+    defaultValue: { variant: 'excluded' },
+  },
+  /** Legacy page-targeted cohort: treatment opens a guide; control and excluded leave the panel closed. */
   'pathfinder.auto-open-guide-experiment': {
     valueType: 'object',
     values: EXPERIMENT_VARIANTS.map((variant) => ({ variant })),
@@ -199,6 +210,29 @@ const pathfinderFeatureFlags = {
     trackingKey: 'section_recovery',
   },
   /**
+   * Release gate for translated guides. While false, the guide language stays
+   * the guide's canonical language and no translation surface acts. OSS and
+   * self-managed Grafana have no flag provider, so it stays off there.
+   */
+  'pathfinder.guide-translations': {
+    valueType: 'boolean',
+    values: [true, false],
+    defaultValue: false,
+    trackingKey: 'guide_translations',
+  },
+  /**
+   * Opens Grafana Learn journey, section and step URLs as learning journeys
+   * (cover, ordered table of contents, milestone navigation). Off keeps every
+   * Learn URL a flat document. Stays off until the manual launch pass (#2598)
+   * is done.
+   */
+  'pathfinder.learn-journey-mode': {
+    valueType: 'boolean',
+    values: [true, false],
+    defaultValue: false,
+    trackingKey: 'learn_journey_mode',
+  },
+  /**
    * Kill switch for the `guide_progress` and `guide_completed` analytics
    * events. Only stops the events: guide attempts are still tracked locally,
    * and completion records are unaffected.
@@ -230,6 +264,13 @@ const pathfinderFeatureFlags = {
     values: [true, false],
     defaultValue: true,
     trackingKey: 'passive_completion',
+  },
+  /** Gates posting achievement events and every achievements display surface. */
+  'pathfinder.achievements': {
+    valueType: 'boolean',
+    values: [true, false],
+    defaultValue: false,
+    trackingKey: 'achievements',
   },
   /** Gate for attaching the user's completion history to recommender requests; off until consent is settled. */
   'pathfinder.recommend-completions': {

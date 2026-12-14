@@ -58,7 +58,7 @@ The codebase enforces a layered tier model via ratchet tests (`src/validation/ar
 
 ### Dual registration
 
-Every new `src/` directory must be registered in **both** `TIER_MAP` in `src/validation/import-graph.ts` and the tier constants in `eslint.config.mjs`. The tier map completeness ratchet test will fail if a directory is missing. The ESLint config mirrors the tier map for editor-time feedback.
+Every new `src/` directory must be registered in `src/validation/frontend-tiers.json`, the single tier map that feeds both `TIER_MAP` in `src/validation/import-graph.ts` and the import-boundary rules in `eslint.config.mjs`. The tier map completeness ratchet test will fail if a directory is missing.
 
 ### Barrel export discipline
 

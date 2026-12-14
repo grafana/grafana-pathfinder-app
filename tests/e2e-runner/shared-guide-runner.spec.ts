@@ -10,6 +10,7 @@ import {
   type E2EChainGuide,
 } from '../../src/cli/e2e/e2e-runner-contract';
 import { installScopedBearerTokenRoute } from './auth/scoped-bearer-token';
+import { installDiagnosticSdkReadShim } from './auth/sdk-read-shim';
 import { createBrowserTerminationMonitor } from './utils/guide-runner';
 import { estimateGuideTimeoutFromContent } from './utils/guide-runner/static-analysis';
 import { parsePageGuide, runGuideOnPage } from './utils/guide-runner/run-guide';
@@ -76,6 +77,7 @@ test.describe('Shared guide runner', () => {
     if (bearerToken) {
       await installScopedBearerTokenRoute(page, chainInput.targetUrl, bearerToken);
     }
+    await installDiagnosticSdkReadShim(page, chainInput.targetUrl, bearerToken);
 
     try {
       await runRunnerPreflight(page, chainInput.targetUrl, bearerToken, verbose);

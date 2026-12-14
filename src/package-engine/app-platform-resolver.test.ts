@@ -1,16 +1,21 @@
+import { discoverSdkBackend } from '../lib/backend-routes';
 import { of, throwError } from 'rxjs';
 import { AppPlatformPackageResolver } from './app-platform-resolver';
 import { resolveStartingLocation } from '../recovery/starting-location';
 import type { ManifestJson } from '../types/package.types';
 import { fetchPackageContent, setPackageResolver } from '../docs-retrieval/content-fetcher/package-content';
 import { getNextMilestoneUrl } from '../docs-retrieval/learning-journey-helpers';
+import { PERSISTED_DIVIDER_MARKDOWN } from '../types/app-platform-guide-compat';
 
 /** `PackageOpenInfo.packageManifest` is an untyped record; widen at the same seam the panel does. */
 const asPanelManifest = (manifest?: ManifestJson): Record<string, unknown> | undefined =>
   manifest as Record<string, unknown> | undefined;
 
 let mockNamespace: string | undefined = 'stacks-123';
-let mockFeatureToggles: Record<string, boolean> = { 'aggregation.pathfinderbackend-ext-grafana-app.enabled': true };
+let mockFeatureToggles: Record<string, boolean> = {
+  'appplugins.loadAppManifest': true,
+  'appplugins.registerAPIServer': true,
+};
 const mockFetch = jest.fn();
 
 jest.mock('@grafana/runtime', () => ({
@@ -39,11 +44,34 @@ const okResource = (overrides: Record<string, unknown> = {}) => ({
   },
 });
 
+beforeAll(async () => {
+  mockFetch.mockReturnValueOnce(of({ data: { status: 'ok' } }));
+  await discoverSdkBackend();
+  mockFetch.mockClear();
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockNamespace = 'stacks-123';
-  mockFeatureToggles = { 'aggregation.pathfinderbackend-ext-grafana-app.enabled': true };
+  mockFeatureToggles = { 'appplugins.loadAppManifest': true, 'appplugins.registerAPIServer': true };
 });
+
+it.each(['metadata-only', true] as const)(
+  'preserves the resource title in resolver metadata for loadContent=%s',
+  async (loadContent) => {
+    mockFetch.mockReturnValue(of(okResource()));
+    const result = await new AppPlatformPackageResolver().resolve('fe-alerting-01', { loadContent });
+
+    expect(result).toEqual(expect.objectContaining({ ok: true, entryTitle: 'Alerting module 1' }));
+    if (result.ok) {
+      expect(result.manifest).toEqual(expect.objectContaining({ description: 'Alerting module 1' }));
+      expect(result.manifest).not.toHaveProperty('title');
+      if (loadContent === 'metadata-only') {
+        expect(result.content).toBeUndefined();
+      }
+    }
+  }
+);
 
 describe('AppPlatformPackageResolver — no loadContent', () => {
   it('resolves URLs without hitting the backend', async () => {
@@ -72,8 +100,9 @@ describe('AppPlatformPackageResolver — no loadContent', () => {
     expect(result.repository).toBeUndefined();
   });
 
-  it('declines (not-found) when the GAP aggregation toggle is off', async () => {
-    mockFeatureToggles = {};
+  it('declines (not-found) for a namespace without successful SDK discovery', async () => {
+    mockNamespace = 'stacks-456';
+    mockFetch.mockReturnValueOnce(throwError(() => ({ status: 503 })));
     const resolver = new AppPlatformPackageResolver();
     const result = await resolver.resolve('fe-alerting-01', { loadContent: true });
 
@@ -82,7 +111,8 @@ describe('AppPlatformPackageResolver — no loadContent', () => {
       return;
     }
     expect(result.error.code).toBe('not-found');
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledWith(expect.objectContaining({ url: expect.stringMatching(/\/health$/) }));
     expect(result.repository).toBeUndefined();
   });
 });
@@ -451,6 +481,87 @@ describe('AppPlatformPackageResolver — full content', () => {
     expect(result.manifest?.type).toBe('guide');
   });
 
+  it('returns canonical top-level and nested dividers', async () => {
+    mockFetch.mockReturnValue(
+      of(
+        okResource({
+          blocks: [
+            { type: 'markdown', id: 'top', content: PERSISTED_DIVIDER_MARKDOWN },
+            {
+              type: 'conditional',
+              conditions: ['on-page:/'],
+              whenTrue: [{ type: 'markdown', id: 'nested', content: PERSISTED_DIVIDER_MARKDOWN }],
+              whenFalse: [],
+            },
+          ],
+        })
+      )
+    );
+
+    const result = await new AppPlatformPackageResolver().resolve('fe-alerting-01', { loadContent: true });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      return;
+    }
+    expect(result.content?.blocks).toEqual([
+      { type: 'divider', id: 'top' },
+      {
+        type: 'conditional',
+        conditions: ['on-page:/'],
+        whenTrue: [{ type: 'divider', id: 'nested' }],
+        whenFalse: [],
+      },
+    ]);
+  });
+
+  it('returns canonical fields for legacy aliases in multistep steps', async () => {
+    mockFetch.mockReturnValue(
+      of(
+        okResource({
+          blocks: [
+            {
+              type: 'multistep',
+              content: 'Configure it',
+              steps: [{ targetAction: 'button', refTarget: 'Save', targetState: true }],
+            },
+          ],
+        })
+      )
+    );
+
+    const result = await new AppPlatformPackageResolver().resolve('fe-alerting-01', { loadContent: true });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      return;
+    }
+    expect(result.content?.blocks[0]).toMatchObject({
+      type: 'multistep',
+      steps: [{ action: 'button', reftarget: 'Save', targetstate: 'true' }],
+    });
+  });
+
+  it('returns a structured validation failure for malformed external blocks', async () => {
+    mockFetch.mockReturnValue(of(okResource({ blocks: [{ content: PERSISTED_DIVIDER_MARKDOWN }] })));
+
+    const result = await new AppPlatformPackageResolver().resolve('fe-alerting-01', { loadContent: true });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) {
+      return;
+    }
+    expect(result.error).toMatchObject({
+      code: 'validation-error',
+      diagnostic: {
+        source: 'app-platform',
+        stage: 'validate',
+        reason: 'schema-invalid',
+      },
+    });
+    expect(result.error.diagnostic?.validationCount).toBeGreaterThan(0);
+  });
+
   it('SECURITY: encodes the package ID in the request URL (F3 path traversal)', async () => {
     mockFetch.mockReturnValue(of(okResource()));
     const resolver = new AppPlatformPackageResolver();
@@ -599,4 +710,20 @@ describe('AppPlatformPackageResolver — full content', () => {
     }
     expect(result.repository).toBe('app-platform');
   });
+});
+
+it('recovers a custom guide after an earlier SDK health failure', async () => {
+  mockNamespace = 'stacks-789';
+  const clock = jest.spyOn(Date, 'now');
+  try {
+    mockFetch.mockReturnValueOnce(throwError(() => ({ status: 503 })));
+    await discoverSdkBackend();
+    clock.mockReturnValue(Date.now() + 6000);
+    mockFetch.mockReturnValueOnce(of({ data: { status: 'ok' } })).mockReturnValueOnce(of(okResource()));
+    const result = await new AppPlatformPackageResolver().resolve('fe-alerting-01', { loadContent: true });
+    expect(result.ok).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+  } finally {
+    clock.mockRestore();
+  }
 });

@@ -1,6 +1,8 @@
+import { matchesBackendRoute } from './helpers/backend-route';
 import { test, expect } from './fixtures';
 import demo from '../docs/examples/kiosk/dem.json';
 import { testIds } from '../src/constants/testIds';
+import { TIMEOUTS } from './constants';
 import { StorageKeys } from '../src/lib/storage-keys';
 
 const catalogUrl = 'https://interactive-learning.grafana.net/kiosk-page-test.json';
@@ -57,9 +59,8 @@ async function installFixtures(
     const body = await response.json();
     await route.fulfill({ response, json: { ...body, jsonData: { ...body.jsonData, ...settings } } });
   });
-  await page.route(
-    (url) => url.pathname.endsWith('/api/plugins/grafana-pathfinder-app/resources/pathfinder-settings'),
-    (route) => route.fulfill({ json: { metadata: { name: 'default', resourceVersion: '1' }, spec: settings } })
+  await page.route(matchesBackendRoute('pathfinder-settings'), (route) =>
+    route.fulfill({ json: { metadata: { name: 'default', resourceVersion: '1' }, spec: settings } })
   );
   await page.route(catalogUrl, (route) =>
     route.fulfill({
@@ -83,7 +84,9 @@ for (const theme of ['light', 'dark']) {
   test(`DEM layout, validation and keyboard controls in ${theme}`, async ({ page }, testInfo) => {
     await installFixtures(page);
     await page.goto(`/?pathfinderKiosk=1&kioskRulesUrl=${encodeURIComponent(catalogUrl)}&theme=${theme}`);
-    await expect(page.getByRole('heading', { name: 'See how real users experience your app' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'See how real users experience your app' })).toBeVisible({
+      timeout: TIMEOUTS.UI_READY,
+    });
     await expect(page.getByRole('button', { name: 'Skip this and show all options' })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.getByLabel('Your website')).toBeFocused();
@@ -222,7 +225,7 @@ test('Escape dismisses an open data source picker before closing kiosk and prese
   );
   await page.goto(`/?pathfinderKiosk=1&kioskRulesUrl=${encodeURIComponent(catalogUrl)}`);
   await page.getByLabel('Your website').fill('https://example.com');
-  const picker = page.getByRole('combobox');
+  const picker = page.getByRole('dialog', { name: 'Kiosk mode' }).getByRole('combobox', { name: /Data source/ });
   await picker.click();
   await expect(page.getByRole('option', { name: 'gdev-testdata' })).toBeVisible();
   await picker.press('Escape');

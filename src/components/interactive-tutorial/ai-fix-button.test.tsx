@@ -5,7 +5,6 @@ import { AiFixButton, dispatchAiFixRequest } from './ai-fix-button';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
 import { AI_FIX_REQUEST_EVENT, type AiFixRequestDetail } from '../../integrations/assistant-integration/ai-fix-event';
 
-jest.mock('@grafana/ui', () => ({ Icon: () => null }));
 jest.mock('../../lib/analytics', () => ({
   reportAppInteraction: jest.fn(),
   UserInteraction: { AiFixAccepted: 'ai_fix_accepted' },
@@ -61,8 +60,11 @@ describe('AiFixButton', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('dispatches the request on click', () => {
-    const { getByTestId } = render(<AiFixButton detail={TOP_LEVEL} testId="ai-btn" className="c" />);
-    const captured = captureDetail(() => fireEvent.click(getByTestId('ai-btn')));
+    const { getByTestId } = render(<AiFixButton detail={TOP_LEVEL} testId="ai-btn" />);
+    const button = getByTestId('ai-btn');
+    expect(button).toHaveAccessibleName('Fix this');
+    expect(button.firstElementChild).toHaveAttribute('data-testid', 'ai-sparkle');
+    const captured = captureDetail(() => fireEvent.click(button));
     expect(captured).toEqual(TOP_LEVEL);
     expect(reportAppInteraction).toHaveBeenCalledWith(
       UserInteraction.AiFixAccepted,
@@ -71,7 +73,7 @@ describe('AiFixButton', () => {
   });
 
   it('honours the disabled prop', () => {
-    const { getByTestId } = render(<AiFixButton detail={TOP_LEVEL} testId="ai-btn" className="c" disabled />);
+    const { getByTestId } = render(<AiFixButton detail={TOP_LEVEL} testId="ai-btn" disabled />);
     expect(getByTestId('ai-btn')).toBeDisabled();
   });
 });

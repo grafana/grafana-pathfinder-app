@@ -22,8 +22,8 @@ jest.mock('@grafana/runtime', () => ({
   },
 }));
 
-jest.mock('../../../utils/fetchBackendGuides', () => ({
-  fetchBackendGuides: jest.fn(),
+jest.mock('../../../lib/custom-guide-repository-client', () => ({
+  fetchCustomGuideCatalogue: jest.fn(),
 }));
 
 jest.mock('../../../lib/analytics', () => ({
@@ -38,11 +38,12 @@ jest.mock('../../../lib/logging', () => ({
 import { getBackendSrv } from '@grafana/runtime';
 import { of, throwError } from 'rxjs';
 
-import { fetchBackendGuides } from '../../../utils/fetchBackendGuides';
+import { fetchCustomGuideCatalogue } from '../../../lib/custom-guide-repository-client';
 import { logger } from '../../../lib/logging';
 import { reportAppInteraction } from '../../../lib/analytics';
 import { CURRENT_SCHEMA_VERSION } from '../../../types/json-guide.schema';
 import { PERSISTED_DIVIDER_MARKDOWN } from '../../../types/app-platform-guide-compat';
+import { guideReadUrl } from '../../../utils/interactive-guides-api';
 import type { JsonGuide } from '../types';
 import { hasManageableBackendGuides, useBackendGuides } from './useBackendGuides';
 
@@ -113,8 +114,34 @@ function loadedGuide(resource: StoredGuide): JsonGuide {
   } as JsonGuide;
 }
 
-async function renderLoaded(items: StoredGuide[]) {
-  (fetchBackendGuides as jest.Mock).mockResolvedValue(items);
+/** What the single-guide read proxy serves; independent of the list so the two can disagree. */
+let serverGuides: StoredGuide[] = [];
+
+function serveFetch(request: { url: string; method: string }) {
+  if (request.method !== 'GET') {
+    return of({ data: {} });
+  }
+  const name = new URL(request.url, 'http://localhost').searchParams.get('name');
+  const found = serverGuides.find((g) => g.metadata.name === name);
+  return found ? of({ data: found }) : throwError(() => ({ status: 404, data: { message: 'not found' } }));
+}
+
+function writes() {
+  return mockFetch.mock.calls.map(([request]) => request).filter((request) => request.method !== 'GET');
+}
+
+/** The slim catalogue entry the library lists for a stored guide: no blocks, no resourceVersion. */
+function catalogueEntry(guide: StoredGuide) {
+  return { id: guide.spec.id, name: guide.metadata.name, title: guide.spec.title, status: guide.spec.status };
+}
+
+function serveCatalogue(items: StoredGuide[]) {
+  (fetchCustomGuideCatalogue as jest.Mock).mockResolvedValue({ available: true, entries: items.map(catalogueEntry) });
+}
+
+async function renderLoaded(items: StoredGuide[], server: StoredGuide[] = items) {
+  serverGuides = server;
+  serveCatalogue(items);
   const { result } = renderHook(() => useBackendGuides());
   await waitFor(() => expect(result.current.hasLoaded).toBe(true));
   return result;
@@ -128,7 +155,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockUser.name = 'Sam Rivera';
   mockUser.login = 'sam';
-  mockFetch.mockReturnValue(of({ data: {} }));
+  serverGuides = [];
+  mockFetch.mockImplementation(serveFetch);
   (getBackendSrv as jest.Mock).mockReturnValue({ fetch: mockFetch });
 });
 
@@ -209,67 +237,109 @@ describe('saveGuide — round-trip of fields the editor does not own', () => {
     expect(metadata.resourceVersion).toBe('42');
   });
 
-  it('re-reads the list before refusing, so a transient list failure does not block the save', async () => {
+  it('saves a guide that is missing from the loaded list, reading it through the single-guide proxy', async () => {
     const resource = pathCoverPage();
-    // A LIST that failed with an unavailable status resolves to [] rather than an error, so the
-    // snapshot is empty while the resource is very much there.
-    const result = await renderLoaded([]);
-    (fetchBackendGuides as jest.Mock).mockResolvedValue([resource]);
+    // The list truncates silently on large instances, so the stored guide can be absent from it.
+    const result = await renderLoaded([], [resource]);
 
     await act(async () => {
       await result.current.saveGuide(loadedGuide(resource), 'alerting-path', undefined, 'draft');
     });
 
+    expect(mockFetch.mock.calls[0]![0]).toMatchObject({ url: guideReadUrl('alerting-path'), method: 'GET' });
     expect(lastRequest().method).toBe('PUT');
     expect(lastRequest().data.spec.manifest).toEqual(MANIFEST);
     expect(lastRequest().data.metadata.resourceVersion).toBe('42');
   });
 
-  it('refuses to update a resource the server cannot confirm either', async () => {
-    const resource = pathCoverPage();
-    const result = await renderLoaded([]);
+  it('takes resourceVersion from the read, not from a stale loaded list', async () => {
+    const listed = pathCoverPage();
+    const stored = pathCoverPage();
+    stored.metadata.resourceVersion = '43';
+    const result = await renderLoaded([listed], [stored]);
 
-    await expect(result.current.saveGuide(loadedGuide(resource), 'alerting-path', undefined, 'draft')).rejects.toThrow(
-      'Could not read the saved guide'
-    );
-    expect(mockFetch).not.toHaveBeenCalled();
+    await act(async () => {
+      await result.current.saveGuide(loadedGuide(stored), 'alerting-path', { name: 'alerting-path' }, 'draft');
+    });
+
+    expect(lastRequest().data.metadata.resourceVersion).toBe('43');
   });
 
-  it('probes without committing, so a live error and the guide-library entry both survive a refusal', async () => {
+  it('refuses to update a resource the server reports missing', async () => {
     const resource = pathCoverPage();
-    (fetchBackendGuides as jest.Mock).mockRejectedValueOnce(new Error('list unavailable'));
+    const result = await renderLoaded([resource], []);
+
+    await act(async () => {
+      await expect(
+        result.current.saveGuide(loadedGuide(resource), 'alerting-path', undefined, 'draft')
+      ).rejects.toMatchObject({ status: 404, message: 'Could not read the saved guide "alerting-path"' });
+    });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('refuses without touching the catalogue, so a live error and the guide-library entry both survive', async () => {
+    const resource = pathCoverPage();
+    (fetchCustomGuideCatalogue as jest.Mock).mockResolvedValueOnce({
+      available: false,
+      reason: 'obo-unavailable',
+      entries: [],
+    });
     const { result } = renderHook(() => useBackendGuides());
     await waitFor(() => expect(result.current.hasLoaded).toBe(true));
     // The failed initial list is what keeps the guide-library entry visible.
     expect(hasManageableBackendGuides(result.current)).toBe(true);
 
-    (fetchBackendGuides as jest.Mock).mockResolvedValue([]);
     await act(async () => {
       await expect(
         result.current.saveGuide(loadedGuide(resource), 'alerting-path', undefined, 'draft')
       ).rejects.toThrow('Could not read the saved guide');
     });
 
-    // Committing the probe would clear the error and store an empty catalogue, hiding the only
-    // affordance that could refresh the list — while the save still refuses.
-    expect(result.current.error).toBe('list unavailable');
+    expect(result.current.error).toBe('The guide library is unavailable (obo-unavailable).');
     expect(hasManageableBackendGuides(result.current)).toBe(true);
   });
 
-  it('surfaces a failed probe as itself rather than as an absent resource', async () => {
+  it('surfaces a failed read as an error carrying its status and message, not as an absent resource', async () => {
     const resource = pathCoverPage();
-    const result = await renderLoaded([]);
-    (fetchBackendGuides as jest.Mock).mockRejectedValue(new Error('list unavailable'));
+    const result = await renderLoaded([resource]);
+    mockFetch.mockImplementation((request) =>
+      request.method === 'GET'
+        ? throwError(() => ({ status: 503, data: { error: 'app platform read failed' } }))
+        : serveFetch(request)
+    );
 
-    await act(async () => {
-      await expect(
-        result.current.saveGuide(loadedGuide(resource), 'alerting-path', undefined, 'draft')
-      ).rejects.toThrow('list unavailable');
-    });
-    expect(mockFetch).not.toHaveBeenCalled();
+    for (const write of [
+      () => result.current.saveGuide(loadedGuide(resource), 'alerting-path', undefined, 'draft'),
+      () => result.current.publishGuide('alerting-path'),
+      () => result.current.unpublishGuide('alerting-path'),
+    ]) {
+      await act(async () => {
+        const failure = await write().catch((err: unknown) => err);
+        // The save flow shows `message` only for Error instances; anything else toasts "Unknown error".
+        expect(failure).toBeInstanceOf(Error);
+        expect(failure).toMatchObject({
+          status: 503,
+          message: 'Could not read the saved guide "alerting-path": app platform read failed (HTTP 503)',
+        });
+      });
+    }
+    expect(writes()).toHaveLength(0);
   });
 
-  it('falls back to the snapshot resourceVersion when caller metadata omits it', async () => {
+  it("keeps the caller's stale resourceVersion over the read, so a concurrent write still conflicts", async () => {
+    const listed = pathCoverPage();
+    const stored = pathCoverPage();
+    stored.metadata.resourceVersion = '43';
+    const result = await renderLoaded([listed], [stored]);
+
+    await act(async () => {
+      await result.current.saveGuide(loadedGuide(listed), 'alerting-path', listed.metadata, 'draft');
+    });
+
+    expect(lastRequest().data.metadata.resourceVersion).toBe('42');
+  });
+
+  it("falls back to the read's resourceVersion when caller metadata omits it", async () => {
     const resource = pathCoverPage();
     const result = await renderLoaded([resource]);
 
@@ -281,18 +351,20 @@ describe('saveGuide — round-trip of fields the editor does not own', () => {
     expect(lastRequest().data.metadata.resourceVersion).toBe('42');
   });
 
-  it('publishGuide keeps annotations and resourceVersion when caller metadata is partial', async () => {
-    const resource = pathCoverPage();
-    const result = await renderLoaded([resource]);
+  it('publish and unpublish write the metadata they read, not a stale loaded list', async () => {
+    const listed = pathCoverPage();
+    const stored = pathCoverPage();
+    stored.metadata.resourceVersion = '43';
+    stored.metadata.annotations = { ...ANNOTATIONS, 'pathfinderbackend.ext.grafana.app/source-package': 'renamed' };
+    const result = await renderLoaded([listed], [stored]);
 
-    await act(async () => {
-      await result.current.publishGuide('alerting-path', { name: 'alerting-path' });
-    });
-
-    const { metadata } = lastRequest().data;
-    expect(metadata.resourceVersion).toBe('42');
-    expect(metadata.annotations).toEqual(ANNOTATIONS);
-    expect(metadata.labels).toEqual({ tier: 'gold' });
+    for (const write of [result.current.publishGuide, result.current.unpublishGuide]) {
+      await act(async () => {
+        await write('alerting-path');
+      });
+      expect(lastRequest().data.metadata.resourceVersion).toBe('43');
+      expect(lastRequest().data.metadata.annotations).toEqual(stored.metadata.annotations);
+    }
   });
 
   it('creates a brand-new guide as a complete package, with no inherited annotations', async () => {
@@ -489,7 +561,7 @@ describe('publishGuide / unpublishGuide — annotation passthrough', () => {
     const result = await renderLoaded([resource]);
 
     await act(async () => {
-      await result.current.publishGuide('alerting-path', resource.metadata);
+      await result.current.publishGuide('alerting-path');
     });
 
     const { metadata, spec } = lastRequest().data;
@@ -505,13 +577,45 @@ describe('publishGuide / unpublishGuide — annotation passthrough', () => {
     const result = await renderLoaded([resource]);
 
     await act(async () => {
-      await result.current.unpublishGuide('alerting-path', resource.metadata);
+      await result.current.unpublishGuide('alerting-path');
     });
 
     const { metadata, spec } = lastRequest().data;
     expect(metadata.annotations).toEqual(ANNOTATIONS);
     expect(spec.manifest).toEqual(MANIFEST);
     expect(spec.status).toBe('draft');
+  });
+
+  it('publishes and unpublishes a guide that is missing from the loaded list', async () => {
+    const resource = pathCoverPage();
+    const result = await renderLoaded([], [resource]);
+
+    await act(async () => {
+      await result.current.publishGuide('alerting-path');
+    });
+    expect(lastRequest().data.spec.status).toBe('published');
+    expect(lastRequest().data.spec.manifest).toEqual(MANIFEST);
+    expect(lastRequest().data.metadata.resourceVersion).toBe('42');
+
+    await act(async () => {
+      await result.current.unpublishGuide('alerting-path');
+    });
+    expect(lastRequest().data.spec.status).toBe('draft');
+    expect(lastRequest().data.metadata.annotations).toEqual(ANNOTATIONS);
+  });
+
+  it('publish and unpublish refuse a guide the server reports missing', async () => {
+    const result = await renderLoaded([pathCoverPage()], []);
+
+    await act(async () => {
+      await expect(result.current.publishGuide('alerting-path')).rejects.toThrow(
+        'Guide "alerting-path" was not found on the server'
+      );
+      await expect(result.current.unpublishGuide('alerting-path')).rejects.toThrow(
+        'Guide "alerting-path" was not found on the server'
+      );
+    });
+    expect(writes()).toHaveLength(0);
   });
 });
 
@@ -630,13 +734,13 @@ describe('author attribution', () => {
       await result.current.saveGuide(loadedGuide(resource), 'alerting-path', resource.metadata, 'draft', false, {
         authorName: 'Dana',
       });
-      await result.current.publishGuide('alerting-path', resource.metadata);
-      await result.current.unpublishGuide('alerting-path', resource.metadata);
+      await result.current.publishGuide('alerting-path');
+      await result.current.unpublishGuide('alerting-path');
     });
     mockFetch.mockReturnValue(throwError(() => new Error('boom')));
-    (fetchBackendGuides as jest.Mock).mockRejectedValue(new Error('boom'));
+    (fetchCustomGuideCatalogue as jest.Mock).mockResolvedValue({ available: false, reason: 'boom', entries: [] });
     await act(async () => {
-      await result.current.publishGuide('alerting-path', resource.metadata).catch(() => {});
+      await result.current.publishGuide('alerting-path').catch(() => {});
       await result.current.deleteGuide('alerting-path').catch(() => {});
       await result.current.refreshGuides().catch(() => {});
     });
@@ -672,13 +776,13 @@ describe('author attribution', () => {
     const result = await renderLoaded([resource]);
 
     await act(async () => {
-      await result.current.publishGuide('alerting-path', resource.metadata);
+      await result.current.publishGuide('alerting-path');
     });
     expect(lastRequest().data.spec.manifest.author).toEqual({ name: 'Sam Rivera' });
     expect(lastRequest().data.spec.status).toBe('published');
 
     await act(async () => {
-      await result.current.unpublishGuide('alerting-path', resource.metadata);
+      await result.current.unpublishGuide('alerting-path');
     });
     expect(lastRequest().data.spec.manifest.author).toEqual({ name: 'Sam Rivera' });
     expect(lastRequest().data.spec.status).toBe('draft');
@@ -691,7 +795,7 @@ describe('author attribution', () => {
     const result = await renderLoaded([legacy]);
 
     await act(async () => {
-      await result.current.publishGuide('alerting-path', legacy.metadata);
+      await result.current.publishGuide('alerting-path');
     });
 
     expect(lastRequest().data.spec.manifest).toEqual({
@@ -699,5 +803,200 @@ describe('author attribution', () => {
       repository: 'app-platform',
       author: { name: 'Sam Rivera' },
     });
+  });
+});
+
+describe('useBackendGuides — overlapping refreshes', () => {
+  const entry = (name: string) => ({ id: name, name, title: name, status: 'draft' });
+  function deferredCatalogue() {
+    let resolve!: (value: unknown) => void;
+    const promise = new Promise((r) => (resolve = r));
+    return { promise, resolve };
+  }
+
+  it('keeps the newer list when an older drain lands last', async () => {
+    const mount = deferredCatalogue();
+    (fetchCustomGuideCatalogue as jest.Mock)
+      .mockReturnValueOnce(mount.promise)
+      .mockResolvedValueOnce({ available: true, entries: [entry('after-save')] });
+    const { result } = renderHook(() => useBackendGuides());
+
+    await act(async () => {
+      await result.current.refreshGuides();
+    });
+    await act(async () => mount.resolve({ available: true, entries: [entry('before-save')] }));
+
+    expect(result.current.guides.map((g) => g.name)).toEqual(['after-save']);
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  it('does not let an older failed drain put an error over a newer list', async () => {
+    const mount = deferredCatalogue();
+    (fetchCustomGuideCatalogue as jest.Mock)
+      .mockReturnValueOnce(mount.promise)
+      .mockResolvedValueOnce({ available: true, entries: [entry('after-save')] });
+    const { result } = renderHook(() => useBackendGuides());
+
+    await act(async () => {
+      await result.current.refreshGuides();
+    });
+    await act(async () => mount.resolve({ available: false, reason: 'upstream-503', entries: [] }));
+
+    expect(result.current.error).toBeNull();
+    expect(result.current.guides.map((g) => g.name)).toEqual(['after-save']);
+  });
+
+  it('stays loading until the latest drain settles', async () => {
+    const latest = deferredCatalogue();
+    (fetchCustomGuideCatalogue as jest.Mock)
+      .mockResolvedValueOnce({ available: true, entries: [entry('mount')] })
+      .mockReturnValueOnce(latest.promise);
+    const { result } = renderHook(() => useBackendGuides());
+    await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = result.current.refreshGuides();
+    });
+    expect(result.current.isLoading).toBe(true);
+    await act(async () => {
+      latest.resolve({ available: true, entries: [entry('latest')] });
+      await pending;
+    });
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.guides.map((g) => g.name)).toEqual(['latest']);
+  });
+});
+
+describe('useBackendGuides — refresh after a write', () => {
+  it('does not hold a save until the catalogue has re-drained', async () => {
+    const resource = pathCoverPage();
+    const result = await renderLoaded([resource]);
+    (fetchCustomGuideCatalogue as jest.Mock).mockReturnValueOnce(new Promise(() => {}));
+
+    await act(async () => {
+      await result.current.saveGuide(loadedGuide(resource), 'alerting-path', resource.metadata, 'draft');
+    });
+
+    expect(result.current.isSaving).toBe(false);
+    expect(fetchCustomGuideCatalogue).toHaveBeenLastCalledWith('stacks-1', { refresh: true });
+  });
+});
+
+describe('useBackendGuides — written resource', () => {
+  // The server answers a PUT or POST with the stored object, whose resourceVersion is what the next save
+  // must echo for a concurrent write to 409.
+  const answerWritesWith = (answer: (request: { data?: StoredGuide }) => unknown) =>
+    mockFetch.mockImplementation((request: { method: string; url: string; data?: StoredGuide }) =>
+      request.method === 'GET' ? serveFetch(request) : of({ data: answer(request) })
+    );
+
+  it('returns the resource a save wrote, with its new resourceVersion', async () => {
+    const resource = pathCoverPage();
+    const result = await renderLoaded([resource]);
+    answerWritesWith(({ data }) => ({ ...data, metadata: { ...data!.metadata, resourceVersion: '43' } }));
+
+    let saved: Awaited<ReturnType<typeof result.current.saveGuide>> | undefined;
+    await act(async () => {
+      saved = await result.current.saveGuide(loadedGuide(resource), 'alerting-path', resource.metadata, 'draft');
+    });
+
+    expect(saved?.written?.metadata).toMatchObject({ name: 'alerting-path', resourceVersion: '43' });
+  });
+
+  it('returns the resource an unpublish wrote', async () => {
+    const result = await renderLoaded([pathCoverPage()]);
+    answerWritesWith(({ data }) => ({ ...data, metadata: { ...data!.metadata, resourceVersion: '44' } }));
+
+    let written: Awaited<ReturnType<typeof result.current.unpublishGuide>> | undefined;
+    await act(async () => {
+      written = await result.current.unpublishGuide('alerting-path');
+    });
+
+    expect(written?.metadata.resourceVersion).toBe('44');
+    expect(written?.spec.status).toBe('draft');
+  });
+
+  it.each([
+    ['an empty body', () => ({})],
+    ['another resource', () => ({ metadata: { name: 'other', resourceVersion: '1' }, spec: {} })],
+    [
+      'a resource with no version',
+      ({ data }: { data?: StoredGuide }) => ({ ...data, metadata: { name: 'alerting-path' } }),
+    ],
+  ])('returns no written resource when the write answers with %s', async (_label, answer) => {
+    const resource = pathCoverPage();
+    const result = await renderLoaded([resource]);
+    answerWritesWith(answer);
+
+    let saved: Awaited<ReturnType<typeof result.current.saveGuide>> | undefined;
+    await act(async () => {
+      saved = await result.current.saveGuide(loadedGuide(resource), 'alerting-path', resource.metadata, 'draft');
+    });
+
+    expect(saved?.written).toBeUndefined();
+  });
+});
+
+describe('useBackendGuides — library catalogue', () => {
+  it('lists drafts and published guides from the catalogue, bypassing its cache', async () => {
+    const draft = pathCoverPage();
+    const result = await renderLoaded([draft]);
+
+    expect(fetchCustomGuideCatalogue).toHaveBeenCalledWith('stacks-1', { refresh: true });
+    expect(result.current.guides).toEqual([catalogueEntry(draft)]);
+    expect(result.current.error).toBeNull();
+  });
+
+  it('reports an unavailable catalogue as an error, never as an empty library', async () => {
+    (fetchCustomGuideCatalogue as jest.Mock).mockResolvedValue({
+      available: false,
+      reason: 'identity-unavailable',
+      entries: [],
+    });
+    const { result } = renderHook(() => useBackendGuides());
+    await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+
+    expect(result.current.error).toBe('The guide library is unavailable (identity-unavailable).');
+    expect(hasManageableBackendGuides(result.current)).toBe(true);
+  });
+
+  it('treats a stack without the backend API as an empty library, not an error', async () => {
+    (fetchCustomGuideCatalogue as jest.Mock).mockResolvedValue({
+      available: false,
+      reason: 'unsupported',
+      entries: [],
+    });
+    const { result } = renderHook(() => useBackendGuides());
+    await waitFor(() => expect(result.current.hasLoaded).toBe(true));
+
+    expect(result.current.error).toBeNull();
+    expect(result.current.guides).toEqual([]);
+  });
+
+  it('re-lists with a cache bypass after a save, publish, unpublish and delete', async () => {
+    const resource = pathCoverPage();
+    const result = await renderLoaded([resource]);
+    (fetchCustomGuideCatalogue as jest.Mock).mockClear();
+
+    await act(async () => {
+      await result.current.saveGuide(loadedGuide(resource), 'alerting-path', resource.metadata, 'draft');
+      await result.current.publishGuide('alerting-path');
+      await result.current.unpublishGuide('alerting-path');
+      await result.current.deleteGuide('alerting-path');
+    });
+
+    expect((fetchCustomGuideCatalogue as jest.Mock).mock.calls).toEqual(Array(4).fill(['stacks-1', { refresh: true }]));
+  });
+
+  it('reads one guide by resource name for loading', async () => {
+    const resource = pathCoverPage();
+    const result = await renderLoaded([], [resource]);
+
+    await expect(result.current.readGuide('alerting-path')).resolves.toEqual(resource);
+    await expect(result.current.readGuide('missing')).resolves.toBeUndefined();
+    expect(mockFetch).toHaveBeenCalledWith(
+      expect.objectContaining({ url: guideReadUrl('alerting-path'), method: 'GET' })
+    );
   });
 });

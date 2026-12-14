@@ -50,7 +50,12 @@ import {
 } from '../../lib/analytics';
 import { rewriteGuideTrees } from '../../lib/guide-counting-source';
 import { logger } from '../../lib/logging';
-import type { GuideLoadOutcome } from '../../lib/telemetry';
+import { resolveLearnJourneyCompletionIdentity, resolveLearnStepCompletionIdentity } from '../../completion-records';
+import {
+  cancelStepHeadingFocus,
+  cancelStepHeadingFocusExceptForTab,
+  requestStepHeadingFocus,
+} from '../../lib/step-focus';
 import { usePanelReadyMeasurement } from './hooks/usePanelReadyMeasurement';
 import { tabStorage, useUserStorage } from '../../lib/user-storage';
 import {
@@ -72,11 +77,15 @@ import {
   injectJourneyExtrasIntoJsonGuide,
   fetchPackageInfoFromUrl,
   isPackageContentUrl,
+  resolvePackageMilestones,
 } from '../../docs-retrieval';
-import { createCompositeResolver } from '../../package-engine';
+import { learnMilestoneUrl } from '../../utils/learn-journey-mode';
+import { createCompositeResolver, createPublicCatalogResolver } from '../../package-engine';
+import { isPlayPublicCatalogHost } from '../../lib/play-public-catalog';
 
 import { ContextPanel } from './context-panel';
 import { BadgeUnlockedToast } from '../LearningPaths';
+import { useLegacyBadgesHidden } from '../Achievements/useLegacyBadgesHidden';
 import { getBadgeById } from '../../learning-paths';
 
 import { getStyles as getComponentStyles, addGlobalModalStyles } from '../../styles/docs-panel.styles';
@@ -84,11 +93,15 @@ import { journeyContentHtml, docsContentHtml } from '../../styles/content-html.s
 import { getInteractiveStyles } from '../../styles/interactive.styles';
 import { getPrismStyles } from '../../styles/prism.styles';
 import { config, getAppEvents, locationService } from '@grafana/runtime';
-import { coerceLaunchSource, type LaunchSource } from '../../recovery';
+import { coerceLaunchSource, toAnalyticsLaunchSource, type LaunchSource } from '../../recovery';
 import { currentUserIsAdmin } from '../../utils/current-user-role';
 import { SessionProvider, useSession, ActionReplaySystem, ActionCaptureSystem } from '../../integrations/workshop';
-import { panelModeManager } from '../../global-state/panel-mode';
+import { panelModeManager, requestSidebarHandoffAndWait } from '../../global-state/panel-mode';
+import { openAuthoringGuide } from '../../global-state/companion-guide';
+import { isAuthoringGuideAvailable } from '../../utils/authoring-guide-enablement';
+import { contentFileName } from '../../lib/guide-content-file';
 import { cancelCatalogActivation } from '../../global-state/package-browser';
+import { consumeSpotlightHubFocus } from '../../global-state/spotlight-pop-out';
 import { shouldOpenAsLearningJourney } from '../../utils/pathfinder-search-params';
 import { testIds } from '../../constants/testIds';
 
@@ -120,8 +133,10 @@ import {
   closeTabState,
   pruneGatedTabState,
   projectPersistedTabs,
+  restoredTrackGuideIds,
   resolveDocsLoadAlignment,
   buildDocsLoadSuccessPatch,
+  titleFromLoadedContent,
   type TabGates,
 } from './utils';
 import { DEFAULT_GUIDE_TITLE } from '../block-editor/editor-chrome-status';
@@ -139,6 +154,7 @@ import {
   useScrollTracking,
   useGlobalActiveTabExposure,
   useAutoOpenListener,
+  useAssistantPathfinderListener,
   useCatalogBrowserListener,
   usePopOutHandoff,
   useFullScreenHandoff,
@@ -147,9 +163,11 @@ import {
 
 // Import centralized types
 import { LearningJourneyTab, CombinedPanelState, PackageOpenInfo } from '../../types/content-panel.types';
-import { getPackageRenderType } from '../../types/package.types';
+import { getPackageRenderType, isSamePackageRepository } from '../../types/package.types';
 import type { Milestone, RawContent } from '../../types/content.types';
 import type { DocsPanelModelOperations, OpenDocsOptions, OpenLearningJourneyOptions } from './types';
+
+type TabLoadOutcome = 'completed' | 'error' | 'superseded';
 
 /**
  * Newest in-flight `saveTabsToStorage`, shared across panel models.
@@ -207,7 +225,9 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     return true;
   }
 
-  public constructor(pluginConfig: PathfinderPluginConfig = {}) {
+  private readonly persistTabs: boolean;
+
+  public constructor(pluginConfig: PathfinderPluginConfig = {}, options: { persistTabs?: boolean } = {}) {
     // Initialize with the recommendations home tab
     const defaultTabs: LearningJourneyTab[] = [
       {
@@ -248,14 +268,15 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
       contextPanel,
       pluginConfig,
     });
+    this.persistTabs = options.persistTabs ?? true;
 
-    // Wire the composite PackageResolver into docs-retrieval so that
-    // fetchPackageContent() and fetchPackageById() can resolve bundled and
-    // remote packages — the Tier 3/4 injection point.
-    //
     // Seed from the published global, not this surface's snapshot — the resolver is one app-wide singleton.
     const resolverConfig = window.__pathfinderPluginConfig;
-    setPackageResolver(createCompositeResolver(resolverConfig ?? pluginConfig));
+    setPackageResolver(
+      isPlayPublicCatalogHost() && !resolverConfig
+        ? createPublicCatalogResolver()
+        : createCompositeResolver(resolverConfig ?? pluginConfig)
+    );
 
     // Note: Tab restoration now happens from React component after storage is initialized
     // to avoid race condition with useUserStorage hook
@@ -281,12 +302,16 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
   }
 
   private async restoreTabWorkspace(): Promise<void> {
+    const initialActiveTabId = this.state.activeTabId;
     await pendingTabStorageWrite;
     const { allowDevTools: isDevMode } = resolveTabGates(this.state.pluginConfig);
 
     let restoredTabs = await restoreTabsFromStorage(tabStorage, { isDevMode });
     restoredTabs = [...restoredTabs.filter((tab) => tab.type !== 'browse'), createBrowseTab()];
     let activeTabId = await restoreActiveTabFromStorage(tabStorage, restoredTabs);
+    if (consumeSpotlightHubFocus()) {
+      activeTabId = RECOMMENDATIONS_TAB_ID;
+    }
 
     const pruned = this.pruneUnauthorizedGatedTabs(restoredTabs, activeTabId);
     restoredTabs = pruned.tabs;
@@ -295,10 +320,42 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
 
     this.setState({
       tabs: restoredTabs,
-      activeTabId,
+      activeTabId: this.state.activeTabId !== initialActiveTabId ? this.state.activeTabId : activeTabId,
     });
 
     this.initializeRestoredActiveTab();
+    this.restoreTrackMilestones();
+  }
+
+  private restoreTrackMilestones(): void {
+    for (const tab of this.state.tabs) {
+      const guideIds = restoredTrackGuideIds(tab);
+      if (!guideIds) {
+        continue;
+      }
+      const { id, activeTrackId, activeTrackPathId } = tab;
+      resolvePackageMilestones(guideIds).then(
+        (milestones) => {
+          const current = this.state.tabs.find((candidate) => candidate.id === id);
+          // A cover that mounted meanwhile, or a new track pick, already set the sequence.
+          if (
+            milestones.length === 0 ||
+            !current ||
+            current.activeTrackId !== activeTrackId ||
+            current.activeTrackPathId !== activeTrackPathId ||
+            current.activeTrackMilestones
+          ) {
+            return;
+          }
+          this.setState({
+            tabs: this.state.tabs.map((candidate) =>
+              candidate.id === id ? { ...candidate, activeTrackMilestones: milestones } : candidate
+            ),
+          });
+        },
+        () => logger.warn('[DocsPanel] Could not restore the active track sequence')
+      );
+    }
   }
 
   /**
@@ -360,6 +417,9 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
   }
 
   public saveTabsToStorage(): Promise<void> {
+    if (!this.persistTabs) {
+      return Promise.resolve();
+    }
     const write = this.writeTabsToStorage();
     pendingTabStorageWrite = write;
     // Only the newest write clears the barrier; an older one settling late must
@@ -396,6 +456,24 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     packageInfo: PackageOpenInfo | undefined,
     prepare: boolean
   ): Promise<void> {
+    if (!isAuthoringGuideAvailable(url)) {
+      return;
+    }
+    if (
+      ['bundled:create-your-first-guide', `bundled:create-your-first-guide/${contentFileName()}`].includes(url) &&
+      isCurrentUserEditor()
+    ) {
+      if (this._tabRestorePromise) {
+        await this._tabRestorePromise.catch(() => undefined);
+      }
+      this.openEditorTab();
+      if (panelModeManager.getMode() !== 'sidebar') {
+        await this.saveTabsToStorage();
+        await requestSidebarHandoffAndWait();
+      }
+      openAuthoringGuide('recommender');
+      return;
+    }
     const { openGuideInSidebar } = await import('./utils/open-prepared-guide');
     if (!prepare) {
       if (panelModeManager.getMode() !== 'sidebar') {
@@ -435,6 +513,9 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     // `OpenDocsOptions`, so this assignment is type-safe.
     if (isPackageContentUrl(url)) {
       return this.openDocsPage(url, title, options);
+    }
+    if (this._tabRestorePromise) {
+      await this._tabRestorePromise.catch(() => undefined);
     }
     // Honour an explicit options.source by recording it first, so any
     // legacy stash is overwritten and we have a single source of truth for
@@ -508,11 +589,6 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     this.saveTabsToStorage();
   }
 
-  /**
-   * Unified tab-loader entry point. Dispatches to the docs/package pipeline
-   * or the guide pipeline based on the tab's shape and the optional
-   * `packageInfo` input.
-   */
   public async loadTab(
     tabId: string,
     url: string,
@@ -521,17 +597,20 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
       packageInfo?: PackageOpenInfo;
       prefetched?: RawContent;
       source?: LaunchSource;
-      /**
-       * The manifest guide id `url` resolved from, when the click target
-       * already carried one (GuideList's current row, the cover-page CTA —
-       * see link-handler.hook.ts). Threaded to fetchPackageContent so it can
-       * classify this load by a direct id lookup against the manifest
-       * instead of comparing resolved URLs.
-       */
+      // Keeps existing content mounted; the caller owns loading and error UI.
+      rejectOnError?: boolean;
       explicitGuideId?: string;
     }
   ): Promise<void> {
     finishGuideLoad(this.guideLoads.get(tabId), 'cancelled');
+    if (!isAuthoringGuideAvailable(url)) {
+      finishGuideLoad(options?.prefetched?.loadContext, 'cancelled');
+      this.failTab(tabId, 'This guide is not available.');
+      if (options?.rejectOnError) {
+        throw new Error('This guide is not available.');
+      }
+      return;
+    }
     const loadContext = options?.prefetched?.loadContext ?? beginGuideLoad(url);
     this.guideLoads.set(tabId, loadContext);
     if (options?.source) {
@@ -540,18 +619,24 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     const tab = this.state.tabs.find((t) => t.id === tabId);
     const needsDocsLoader =
       isPackageContentUrl(url) || options?.packageInfo != null || (tab ? shouldUseDocsLoader(tab) : false);
+    const keepContentVisible = options?.rejectOnError === true && tab?.content != null;
+    let outcome: TabLoadOutcome;
     if (needsDocsLoader) {
-      await this.loadDocsTabContent(
+      outcome = await this.loadDocsTabContent(
         tabId,
         url,
         options?.skipReadyToBegin,
         options?.packageInfo,
         options?.prefetched,
         options?.explicitGuideId,
-        loadContext
+        loadContext,
+        keepContentVisible
       );
     } else {
-      await this.loadTabContent(tabId, url, options?.prefetched, loadContext);
+      outcome = await this.loadTabContent(tabId, url, options?.prefetched, loadContext, keepContentVisible);
+    }
+    if (options?.rejectOnError && outcome === 'error') {
+      throw new Error('Failed to load the next module. Please try again.');
     }
   }
 
@@ -559,26 +644,28 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     tabId: string,
     url: string,
     prefetched?: RawContent,
-    loadContext?: GuideLoadContext
-  ): Promise<GuideLoadOutcome> {
-    // Empty/corrupted tab URL — nothing to load, and not a successful open.
+    loadContext?: GuideLoadContext,
+    keepContentVisible = false
+  ): Promise<TabLoadOutcome> {
     if (!url || url.trim() === '') {
       logger.error(`loadTabContent called with an empty URL for tab ${tabId}`);
       finishGuideLoad(loadContext, 'error', { source: 'other', stage: 'resolve', reason: 'invalid-url' });
-      this.failTab(tabId, 'This tab has no content to load.');
+      if (!keepContentVisible) {
+        this.failTab(tabId, 'This tab has no content to load.');
+      }
       return 'error';
     }
 
-    this.setTabLoading(tabId);
+    if (!keepContentVisible) {
+      this.setTabLoading(tabId);
+    }
 
     try {
       const tab = this.state.tabs.find((t) => t.id === tabId);
-      // Prefetched content skips the network fetch (one-fetch launch) but runs
-      // the identical finalization below so journey/completion parity holds.
       const result = prefetched ? { content: prefetched } : await fetchContent(url, { loadContext });
 
       if (this.guideLoads.get(tabId) !== loadContext) {
-        return 'error';
+        return 'superseded';
       }
       if (result.content) {
         markGuideLoadStage(loadContext, 'render');
@@ -592,9 +679,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
           };
 
           if (currentMilestone === 0) {
-            // The cover-page component now owns the start/continue CTA, so skip
-            // the legacy injected "Ready to Begin" button here (matches the
-            // `skipReadyToBegin` default fetchContent's own callers already use).
+            // The cover-page component owns the start/continue CTA.
             content = rewriteGuideTrees(content, (guideJson) =>
               injectJourneyExtrasIntoJsonGuide(guideJson, learningJourney, true)
             );
@@ -616,15 +701,23 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
           };
         }
 
-        const updatedTab = this.finishTabSuccess(tabId, () => ({ content, currentUrl: url }));
+        const updatedTab = this.finishTabSuccess(tabId, (tab) => {
+          const title = titleFromLoadedContent(tab, url, content);
+          return {
+            content,
+            currentUrl: learnMilestoneUrl(content.metadata.learningJourney) ?? url,
+            ...(title ? { title } : {}),
+          };
+        });
 
-        // Use learningJourney.baseUrl (the path's cover page URL) as the storage
-        // key so it matches the key used by context.service.ts when reading
-        // completion via getJourneyCompletionPercentageAsync(rec.contentUrl).
-        if (updatedTab?.type === 'learning-journey' && updatedTab.content) {
+        // Completion readers key journey progress by the cover URL.
+        if (
+          updatedTab?.type === 'learning-journey' &&
+          updatedTab.content &&
+          !updatedTab.content.metadata.learningJourney?.hasUnavailableMilestones
+        ) {
           const progress = getJourneyProgress(updatedTab.content);
           const completionKey = updatedTab.content.metadata.learningJourney?.baseUrl || updatedTab.baseUrl;
-          // Journey-driven (learning-journey tabs only), and a journey completion never creates a guide attempt.
           setJourneyCompletionPercentage(
             completionKey,
             progress,
@@ -646,16 +739,20 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
           'error',
           result.diagnostic ?? { source: loadContext?.source ?? 'other', stage: 'fetch', reason: 'unexpected-error' }
         );
-        this.failTab(tabId, result.error || 'Failed to load content');
+        if (!keepContentVisible) {
+          this.failTab(tabId, result.error || 'Failed to load content');
+        }
         return 'error';
       }
     } catch (error) {
       if (this.guideLoads.get(tabId) !== loadContext) {
-        return 'error';
+        return 'superseded';
       }
       finishGuideLoad(loadContext, 'error', diagnoseGuideError(error, loadContext?.source ?? 'other', 'prepare'));
       logger.error('Failed to load journey content');
-      this.failTab(tabId, error instanceof Error ? error.message : 'Failed to load content');
+      if (!keepContentVisible) {
+        this.failTab(tabId, error instanceof Error ? error.message : 'Failed to load content');
+      }
       return 'error';
     }
   }
@@ -671,7 +768,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     reportAppInteraction(UserInteraction.AlignmentPromptConfirmed, {
       guide_url: tab.baseUrl || tab.currentUrl || '',
       guide_title: tab.title,
-      launch_source: pending.launchSource,
+      launch_source: toAnalyticsLaunchSource(pending.launchSource),
       current_path: pending.currentPath,
       starting_location: pending.startingLocation,
       latency_ms: Date.now() - pending.decidedAt,
@@ -697,7 +794,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     reportAppInteraction(UserInteraction.AlignmentPromptDismissed, {
       guide_url: tab.baseUrl || tab.currentUrl || '',
       guide_title: tab.title,
-      launch_source: pending.launchSource,
+      launch_source: toAnalyticsLaunchSource(pending.launchSource),
       current_path: pending.currentPath,
       starting_location: pending.startingLocation,
       latency_ms: Date.now() - pending.decidedAt,
@@ -737,6 +834,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
       }
     }
     cancelCatalogActivation();
+    cancelStepHeadingFocusExceptForTab(tabId);
     pauseGuideLoad(this.guideLoads.get(this.state.activeTabId));
     if (!this.state.tabs.find((tab) => tab.id === tabId)?.pendingAlignment) {
       resumeGuideLoad(this.guideLoads.get(tabId));
@@ -757,7 +855,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     }
   }
 
-  public async navigateToNextMilestone() {
+  public async navigateToNextMilestone(options?: { rejectOnError?: boolean }) {
     const activeTab = this.getActiveTab();
     if (activeTab && activeTab.content) {
       const nextUrl = getNextMilestoneUrlFromContent(
@@ -766,20 +864,21 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
         activeTab.activeTrackMilestones
       );
       if (nextUrl) {
-        // Unified dispatcher: package-backed journeys need the docs
-        // loader so the next milestone re-resolves the manifest.
-        // explicitGuideId: the toolbar arrows are a click just like
-        // GuideList's row or the cover CTA — the target milestone's own id
-        // is already known here, so this load classifies by direct lookup
-        // too, not the URL-comparison fallback (undefined only when the
-        // target is a locked placeholder with no real id).
-        this.loadTab(activeTab.id, nextUrl, {
-          explicitGuideId: getNextMilestoneIdFromContent(
-            activeTab.content,
-            activeTab.activeTrackId,
-            activeTab.activeTrackMilestones
-          ),
-        });
+        const focusToken = this.requestFocusForLearnStep(activeTab.id, nextUrl);
+        try {
+          await this.loadTab(activeTab.id, nextUrl, {
+            ...(options?.rejectOnError && { rejectOnError: true }),
+            explicitGuideId: getNextMilestoneIdFromContent(
+              activeTab.content,
+              activeTab.activeTrackId,
+              activeTab.activeTrackMilestones
+            ),
+          });
+        } catch (error) {
+          cancelStepHeadingFocus(focusToken);
+          throw error;
+        }
+        this.cancelFocusIfLoadFailed(activeTab.id, focusToken);
       }
     }
   }
@@ -797,24 +896,57 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
         // page (see getPreviousMilestoneIdFromContent) — correct, since the
         // cover page has no guide id of its own and must stay on the
         // no-explicit-id default (isCoverPageLoad true).
-        this.loadTab(activeTab.id, prevUrl, {
+        const loadOptions = {
           explicitGuideId: getPreviousMilestoneIdFromContent(
             activeTab.content,
             activeTab.activeTrackId,
             activeTab.activeTrackMilestones
           ),
-        });
+        };
+        const focusToken = this.requestFocusForLearnStep(activeTab.id, prevUrl);
+        if (focusToken === undefined) {
+          // Readers other than Learn keep the unawaited load they always had.
+          this.loadTab(activeTab.id, prevUrl, loadOptions);
+          return;
+        }
+        try {
+          await this.loadTab(activeTab.id, prevUrl, loadOptions);
+        } catch (error) {
+          cancelStepHeadingFocus(focusToken);
+          throw error;
+        }
+        this.cancelFocusIfLoadFailed(activeTab.id, focusToken);
       }
     }
   }
 
-  public async restoreReaderPosition(position: ReaderPosition): Promise<void> {
+  // Only a Learn journey moves focus after Next and Previous; other readers keep the focus they had.
+  private requestFocusForLearnStep(tabId: string, url: string): number | undefined {
+    const isLearn =
+      resolveLearnStepCompletionIdentity(url) !== undefined || resolveLearnJourneyCompletionIdentity(url) !== undefined;
+    return isLearn ? requestStepHeadingFocus({ tabId, url }) : undefined;
+  }
+
+  // loadTab reports a failed load on the tab and returns, so a failure shows as an error on the tab it targeted.
+  private cancelFocusIfLoadFailed(tabId: string, token: number | undefined): void {
+    if (token !== undefined && this.state.tabs.find((tab) => tab.id === tabId)?.error) {
+      cancelStepHeadingFocus(token);
+    }
+  }
+
+  public async restoreReaderPosition(
+    position: ReaderPosition,
+    { title, isCurrent = () => true }: { title?: string; isCurrent?: () => boolean } = {}
+  ): Promise<void> {
     await this.restoreTabsAsync();
+    if (!isCurrent()) {
+      return;
+    }
     let tab = this.state.tabs.find((candidate) => candidate.baseUrl === position.doc);
     if (!tab) {
       tab = {
         id: this.generateTabId(),
-        title: 'Learning path',
+        title: title || 'Learning path',
         baseUrl: position.doc,
         currentUrl: position.doc,
         content: null,
@@ -828,7 +960,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     this.setState({ activeTabId: tabId });
     await this.loadTab(tabId, position.doc);
     const cover = this.state.tabs.find((candidate) => candidate.id === tabId)?.content;
-    if (!cover) {
+    if (!cover || !isCurrent() || this.state.activeTabId !== tabId) {
       return;
     }
     const selectedTrack = cover.metadata?.learningJourney?.tracks?.find((track) => track.trackId === position.trackId);
@@ -839,8 +971,10 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
       typeof cover.metadata?.packageManifest?.id === 'string' ? cover.metadata.packageManifest.id : undefined
     );
     const sequence = resolveActiveMilestoneSequence(cover, selectedTrack?.trackId, selectedTrack?.milestones);
-    const milestone = sequence?.milestones.find((item) => item.url === position.milestoneUrl && !item.isLocked);
-    if (milestone) {
+    const milestone =
+      sequence?.milestones.find((item) => item.url === position.milestoneUrl) ??
+      cover.metadata.learningJourney?.milestones.find((item) => item.url === position.milestoneUrl);
+    if (milestone && !milestone.isLocked) {
       await this.loadTab(tabId, milestone.url, { explicitGuideId: milestone.id });
     }
     await this.saveTabsToStorage();
@@ -967,6 +1101,9 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
   }
 
   public async openDocsPage(url: string, title?: string, options?: OpenDocsOptions): Promise<string> {
+    if (this._tabRestorePromise) {
+      await this._tabRestorePromise.catch(() => undefined);
+    }
     const { source, skipReadyToBegin, packageInfo, preparedContent, explicitGuideId } = options ?? {};
 
     // Make the launch source explicit at the call site if provided. This
@@ -991,7 +1128,11 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
       error: null,
       type: packageInfo ? getPackageRenderType(packageInfo.packageManifest) : 'docs',
       packageInfo,
-      ...(packageInfo?.trackId && { activeTrackId: packageInfo.trackId, activeTrackPathId: packageInfo.packageId }),
+      ...(packageInfo?.trackId && {
+        activeTrackId: packageInfo.trackId,
+        activeTrackPathId: packageInfo.packageId,
+        activeTrackMilestones: packageInfo.trackMilestones,
+      }),
     };
 
     this.setState({
@@ -1014,43 +1155,36 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     packageInfoArg?: PackageOpenInfo,
     prefetched?: RawContent,
     explicitGuideId?: string,
-    loadContext?: GuideLoadContext
-  ): Promise<GuideLoadOutcome> {
-    // No early return for empty URLs — loadDocsTabContentResult handles all
-    // edge cases (empty URL with packageInfo falls back to fetchPackageById;
-    // empty URL without packageInfo returns a visible error). Surfacing errors
-    // is preferable to the old silent no-op for corrupted/restored tabs.
-
-    // Captured before this tab's content is replaced below: a track-exclusive
-    // guide is only ever reached by clicking it FROM its own path's cover,
-    // in this same tab — so the outgoing content, right up until this load
-    // overwrites it, is that cover's own learningJourney. Threaded through
-    // as a fallback so a transient failure of THIS load's own independent
-    // re-resolve of the path's id doesn't silently drop the guide's
-    // completion when the caller already knows the answer.
+    loadContext?: GuideLoadContext,
+    keepContentVisible = false
+  ): Promise<TabLoadOutcome> {
     const outgoingContent = this.state.tabs.find((t) => t.id === tabId)?.content;
-    const knownBaseUrl =
-      outgoingContent?.metadata?.learningJourney?.baseUrl ?? outgoingContent?.metadata?.trackMemberBaseUrl;
 
-    this.setTabLoading(tabId);
+    if (!keepContentVisible) {
+      this.setTabLoading(tabId);
+    }
 
     try {
       const launchSource = this._consumeAutoLaunchSource();
       let packageInfo = packageInfoArg ?? this.state.tabs.find((t) => t.id === tabId)?.packageInfo;
-      // Auto-derive packageInfo when opening a package URL via deep-link or
-      // handoff (no recommender). Without the manifest, downstream rendering
-      // falls through to plain fetchContent and the milestone toolbar never
-      // appears. See package-info-from-url.ts for the URL pattern. Skipped for
-      // prefetched launches — `prepareGuideLaunch` already derived it.
+      // Deep links need a manifest to render milestone navigation.
       if (!prefetched && !packageInfo && isPackageContentUrl(url)) {
         packageInfo = await fetchPackageInfoFromUrl(url, loadContext);
       }
-      // Prefetched content skips the network fetch (one-fetch launch) but runs
-      // the identical finalization below so alignment / journey / package
-      // parity holds. skipReadyToBegin only exists inside that skipped fetch —
-      // prefetched content was built without it (prepareGuideLaunch doesn't
-      // pass it), so the combination cannot be honored; surface the conflict
-      // instead of silently rendering the wrong variant.
+      const outgoingMetadata = outgoingContent?.metadata;
+      const outgoingOwner = outgoingMetadata?.journeyManifest ?? outgoingMetadata?.packageManifest;
+      const incomingOwner = packageInfo?.packageManifest;
+      const outgoingRepository = outgoingOwner?.repository ?? outgoingMetadata?.repository;
+      const incomingRepository = packageInfo?.repository ?? incomingOwner?.repository;
+      const sameOwner =
+        (incomingOwner?.type === 'path' || incomingOwner?.type === 'journey') &&
+        typeof incomingOwner.id === 'string' &&
+        outgoingOwner?.id === incomingOwner.id &&
+        isSamePackageRepository(outgoingRepository, incomingRepository);
+      const knownBaseUrl = sameOwner
+        ? (outgoingMetadata?.learningJourney?.baseUrl ?? outgoingMetadata?.trackMemberBaseUrl)
+        : undefined;
+      // skipReadyToBegin cannot alter already-prefetched content.
       if (prefetched && skipReadyToBegin) {
         logger.warn('[DocsPanel] skipReadyToBegin ignored for prefetched content');
       }
@@ -1064,9 +1198,8 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
             loadContext,
           });
 
-      // Check if fetch succeeded or failed
       if (this.guideLoads.get(tabId) !== loadContext) {
-        return 'error';
+        return 'superseded';
       }
       if (result.content) {
         markGuideLoadStage(loadContext, 'render');
@@ -1085,7 +1218,14 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
         const pendingAlignment = alignmentDecision ? { ...alignmentDecision, decidedAt: Date.now() } : undefined;
 
         const finalTab = this.finishTabSuccess(tabId, (tab) =>
-          buildDocsLoadSuccessPatch({ tab, requestedUrl: url, fetchedContent, packageInfo, pendingAlignment })
+          buildDocsLoadSuccessPatch({
+            tab,
+            requestedUrl: url,
+            fetchedContent,
+            packageInfo,
+            pendingAlignment,
+            isReload: launchSource === 'internal_reload',
+          })
         );
 
         if (pendingAlignment) {
@@ -1093,7 +1233,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
           reportAppInteraction(UserInteraction.AlignmentPromptShown, {
             guide_url: url,
             guide_title: finalTab?.title ?? '',
-            launch_source: pendingAlignment.launchSource,
+            launch_source: toAnalyticsLaunchSource(pendingAlignment.launchSource),
             current_path: pendingAlignment.currentPath,
             starting_location: pendingAlignment.startingLocation,
           });
@@ -1108,16 +1248,20 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
           'error',
           result.diagnostic ?? { source: loadContext?.source ?? 'other', stage: 'fetch', reason: 'unexpected-error' }
         );
-        this.failTab(tabId, result.error || 'Failed to load documentation');
+        if (!keepContentVisible) {
+          this.failTab(tabId, result.error || 'Failed to load documentation');
+        }
         return 'error';
       }
     } catch (error) {
       if (this.guideLoads.get(tabId) !== loadContext) {
-        return 'error';
+        return 'superseded';
       }
       finishGuideLoad(loadContext, 'error', diagnoseGuideError(error, loadContext?.source ?? 'other', 'prepare'));
       logger.error('Failed to load docs content');
-      this.failTab(tabId, error instanceof Error ? error.message : 'Failed to load documentation');
+      if (!keepContentVisible) {
+        this.failTab(tabId, error instanceof Error ? error.message : 'Failed to load documentation');
+      }
       return 'error';
     }
   }
@@ -1178,6 +1322,7 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
     queueCount: badgeCelebrationQueueCount,
     onDismiss: handleDismissGlobalCelebration,
   } = useBadgeCelebrationQueue();
+  const legacyBadgesHidden = useLegacyBadgesHidden();
 
   const {
     isActive: isSessionActive,
@@ -1270,6 +1415,7 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
   // Listen for auto-open events from global link interceptor
   // Place this HERE (not in ContextPanelRenderer) to avoid component remounting issues
   useAutoOpenListener(model, 'sidebar');
+  useAssistantPathfinderListener(model, 'sidebar');
   // removed — using restored custom overflow state below
 
   const activeTab = tabs.find((t) => t.id === activeTabId) || null;
@@ -1482,7 +1628,7 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
       const opts = { source: 'live_session_attendee' as const };
 
       // Open the tutorial in a new tab
-      if (url.includes('/learning-journeys/') || url.includes('/learning-paths/')) {
+      if (isLearningJourneyUrl(url)) {
         model.openLearningJourney(url, title, opts);
       } else {
         model.openDocsPage(url, title, opts);
@@ -1546,6 +1692,8 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
       className={styles.container}
       data-pathfinder-content="true"
       data-testid={testIds.docsPanel.container}
+      data-test-active-guide={isRecommendationsTab ? '' : (activeTab?.baseUrl ?? '')}
+      data-test-active-tab-id={activeTab?.id ?? ''}
     >
       <Suspense fallback={null}>
         <AiFixOrchestrator activeTab={activeTab} onPatchApplied={handleAiFixPatchApplied} />
@@ -1667,7 +1815,7 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
       />
 
       {/* Global Badge Celebration Toast - shows queued toasts sequentially */}
-      {currentCelebrationBadge && getBadgeById(currentCelebrationBadge) && (
+      {!legacyBadgesHidden && currentCelebrationBadge && getBadgeById(currentCelebrationBadge) && (
         <BadgeUnlockedToast
           badge={getBadgeById(currentCelebrationBadge)!}
           onDismiss={handleDismissGlobalCelebration}

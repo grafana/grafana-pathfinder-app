@@ -105,7 +105,7 @@ expect_out "a clean run reports every step passed" "all ${#STEPS[@]} steps passe
 
 MISSING=
 for step in "${STEPS[@]}"; do
-  printf '%s\n' "$RUN_LOG" | grep -qxF "$step" || MISSING="${MISSING} ${step}"
+  grep -qxF "$step" <<< "$RUN_LOG" || MISSING="${MISSING} ${step}"
   expect_out "announces ${step} as it starts" "npm run ${step}"
 done
 if [[ -z "$MISSING" ]]; then

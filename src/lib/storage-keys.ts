@@ -13,9 +13,13 @@ export const StorageKeys = {
   SETTINGS_GENERATION_PREFIX: 'grafana-pathfinder-settings-generation-v1:',
   HELP_BUTTON_ATTENTION_DISMISSED_PREFIX: 'pathfinder-help-button-nudge-v1:dismissed:',
   JOURNEY_COMPLETION: 'grafana-pathfinder-app-journey-completion',
+  // Grafana Learn journeys whose durable journey record was written; a progress percentage cannot stand in for it.
+  LEARN_JOURNEY_RECORDED: 'grafana-pathfinder-app-learn-journey-recorded',
   INTERACTIVE_COMPLETION: 'grafana-pathfinder-app-interactive-completion', // Stores completion percentage by contentKey
   TABS: 'grafana-pathfinder-app-tabs',
   ACTIVE_TAB: 'grafana-pathfinder-app-active-tab',
+  GUIDE_ACTION_USED_PREFIX: 'grafana-pathfinder-app-guide-action-used:',
+  CUSTOM_GUIDES_COLLAPSED: 'pathfinder-custom-guides-collapsed',
   INTERACTIVE_SKIPPED_STEPS_PREFIX: 'grafana-pathfinder-app-interactive-skipped-steps-',
   INTERACTIVE_STEPS_PREFIX: 'grafana-pathfinder-app-interactive-steps-', // Dynamic: see buildVersionedSectionStorageKey
   // Superseded per-content marker. Nothing reads it; kept so the discard sweep can recognise and remove it.
@@ -45,6 +49,11 @@ export const StorageKeys = {
   // Learning paths and badges progress
   LEARNING_PROGRESS: 'grafana-pathfinder-app-learning-progress',
   COMPLETION_WRITE_QUEUE_PREFIX: 'grafana-pathfinder-app-completion-write-queue-v2:',
+  ACHIEVEMENT_EVENT_QUEUE_PREFIX: 'grafana-pathfinder-app-achievement-event-queue-v1:',
+  // Dynamic: `{owner}:{achievementId}:{tierId}`, or `{owner}:{achievementId}:progress:{units}`. Marks an announcement already displayed in some tab.
+  ACHIEVEMENT_ANNOUNCED_PREFIX: 'grafana-pathfinder-app-achievement-announced-v1:',
+  // Dynamic: `{owner}`. Echo sources from the last `/definitions` answer, subscribed at the next load.
+  ACHIEVEMENT_SOURCES_PREFIX: 'grafana-pathfinder-app-achievement-sources-v1:',
   // Guide responses from input blocks (user-entered values for variables)
   GUIDE_RESPONSES: 'grafana-pathfinder-app-guide-responses',
   // Persistent dedup for experiment exposure events. Used with `{hostname}:{flagKey}:{variant}`
@@ -58,6 +67,9 @@ export const StorageKeys = {
   // The auto-open guide visit already offered in this tab (sessionStorage, hostname suffix), so a
   // reload on the same matched pages does not offer an overlapping experience.
   AUTO_OPEN_GUIDE_VISIT_PREFIX: 'grafana-pathfinder-auto-open-guide-visit-',
+  // Spotlight pop-out markers (localStorage, `{hostname}:{spotlight id}` suffix). Holds the last
+  // popOutVersion this browser popped out for, so a higher published version re-opens the sidebar.
+  SPOTLIGHT_POP_OUT_SEEN_PREFIX: 'grafana-pathfinder-spotlight-pop-out-seen-',
   // Interactive-learning banner dismissal (used with a hostname suffix). Hostname-scoped
   // to match the other experiment markers, so one reset sweep clears them together.
   INTERACTIVE_LEARNING_BANNER_DISMISSED_PREFIX: 'grafana-pathfinder-interactive-learning-banner-dismissed-',
@@ -71,6 +83,8 @@ export const StorageKeys = {
   RECOMMENDATIONS_SCROLL_POSITION: 'grafana-pathfinder-app-recommendations-scroll-position',
   // Floating panel mode preference (sidebar vs floating)
   PANEL_MODE: 'grafana-pathfinder-app-panel-mode',
+  // Per-user guide language: `follow-grafana` or a BCP 47 tag. Grafana user storage only, never localStorage.
+  GUIDE_LANGUAGE: 'grafana-pathfinder-app-guide-language',
   // Floating panel position and size
   FLOATING_PANEL_GEOMETRY: 'grafana-pathfinder-app-floating-panel-geometry',
 
@@ -80,6 +94,7 @@ export const StorageKeys = {
   // ==========================================================================
   BLOCK_EDITOR_STATE: 'pathfinder-block-editor-state',
   BLOCK_EDITOR_RECORDING_STATE: 'pathfinder-block-editor-recording-state',
+  BLOCK_EDITOR_RECORDING_REVIEW: 'pathfinder-block-editor-recording-review',
   BLOCK_EDITOR_BACKEND_TRACKING: 'pathfinder-block-editor-backend-tracking',
   BLOCK_EDITOR_HEALTH_PANEL_OPEN: 'pathfinder.blockEditor.healthPanel.open',
   BLOCK_EDITOR_CONDITION_RAW_MODE: 'pathfinder.blockEditor.conditionField.rawMode',
@@ -109,6 +124,7 @@ export const StorageKeys = {
   DEVTOOLS_PR_TESTER_MODE: 'pathfinder-pr-tester-mode',
   DEVTOOLS_PR_TESTER_FETCHED_FILES: 'pathfinder-pr-tester-files',
   DEVTOOLS_PR_TESTER_FETCHED_URL: 'pathfinder-pr-tester-fetched-url',
+  DEVTOOLS_PR_TESTER_FETCH_ID: 'pathfinder-pr-tester-fetch-id',
   DEVTOOLS_URL_TESTER_URL: 'pathfinder-url-tester-url',
   DEVTOOLS_PR_TESTER_EXPANDED: 'pathfinder-devtools-pr-tester-expanded',
   DEVTOOLS_URL_TESTER_EXPANDED: 'pathfinder-devtools-url-tester-expanded',

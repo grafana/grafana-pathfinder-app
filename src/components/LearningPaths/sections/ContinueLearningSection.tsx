@@ -1,3 +1,4 @@
+import { catalogModuleCountText } from '../../LearningContentCard/learning-effort';
 import React from 'react';
 import { Icon } from '@grafana/ui';
 import { t } from '@grafana/i18n';
@@ -42,14 +43,18 @@ export function ContinueLearningSection({
       data-testid="continue-learning-section"
     >
       <div className={styles.sectionHeader}>
-        <Icon name="play" size="md" className={styles.sectionIcon} />
-        <h2 id="continue-learning-title" className={styles.sectionTitle}>
-          {t('myLearning.continueLearning', 'Continue learning')}
-        </h2>
+        <span className={styles.sectionIcon}>
+          <Icon name="play" size="lg" />
+        </span>
+        <div className={styles.sectionHeadingText}>
+          <h2 id="continue-learning-title" className={styles.sectionTitle}>
+            {t('myLearning.continueLearning', 'Continue learning')}
+          </h2>
+          <p className={styles.sectionDescription}>
+            {t('myLearning.continueLearningDescription', 'Pick up guides and paths you have started.')}
+          </p>
+        </div>
       </div>
-      <p className={styles.sectionDescription}>
-        {t('myLearning.continueLearningDescription', 'Pick up guides and paths you have started.')}
-      </p>
       <div
         ref={listRef}
         className={cx(styles.discoverList, styles.scrollRegion, hasOverflow && styles.scrollRegionFaded)}
@@ -64,9 +69,9 @@ export function ContinueLearningSection({
             organization={item.source === 'organization'}
             progress={progress.get(item.key)?.percent}
             effort={[
-              item.memberIds
-                ? t('packageBrowser.modules', '{{count}} modules', { count: item.memberIds.length })
-                : item.activityCount !== undefined
+              item.format === 'path'
+                ? catalogModuleCountText(item, catalogItems)
+                : typeof item.activityCount === 'number' && item.activityCount > 0
                   ? t('packageBrowser.activities', '{{count}} activities', { count: item.activityCount })
                   : undefined,
               item.estimatedMinutes

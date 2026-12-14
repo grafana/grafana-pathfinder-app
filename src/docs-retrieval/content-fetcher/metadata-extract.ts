@@ -1,6 +1,4 @@
-// Metadata extraction for fetched documentation content.
-// String-based parsing (no DOM); extracts titles, summaries, and learning-journey
-// milestone metadata for the unified content fetcher.
+// Extracts titles, summaries, and learning-journey metadata for fetched documentation.
 import {
   ContentMetadata,
   ContentType,
@@ -9,26 +7,38 @@ import {
   Milestone,
 } from '../../types/content.types';
 import { getLearningJourneyBaseUrl, urlsMatch } from './url-utils';
+import { cleanLearnDocumentTitle, learnJourneyMetadata, type LearnJourneyPlan } from './learn-journey';
 import { logger } from '../../lib/logging';
+import { stripContentFile } from '../../lib/guide-content-file';
+import { sanitizeDocumentationHTML } from '../../security/html-sanitizer';
 
-/**
- * Extract metadata from HTML without DOM processing
- * Uses simple string parsing instead of DOM manipulation
- */
 export async function extractMetadata(
   html: string,
   url: string,
   contentType: ContentType,
-  isNativeJson: boolean
+  isNativeJson: boolean,
+  learnPlan?: LearnJourneyPlan
 ): Promise<ContentMetadata> {
   const title = isNativeJson ? extractTitleFromJson(html) : extractTitleFromHtml(html);
+  const headingPattern = /<h1[\s>]/i;
+  const hasHtmlHeading =
+    !isNativeJson && headingPattern.test(html) && headingPattern.test(sanitizeDocumentationHTML(html));
+  const metadata = hasHtmlHeading ? { title, hasHtmlHeading } : { title };
+
+  if (learnPlan) {
+    const current = learnPlan.journey.milestones.find((milestone) => milestone.number === learnPlan.currentMilestone);
+    return {
+      title: current?.title ?? cleanLearnDocumentTitle(title),
+      learningJourney: learnJourneyMetadata(learnPlan, extractJourneySummary(html)),
+    };
+  }
 
   if (contentType === 'learning-journey') {
     const learningJourney = await extractLearningJourneyMetadata(html, url);
-    return { title, learningJourney };
+    return { ...metadata, learningJourney };
   } else {
     const singleDoc = extractSingleDocMetadata(html);
-    return { title, singleDoc };
+    return { ...metadata, singleDoc };
   }
 }
 
@@ -198,11 +208,11 @@ export async function fetchLearningJourneyMetadataFromJson(baseUrl: string): Pro
 
 /**
  * Find current milestone number from URL - improved version
- * Handles /unstyled.html and /content.json suffixes added during content fetching
+ * Handles /unstyled.html and content-file suffixes added during content fetching
  */
 export function findCurrentMilestoneFromUrl(url: string, milestones: Milestone[]): number {
-  // Strip /unstyled.html or /content.json suffixes for comparison (added during content fetching)
-  const cleanUrl = url.replace(/\/(unstyled\.html|content\.json)$/, '');
+  // Strip /unstyled.html or content-file suffixes for comparison (added during content fetching)
+  const cleanUrl = stripContentFile(url).replace(/\/unstyled\.html$/, '');
 
   // Try exact URL match first (with and without trailing slash)
   for (const milestone of milestones) {

@@ -76,6 +76,23 @@ describe('fetchBackendInteractive — missing required fields', () => {
 });
 
 describe('fetchBackendInteractive — schema validation', () => {
+  it('returns a load error when external blocks are malformed before conversion', async () => {
+    mockFetch.mockReturnValue(
+      of(okResource({ spec: { title: 'Broken', blocks: [{ content: PERSISTED_DIVIDER_MARKDOWN }] } }))
+    );
+
+    const result = await fetchBackendInteractive('backend-guide:my-guide');
+
+    expect(result.content).toBeNull();
+    expect(result.error).toContain('Invalid custom guide');
+    expect(result.diagnostic).toMatchObject({
+      source: 'app-platform',
+      stage: 'validate',
+      reason: 'schema-invalid',
+    });
+    expect(mockValidateGuide).not.toHaveBeenCalled();
+  });
+
   it('errors when the assembled guide fails schema validation', async () => {
     mockFetch.mockReturnValue(of(okResource()));
     mockValidateGuide.mockReturnValue({ isValid: false, errors: [{ message: 'bad block at index 0' }] });
@@ -112,6 +129,32 @@ describe('fetchBackendInteractive — happy path', () => {
       schemaVersion: '1.0',
       blocks: [{ type: 'markdown', content: 'hi' }],
     });
+  });
+
+  it('preserves legacy action aliases as canonical fields', async () => {
+    mockFetch.mockReturnValue(
+      of(
+        okResource({
+          spec: {
+            id: 'guide-id',
+            title: 'Legacy guide',
+            blocks: [
+              {
+                type: 'multistep',
+                content: 'Configure it',
+                steps: [{ targetAction: 'button', refTarget: 'Save', targetState: true }],
+              },
+            ],
+          },
+        })
+      )
+    );
+
+    const result = await fetchBackendInteractive('backend-guide:my-guide');
+    const guide = JSON.parse(result.content!.content);
+
+    expect(guide.blocks[0].steps[0]).toEqual({ action: 'button', reftarget: 'Save', targetstate: 'true' });
+    expect(mockValidateGuide).toHaveBeenCalledWith(expect.objectContaining({ blocks: guide.blocks }));
   });
 
   it('falls back to the resource name for the id when spec.id and metadata.name are absent', async () => {
@@ -159,10 +202,10 @@ describe('fetchBackendInteractive — path traversal guard (F3)', () => {
     await fetchBackendInteractive('backend-guide:../../etc/passwd');
 
     const calledUrl = mockFetch.mock.calls[0]![0].url as string;
-    expect(calledUrl).toContain('/resources/custom-guide?name=');
+    expect(calledUrl).toContain('/backend/custom-guide?name=');
     expect(calledUrl).toContain(encodeURIComponent('../../etc/passwd'));
     expect(new URL(calledUrl, 'http://localhost').pathname).toBe(
-      '/api/plugins/grafana-pathfinder-app/resources/custom-guide'
+      '/apis/pathfinderbackend.ext.grafana.app/v1alpha1/namespaces/stacks-123/backend/custom-guide'
     );
   });
 
@@ -172,7 +215,9 @@ describe('fetchBackendInteractive — path traversal guard (F3)', () => {
     await fetchBackendInteractive('backend-guide:my-guide');
 
     const calledUrl = mockFetch.mock.calls[0]![0].url as string;
-    expect(calledUrl).toBe('/api/plugins/grafana-pathfinder-app/resources/custom-guide?name=my-guide');
+    expect(calledUrl).toBe(
+      '/apis/pathfinderbackend.ext.grafana.app/v1alpha1/namespaces/stacks-123/backend/custom-guide?name=my-guide'
+    );
   });
 });
 

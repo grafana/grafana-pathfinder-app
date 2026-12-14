@@ -14,6 +14,10 @@ jest.mock('../lib/plugin-translations', () => ({
 
 import { isImageRendererSession, resolvePathfinderAvailability } from './pathfinder-enablement';
 import { retryChunkImport } from '../lib/retry-chunk-import';
+let mockPublicDemo = false;
+afterEach(() => {
+  mockPublicDemo = false;
+});
 
 // Wrap the compiled entrypoint to execute its top-level awaits under Jest's CommonJS runtime.
 const compiled = ts.transpileModule(readFileSync(join(__dirname, '../module.tsx'), 'utf8'), {
@@ -53,13 +57,27 @@ async function boot(
     addLink: jest.fn().mockReturnThis(),
   };
   const effects = {
+    discoverSdkBackend: jest.fn().mockResolvedValue(undefined),
     initializeConfiguredSurfaces: jest.fn().mockResolvedValue(undefined),
     handlePathfinderDeepLink: jest.fn(),
     installDeepLinkNavListener: jest.fn(),
     setPackageResolverFactory: jest.fn(),
+    createPublicCatalogResolver: jest.fn(() => ({ resolve: jest.fn() })),
+    createCompositeResolver: jest.fn(() => ({ resolve: jest.fn() })),
     armCompletionWriteHook: jest.fn(),
+    installEchoSubscriptions: jest.fn(),
+    closeEchoSubscriptions: jest.fn(),
     clearExtensionSidebarDocked: jest.fn(),
     setPendingOpenSource: jest.fn(),
+    consumePendingOpenSource: jest.fn((): { source: string; action: string; spotlightPath?: string } => ({
+      source: 'unset',
+      action: 'open',
+    })),
+    setIsSidebarMounted: jest.fn(),
+    getIsSidebarMounted: jest.fn(() => true),
+    setSuggestions: jest.fn(),
+    closeSidebar: jest.fn(),
+    enrollInteractiveLearningBannerExperiment: jest.fn(),
     recordStartupSettings: jest.fn(),
     startHelpButtonExperiment: jest.fn().mockResolvedValue(jest.fn()),
     startAutoOpenGuideExperiment: jest.fn().mockResolvedValue(jest.fn()),
@@ -73,6 +91,7 @@ async function boot(
     reportPathfinderSurfaceClosed: jest.fn(),
     readPathfinderStartupPreference: jest.fn(async () => (read ? await read : settings)),
   };
+  const reportAppInteraction = jest.fn();
   const modules: Record<string, unknown> = {
     react: React,
     '@grafana/data': {
@@ -91,8 +110,17 @@ async function boot(
         return load();
       },
     },
-    './lib/analytics': { reportAppInteraction: jest.fn(), UserInteraction: {}, bindExperimentsProvider: jest.fn() },
+    './lib/backend-routes': { discoverSdkBackend: effects.discoverSdkBackend },
+    './lib/play-public-catalog': { isPlayPublicCatalogHost: () => mockPublicDemo },
+    './package-engine/composite-resolver': effects,
+    './lib/analytics': {
+      reportAppInteraction,
+      UserInteraction: { DocsPanelInteraction: 'docs_panel_interaction' },
+      bindExperimentsProvider: jest.fn(),
+    },
+    './lib/analytics-values': jest.requireActual('../lib/analytics-values'),
     './lib/retry-chunk-import': { retryChunkImport },
+    './lib/achievement-echo': effects,
     './lib/logging': { logger: { exception: jest.fn(), error: jest.fn(), warn: jest.fn() } },
     './plugin.json': { id: 'grafana-pathfinder-app' },
     './utils/configured-bootstrap': effects,
@@ -110,8 +138,8 @@ async function boot(
     './global-state/link-interception': { linkInterceptionState: effects },
     'global-state/sidebar': { sidebarState: effects },
     './global-state/panel-mode': { panelModeManager: { getMode: () => panelMode } },
-    './global-state/suggestion': { suggestionState: {} },
-    './utils/pathfinder-deep-link-handler': effects,
+    './global-state/suggestion': { suggestionState: effects },
+    './utils/pathfinder-deep-link-loader': effects,
     './utils/pathfinder-search-params': {
       parsePathfinderDeepLink: () => deepLink,
       parseControllerPairingHash: () => controllerPairing,
@@ -171,8 +199,20 @@ async function boot(
   const exports = {};
   const execute = runInNewContext(`(async (require, exports) => { ${compiled}\n })`, { window, document, CustomEvent });
   await execute(requireModule, exports);
-  return { plugin, effects, root, requireModule };
+  return { plugin, effects, root, requireModule, reportAppInteraction };
 }
+
+it('registers a public-only Play resolver when tenant settings fail', async () => {
+  mockPublicDemo = true;
+  delete window.__pathfinderPluginConfig;
+  const { plugin, effects } = await boot(true, undefined, true);
+  plugin.init();
+  const factory = effects.setPackageResolverFactory.mock.calls[0]![0] as () => Promise<unknown>;
+  await factory();
+  expect(effects.createPublicCatalogResolver).toHaveBeenCalledTimes(1);
+  expect(effects.createCompositeResolver).not.toHaveBeenCalled();
+  expect(window.__pathfinderPluginConfig).toBeUndefined();
+});
 
 it.each([
   [true, false, false],
@@ -181,6 +221,7 @@ it.each([
 ])('suppresses every entry point with remote=%s, tenant=%s, read failure=%s', async (remote, tenant, readFailed) => {
   const { plugin, effects, root, requireModule } = await boot(remote, tenant, readFailed);
   plugin.init();
+  expect(effects.discoverSdkBackend).toHaveBeenCalledTimes(remote ? 1 : 0);
   expect(plugin.addComponent).not.toHaveBeenCalled();
   expect(plugin.addLink).not.toHaveBeenCalled();
   expect(plugin.addConfigPage).toHaveBeenCalledTimes(3);
@@ -200,6 +241,7 @@ it.each([
 
 it.each([true, undefined])('registers learning surfaces when remote enabled and tenant=%s', async (tenant) => {
   const { plugin, effects } = await boot(true, tenant);
+  expect(effects.discoverSdkBackend).toHaveBeenCalledTimes(1);
   expect(plugin.addComponent).toHaveBeenCalledTimes(1);
   expect(plugin.addLink).toHaveBeenCalledTimes(4);
   plugin.init();
@@ -296,6 +338,21 @@ it.each([
 it('does not clear another plugin’s docked entry', async () => {
   const { effects } = await boot(false, false, false, undefined, 'another-plugin');
   expect(effects.clearExtensionSidebarDocked).not.toHaveBeenCalled();
+});
+
+it('accepts multiple suggested guides in order when the sidebar is open', async () => {
+  const { effects } = await boot(true);
+  const suggestions = [
+    { title: 'First', url: 'bundled:first', type: 'interactive' },
+    { title: 'Second', url: 'bundled:second', type: 'interactive' },
+  ];
+  const detail = { suggestions, groupTitle: '  What’s new  ', status: '' };
+  document.dispatchEvent(new CustomEvent('pathfinder-suggest', { detail }));
+  expect(detail.status).toBe('accepted');
+  expect(effects.setSuggestions).toHaveBeenCalledWith(suggestions, {
+    groupTitle: 'What’s new',
+    pathname: window.location.pathname,
+  });
 });
 
 it('rejects buffered and subsequent suggestions while disabled', async () => {
@@ -550,4 +607,39 @@ it('allows URL kiosk preloading before enablement without mounting a disabled su
   plugin.init();
   expect(effects.initializeConfiguredSurfaces).not.toHaveBeenCalled();
   expect(effects.createCompatRoot).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['learning-hub', 'learning_hub'],
+  ['plg-survey-frontend-o11y', 'plg-survey-frontend-o11y'],
+  ['command_palette', 'command_palette'],
+])('reports the sidebar open source %s as %s', async (source, expected) => {
+  const { plugin, effects, reportAppInteraction } = await boot(true, true);
+  effects.consumePendingOpenSource.mockReturnValue({ source, action: 'auto_open' });
+  const Sidebar = plugin.addComponent.mock.calls.find(
+    ([entry]: [{ targets: string }]) => entry.targets === 'grafana/extension-sidebar/v0-alpha'
+  )![0].component as React.ComponentType;
+  render(<Sidebar />);
+  expect(reportAppInteraction).toHaveBeenCalledWith('docs_panel_interaction', {
+    action: 'auto_open',
+    source: expected,
+  });
+});
+
+it('reports the spotlight path when a spotlight pop-out opens the sidebar', async () => {
+  const { plugin, effects, reportAppInteraction } = await boot(true, true);
+  effects.consumePendingOpenSource.mockReturnValue({
+    source: 'spotlight_pop_out',
+    action: 'auto_open',
+    spotlightPath: '/a/grafana-synthetic-monitoring-app/checks',
+  });
+  const Sidebar = plugin.addComponent.mock.calls.find(
+    ([entry]: [{ targets: string }]) => entry.targets === 'grafana/extension-sidebar/v0-alpha'
+  )![0].component as React.ComponentType;
+  render(<Sidebar />);
+  expect(reportAppInteraction).toHaveBeenCalledWith('docs_panel_interaction', {
+    action: 'auto_open',
+    source: 'spotlight_pop_out',
+    spotlight_path: '/a/grafana-synthetic-monitoring-app/checks',
+  });
 });

@@ -15,7 +15,10 @@ import { pushFaroUserAction } from './telemetry/bridge';
 // url.ts is a dependency-free redactor (no Faro SDK import), safe to import
 // directly even from this entry-eager module.
 import { normalizeTelemetryUrl } from './telemetry/url';
+import { takePanelSessionProperties } from './telemetry/surface';
 import { logger } from './logging';
+import { toAnalyticsValue } from './analytics-values';
+import { checkValueCasing } from './analytics-value-check';
 import { furthestEvidencedPosition } from './guide-stats/progress';
 import { GUIDE_STATS_VERSION } from './guide-stats/version';
 import type { GuideBlockIndex } from './guide-stats/block-index';
@@ -46,9 +49,21 @@ export enum UserInteraction {
   DocsPanelInteraction = 'docs_panel_interaction',
   HelpButtonClickedToolbar = 'help_button_clicked_toolbar',
   HelpButtonDismissedHint = 'help_button_dismissed_hint',
+  HelpButtonSkippedSmallScreen = 'help_button_skipped_small_screen',
   AutoOpenGuideEligible = 'auto_open_guide_eligible',
+  CohortAutoOpenEligible = 'cohort_auto_open_eligible',
+  OnboardingExploringEligible = 'onboarding_exploring_auto_open_eligible',
+  SpotlightPopOutOpened = 'spotlight_pop_out_opened',
   PanelScroll = 'panel_scroll',
   CatalogInteraction = 'catalog_interaction',
+  AuthoringGuideOpened = 'authoring_guide_opened',
+
+  // Block editor
+  BlockEditorOpened = 'block_editor_opened',
+  BlockEditorBlockAction = 'block_editor_block_action',
+  BlockEditorGuideAction = 'block_editor_guide_action',
+  BlockEditorSave = 'block_editor_save',
+  BlockEditorRecording = 'block_editor_recording',
 
   // Navigation & Tab Management
   CloseTabClick = 'close_tab_click',
@@ -59,6 +74,7 @@ export enum UserInteraction {
   JumpIntoMilestoneClick = 'jump_into_milestone_click',
   StartLearningJourneyClick = 'start_learning_journey_click',
   OpenResourceClick = 'open_resource_click',
+  CompletionPanelViewed = 'completion_panel_viewed',
   MilestoneArrowInteractionClick = 'milestone_arrow_interaction_click',
 
   // Media Interactions
@@ -135,10 +151,6 @@ export enum UserInteraction {
   SectionRecoveryRestore = 'section_recovery_restore',
   SectionRecoveryResolved = 'section_recovery_resolved',
 
-  // Sandbox gcx credentials
-  GcxCredentialInstalled = 'gcx_credential_installed',
-  GcxSetupSkipped = 'gcx_setup_skipped',
-
   // AI auto-heal
   AiFixOffered = 'ai_fix_offered',
   AiFixAccepted = 'ai_fix_accepted',
@@ -160,11 +172,11 @@ export enum UserInteraction {
 
 export enum AnalyticsContentType {
   Docs = 'docs',
-  LearningJourney = 'learning-journey',
-  InteractiveGuide = 'interactive-guide',
+  LearningJourney = 'learning_journey',
+  InteractiveGuide = 'interactive_guide',
   Editor = 'editor',
   Devtools = 'devtools',
-  PackageNavLink = 'package-nav-link',
+  PackageNavLink = 'package_nav_link',
 }
 
 export enum AnalyticsLinkType {
@@ -180,7 +192,8 @@ export enum AnalyticsLinkType {
 }
 
 export const STEP_PERCENTAGE_RULE_VERSION = 'step-position-v1';
-export const BLOCK_PROGRESS_RULE_VERSION = 'block-position-v1';
+export const BLOCK_PROGRESS_RULE_VERSION = 'block-position-v2';
+export const CHOICE_PROGRESS_RULE_VERSION = 'choice-path-v2';
 export const AUTO_COMPLETION_RULE_VERSION = 'observed-block-v1';
 
 export type ResetScope = 'guide' | 'path' | 'assignment' | 'all';
@@ -238,19 +251,19 @@ function rollUpVariant(experiments: ExperimentAnalyticsEntry[]): ExperimentConfi
  * Determines the appropriate content_type for analytics based on URL
  *
  * If the URL is from the interactive-learning CDN (interactive-learning.grafana.net
- * or interactive-learning.grafana-dev.net), returns 'interactive-guide'.
+ * or interactive-learning.grafana-dev.net), returns 'interactive_guide'.
  * Otherwise returns the provided fallback type.
  *
  * @param url - The content URL to check
  * @param fallbackType - The type to use if URL is not from interactive-learning CDN
- * @returns 'interactive-guide' for CDN content, otherwise the fallback type
+ * @returns 'interactive_guide' for CDN content, otherwise the fallback type
  *
  * @example
  * ```typescript
- * // Returns 'interactive-guide' for CDN URLs
+ * // Returns 'interactive_guide' for CDN URLs
  * getContentTypeForAnalytics('https://interactive-learning.grafana.net/guide/', AnalyticsContentType.Docs)
  *
- * // Returns 'learning-journey' for non-CDN URLs
+ * // Returns 'learning_journey' for non-CDN URLs
  * getContentTypeForAnalytics('https://grafana.com/docs/tutorial/', AnalyticsContentType.LearningJourney)
  * ```
  */
@@ -275,7 +288,7 @@ const TAB_TYPE_TO_CONTENT_TYPE: Record<string, AnalyticsContentType> = {
 /**
  * Maps a tab/content `type` string (e.g. `LearningJourneyTab.type`) onto the
  * canonical `AnalyticsContentType` used for the `content_type` property.
- * Centralizes the 'interactive' -> 'interactive-guide' mapping so every call
+ * Centralizes the 'interactive' -> 'interactive_guide' mapping so every call
  * site reports the same content_type for the same kind of tab.
  */
 export function tabTypeToContentType(tabType: string | undefined): AnalyticsContentType {
@@ -291,6 +304,10 @@ export function reportAppInteraction(
 ): void {
   try {
     const interactionName = createInteractionName(type);
+
+    if (process.env.NODE_ENV !== 'production') {
+      checkValueCasing(interactionName, properties);
+    }
 
     // Evaluating experiments while reporting their evaluation would recurse.
     const shouldEnrichWithExperiments = type !== UserInteraction.FeatureFlagEvaluated;
@@ -311,6 +328,7 @@ export function reportAppInteraction(
       ...properties,
       ...(variant && { variant }),
       ...(experiments && { experiments }),
+      ...takePanelSessionProperties(),
       ...(kioskSessionId && { kiosk_session_id: kioskSessionId, kiosk_name: kioskName }),
     };
 
@@ -327,12 +345,20 @@ export function reportAppInteraction(
       const privateGuide = Object.values(faroProperties).some(
         (value) =>
           typeof value === 'string' &&
-          (value.startsWith('backend-guide:') || value === 'app-platform' || value.includes('/interactiveguides/'))
+          (value.startsWith('backend-guide:') || value === 'app_platform' || value.includes('/interactiveguides/'))
       );
       if (privateGuide) {
         for (const key of Object.keys(faroProperties)) {
           if (
-            !['plugin_version', 'action', 'launch_source', 'content_type', 'variant'].includes(key) &&
+            ![
+              'plugin_version',
+              'action',
+              'launch_source',
+              'content_type',
+              'variant',
+              'pathfinder_session_id',
+              'session_started_at',
+            ].includes(key) &&
             !/url$/i.test(key)
           ) {
             delete faroProperties[key];
@@ -490,8 +516,8 @@ function buildScrollEventProperties(
 ): Record<string, string | number | boolean> {
   // Matches determinePageIdentifier's treatment of a missing type as a learning journey,
   // so page_type and content_type never diverge for the same tab.
-  const tabTypeFallback = activeTab?.type || AnalyticsContentType.LearningJourney;
-  const pageType = isRecommendationsTab ? 'recommendations' : tabTypeFallback;
+  const tabTypeFallback = activeTab?.type || 'learning-journey';
+  const pageType = isRecommendationsTab ? 'recommendations' : toAnalyticsValue(tabTypeFallback);
 
   const properties: Record<string, string | number | boolean> = {
     page_type: pageType,
@@ -706,6 +732,7 @@ export function buildInteractiveStepProperties(
   return {
     ...getSourceDocument(stepId),
     ...baseProperties,
+    ...(baseProperties.target_action && { target_action: toAnalyticsValue(String(baseProperties.target_action)) }),
     content_type: AnalyticsContentType.InteractiveGuide,
     ...(stepIndex !== undefined && { current_step: stepIndex + 1 }),
     ...(totalSteps !== undefined && { total_document_steps: totalSteps }),
@@ -737,7 +764,7 @@ export function getGuideBlockCountProperties(contentKey: string): Record<string,
   return {
     ...blockCountProperties(active.index),
     ...(active.choiceModel && {
-      block_progress_rule_version: 'choice-path-v1',
+      block_progress_rule_version: CHOICE_PROGRESS_RULE_VERSION,
       active_block_count: choicePathCompletionKeys(
         active.choiceModel,
         active.responses ?? {},

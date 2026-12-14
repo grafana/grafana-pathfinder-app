@@ -11,6 +11,7 @@
  * mints `<kebab-of-title>-<6-char-base32>` ids for `create`).
  */
 
+import type { JsonBlock } from '../../../types/json-guide.types';
 import type { ContentJson } from '../../../types/package.types';
 import { collectAllIds, walkBlocks } from './tree';
 
@@ -53,9 +54,13 @@ export function nextAutoBlockId(content: ContentJson, blockType: string): string
  * Walk order is deterministic (depth-first, root → containers → children) so
  * read-only commands like `inspect` mint the same ids that mutating commands
  * subsequently persist. Counters per type extend whatever `<type>-<n>` ids
- * already exist, so manually-authored ids are never clobbered.
+ * already exist, so manually-authored ids are never clobbered. `shouldMint`
+ * limits minting to the blocks it accepts.
  */
-export function assignMissingIds(content: ContentJson): { assigned: number } {
+export function assignMissingIds(
+  content: ContentJson,
+  shouldMint: (block: JsonBlock) => boolean = () => true
+): { assigned: number } {
   const counters: Record<string, number> = {};
   for (const id of collectAllIds(content)) {
     const match = /^([a-z]+)-(\d+)$/.exec(id);
@@ -73,7 +78,7 @@ export function assignMissingIds(content: ContentJson): { assigned: number } {
   }
   let assigned = 0;
   for (const { block } of walkBlocks(content)) {
-    if (typeof block.id === 'string' && block.id.length > 0) {
+    if ((typeof block.id === 'string' && block.id.length > 0) || !shouldMint(block)) {
       continue;
     }
     counters[block.type] = (counters[block.type] ?? 0) + 1;

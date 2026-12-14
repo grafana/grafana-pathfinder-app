@@ -12,6 +12,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import type { TreeNode } from '../../utils/package-io';
+import { useStepIndexFixture } from '../../../test-utils/mcp-step-index';
 import { buildServer } from '../server';
 
 interface SummaryPayload {
@@ -47,10 +48,12 @@ async function call(client: Client, name: string, args: Record<string, unknown> 
 }
 
 describe('mutation responses include a TreeNode[] summary', () => {
+  useStepIndexFixture();
   it('pathfinder_create_package: returns an empty summary', async () => {
     const { client, close } = await spinUp();
     try {
       const created = await call(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'Sum1', type: 'guide' },
       });
       expect(created.status).toBe('ok');
@@ -65,14 +68,14 @@ describe('mutation responses include a TreeNode[] summary', () => {
     const { client, close } = await spinUp();
     try {
       const created = await call(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'Sum2', type: 'guide' },
       });
       let artifact = created.artifact!;
 
       const added = await call(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', content: 'Hello' } }],
         artifact,
-        opts: { type: 'markdown', content: 'Hello' },
       });
       expect(added.status).toBe('ok');
       expect(added.summary).toHaveLength(1);
@@ -82,9 +85,8 @@ describe('mutation responses include a TreeNode[] summary', () => {
       artifact = added.artifact!;
 
       const sectioned = await call(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'section', id: 'intro', title: 'Intro' } }],
         artifact,
-        opts: { type: 'section', id: 'intro', title: 'Intro' },
       });
       expect(sectioned.summary).toHaveLength(2);
       const section = sectioned.summary!.find((n) => n.id === 'intro');
@@ -99,21 +101,20 @@ describe('mutation responses include a TreeNode[] summary', () => {
     const { client, close } = await spinUp();
     try {
       const created = await call(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'Sum3', type: 'guide' },
       });
       let artifact = created.artifact!;
 
       const sectioned = await call(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'section', id: 'intro', title: 'Intro' } }],
         artifact,
-        opts: { type: 'section', id: 'intro', title: 'Intro' },
       });
       artifact = sectioned.artifact!;
 
       const nested = await call(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'markdown', parent: 'intro', content: 'Inside intro' } }],
         artifact,
-        opts: { type: 'markdown', parent: 'intro', content: 'Inside intro' },
       });
       expect(nested.status).toBe('ok');
       expect(nested.summary).toHaveLength(1);
@@ -131,29 +132,27 @@ describe('mutation responses include a TreeNode[] summary', () => {
     const { client, close } = await spinUp();
     try {
       const created = await call(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'Sum4', type: 'guide' },
       });
       let artifact = created.artifact!;
 
       artifact = (
         await call(client, 'pathfinder_manage_block', {
-          operation: 'add-block',
+          operations: [{ operation: 'add-block', opts: { type: 'section', id: 'intro', title: 'Intro' } }],
           artifact,
-          opts: { type: 'section', id: 'intro', title: 'Intro' },
         })
       ).artifact!;
       artifact = (
         await call(client, 'pathfinder_manage_block', {
-          operation: 'add-block',
+          operations: [{ operation: 'add-block', opts: { type: 'markdown', parent: 'intro', content: 'inside' } }],
           artifact,
-          opts: { type: 'markdown', parent: 'intro', content: 'inside' },
         })
       ).artifact!;
 
       const removed = await call(client, 'pathfinder_manage_block', {
-        operation: 'remove-block',
+        operations: [{ operation: 'remove-block', opts: { id: 'intro', cascade: true } }],
         artifact,
-        opts: { id: 'intro', cascade: true },
       });
       expect(removed.status).toBe('ok');
       expect(removed.summary).toEqual([]);
@@ -166,6 +165,7 @@ describe('mutation responses include a TreeNode[] summary', () => {
     const { client, close } = await spinUp();
     try {
       const created = await call(client, 'pathfinder_create_package', {
+        kind: 'reference',
         opts: { title: 'Sum5', type: 'guide' },
       });
       const artifact = created.artifact!;
@@ -174,9 +174,8 @@ describe('mutation responses include a TreeNode[] summary', () => {
       // mutation fails but the agent still benefits from receiving the
       // pre-mutation summary.
       const result = await call(client, 'pathfinder_manage_block', {
-        operation: 'add-block',
+        operations: [{ operation: 'add-block', opts: { type: 'conditional', id: 'cond-1' } }],
         artifact,
-        opts: { type: 'conditional', id: 'cond-1' },
       });
       expect(result.status).toBe('error');
       expect(Array.isArray(result.summary)).toBe(true);

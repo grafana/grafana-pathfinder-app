@@ -14,7 +14,7 @@ jest.mock('@grafana/ui', () => ({
       },
       spacing: (...n: number[]) => n.map((x) => `${x * 8}px`).join(' '),
       shape: { radius: { pill: '9999px' } },
-      typography: { bodySmall: { fontSize: '12px' } },
+      typography: { sm: { fontSize: '12px', lineHeight: 1.5 } },
     }),
 }));
 
@@ -24,12 +24,17 @@ jest.mock('@grafana/i18n', () => ({
 }));
 
 let mockAmbientKey: string | undefined;
-jest.mock('../../global-state/guide-content-key', () => ({
-  resolveGuideContentKey: (url: string | undefined) => mockAmbientKey ?? url ?? 'default',
+let mockCompletableBlockCount = 1;
+jest.mock('../../global-state/content-key', () => ({
+  getContentKey: () => mockAmbientKey ?? 'guide-a',
 }));
+jest.mock('../../global-state/guide-content-key', () => {
+  const resolve = (url: string | undefined) => mockAmbientKey ?? url ?? 'default';
+  return { resolveGuideContentKey: resolve, useResolvedGuideContentKey: () => resolve };
+});
 
 jest.mock('../../global-state/active-guide-index', () => ({
-  getGuideIndex: () => ({}),
+  getGuideIndex: () => ({ index: { completableBlockCount: mockCompletableBlockCount } }),
   subscribeGuideIndexPublications: () => () => undefined,
   getGuideIndexPublicationRevision: () => 0,
   subscribeGuideIndexEvictions: () => () => undefined,
@@ -54,6 +59,12 @@ jest.mock('../../global-state/completion-store', () => ({
   },
 }));
 
+function emitStepProgress(completedCount: number, totalSteps: number) {
+  act(() => {
+    window.dispatchEvent(new CustomEvent('pathfinder-step-progress', { detail: { completedCount, totalSteps } }));
+  });
+}
+
 function setPercentage(p: number) {
   act(() => {
     mockPercentage = p;
@@ -66,6 +77,7 @@ describe('GuideProgressBar', () => {
     mockPercentage = 0;
     progressListener = undefined;
     mockAmbientKey = undefined;
+    mockCompletableBlockCount = 1;
     mockPercentages.clear();
     mockReadKeys.length = 0;
   });
@@ -92,6 +104,14 @@ describe('GuideProgressBar', () => {
   it('renders nothing when no contentUrl is provided', () => {
     const { container } = render(<GuideProgressBar contentUrl={undefined} />);
     expect(container.firstChild).toBeNull();
+  });
+
+  it('renders nothing for a guide without tracked exercises', () => {
+    mockCompletableBlockCount = 0;
+
+    render(<GuideProgressBar contentUrl="reading-only" />);
+
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
   /**
@@ -163,6 +183,24 @@ describe('GuideProgressBar', () => {
     expect(bar).toHaveAttribute('aria-valuemin', '0');
     expect(bar).toHaveAttribute('aria-valuemax', '100');
     expect(screen.getByText('40% complete')).toBeInTheDocument();
+  });
+
+  it('uses guide completion for the toolbar label and fill even when step progress differs', () => {
+    mockPercentage = 40;
+    render(<GuideProgressBar contentUrl="guide-a" inToolbar />);
+    emitStepProgress(1, 5);
+
+    const bar = screen.getByRole('progressbar', { name: 'Guide progress: 40% complete' });
+    expect(bar).toHaveTextContent('40% complete');
+    expect(bar).toHaveAttribute('aria-valuenow', '40');
+    expect(bar).toHaveAttribute('aria-valuemax', '100');
+    expect(bar.querySelector('[style*="width"]')).toHaveStyle({ width: '40%' });
+
+    setPercentage(100);
+    expect(bar).toHaveAccessibleName('Guide progress: 100% complete');
+    expect(bar).toHaveTextContent('100% complete');
+    expect(bar).toHaveAttribute('aria-valuenow', '100');
+    expect(bar.querySelector('[style*="width"]')).toHaveStyle({ width: '100%' });
   });
 
   it('updates live when the store notifies a progress change', async () => {

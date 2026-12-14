@@ -44,6 +44,17 @@ export interface LearningPath {
   manifest?: Record<string, unknown>;
 }
 
+export type PathCompletionCounts = {
+  completed: number;
+  total: number;
+};
+
+export interface PathProgressRollup {
+  percent: number;
+  complete: boolean;
+  completion?: PathCompletionCounts;
+}
+
 /**
  * Guide metadata for display within a learning path
  */
@@ -60,7 +71,7 @@ export interface PathGuide {
   completed: boolean;
   /** Whether this is the current/next guide to complete */
   isCurrent: boolean;
-  /** Sequentially locked — some earlier guide in the same path isn't done yet */
+  /** Unavailable: the guide's package couldn't be resolved (see `Milestone.isLocked`) */
   locked?: boolean;
   /**
    * Resolved URL for this guide within the parent path, or `undefined` for
@@ -77,6 +88,8 @@ export interface PathGuide {
    * misclassify the next load as the cover page.
    */
   guideId?: string;
+  /** Heading shown above this row; set only on the first row of a group, and only for Grafana Learn journeys. */
+  sectionHeading?: string;
 }
 
 /**
@@ -177,14 +190,16 @@ export const DEFAULT_LEARNING_PROGRESS: LearningProgress = {
 // COMPONENT PROP TYPES
 // ============================================================================
 
-/** One assignment resolved against a catalogue path. `progress` is guide-completion-derived when `guides` is present, local path progress otherwise. */
+/** Assignment progress comes from server completion evidence; absent evidence is marked unavailable. */
 export interface ResolvedAssignment {
   targetId: string;
+  targetSource?: string;
   title: string;
   /** The manifest track this assignment targets; unset for a Foundations assignment or a track the manifest does not declare. */
   trackId?: string;
   trackLabel?: string;
   assignedBy?: string;
+  assignedAt?: string;
   dueAt?: string;
   /** True when `dueAt` is in the past and the obligation isn't satisfied. */
   overdue: boolean;
@@ -192,6 +207,7 @@ export interface ResolvedAssignment {
   satisfied: boolean;
   guides?: AssignmentEntryWire['guides'];
   progress: number;
+  progressUnavailable?: boolean;
 }
 
 /**
@@ -204,6 +220,7 @@ export interface LearningPathCardProps {
   guides: PathGuide[];
   /** Completion percentage (0-100) */
   progress: number;
+  completion?: PathCompletionCounts;
   /** Whether this path is fully completed */
   isCompleted: boolean;
   /** Callback when user clicks to continue/start the path */
@@ -251,16 +268,6 @@ export interface ProgressRingProps {
 }
 
 /**
- * Props for the BadgesDisplay component
- */
-export interface BadgesDisplayProps {
-  /** All available badges with earned state */
-  badges: EarnedBadge[];
-  /** Callback when user clicks a badge */
-  onBadgeClick?: (badge: EarnedBadge) => void;
-}
-
-/**
  * Props for the BadgeUnlockedToast component
  */
 export interface BadgeUnlockedToastProps {
@@ -289,23 +296,29 @@ export interface UseLearningPathsReturn {
   /** Current learning progress */
   progress: LearningProgress;
   /** Get guides for a specific path with completion status */
-  getPathGuides: (pathId: string) => PathGuide[];
+  getPathGuides: (pathId: string, selectedPath?: LearningPath) => PathGuide[];
   /** Get completion percentage for a path */
-  getPathProgress: (pathId: string) => number;
+  getPathProgress: (pathId: string, selectedPath?: LearningPath) => number;
+  /** Progress and completion counts for the same path sequence */
+  getPathProgressRollup: (pathId: string, selectedPath?: LearningPath) => PathProgressRollup;
   /** Check if a path is completed */
-  isPathCompleted: (pathId: string) => boolean;
+  isPathCompleted: (pathId: string, selectedPath?: LearningPath) => boolean;
   /**
    * Resolve the per-guide URL for a (guideId, pathId) pair.
    * Returns undefined when no URL is known (e.g. bundled guide, or dynamic
    * data has not loaded yet) so callers can fall back appropriately.
    */
-  getGuideUrlForPath: (guideId: string, pathId: string) => string | undefined;
+  getGuideUrlForPath: (guideId: string, pathId: string, selectedPath?: LearningPath) => string | undefined;
   /** Mark a guide as completed (triggers badge checks) */
   markGuideCompleted: (guideId: string) => Promise<void>;
   /** Reset a path's progress (clears guides, interactive steps, keeps badges) */
   resetPath: (pathId: string) => Promise<void>;
   /** Clears local completion for the given guides only; never touches the path's cover-level record. */
-  resetPathGuides: (pathId: string, guides: ReadonlyArray<Pick<PathGuide, 'id' | 'url'>>) => Promise<void>;
+  resetPathGuides: (
+    pathId: string,
+    guides: ReadonlyArray<Pick<PathGuide, 'id' | 'url'>>,
+    selectedPath?: LearningPath | null
+  ) => Promise<void>;
   /** Dismiss a pending celebration */
   dismissCelebration: (badgeId: string) => Promise<void>;
   /** Current streak display info */

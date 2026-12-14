@@ -1,6 +1,14 @@
 {
   "interactives": [
     {
+      "id": "create-your-first-guide",
+      "title": "Create your first interactive guide",
+      "summary": "Create a team guide with recorded actions, explanatory text, and a show-only highlight.",
+      "filename": "create-your-first-guide/content.json",
+      "url": ["/"],
+      "requiresEditor": true
+    },
+    {
       "id": "welcome-to-grafana",
       "title": "Welcome to Grafana",
       "summary": "Take a guided tour of Grafana's key areas. Perfect for getting started and understanding where everything is located.",
@@ -42,7 +50,7 @@
     {
       "id": "first-dashboard",
       "title": "Create your first dashboard",
-      "summary": "Learn to create a dashboard in Grafana. Covering features such as Explore, dashboard creation, visualizations and more",
+      "summary": "Learn to create a dashboard in Grafana. Covering features such as Explore, dashboard creation, visualizations and more.",
       "filename": "first-dashboard/content.json",
       "url": ["/"],
       "targetPlatform": "oss"
@@ -50,7 +58,7 @@
     {
       "id": "first-dashboard-cloud",
       "title": "Create your first dashboard in Grafana Cloud",
-      "summary": "Learn to create a dashboard in Grafana Cloud. Covering features such as Explore, dashboard creation, visualizations and more",
+      "summary": "Learn to create a dashboard in Grafana Cloud. Covering features such as Explore, dashboard creation, visualizations and more.",
       "filename": "first-dashboard-cloud/content.json",
       "url": ["/"],
       "targetPlatform": "cloud"

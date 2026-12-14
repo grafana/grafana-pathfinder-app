@@ -12,7 +12,8 @@ import { GrafanaTheme2 } from '@grafana/data';
 
 import { testIds } from '../../constants/testIds';
 import { useGuideResponsesOptional } from '../../docs-retrieval';
-import { markStepCompleted, resetStep, useStepCompletion } from '../../global-state/completion-store';
+import { useStepCompletion } from '../../global-state/completion-store';
+import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import type { ProgressReason } from '../../global-state/progress-events';
 import {
   buildInteractiveStepProperties,
@@ -23,10 +24,10 @@ import {
 } from '../../lib/analytics';
 import { useStepChecker, validateInteractiveRequirements } from '../../requirements-manager';
 import { DataCheckControls } from './data-check-controls';
-import { filterDatasourcesByType, toDatasourceOptions } from './datasource-options';
 import { STEP_STATES, type StepStateValue } from './step-states';
 import { getTrackedStepRootAttributes } from './tracked-step-root-attributes';
 import { useDataCheck } from './use-data-check';
+import { useDatasourceOptions } from './use-datasource-options';
 
 export interface DatasourceCheckStepProps {
   variableName: string;
@@ -131,8 +132,11 @@ export function DatasourceCheckStep({
   });
   const renderedStepId = stepId ?? generatedStepId;
 
-  const datasources = useMemo(() => filterDatasourcesByType(datasourceFilter), [datasourceFilter]);
-  const datasourceOptions = useMemo(() => toDatasourceOptions(datasources), [datasources]);
+  const {
+    datasources,
+    options: datasourceOptions,
+    loading: datasourcesLoading,
+  } = useDatasourceOptions(datasourceFilter);
 
   // The pick lives in the guide response and arrives asynchronously, so reading
   // it once into state would strand the picker empty on every reload. Local
@@ -153,6 +157,7 @@ export function DatasourceCheckStep({
     timeTo,
   });
 
+  const { markStepCompleted, resetStep } = useScopedCompletionStore();
   const { completed: isCompleted, reason: completionReason } = useStepCompletion(renderedStepId, sectionId);
   const isStandalone = !onStepComplete;
 
@@ -183,14 +188,14 @@ export function DatasourceCheckStep({
       }
       onComplete?.();
     },
-    [isCompleted, onStepComplete, onComplete, renderedStepId, sectionId, isStandalone]
+    [isCompleted, isStandalone, onStepComplete, renderedStepId, onComplete, markStepCompleted, sectionId]
   );
 
   const persistReset = useCallback(() => {
     if (isStandalone) {
       resetStep(renderedStepId, sectionId);
     }
-  }, [isStandalone, renderedStepId, sectionId]);
+  }, [isStandalone, renderedStepId, resetStep, sectionId]);
 
   const checkerResetStep = checker.resetStep;
 
@@ -298,9 +303,10 @@ export function DatasourceCheckStep({
 
   const isEnabled = checker.isEnabled && !disabled;
   const hasDatasources = datasourceOptions.length > 0;
+  const noDatasources = !datasourcesLoading && !hasDatasources;
   const isUnsupportedType = Boolean(selectedDatasource) && !supportedType;
   let skipReason: StepSkipReason = 'user';
-  if (!isEnabled || !hasDatasources) {
+  if (!isEnabled || noDatasources) {
     skipReason = 'requirements_unmet';
   } else if (state === 'no-data' || state === 'error') {
     skipReason = 'after_failure';
@@ -382,7 +388,7 @@ export function DatasourceCheckStep({
         </div>
       )}
 
-      {isEnabled && !isCompleted && !hasDatasources && (
+      {isEnabled && !isCompleted && noDatasources && (
         <Alert title="No data sources available" severity="warning">
           No data sources{datasourceFilter ? ` of type "${datasourceFilter}"` : ''} are configured in this Grafana
           instance.
@@ -390,13 +396,15 @@ export function DatasourceCheckStep({
         </Alert>
       )}
 
-      {isEnabled && !isCompleted && hasDatasources && (
+      {isEnabled && !isCompleted && !noDatasources && (
         <>
           <div className={styles.picker}>
             <Field label="Data source">
               <Combobox
                 options={datasourceOptions}
-                value={selectedDatasource?.name ?? null}
+                value={datasourcesLoading ? rememberedName : (selectedDatasource?.name ?? null)}
+                loading={datasourcesLoading}
+                disabled={datasourcesLoading}
                 onChange={handleDatasourceChange}
                 placeholder={placeholder || 'Select a data source...'}
                 isClearable

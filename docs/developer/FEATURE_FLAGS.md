@@ -14,29 +14,72 @@ The plugin uses the [OpenFeature](https://openfeature.dev/) standard with the OF
 
 ## Current feature flags
 
+### `pathfinder.authoring-guide`
+
+**Type**: Boolean
+
+**Default**: `false`
+
+Controls only the bundled **Create your first guide** lesson. The flag gates the empty-editor button, home recommendation, Browse catalogue, direct links, content loading, and companion launch. Existing editor actions and other bundled guides remain available.
+
+Disabling the flag removes cached lesson recommendations and hides lesson content that a reader already loaded. It closes an open companion lesson without closing the editor or deleting its draft. Existing author-role checks still apply. This flag controls the lesson UI, not access to bundled static files.
+
+Production opt-in requires a public flag in both `flags/` and `flag-definitions.libsonnet` in `grafana/deployment_tools`. The remote default must also remain `false`. App-side registration does not create or enable that remote flag.
+
+For local tests, set `grafana.openfeature.pathfinder.authoring-guide` to `true` in local storage before loading Grafana. Remove the override and reload to restore the default.
+
+**Tracking key**: None. Authoring adoption analytics remain separate.
+
+---
+
 ### `pathfinder.package-browser`
 
 **Type**: Boolean
 
 **Default**: `true`
 
-Controls the sidebar Browse entry and Browse all links. Set it to `false` to hide browsing during rollout. Browse offers starter content, topic shortcuts, and the full catalog. The browser uses existing package metadata and performs no prerequisite assessment. The `/browse` route opens the sidebar browser and returns to My learning.
+Controls the sidebar Browse entry, Browse all links, and the content of the full-page `/browse` route. Set it to `false` to hide browsing and show an unavailable message on the route. Sidebar Browse offers starter content, topic shortcuts, and the full catalog. The `/browse` route renders Explore learning as a full page with search and filters. Reading-only content opens full screen. Content that needs the live Grafana UI opens beside Grafana in the sidebar or popout. Both views use existing package metadata and perform no prerequisite assessment.
 
 **Tracking key**: `package_browser`
 
 ---
 
-### `pathfinder.sidebar-hub`
+### `pathfinder.learning-insights`
 
 **Type**: Boolean
 
 **Default**: `false`
 
-Swaps the content of the sidebar's Recommended tab for the learning hub: a welcome header with a My learning button, the top recommendation, a resume card for the path in progress, three count tiles (assignments, in progress, completed) that open My learning, a "More recommended" list, an expandable "Other documentation" list of the remaining recommendations, and a compact help footer. Tabs and the tab bar are unchanged. With the flag off the existing Recommended tab renders as before.
+Controls the read-only Learning insights reporting UI. Both the flag and the current-organization Admin role are required to register the page and show its My learning link. The route renderer checks again before loading the page, and the page checks before mounting its reporting request hook. The static `src/plugin.json` include has `addToNav: false` so Grafana cannot expose an unconditional navigation item outside this gate; entry is through the flagged My learning link. When disabled, the UI makes no `/learning-insights` reporting requests; My learning and completion recording are unchanged.
 
-The hub is read in `ContextPanelRenderer`. A temporary Custom guides section lists the organization's published guides and paths (three rows, then Show all) so the hub keeps parity with the old tab. To remove it, delete `CustomGuides.tsx` and `custom-guides.tsx` in `SidebarHub/`, the `customGuides` props on `SidebarHub`, the `hubCustomGuides` memo in `context-panel.tsx`, the `organization` and `badges` fields on `HubGuide`, and the `customGuides*` test ids and `sidebarHub.showAll` key. The featured card and the More recommended rows expand like the old tab's cards, to the summary, prerequisites and modules (with the deferred-loading skeleton and the jump-into-module analytics). The "Recommended next" and "You might also like" links are not rebuilt in the hub yet.
+This is a stack-targeted rollout control, not an authorization boundary or a backend API kill switch. The reporting resource remains protected by its trusted current-org Admin and verified caller identity and delegated-permission checks independently of this browser flag. Disabling it does not cancel in-flight reads or repair raw App Platform grants. Reload Grafana after a flag change; page registration is fixed at app mount.
 
-**Tracking key**: `sidebar_hub`
+Production opt-in requires registration in both `flags/` and `flag-definitions.libsonnet` in `grafana/deployment_tools`, marked `Public()`, with the remote default also `false`. Enable only the chosen test stack's namespace, leave other stacks disabled, and reload. Set that target back to `false` and reload to remove the UI again. App-side registration here does not create or enable the remote flag. Deploy both frontend and backend before testing the real resource; a frontend-only development loader is insufficient. See [Learning insights](LEARNING_INSIGHTS.md) for the live smoke procedure.
+
+**Tracking key**: `learning_insights`
+
+---
+
+### `pathfinder.learn-journey-mode`
+
+**Type**: Boolean
+
+**Default**: `false`
+
+**Purpose**: Release gate for Grafana Learn journeys (`docs/design/GRAFANA_LEARN.md`). While it is off, every Learn URL under `/docs/learning-hub/` opens as a flat document, exactly as before the flag existed.
+
+**Behavior**:
+
+- **`true`**: a Learn journey URL opens a cover with an ordered table of contents grouped under its section or module headings. A step URL opens at its milestone, and a section or module URL opens at its first step. Links to Learn pages inside guides open as journey tabs. The resolver fetches the journey's `index.json` and each section's `index.json`, re-checks every permalink against the Grafana docs trust predicate, and keeps the result in memory for ten minutes. A failure is kept for thirty seconds. If one section index fails, the journey sets `hasUnavailableMilestones` and no journey completion is granted from the partial tree. If the journey index fails, or the page is not in the index, the page opens as a single document.
+- **`false`**: no Learn index is requested and the Learn home, journeys, sections and steps are single documents.
+
+The Learn home and `/docs/learning-hub/search/` stay single documents in both states.
+
+**Do not enable this flag in any environment until the manual launch pass ([#2598](https://github.com/grafana/grafana-pathfinder-app/issues/2598)) is done.**
+
+The flag is read each time a Learn URL is routed or fetched, so a flip applies to the next open. Readers go through `src/utils/learn-journey-mode.ts`. `src/validation/learn-journey-gate-off.test.ts` pins the flag-off behavior of every Learn reader to the behavior before the flag existed. Registering it in MTFF needs both a `flags/` file and a `Public()` entry in `flag-definitions.libsonnet` in `grafana/deployment_tools`, with the default kept `false`.
+
+**Tracking key**: `learn_journey_mode`
 
 ---
 
@@ -268,7 +311,7 @@ Costa confirmed in Slack that Viewer OBO receives the required permissions throu
 
 Records-mode minting requires the browser Web Locks API. Minting, completion, and reset share one origin-wide lock. Browsers without this API create analytics-mode attempts and retain the legacy completion path. A lock-acquisition failure also disables new records-mode attempts for that session. Reset removes unsent partials for that guide. Send-time checks also reject partials whose attempt is no longer current.
 
-**Do not roll back the plugin by disabling the flag alone.** Older readers count existing partials as completions. Follow the [rollback procedure](../design/BACKEND_PROXY_PATTERN.md#rollout-and-rollback-of-attempt-records), including writer quiescence and partial-record cleanup.
+**Do not roll back the plugin by disabling the flag alone.** Older readers count existing partials as completions. Follow the [rollback procedure](../design/BACKEND_PROXY_PATTERN.md#completion-writes), including writer quiescence and partial-record cleanup.
 
 Implementation: `src/completion-records/guide-attempts.ts`, `progress-records-capability.ts`, and `completion-write-queue.ts`.
 
@@ -313,6 +356,29 @@ The flag is read each time a recommend request is built, so a flip takes effect 
 Implementation: `src/context-engine/recommend-completions-attachment.ts`.
 
 **Tracking key**: `recommend_completions`
+
+---
+
+### `pathfinder.achievements`
+
+**Type**: Boolean
+
+**Purpose**: Gates achievements in the browser: posting `guides.completed` events and Echo source events to `POST /api/v1/achievements/events`, the badge and progress toasts and the tier-up overlay, and the achievements shelf on the Learn home and list on the badges page, which replace the legacy badges once achievements are available.
+
+**Default**: `false`
+
+**Behavior**:
+
+- **`true`**: guide completions the recorder emits are queued and posted as achievement events, and so are the Echo interactions `GET /api/v1/achievements/definitions` lists as sources, with only the properties each source lists. Awards in the response are announced, as is progress toward a next tier, and the Learn home and badges page read `GET /api/v1/achievements/my` and `GET /api/v1/achievements/definitions`. Where the routes answer unavailable, nothing is shown and the queue is held for a later load.
+- **`false`**: no achievement requests are made and no achievements surface renders. Completions and Echo events seen before the flag resolved are discarded, the Echo subscriptions are dropped, and the cached source list is forgotten.
+
+Echo subscriptions cannot wait for the flag: `module.tsx` installs them before any `await`, on Grafana 13.2 and later, from the source list the last `/definitions` answer cached for the signed-in user. Until the flag resolves, events wait in a ring buffer of 50 in memory and nothing is posted. A browser that never had the flag on has no cached list and subscribes to nothing.
+
+The flag is read once per page load: posting arms at plugin init and waits for the flag to resolve, so open tabs do not change until they reload. Turning it on reaches browsers only once a `flags/` file and a `Public()` entry in `flag-definitions.libsonnet` exist in deployment_tools.
+
+Implementation: `src/completion-records/achievements/`, `src/lib/achievement-echo.ts` and `src/components/Achievements/`.
+
+**Tracking key**: `achievements`
 
 ---
 
@@ -372,7 +438,75 @@ It is checked at boot, on every SPA navigation, and when a hidden tab becomes vi
 
 **Code**: [`src/utils/experiments/auto-open-guide/`](../../src/utils/experiments/auto-open-guide/), with constants in `src/constants/auto-open-guide-experiment.ts`.
 
-**Retirement** removes the registry entry, `auto-open-guide/` and its bootstrap call in `module.tsx`, the constants file, the `AUTO_OPEN_GUIDE_SHOWN_PREFIX` storage key, the `auto_open_guide_experiment` launch source, `UserInteraction.AutoOpenGuideEligible`, the Featured-slot injection in `context.service.ts`, the `active-experiments.ts` entry, the debug getters, the Faro gate entries, the tripwire block, these docs, and the remote flag.
+The legacy treatment also rechecks the matching page and panel availability at launch time; navigation away or an already-open panel cancels the pending open.
+
+**Retirement:** the `auto-open-guide/` engine, bootstrap call, constants file, marker storage, launch source, Featured-slot injection and debug helpers are shared with `pathfinder.onboarding-exploring-auto-open-experiment` and `pathfinder.cohort-auto-open-experiment`; retain them while either child remains. Retiring all auto-open flags removes the registry entries, `auto-open-guide/` and its bootstrap call in `module.tsx`, the constants file, the `AUTO_OPEN_GUIDE_SHOWN_PREFIX` storage key, the `auto_open_guide_experiment` launch source, `UserInteraction.AutoOpenGuideEligible`, the Featured-slot injection in `context.service.ts`, the `active-experiments.ts` entry, the debug getters, the Faro gate entries, the tripwire block, these docs, and the remote flag.
+
+### `pathfinder.cohort-auto-open-experiment`
+
+**Draft; excluded in every deployment wave.** This child of the auto-open guide engine requires membership returned by the recommender's `POST /api/v1/cohorts`. It does not require an onboarding survey answer. Each experience names one exact, case-sensitive cohort; users can belong to several cohorts. The flag buckets by Grafana Cloud organization (`gcomOrgID`), while eligibility is checked per signed-in user. The default is `{ "variant": "excluded" }`.
+
+```json
+{
+  "variant": "treatment",
+  "experiences": [
+    {
+      "cohort": "billing",
+      "guide": "https://interactive-learning.grafana.net/packages/cmab-understand-bill-set-spend-alert/content.json",
+      "pages": ["/a/grafana-cmab-app*", "/a/grafana-costmanagementui-app*"]
+    },
+    {
+      "cohort": "billing-spend-jump",
+      "guide": "https://interactive-learning.grafana.net/packages/cmab-understand-bill-set-spend-alert/content.json",
+      "pages": ["/"]
+    }
+  ]
+}
+```
+
+The payload extends the existing auto-open experience with a required nonempty `cohort` string. Existing guide validation, page patterns and the limit of three experiences still apply. Any invalid experience rejects the whole payload. Control uses the same experiences with `variant: control`; excluded needs no experiences. The first unshown experience matching both page and membership wins. Analytics retains its original configuration index, even when earlier experiences target other cohorts. Treatment's Featured slot includes only membership-eligible experiences; control leaves it unchanged.
+
+**Membership transport.** Resolve authoritative tenant settings and use the configured recommender URL, including dev/prod selection. Lookup requires Pathfinder enabled, accepted terms, a signed-in Cloud user with an email, analytics enabled and Pathfinder telemetry available. Production URLs must use HTTPS and an existing allowed recommender hostname; developer URLs require the existing two dev-mode gates. Requests omit credentials, prohibit redirects and browser caching, and send only `{ "email_hash": "<sha256>" }`. Hash the exact email without lowercasing or trimming. Responses must contain a `cohorts` array of strings. Email, its hash and returned memberships are never added to logs, experiment analytics or persistent storage.
+
+Lookup starts on a configured page in a visible tab when the panel can offer an unshown guide or this child has a matching marker to restore. Concurrent requests are deduplicated; successful results, including an empty membership set, are cached only in memory for this experiment instance and identity. A five-second deadline bounds settings resolution, hashing and the request. Disabled endpoints, missing email, malformed responses, timeouts and failures do not enroll or consume an offer. A failed lookup may retry on a subsequent matching navigation or visibility event after 30 seconds; there is no polling. Reload/remount rechecks membership. Identity changes invalidate cached eligibility and late results.
+
+**Activation and suppression.** Both arms use the onboarding child's 200ms delay and recheck membership, current identity, page, visibility, free panel and URL/kiosk exclusions before SDK exposure. Treatment requests the existing auto-open/guide launch; control records the same eligible opportunity without opening. Closing the guide does not re-arm it. Both arms write shown and consumed-visit markers under `{hostname}:pathfinder-cohort-auto-open-v1:{contextKey}` using the existing prefixes. Existing legacy and saved-intent markers also suppress guides, but only this child's own markers can restore its attribution, after fresh membership confirmation. Reloading within an overlapping visit must not offer the next guide. Debug/reset helpers include the new scope and omit other users' marker contents.
+
+**Measurement.** ID `pathfinder-cohort-auto-open-v1`, group `cohort-matched-page-closed-panel`. The SDK owns `experiment_viewed` exposure and eligible-event mirroring; the flag deliberately has no legacy `trackingKey`. The eligible event is `pathfinder_cohort_auto_open_eligible`, with `experiment_cohort_auto_open`, `exposure_id`, `event_id`, `experience_index` and `opened`. `opened` records the open request, not successful rendering. These events pass the closed-panel telemetry gate so control remains measurable. Active-experiment enrichment reads the cached assignment only, carrying the new flag on downstream guide events without evaluating or requesting membership. Analyze assignment and outcomes by Grafana Cloud organization; use eligible events for individual offers and existing guide-start/completion events for outcomes.
+
+**Rollout.** The deployment definition is public but has empty targeting and an excluded default in dev, staging, canary and prod. Before activation, release this client, verify cohort endpoint readiness and browser CORS, confirm known members receive the expected `billing` and `billing-spend-jump` memberships, confirm billing content publication, and complete live tests of both arms and failure paths. Do not overlap the legacy, saved-intent and cohort auto-open flags: multiple valid non-excluded configurations enroll nobody. Keep Help button nudges and config-driven auto-open off on targeted stacks. Roll back by excluding this flag; do not re-enable an older auto-open experiment to bypass its suppression scope. No live verification or deployment is claimed by the draft.
+
+**Retirement.** Remove the cohort flag in deployment_tools and the frontend registry, cohort constants, membership reader and config validator, child-specific engine branches, event and closed-surface allowlist entries, associated tests and documentation. Keep the shared engine, launch source, enrollment cache and marker utilities while another auto-open child uses them. Preserve existing suppression markers until repeat-offer policy is explicitly changed.
+
+### `pathfinder.onboarding-exploring-auto-open-experiment`
+
+**POC; not enabled remotely.** Uses the auto-open guide engine and the same validated payload above, but requires the current user's saved setup-guide survey answer to be `targetSystem: exploring`. The default is `{ "variant": "excluded" }`. Both control and treatment wait for this eligibility before the SDK can activate. Control does not open anything; treatment opens the configured guide on the configured page.
+
+**Why a separate experiment.** Adding an optional survey field to the existing flag would change its population mid-readout, while older clients would ignore the field and keep enrolling everyone. This flag has its own ID, `pathfinder-onboarding-exploring-auto-open-v1`, and group, `saved-exploring-matched-page-closed-panel`. Allocation remains per stack, with eligibility checked per signed-in user. Do not enable the legacy auto-open flag on the same stacks. If both flags carry valid non-excluded configurations, this implementation enrolls neither. Keep the Help button nudge and config-driven auto-open off for the cohort too.
+
+**Pathfinder-only source.** The reader runs only while this flag is active, started and stopped by the experiment itself. (Grafana renders `grafana/app/chrome/v1` components only for `grafana-setupguide-app`, so a chrome extension would never mount.) It uses the signed-in user's existing Grafana user-storage HTTP API: `/apis/userstorage.grafana.app/v0alpha1/namespaces/{namespace}/user-storage/grafana-setupguide-app:{uid}`. Namespace and UID come from the current Grafana runtime context; numeric user ID is used only when Grafana has no UID. It reads the JSON string at `spec.data['onboarding-flow.survey-intent']` and validates the survey answer. There is no Setupguide release, component export, RudderStack interception or backend permission change required.
+
+This is a narrow, reviewed direct-read exception to the App Platform proxy policy: user storage authorizes the signed-in caller's own record, and anonymous sessions never request it. The compatibility adapter owns the private storage-key/schema and alpha-API dependency. Never use a caller-supplied user/namespace, an internal storage constructor or a spoofed plugin context. A 401/403, missing resource, malformed answer or failed request must not enroll. The adapter does not copy the survey into analytics or logs. Its context key includes namespace, numeric user ID, organization ID, user UID and sign-in state.
+
+Setupguide navigates before its asynchronous save finishes. Bounded retries and revalidation on navigation/visibility cover that race without a new producer event. Reads and retries run only on configured experiment pages; leaving those pages cancels pending work. Reads are canceled or ignored after teardown/context changes. A server-only read deliberately excludes a save that fell back to browser-local storage; the legacy key is not user-scoped and must not be used as an eligibility fallback. There is no continuous cross-tab subscription. The source is the latest completed server save; a newer selection whose save is still pending cannot be observed until it reaches the server.
+
+**Attribution after exposure.** A failed or unavailable revalidation blocks new offers but preserves an already-enrolled arm for progress and completion telemetry. A successful non-exploring answer or an identity change clears that attribution.
+
+**SDK activation, timing and replay.** Both arms wait through the 200ms auto-open trigger delay, then `@grafana-experiments/sdk` activates only if saved intent, current identity, matching page, visibility and a free panel still hold. The SDK's `isEnabled` callback rechecks those conditions before reporting exposure. Treatment then issues the sidebar-open request synchronously, with no second post-exposure timer. Control enters at that identical would-auto-open boundary and leaves the panel closed. Flag reads or a saved answer alone do not activate the experiment. Teardown and loss of eligibility cancel pending activation; neither arm consumes an offer while waiting for storage. The saved answer does not replay a submit event or force navigation.
+
+SDK activation measures an eligible opportunity to show the treatment, not proof that the browser finished rendering the panel. Counting only successfully mounted treatment users while control never opens would bias the comparison. Actual panel mount and guide completion remain outcomes. A final open request can still fail, and eligibility is checked again before guide delivery.
+
+Legacy per-browser guide markers still suppress offers, but do not establish membership in this new experiment. New shown and consumed-visit markers use the existing prefixes with scope `{hostname}:pathfinder-onboarding-exploring-auto-open-v1:{contextKey}`. Only those new markers restore this cohort's attribution after reload. Both arms write them, and consumed visits survive loading/remount, so a second overlapping guide is not offered on refresh. The current client also respects shown-guide markers from both the saved-exploring and cohort scopes when running the legacy experiment. Older clients cannot see this new scope, so do not re-enable the old flag as a rollback; exclude both flags instead.
+
+**Measurement.** The new event is `pathfinder_onboarding_exploring_auto_open_eligible`, with the same offer fields as the existing event and `experiment_onboarding_exploring_auto_open` for the arm. `opened` means the treatment reached its auto-open request at activation; the actual sidebar mount remains observable through `docs_panel_interaction`. It is not a successful-render assertion. The new flag, rather than the legacy flag, appears in active-experiment enrichment. The SDK owns exposures and Faro event mirroring; the flag deliberately has no legacy tracking key. No survey answer or context key is added to the eligibility event.
+
+**Deployment configuration and signup cohort.** Landing pages belong in the deployment-tools experiment flag payload (`experiences[].pages`), not hard-coded Pathfinder defaults. The current requested destinations are Dashboards (`/dashboards`), Profile (`/profile`), Starred (`/dashboards?starred`) and Playlists (`/playlists`); Connections is excluded. Matching uses the pathname, so Starred is already covered by `/dashboards`. The three-experience limit counts guides, not page patterns. This PR does not change deployment-tools or enable a flag. The deployment configuration also needs the approved guide references and intended newly signed-up audience: a saved exploring answer has no signup timestamp and does not prove a new signup.
+
+**Guide references.** `bundled:` is an internal content-source URI, not a displayed guide name. The `bundled:test-*` values in unit tests are mocked fixtures, not rollout selections. The experiment also accepts supported hosted Interactive learning URLs and other references recognized by `findDocPage`. Choose the real guide or guides in the flag payload; the QA example below is not a content recommendation for every destination.
+
+**Rollout prerequisites.** Validate the own-user API on the target stacks, and test both arms, delayed/missing/failed reads, reload, navigation, dismissal, and account/organization switching. A read-only test on `pathfinder.grafana-dev.net` (Grafana `13.4.0-42669893023`) returned the existing own-user record with a valid exploring answer without changing Setupguide. That proves the source works on that dev stack, not complete auto-open behavior or every supported version/role. No remote flag has been enabled.
+
+**Retirement.** Remove this flag and its remote configuration, the new constants and event, saved-intent reader, bridge and state, transport exception, enrichment support, closed-surface allowlist entries, tests and this documentation. Keep the shared auto-open engine if the original or cohort experiment still uses it. The cohort experiment also uses the identity context helper in the saved-intent state module; retain that helper while it is referenced. Preserve suppression markers until repeat-offer policy is explicitly decided.
 
 ### `pathfinder.interactive-learning-banner-experiment`
 
@@ -432,20 +566,29 @@ Enrollment also re-stamps the Faro session `experiments` attribute, because `ini
 ### `pathfinder.help-button-nudge-experiment`
 
 Object flag, default `{ "variant": "excluded" }`. `control` leaves the toolbar unchanged.
-`learn` inserts a separate **Learn** button (graduation cap and label, Grafana's theme-aware orange)
+`treatment` inserts a separate **Learn** button (lightbulb and label; Grafana's theme-aware orange while it
+seeks attention, then styled like a neutral toolbar button, with Grafana's active highlight and
+underline and `aria-expanded="true"` while the panel is open)
 immediately before the unchanged question-mark Help button; it opens the interactive learning panel
 with open source `help_button_learn`. Until its attention ends, the Learn button shows three small
-twinkling sparkles (static for reduced motion, hidden in forced colors). `learn_hint` adds the
-dismissible “Try interactive learning” hint below the Learn button.
+twinkling sparkles (static for reduced motion, hidden in forced colors) and the
+dismissible “Try interactive learning” hint sits below it.
 
 The Learn button stays for the rest of the tab session once the tab is enrolled, including while the
 panel is open and after a reload. Attention (sparkle and hint) ends for the tab on the first toolbar
 click or when any route opens Pathfinder. Closing the hint, or pressing Escape while focus is on the
 hint or its button, hides only the hint; the sparkle stays and a later toolbar click remains
-attributable. State is scoped by namespace and signed-in user.
+attributable. The hint floats over page controls, so it also expires for the tab after ten seconds
+(unless hovered or focused) or on the first pointer press outside the hint and Learn button; expiry
+is not a dismissal and emits no event. State is scoped by namespace and signed-in user.
 
 Enrollment happens only when the unique, visible question-mark Help button exposes
-`aria-expanded="false"` while Pathfinder is closed; a tab that opens Pathfinder first is not enrolled. Mobile Help dropdowns, hidden tabs, ambiguous matches, anonymous sessions,
+`aria-expanded="false"` while Pathfinder is closed; a tab that opens Pathfinder first is not enrolled. Viewports below
+Grafana's `sm` breakpoint are excluded by width, because the Help dropdown shown there carries
+`aria-expanded` too; an enrolled tab resized below it loses the Learn button until it widens again. A tab skipped for
+width emits `pathfinder_help_button_skipped_small_screen` once, RudderStack only, carrying the arm it
+would have had in `experiment_help_button_nudge`; it has no exposure or `exposure_id`, is not sent
+for `excluded`, and sizes the skipped population rather than joining the denominator. Help dropdowns, hidden tabs, ambiguous matches, anonymous sessions,
 missing namespaces, disabled analytics, and unavailable Pathfinder Faro instances do not enroll.
 The DOM adapter depends on Grafana's question-circle icon test ID, localized Help label (read from
 core's `grafana` namespace), and expanded-state contract, and inserts the Learn button as a sibling in
@@ -460,41 +603,57 @@ sessions are volatile, so a full reload can create a new session and exposure. D
 reloads within the same tab. Do not interpret exposure rows as unique people or allocation units.
 
 The primary outcome is `pathfinder_help_button_clicked_toolbar`, once per tab on the first toolbar
-click before Pathfinder opens any other way, in all three arms. `toolbar_target` says which button:
+click before Pathfinder opens any other way, in both arms. `toolbar_target` says which button:
 `help` or `learn` (control can only report `help`). Later Learn opens are visible as
 `docs_panel_interaction` opens with source `help_button_learn`. RudderStack properties include
 `experiment_help_button_nudge`, `exposure_id`, `event_id`, and `toolbar_target`; Faro receives the SDK's full assignment snapshot. The SDK owns this event's Faro mirror,
 so `reportAppInteraction` skips its normal mirror for this call. The closed-surface Faro gate admits
 only this experiment's exposure, click, and hint dismissal; it does not activate replay or general page telemetry.
 
-Remote provisioning is separate: create a public object flag with excluded/control/learn/learn_hint values,
-excluded outside the chosen population, and the intended three-arm split inside it. Assignment uses
+Remote provisioning is separate: create a public object flag with excluded/control/treatment values,
+excluded outside the chosen population, and the intended two-arm split inside it. Assignment uses
 the existing stack/org OpenFeature context, never client-side user bucketing. Verify the deployed
 bucketing field and allocation before declaring randomized inference. Keep the experiment's allocation
 stable after launch; changing variation weights or ordering can change assignment boundaries.
-The SDK accepts any caller-defined list of variation names; this integration declares these three.
-Analysis is performed independently of Odin's two-arm analysis model. Verify ingestion for all arms
+This integration declares two variation names, `control` and `treatment`. Verify ingestion for both arms
 before launch. Hint dismissal emits `pathfinder_help_button_dismissed_hint` with the same attribution
 properties as the click. A RudderStack dashboard needs staging models for these outcome events.
 
 Retirement removes the flag registry entry, `help-button-attention/`, its bootstrap call, the shared
-constants and dismissal key, the click event and mirror option (if unused elsewhere), the narrow
+constants and dismissal key, the click, hint-dismissal and small-screen events and mirror option (if unused elsewhere), the narrow
 Faro filter exception and getter, the closed-surface experiment note in `TELEMETRY.md`, these documentation
 sections, and the remote flag/experiment. If no other experiment uses it, also remove `@grafana-experiments/sdk`
 and `src/lib/telemetry/experiments.ts`.
 
-## Backend aggregation toggles (not MTFF)
+### `pathfinder.guide-translations`
 
-Separate from the OpenFeature flags above, Grafana **App Platform APIService aggregation toggles** gate whether the plugin's aggregated backend APIs are served on a stack. They live in core Grafana config (`config.featureToggles`), not MTFF, and are read server-side in the Go backend — not through `openfeature.ts`.
+**Type**: Boolean
 
-| Toggle                                                  | Gates                                                                                                                                                | Go constant                                                                                                                                                          | Group         |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `aggregation.pathfinderbackend-ext-grafana-app.enabled` | Every aggregated surface: the custom guide catalogue, the private `interactiveguides` resolver, and the completion-records read and write proxies    | `customGuideAggregationToggle` (`pkg/plugin/custom_guide_repository_client.go`) and `completionRecordsAggregationToggle` (`pkg/plugin/completion_records_client.go`) | GAP `.app`    |
-| `aggregation.pathfinderbackend-ext-grafana-com.enabled` | Nothing today — completion records cut over to `.app` with no migration or dual-read, so the named constant only pins the `.app` derivation in tests | `pathfinderBackendAggregationToggle` (`pkg/plugin/app_platform_client.go`)                                                                                           | legacy `.com` |
+**Purpose**: Release gate for translated guides (see `docs/design/I18N.md`). Every part of the guide-language work that can change what a reader sees checks it, either through `useGuideLanguage()` (`enabled`) or `isGuideTranslationsEnabled()` in `src/utils/guide-translations-enablement.ts`.
 
-The toggle name is the API group with dots replaced by dashes. The frontend derives the `.app` toggle in `src/utils/interactive-guides-api.ts`; the Go constants derive theirs from `appPlatformGroup` (`pkg/plugin/app_platform_client.go`) so they cannot drift from the group name.
+**Default**: `false`. OSS and self-managed Grafana have no flag provider, so the gate stays off there. The pilot is Cloud only.
 
-A toggle reports that the group's aggregation layer is served, which is a **precondition, not the availability signal** — a real stack reports both toggles true. Route availability is whatever the capability/resolver path returns, which additionally requires an app URL, a namespace, and a provisioned on-behalf-of (OBO) token on the stack. See [`docs/design/BACKEND_PROXY_PATTERN.md`](../design/BACKEND_PROXY_PATTERN.md) §7–§8.
+**Behavior**:
+
+- **`true`**: the guide language is the reader's saved preference, otherwise Grafana's UI locale, and `applyOneShotOverride` applies a one-open language. A `?guideLang=` link hint applies a one-open language to the guide the link opens. The translation notice shows when the open guide's `translation` annotation lists stale or fallback blocks.
+- **`false`**: `useGuideLanguage()` reports `enabled: false`, `effective` is always the guide's canonical language, `override` is `null`, `applyOneShotOverride` does nothing, a `?guideLang=` link hint is removed from the URL without effect, and the saved preference is never read from user storage. The language picker slot in the panel chrome renders nothing either way until a later change fills it. The translation notice renders nothing.
+
+The flag is read once per page load, so a flip takes effect on the next reload.
+
+**Rollout**: registering it in MTFF needs both `flags/` and `flag-definitions.libsonnet` in `grafana/deployment_tools`, marked `Public()`, with the remote default `false`. That registration is a separate change and must land before any gated translation change is turned on for a test stack. Enable it for one stack's namespace only, the way `pathfinder.learning-insights` is rolled out.
+
+**Local testing**: Local OSS development cannot reach MTFF and sees the default. Grafana's runtime puts a local-storage provider ahead of MTFF where `createOpenFeatureLocalStorageProvider` exists. From its source (`@grafana/runtime` 13.3.0), it reads the key `grafana.openfeature.pathfinder.guide-translations` and JSON-parses the value, so `localStorage.setItem('grafana.openfeature.pathfinder.guide-translations', 'true')` followed by a reload should turn the gate on in that browser. This was read from the source and has not been exercised in a browser.
+
+**Tracking key**: `guide_translations`
+
+---
+
+## SDK backend discovery
+
+At startup, the plugin probes the namespaced SDK health route on Cloud stacks, including when the boot toggle map is empty. For other concrete namespaces, discovery requires both Grafana registration flags, `appplugins.loadAppManifest` and `appplugins.registerAPIServer`. OSS also requires the server-side `grafana.useRouterMiddleware` flag.
+
+A successful probe enables SDK-backed features for the current namespace. Feature requests can still fail independently. Cloud and registered OSS installations keep tenant settings writes on the SDK store during an outage. Unregistered OSS installations can save plugin JSON settings.
+See [SDK backend and resource access](../design/BACKEND_PROXY_PATTERN.md).
 
 ---
 

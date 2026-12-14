@@ -18,11 +18,14 @@ import {
   __resetSyncedForTests,
   createHybridStorage,
   createLocalStorage,
+  sectionDoneStorage,
+  setGlobalStorage,
   syncFromGrafanaStorage,
   unwrapEnvelope,
   wrapEnvelope,
 } from './user-storage';
 import { StorageKeys } from './storage-keys';
+import { LEGACY_RESTORE_KEYS } from './storage/legacy-mirror-policy';
 
 // user-storage.ts statically imports from `@grafana/runtime`; provide a mock so
 // the module loads under jsdom.
@@ -78,13 +81,31 @@ describe('createHybridStorage — debounced write queue', () => {
     const grafana = makeGrafanaStorage();
     const hybrid = createHybridStorage(grafana);
 
-    await hybrid.setItem('k', 'immediate');
+    const write = hybrid.setItem('k', 'immediate');
+
+    expect(localStorage.getItem('k')).toBe(JSON.stringify('immediate'));
+    await write;
 
     // localStorage holds the value immediately (survives page refresh)…
     expect(localStorage.getItem('k')).toBe(JSON.stringify('immediate'));
     expect(localStorage.getItem(tsKey('k'))).not.toBeNull();
     // …but Grafana has not been touched yet (still debouncing).
     expect(grafana.setItem).not.toHaveBeenCalled();
+  });
+
+  it('reads section completion without awaiting its write or the Grafana debounce', async () => {
+    const grafana = makeGrafanaStorage();
+    setGlobalStorage(createHybridStorage(grafana));
+    try {
+      const write = sectionDoneStorage.set('completion-order-test', 'section-intro', true);
+      expect(await sectionDoneStorage.get('completion-order-test', 'section-intro')).toBe(true);
+      expect(grafana.setItem).not.toHaveBeenCalled();
+      await write;
+      await jest.advanceTimersByTimeAsync(500);
+      expect(grafana.setItem).toHaveBeenCalled();
+    } finally {
+      setGlobalStorage(createLocalStorage());
+    }
   });
 
   it('debounces rapid writes to the same key into a single deduped Grafana write (last-write-wins)', async () => {
@@ -104,6 +125,21 @@ describe('createHybridStorage — debounced write queue', () => {
     expect(writtenKey).toBe('k');
     // Only the latest value survives dedup.
     expect(unwrapEnvelope(writtenValue)?.v).toBe(JSON.stringify('c'));
+  });
+
+  it('rechecks the stored envelope on each versioned write attempt', async () => {
+    const grafana = makeGrafanaStorage();
+    const updateItem = jest.fn(async (_key: string, _update: (current: string | null) => string | undefined) => {});
+    const hybrid = createHybridStorage({ ...grafana, updateItem });
+    await hybrid.setItem('k', 'queued');
+    await jest.advanceTimersByTimeAsync(500);
+    expect(updateItem).toHaveBeenCalledTimes(1);
+    const [, update] = updateItem.mock.calls[0]!;
+    const proposed = update(null);
+    expect(unwrapEnvelope(proposed)?.v).toBe(JSON.stringify('queued'));
+    expect(update(proposed!)).toBeUndefined();
+    expect(update(wrapEnvelope('', Date.now() + 1))).toBeUndefined();
+    expect(grafana.setItem).not.toHaveBeenCalled();
   });
 
   it('flushes distinct keys in a single drain', async () => {
@@ -192,6 +228,22 @@ describe('syncFromGrafanaStorage', () => {
     await syncFromGrafanaStorage(grafana);
     // Second call is a no-op: the guard short-circuits before any reads.
     expect(grafana.getItem.mock.calls.length).toBe(callsAfterFirst);
+  });
+
+  it('reads the exact legacy restore policy in order', async () => {
+    const grafana = makeGrafanaStorage(
+      Object.fromEntries(LEGACY_RESTORE_KEYS.map((key) => [key, wrapEnvelope('null', 1)]))
+    );
+
+    await syncFromGrafanaStorage(grafana);
+
+    expect(grafana.getItem.mock.calls.map(([key]) => key)).toEqual([
+      StorageKeys.JOURNEY_COMPLETION,
+      StorageKeys.TABS,
+      StorageKeys.ACTIVE_TAB,
+      StorageKeys.LEARNING_PROGRESS,
+      StorageKeys.GUIDE_RESPONSES,
+    ]);
   });
 
   it('applies Grafana value to localStorage when Grafana is newer', async () => {

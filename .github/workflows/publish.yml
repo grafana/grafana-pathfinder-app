@@ -1,22 +1,21 @@
 name: Plugins - CD
-run-name: Deploy ${{ inputs.branch }} to ${{ inputs.environment }} by @${{ github.actor }}
+# release-guard.mjs tells release builds from docs-only runs by the "Release " prefix.
+run-name: ${{ inputs.docs-only && 'Publish docs from' || 'Release' }} ${{ github.ref_name }} to ${{ inputs.environment }} by @${{ github.actor }}
 
 on:
   workflow_dispatch:
     inputs:
-      branch:
-        description: Branch to publish from. Can be used to deploy PRs to dev
-        default: main
       environment:
-        description: Environment to publish to
+        description: Environment (prod needs a version tag and also rolls dev and ops)
         required: true
         type: choice
+        default: dev
         options:
           - 'dev'
           - 'ops'
           - 'prod'
       docs-only:
-        description: Only publish docs, do not publish the plugin
+        description: Publish docs only (skip frontend and backend)
         default: false
         type: boolean
 
@@ -30,18 +29,48 @@ env:
   SCOPES: universal
 
 jobs:
+  release-guard:
+    name: Check release ref
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check this ref may publish this version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_ENVIRONMENT: ${{ inputs.environment }}
+          RELEASE_DOCS_ONLY: ${{ inputs.docs-only }}
+        run: node scripts/release-guard.mjs
+      - name: Verify upstream tutorial publication
+        if: ${{ github.ref_type == 'tag' && !inputs.docs-only }}
+        run: node scripts/check-bundled-tutorial-publication.mjs
+
+  # The SDK backend has no rollout of its own: deployment_tools runs it at the provisioned plugin
+  # version, so each environment's frontend pull request moves its backend too.
   cd:
     name: CD
-    uses: grafana/plugin-ci-workflows/.github/workflows/cd.yml@ci-cd-workflows/v11.3.0
+    needs: release-guard
+    uses: grafana/plugin-ci-workflows/.github/workflows/cd.yml@ci-cd-workflows/v13.0.1
     permissions:
       contents: write
       id-token: write
       attestations: write
       pull-requests: read
     with:
-      branch: ${{ github.event.inputs.branch }}
-      environment: ${{ github.event.inputs.environment }}
-      docs-only: ${{ fromJSON(github.event.inputs.docs-only) }}
+      branch: ${{ github.ref_name }}
+      # Only a version tag builds a version without a +<commit> suffix, so a version maps to one commit
+      # however far main has moved. Docs carry no build, so main may still publish them.
+      release-reference-regex: ${{ inputs.docs-only && '^(main|v\d+\.\d+\.\d+)$' || '^v\d+\.\d+\.\d+$' }}
+      environment: ${{ inputs.environment }}
+      docs-only: ${{ inputs.docs-only }}
       scopes: universal
       grafana-cloud-deployment-type: provisioned
       argo-workflow-slack-channel: '#pathfinder-app-release'

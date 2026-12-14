@@ -369,14 +369,14 @@ write_package() {
     echo "$output" | sed 's/^/      /' >&2
     # Anchored to the status line write_resource emits; a bare "422" also
     # matches namespace digits like stacks-4220.
-    if echo "$output" | grep -q 'HTTP 422'; then
+    if grep -q 'HTTP 422' <<< "$output"; then
       echo "      hint: a 422 means the CRD rejected a field. If it names \"manifest\"," >&2
       echo "      this stack's InteractiveGuide CRD predates spec.manifest support." >&2
     fi
     return 1
   fi
 
-  if echo "$output" | grep -q 'action=create'; then
+  if grep -q 'action=create' <<< "$output"; then
     CREATED=$((CREATED + 1))
     printf '  %-7s %s  created\n' "$label" "$id"
   elif [[ "$owner" != "-" && "$owner" != "$MANAGED_BY_VALUE" ]]; then

@@ -1,4 +1,5 @@
 import React from 'react';
+import { catalogModuleCountText, moduleCountText } from '../LearningContentCard/learning-effort';
 import { t } from '@grafana/i18n';
 import { testIds } from '../../constants/testIds';
 import type { DiscoverMoreItem, CatalogProgress } from '../../learning-paths';
@@ -30,9 +31,11 @@ export function DiscoverMoreCard({
 }: DiscoverMoreCardProps) {
   const entry = item.catalogPackage;
   const effort = [
-    item.milestoneCount != null
-      ? t('packageBrowser.modules', '{{count}} modules', { count: item.milestoneCount })
-      : undefined,
+    entry
+      ? catalogModuleCountText(entry, items)
+      : item.milestoneCount != null
+        ? moduleCountText(item.milestoneCount)
+        : undefined,
     entry?.estimatedMinutes
       ? t('packageBrowser.time', 'About {{minutes}} min', { minutes: entry.estimatedMinutes })
       : undefined,

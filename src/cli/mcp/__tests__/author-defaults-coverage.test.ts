@@ -14,6 +14,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { CURRENT_SCHEMA_VERSION } from '../../../types/json-guide.schema';
+import { useStepIndexFixture } from '../../../test-utils/mcp-step-index';
 import { runCreate } from '../../commands/create';
 import { COMMAND_MANIFEST } from '../../commands/manifest';
 import { readPackage } from '../../utils/package-io';
@@ -36,20 +37,25 @@ const NOT_PRODUCERS: Record<string, string> = {
   'remove-block': 'edits content.json only',
   'move-block': 'edits content.json only',
   'rename-id': 'renames ids; leaves the author untouched',
+  'rename-block': 'edits content.json only',
   'set-manifest': 'patches named fields only; auto-defaulting is out of scope (an explicit patch is the author)',
   inspect: 'read-only',
   validate: 'read-only',
   e2e: 'read-only',
   schema: 'read-only',
   'find-guides': 'read-only',
+  'find-steps': 'read-only',
   requirements: 'read-only',
   'build-repository': 'builds a catalog from existing packages; out of scope',
   'build-stats': 'reports on existing packages; out of scope',
   'build-snippets': 'builds snippets from existing packages',
   'build-graph': 'builds a graph from existing packages; out of scope',
+  'stamp-ids': 'edits content.json only',
+  'sync-translations': 'stamps tooling fields on existing translation sidecars; leaves the author untouched',
   // tools
   pathfinder_authoring_start: 'static guidance',
   pathfinder_find_guides: 'read-only',
+  pathfinder_find_steps: 'read-only',
   pathfinder_get_schema: 'read-only',
   pathfinder_help: 'read-only',
   pathfinder_inspect: 'read-only',
@@ -102,7 +108,7 @@ const PRODUCER_DRIVERS: Record<string, () => Promise<unknown>> = {
     return readPackage(dir).manifest?.author;
   },
   pathfinder_create_package: async () =>
-    authorOf(await callTool('pathfinder_create_package', { opts: { title: 'T' } })),
+    authorOf(await callTool('pathfinder_create_package', { kind: 'reference', opts: { title: 'T' } })),
   pathfinder_finalize_for_app_platform: async () =>
     authorOf(
       await callTool('pathfinder_finalize_for_app_platform', {
@@ -119,6 +125,7 @@ const PRODUCER_DRIVERS: Record<string, () => Promise<unknown>> = {
 };
 
 describe('author default coverage', () => {
+  useStepIndexFixture();
   it('classifies every CLI command', () => {
     const commands = COMMAND_MANIFEST.map((entry) => entry.name);
     const classified = new Set([...MANIFEST_PRODUCERS.commands, ...Object.keys(NOT_PRODUCERS)]);
