@@ -23,9 +23,9 @@
 
 import type { TreeNode } from '../../utils/package-io';
 import { ARTIFACT_ETAG_FIELD, computeArtifactEtag } from '../../utils/etag';
-import { type CommandOutcome, renderMachineJson } from '../../utils/output';
+import { type CommandOutcome, type ErrorOutcome, type OutcomeWarning, renderMachineJson } from '../../utils/output';
 import { spellOutcome } from '../../utils/param-spelling';
-import type { LocatedWarning } from '../lib/warning-tracking';
+import { groupFeedback, groupQualityHints } from '../lib/group-feedback';
 import type { QualityHints } from '../lib/quality-hints';
 import { type ConcurrentModificationResult, type SessionTooLargeResult } from './state-bridge';
 
@@ -35,19 +35,102 @@ export type ToolResult = { content: Array<{ type: 'text'; text: string }>; isErr
  * MCP agents get their command interface from `pathfinder_help`; CLI argv
  * recipes only teach them positional syntax and `--flag` names they cannot
  * send. Keep the structured outcome and omit those CLI-only next-step hints.
+ * `warnings` are grouped by kind: one entry per code and message, each listing its locations.
  */
-export function sanitizeOutcomeForMcp(outcome: CommandOutcome): CommandOutcome {
+export function sanitizeOutcomeForMcp(outcome: CommandOutcome) {
   // Parameter references land as the names this surface published — `id`, not `--id`.
-  const structured = { ...spellOutcome(outcome, (name) => name) } as CommandOutcome & {
-    hints?: string[];
-    remedy?: unknown;
+  const { warnings, ...spelled } = spellOutcome(outcome, (name) => name) as CommandOutcome & {
+    warnings?: OutcomeWarning[];
   };
+  const grouped = spelled.status === 'error' ? groupIssues(spellBatchErrors(spelled)) : spelled;
+  const structured = { ...grouped, ...(warnings ? { warnings: groupFeedback(warnings, 'message') } : {}) } as Omit<
+    CommandOutcome,
+    'warnings'
+  > & { warnings?: unknown[]; hints?: string[]; remedy?: unknown };
   delete structured.hints;
   // A remedy names a command line, and the commands it names are not bound as tools.
   // Passing it through would tell an agent to shell out; the tool descriptions already
   // say what to call instead.
   delete structured.remedy;
   return structured;
+}
+
+/** `spellOutcome` reads only the top level of an error, so each batch failure in `data.errors` is spelled on its own. */
+function spellBatchErrors(outcome: ErrorOutcome): ErrorOutcome {
+  const errors = outcome.data?.errors;
+  if (!Array.isArray(errors)) {
+    return outcome;
+  }
+  const spelledErrors = errors.map((entry: { code: string; message: string; data?: Record<string, unknown> }) => {
+    const { message, data } = spellOutcome({ status: 'error', ...entry }, (name) => name) as ErrorOutcome;
+    return { ...entry, message, ...(data ? { data } : {}) };
+  });
+  return { ...outcome, data: { ...outcome.data, errors: spelledErrors } };
+}
+
+const FILE_PREFIX = /^(?:content|manifest)\.json: /;
+
+type IssuePath = string | readonly string[];
+
+/**
+ * Drops the `blocks[2].steps[0]: ` prefix some validators put on a message that its `path` already carries.
+ * Only the array form (`['content.json', 'blocks', '2']`) is rewritable; the dotted string some producers use is left alone.
+ */
+function withoutOwnPath(message: string, path: IssuePath): string {
+  if (typeof path === 'string') {
+    return message;
+  }
+  const segments = path[0]?.endsWith('.json') ? path.slice(1) : path;
+  const locus = segments.reduce(
+    (acc, segment) => (/^\d+$/.test(segment) ? `${acc}[${segment}]` : `${acc ? `${acc}.` : ''}${segment}`),
+    ''
+  );
+  return locus && message.startsWith(`${locus}: `) ? message.slice(locus.length + 2) : message;
+}
+
+/** The one-line summary of a multi-issue message, in either shape the producers write; undefined when neither fits. */
+function issuesHeader(message: string): string | undefined {
+  if (message.includes('\n')) {
+    return message.split('\n', 1)[0]!.replace(/:$/, '');
+  }
+  return /^(.*? \d+ problems) — /.exec(message)?.[1];
+}
+
+type IssueData = { issues?: unknown; errors?: unknown } & Record<string, unknown>;
+
+/**
+ * Validation issues arrive one per path, so the same message repeats across blocks. For MCP the multi-issue
+ * `message` is cut to its header and `data.issues` becomes `{ code, message, locations: [{ path }] }` groups,
+ * so no issue is sent twice. The CLI keeps the full text. Batch failures in `data.errors` get the same
+ * treatment, and the top-level message of a batch (the first failure's) follows `errors[0]`.
+ */
+export function groupIssues<T extends { code: string; message: string; data?: Record<string, unknown> }>(
+  outcome: T
+): T {
+  const data = outcome.data as IssueData | undefined;
+  if (!data) {
+    return outcome;
+  }
+  if (Array.isArray(data.errors)) {
+    const errors = data.errors.map((entry: T) => groupIssues(entry));
+    return { ...outcome, message: errors[0]?.message ?? outcome.message, data: { ...data, errors } };
+  }
+  if (!Array.isArray(data.issues)) {
+    return outcome;
+  }
+  const issues = (data.issues as Array<{ code?: string; message: string; path: IssuePath }>).map(
+    ({ code, message, path }) => ({
+      code: code ?? outcome.code,
+      message: withoutOwnPath(message.replace(FILE_PREFIX, ''), path),
+      path,
+    })
+  );
+  const header = issues.length > 1 ? issuesHeader(outcome.message) : undefined;
+  return {
+    ...outcome,
+    ...(header ? { message: header } : {}),
+    data: { ...data, issues: groupFeedback(issues, 'message') },
+  };
 }
 
 export function textResult(text: string, isError = false): ToolResult {
@@ -100,7 +183,7 @@ export function outcomeResult(
   const payload: Record<string, unknown> = {
     ...sanitizeOutcomeForMcp(outcome),
     ...extra,
-    ...(qualityHints ? { qualityHints } : {}),
+    ...(qualityHints ? { qualityHints: groupQualityHints(qualityHints) } : {}),
   };
   if (artifact) {
     payload.artifact = {
@@ -132,12 +215,12 @@ export function mutationAckResult(
     warnings,
     summary: _outcomeSummary,
     ...rest
-  } = sanitizeOutcomeForMcp(outcome) as CommandOutcome & { warnings?: LocatedWarning[]; summary?: unknown };
+  } = sanitizeOutcomeForMcp(outcome) as ReturnType<typeof sanitizeOutcomeForMcp> & { summary?: unknown };
   const ok = status === 'ok';
   const payload: Record<string, unknown> = {
     status,
     ...(ok && warnings?.length ? { warnings } : {}),
-    ...(ok && qualityHints ? { qualityHints } : {}),
+    ...(ok && qualityHints ? { qualityHints: groupQualityHints(qualityHints) } : {}),
     ...rest,
     ...(sessionToken !== undefined ? { sessionToken } : {}),
     ...(generation !== undefined ? { generation } : {}),

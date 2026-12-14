@@ -6,6 +6,7 @@
  * Participates in section step counting and sequential execution the same way InteractiveStep does.
  */
 
+import { recordGuideAction } from '../../lib/guide-action-history';
 import type { ConditionInput } from '../../types/requirements.types';
 import React, { useState, useCallback, useEffect, forwardRef, useImperativeHandle, useRef, useMemo } from 'react';
 import {
@@ -22,7 +23,8 @@ import { useStepChecker, validateInteractiveRequirements } from '../../requireme
 import { clearAndInsertCode, useInteractiveElements } from '../../interactive-engine';
 import { STEP_STATES, type StepStateValue } from './step-states';
 import type { ProgressReason } from '../../global-state/progress-events';
-import { markStepCompleted, resetStep, useStepCompletion } from '../../global-state/completion-store';
+import { useStepCompletion } from '../../global-state/completion-store';
+import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import { panelModeManager, requestSidebarHandoffAndWait } from '../../global-state/panel-mode';
 import { CodeBlock } from '../../docs-retrieval';
 import { testIds } from '../../constants/testIds';
@@ -179,6 +181,7 @@ export const CodeBlockStep = forwardRef<
 
     const { executeInteractiveAction } = useInteractiveElements();
 
+    const { markStepCompleted, resetStep } = useScopedCompletionStore();
     const { completed: storedCompleted } = useStepCompletion(renderedStepId, sectionId);
     const isStandalone = !onStepComplete;
     const isCompleted = storedCompleted;
@@ -203,7 +206,7 @@ export const CodeBlockStep = forwardRef<
       if (isStandalone) {
         resetStep(renderedStepId, sectionId);
       }
-    }, [isStandalone, renderedStepId, sectionId]);
+    }, [isStandalone, renderedStepId, resetStep, sectionId]);
 
     // The section owns store resets so preceding completions survive a later step's redo.
     useEffect(() => {
@@ -229,7 +232,7 @@ export const CodeBlockStep = forwardRef<
         }
         onComplete?.();
       },
-      [isCompleted, onStepComplete, onComplete, renderedStepId, sectionId, isStandalone]
+      [isCompleted, isStandalone, onStepComplete, renderedStepId, onComplete, markStepCompleted, sectionId]
     );
 
     const handleSkip = useCallback(() => {
@@ -247,6 +250,7 @@ export const CodeBlockStep = forwardRef<
       if (isShowRunning) {
         return;
       }
+      recordGuideAction();
       reportAppInteraction(
         UserInteraction.ShowMeButtonClick,
         buildInteractiveStepProperties(
@@ -277,6 +281,7 @@ export const CodeBlockStep = forwardRef<
     }, [fullScreenFallbackLocation]);
 
     const handleInsert = useCallback(async () => {
+      recordGuideAction();
       reportAppInteraction(
         UserInteraction.DoItButtonClick,
         buildInteractiveStepProperties(

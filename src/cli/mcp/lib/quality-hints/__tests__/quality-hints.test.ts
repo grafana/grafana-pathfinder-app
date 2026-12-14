@@ -487,12 +487,13 @@ describe('UNVERIFIED_SELECTOR', () => {
     expect(hints.find((h) => h.code === 'UNVERIFIED_SELECTOR')?.path).toMatch(/reftarget$/);
   });
 
-  it('normalizes a bare grafana: path before the index lookup, without admitting compound selectors', () => {
+  it('resolves an unpadded bare grafana: path through the index, without admitting padded or compound selectors', () => {
     const set = new Set(['{grafana:components.RefreshPicker.runButton}', "{grafana:components.Menu.item('a')}"]);
     const target = (reftarget: string) => flagged(interactive({ reftarget }), set);
     const verifiedPath = 'grafana:components.RefreshPicker.runButton';
-    expect(target(`  ${verifiedPath}  `)).not.toContain('UNVERIFIED_SELECTOR');
-    expect(target(`\t${verifiedPath}\n`)).not.toContain('UNVERIFIED_SELECTOR');
+    expect(target(verifiedPath)).not.toContain('UNVERIFIED_SELECTOR');
+    expect(target(`  ${verifiedPath}  `)).toContain('UNVERIFIED_SELECTOR');
+    expect(target(`\t${verifiedPath}\n`)).toContain('UNVERIFIED_SELECTOR');
     expect(target('grafana:components.Menu.item("a")')).not.toContain('UNVERIFIED_SELECTOR');
     expect(target('  grafana:components.Invented.path\t')).toContain('UNVERIFIED_SELECTOR');
     expect(target(`${verifiedPath}\tbutton`)).toContain('UNVERIFIED_SELECTOR');

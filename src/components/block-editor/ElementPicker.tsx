@@ -65,9 +65,6 @@ export interface ElementPickerProps {
   onCancel: () => void;
 }
 
-/**
- * Element Picker - full screen overlay for selecting elements
- */
 export function ElementPicker({ onSelect, onCancel }: ElementPickerProps) {
   const styles = useStyles2(getStyles);
   const [hoveredElement, setHoveredElement] = useState<HTMLElement | null>(null);
@@ -169,6 +166,7 @@ export function ElementPicker({ onSelect, onCancel }: ElementPickerProps) {
   const handleKeyDown = useCallback(
     (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.stopPropagation();
         onCancel();
       }
     },
@@ -178,14 +176,15 @@ export function ElementPicker({ onSelect, onCancel }: ElementPickerProps) {
   useEffect(() => {
     document.addEventListener('click', handleClick, { capture: true });
     document.addEventListener('mousemove', handleMouseMove, { capture: true });
-    document.addEventListener('keydown', handleKeyDown);
+    // Capture: runs before the modal's Floating UI Escape handlers, wherever focus is.
+    document.addEventListener('keydown', handleKeyDown, { capture: true });
 
     document.body.style.overflow = 'hidden';
 
     return () => {
       document.removeEventListener('click', handleClick, { capture: true });
       document.removeEventListener('mousemove', handleMouseMove, { capture: true });
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keydown', handleKeyDown, { capture: true });
       document.body.style.overflow = '';
     };
   }, [handleClick, handleMouseMove, handleKeyDown]);
@@ -194,7 +193,6 @@ export function ElementPicker({ onSelect, onCancel }: ElementPickerProps) {
     if (!hoveredElement) {
       return '';
     }
-    // This runs during render, so a throw here would unmount the picker.
     try {
       return generateSelectorForElement(hoveredElement);
     } catch {

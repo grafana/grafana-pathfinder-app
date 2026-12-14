@@ -28,9 +28,10 @@ let mockCompletableBlockCount = 1;
 jest.mock('../../global-state/content-key', () => ({
   getContentKey: () => mockAmbientKey ?? 'guide-a',
 }));
-jest.mock('../../global-state/guide-content-key', () => ({
-  resolveGuideContentKey: (url: string | undefined) => mockAmbientKey ?? url ?? 'default',
-}));
+jest.mock('../../global-state/guide-content-key', () => {
+  const resolve = (url: string | undefined) => mockAmbientKey ?? url ?? 'default';
+  return { resolveGuideContentKey: resolve, useResolvedGuideContentKey: () => resolve };
+});
 
 jest.mock('../../global-state/active-guide-index', () => ({
   getGuideIndex: () => ({ index: { completableBlockCount: mockCompletableBlockCount } }),

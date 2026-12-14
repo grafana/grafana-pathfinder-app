@@ -31,6 +31,7 @@ describe('domain vocabulary stays kebab-case where it is a URL or storage contra
       'controllerTrack',
       'pathfinderKiosk',
       'kioskRulesUrl',
+      'guideLang',
     ]);
   });
 

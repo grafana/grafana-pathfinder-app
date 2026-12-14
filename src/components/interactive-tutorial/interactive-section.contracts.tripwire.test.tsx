@@ -344,11 +344,10 @@ describe('InteractiveSection contracts — Phase 0 tripwire', () => {
       }
     });
 
-    it('tags the section event with the owning renderer key as resolved at completion time', async () => {
+    it('tags section evidence with the owning renderer key after milestone navigation', async () => {
       const { events, unsubscribe } = recordSectionEvents();
-      let ownerKey = 'https://grafana.com/docs/journey/milestone-1/';
-      try {
-        render(
+      function Reader({ ownerKey }: { ownerKey: string }) {
+        return (
           <GuideContentKeyContext.Provider value={() => ownerKey}>
             <InteractiveSection id="contracts" title="Contracts section" autoCollapse={false}>
               <InteractiveStep targetAction="highlight" refTarget=".a">
@@ -357,8 +356,11 @@ describe('InteractiveSection contracts — Phase 0 tripwire', () => {
             </InteractiveSection>
           </GuideContentKeyContext.Provider>
         );
+      }
+      try {
+        const view = render(<Reader ownerKey="https://grafana.com/docs/journey/milestone-1/" />);
         await waitFor(() => expect(screen.getByTestId(completeBtn(STEP_ID))).toBeInTheDocument());
-        ownerKey = 'https://grafana.com/docs/journey/milestone-2/';
+        view.rerender(<Reader ownerKey="https://grafana.com/docs/journey/milestone-2/" />);
         act(() => {
           screen.getByTestId(completeBtn(STEP_ID)).click();
         });

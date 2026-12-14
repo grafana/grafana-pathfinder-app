@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 
 import { SceneComponentProps, SceneObjectBase } from '@grafana/scenes';
 import { useStyles2 } from '@grafana/ui';
 import { EnableRecommenderBanner } from '../EnableRecommenderBanner';
 import { InteractiveLearningBanner } from '../InteractiveLearningBanner';
+import { hasUsedGuideAction, subscribeGuideAction } from '../../lib/guide-action-history';
 import { HelpFooter } from '../HelpFooter';
 import {
   SidebarHub,
@@ -199,6 +200,8 @@ function launchRecommendation(
     content_type: getContentTypeForAnalytics(contentUrl, getContentTypeForDisplayType(displayType)),
     interaction_location: interactionLocation,
     match_accuracy: recommendation.matchAccuracy || 0,
+    ...(interactionLocation === 'hub_featured_card' &&
+      recommendation.spotlightPath !== undefined && { spotlight_path: recommendation.spotlightPath }),
     ...(displayType !== 'docs-page' && {
       total_milestones: recommendation.totalSteps || 0,
       completion_percentage: recommendation.completionPercentage ?? 0,
@@ -465,7 +468,12 @@ function ContextPanelRenderer({ model }: SceneComponentProps<ContextPanel>) {
 
   const { recommendations, recommendationsError } = contextData;
 
+  const usedGuideAction = useSyncExternalStore(subscribeGuideAction, hasUsedGuideAction);
+  const showLearning = usedGuideAction || progress.completedGuides.length > 0;
   const hubLearning = useMemo(() => {
+    if (!showLearning) {
+      return null;
+    }
     const deps: HubLearningDeps = {
       paths: [...paths, ...onlinePaths],
       assignmentByTargetId,
@@ -478,6 +486,7 @@ function ContextPanelRenderer({ model }: SceneComponentProps<ContextPanel>) {
       stats: selectHubStats(deps, assignedNotDone, progress.completedGuides.length),
     };
   }, [
+    showLearning,
     paths,
     onlinePaths,
     assignmentByTargetId,
@@ -493,7 +502,7 @@ function ContextPanelRenderer({ model }: SceneComponentProps<ContextPanel>) {
         completedGuides: progress.completedGuides,
         featuredRecommendations: contextData.featuredRecommendations,
         recommendations,
-        resume: hubLearning.resume ?? undefined,
+        resume: hubLearning?.resume ?? undefined,
         assignments: assignedNotDone,
         paths,
         openLearningJourney,
@@ -504,7 +513,7 @@ function ContextPanelRenderer({ model }: SceneComponentProps<ContextPanel>) {
       progress.completedGuides,
       contextData.featuredRecommendations,
       recommendations,
-      hubLearning.resume,
+      hubLearning?.resume,
       assignedNotDone,
       paths,
       openLearningJourney,
@@ -603,10 +612,10 @@ function ContextPanelRenderer({ model }: SceneComponentProps<ContextPanel>) {
             {...hubGuides}
             customGuides={hubCustomGuides}
             isLoadingCustomGuides={isLoadingCustomGuides}
-            resume={hubLearning.resume}
-            stats={hubLearning.stats}
+            resume={hubLearning?.resume ?? null}
+            stats={hubLearning?.stats ?? null}
             isLoadingGuides={isLoadingRecommendations || contextData.isLoading}
-            isLoadingLearning={isLoadingLearning || !hasLoadedAssignments}
+            isLoadingLearning={showLearning && (isLoadingLearning || !hasLoadedAssignments)}
             recommendationsError={recommendationsError}
             onOpenMyLearning={openMyLearning}
             onResume={resumeLearning}

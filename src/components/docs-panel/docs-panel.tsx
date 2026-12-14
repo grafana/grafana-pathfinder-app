@@ -50,6 +50,12 @@ import {
 } from '../../lib/analytics';
 import { rewriteGuideTrees } from '../../lib/guide-counting-source';
 import { logger } from '../../lib/logging';
+import { resolveLearnJourneyCompletionIdentity, resolveLearnStepCompletionIdentity } from '../../completion-records';
+import {
+  cancelStepHeadingFocus,
+  cancelStepHeadingFocusExceptForTab,
+  requestStepHeadingFocus,
+} from '../../lib/step-focus';
 import { usePanelReadyMeasurement } from './hooks/usePanelReadyMeasurement';
 import { tabStorage, useUserStorage } from '../../lib/user-storage';
 import {
@@ -90,8 +96,12 @@ import { config, getAppEvents, locationService } from '@grafana/runtime';
 import { coerceLaunchSource, toAnalyticsLaunchSource, type LaunchSource } from '../../recovery';
 import { currentUserIsAdmin } from '../../utils/current-user-role';
 import { SessionProvider, useSession, ActionReplaySystem, ActionCaptureSystem } from '../../integrations/workshop';
-import { panelModeManager } from '../../global-state/panel-mode';
+import { panelModeManager, requestSidebarHandoffAndWait } from '../../global-state/panel-mode';
+import { openAuthoringGuide } from '../../global-state/companion-guide';
+import { isAuthoringGuideAvailable } from '../../utils/authoring-guide-enablement';
+import { contentFileName } from '../../lib/guide-content-file';
 import { cancelCatalogActivation } from '../../global-state/package-browser';
+import { consumeSpotlightHubFocus } from '../../global-state/spotlight-pop-out';
 import { shouldOpenAsLearningJourney } from '../../utils/pathfinder-search-params';
 import { testIds } from '../../constants/testIds';
 
@@ -215,7 +225,9 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     return true;
   }
 
-  public constructor(pluginConfig: PathfinderPluginConfig = {}) {
+  private readonly persistTabs: boolean;
+
+  public constructor(pluginConfig: PathfinderPluginConfig = {}, options: { persistTabs?: boolean } = {}) {
     // Initialize with the recommendations home tab
     const defaultTabs: LearningJourneyTab[] = [
       {
@@ -256,6 +268,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
       contextPanel,
       pluginConfig,
     });
+    this.persistTabs = options.persistTabs ?? true;
 
     // Seed from the published global, not this surface's snapshot — the resolver is one app-wide singleton.
     const resolverConfig = window.__pathfinderPluginConfig;
@@ -289,12 +302,16 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
   }
 
   private async restoreTabWorkspace(): Promise<void> {
+    const initialActiveTabId = this.state.activeTabId;
     await pendingTabStorageWrite;
     const { allowDevTools: isDevMode } = resolveTabGates(this.state.pluginConfig);
 
     let restoredTabs = await restoreTabsFromStorage(tabStorage, { isDevMode });
     restoredTabs = [...restoredTabs.filter((tab) => tab.type !== 'browse'), createBrowseTab()];
     let activeTabId = await restoreActiveTabFromStorage(tabStorage, restoredTabs);
+    if (consumeSpotlightHubFocus()) {
+      activeTabId = RECOMMENDATIONS_TAB_ID;
+    }
 
     const pruned = this.pruneUnauthorizedGatedTabs(restoredTabs, activeTabId);
     restoredTabs = pruned.tabs;
@@ -303,7 +320,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
 
     this.setState({
       tabs: restoredTabs,
-      activeTabId,
+      activeTabId: this.state.activeTabId !== initialActiveTabId ? this.state.activeTabId : activeTabId,
     });
 
     this.initializeRestoredActiveTab();
@@ -400,6 +417,9 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
   }
 
   public saveTabsToStorage(): Promise<void> {
+    if (!this.persistTabs) {
+      return Promise.resolve();
+    }
     const write = this.writeTabsToStorage();
     pendingTabStorageWrite = write;
     // Only the newest write clears the barrier; an older one settling late must
@@ -436,6 +456,24 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     packageInfo: PackageOpenInfo | undefined,
     prepare: boolean
   ): Promise<void> {
+    if (!isAuthoringGuideAvailable(url)) {
+      return;
+    }
+    if (
+      ['bundled:create-your-first-guide', `bundled:create-your-first-guide/${contentFileName()}`].includes(url) &&
+      isCurrentUserEditor()
+    ) {
+      if (this._tabRestorePromise) {
+        await this._tabRestorePromise.catch(() => undefined);
+      }
+      this.openEditorTab();
+      if (panelModeManager.getMode() !== 'sidebar') {
+        await this.saveTabsToStorage();
+        await requestSidebarHandoffAndWait();
+      }
+      openAuthoringGuide('recommender');
+      return;
+    }
     const { openGuideInSidebar } = await import('./utils/open-prepared-guide');
     if (!prepare) {
       if (panelModeManager.getMode() !== 'sidebar') {
@@ -565,6 +603,14 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     }
   ): Promise<void> {
     finishGuideLoad(this.guideLoads.get(tabId), 'cancelled');
+    if (!isAuthoringGuideAvailable(url)) {
+      finishGuideLoad(options?.prefetched?.loadContext, 'cancelled');
+      this.failTab(tabId, 'This guide is not available.');
+      if (options?.rejectOnError) {
+        throw new Error('This guide is not available.');
+      }
+      return;
+    }
     const loadContext = options?.prefetched?.loadContext ?? beginGuideLoad(url);
     this.guideLoads.set(tabId, loadContext);
     if (options?.source) {
@@ -788,6 +834,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
       }
     }
     cancelCatalogActivation();
+    cancelStepHeadingFocusExceptForTab(tabId);
     pauseGuideLoad(this.guideLoads.get(this.state.activeTabId));
     if (!this.state.tabs.find((tab) => tab.id === tabId)?.pendingAlignment) {
       resumeGuideLoad(this.guideLoads.get(tabId));
@@ -817,14 +864,21 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
         activeTab.activeTrackMilestones
       );
       if (nextUrl) {
-        await this.loadTab(activeTab.id, nextUrl, {
-          ...(options?.rejectOnError && { rejectOnError: true }),
-          explicitGuideId: getNextMilestoneIdFromContent(
-            activeTab.content,
-            activeTab.activeTrackId,
-            activeTab.activeTrackMilestones
-          ),
-        });
+        const focusToken = this.requestFocusForLearnStep(activeTab.id, nextUrl);
+        try {
+          await this.loadTab(activeTab.id, nextUrl, {
+            ...(options?.rejectOnError && { rejectOnError: true }),
+            explicitGuideId: getNextMilestoneIdFromContent(
+              activeTab.content,
+              activeTab.activeTrackId,
+              activeTab.activeTrackMilestones
+            ),
+          });
+        } catch (error) {
+          cancelStepHeadingFocus(focusToken);
+          throw error;
+        }
+        this.cancelFocusIfLoadFailed(activeTab.id, focusToken);
       }
     }
   }
@@ -842,14 +896,41 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
         // page (see getPreviousMilestoneIdFromContent) — correct, since the
         // cover page has no guide id of its own and must stay on the
         // no-explicit-id default (isCoverPageLoad true).
-        this.loadTab(activeTab.id, prevUrl, {
+        const loadOptions = {
           explicitGuideId: getPreviousMilestoneIdFromContent(
             activeTab.content,
             activeTab.activeTrackId,
             activeTab.activeTrackMilestones
           ),
-        });
+        };
+        const focusToken = this.requestFocusForLearnStep(activeTab.id, prevUrl);
+        if (focusToken === undefined) {
+          // Readers other than Learn keep the unawaited load they always had.
+          this.loadTab(activeTab.id, prevUrl, loadOptions);
+          return;
+        }
+        try {
+          await this.loadTab(activeTab.id, prevUrl, loadOptions);
+        } catch (error) {
+          cancelStepHeadingFocus(focusToken);
+          throw error;
+        }
+        this.cancelFocusIfLoadFailed(activeTab.id, focusToken);
       }
+    }
+  }
+
+  // Only a Learn journey moves focus after Next and Previous; other readers keep the focus they had.
+  private requestFocusForLearnStep(tabId: string, url: string): number | undefined {
+    const isLearn =
+      resolveLearnStepCompletionIdentity(url) !== undefined || resolveLearnJourneyCompletionIdentity(url) !== undefined;
+    return isLearn ? requestStepHeadingFocus({ tabId, url }) : undefined;
+  }
+
+  // loadTab reports a failed load on the tab and returns, so a failure shows as an error on the tab it targeted.
+  private cancelFocusIfLoadFailed(tabId: string, token: number | undefined): void {
+    if (token !== undefined && this.state.tabs.find((tab) => tab.id === tabId)?.error) {
+      cancelStepHeadingFocus(token);
     }
   }
 
@@ -1611,6 +1692,8 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
       className={styles.container}
       data-pathfinder-content="true"
       data-testid={testIds.docsPanel.container}
+      data-test-active-guide={isRecommendationsTab ? '' : (activeTab?.baseUrl ?? '')}
+      data-test-active-tab-id={activeTab?.id ?? ''}
     >
       <Suspense fallback={null}>
         <AiFixOrchestrator activeTab={activeTab} onPatchApplied={handleAiFixPatchApplied} />

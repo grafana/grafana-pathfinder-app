@@ -70,6 +70,8 @@ export interface ActiveMilestoneToolbarContext {
   /** Progress-storage identity for `journeyMilestonePercentages` — the journey's own `baseUrl` for a base-milestone guide, the owning path's `trackMemberBaseUrl` for a track-only one. */
   baseUrl: string;
   websiteUrl?: string;
+  /** A section of the journey tree failed to load, so `milestones` lists only some of its steps. */
+  hasUnavailableMilestones?: boolean;
 }
 
 /**
@@ -103,5 +105,6 @@ export function resolveActiveMilestoneToolbarContext(
     milestones: sequence.milestones,
     baseUrl,
     websiteUrl: lj?.websiteUrl,
+    ...(lj?.hasUnavailableMilestones && { hasUnavailableMilestones: true }),
   };
 }

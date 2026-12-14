@@ -63,6 +63,78 @@ The completion observer logs `Cloud token workflow remains unavailable on its ex
 
 The log carries only the fixed `workflow: cloud_access_policy_token` and `reason: form_contract_unavailable` fields. It includes no guide identifiers, URLs, selectors, form content, or credentials. This is a possible contract-drift signal, not proof: leaving the token form closed on the expected page can also trigger it. An absent success marker in a recognized form remains an ordinary incomplete result and does not trigger this warning.
 
+## Authoring lesson engagement
+
+`pathfinder_authoring_guide_opened` reports an accepted launch of the bundled authoring lesson. It uses `reportAppInteraction` and the existing telemetry controls. It does not prove that the lesson finished rendering.
+
+The event has three feature-specific properties:
+
+- `guide_id`: `create-your-first-guide`.
+- `guide_source`: `bundled`.
+- `source`: `empty_editor`, `recommender`, or `direct_link`.
+
+The companion reports once per open session. Repeated launch clicks while it remains open do not add events. URL-driven reader launches report through the shared auto-launch listener or the full-screen URL fallback, not both. Reader restoration, editor Preview, ordinary guides, and a disabled lesson do not add this event. The event does not include URL parameters, titles, guide content, selectors, or recorded values.
+
+Lesson progress and completion use the existing `pathfinder_guide_progress` and `pathfinder_guide_completed` events. Filter those events by the same `guide_source` and `guide_id`. Progress milestones still require `pathfinder.progress-analytics`. The lesson does not enable that flag or add a second completion reporter.
+
+Legacy step-event block metadata still uses the ambient guide index. For companion steps, `block_position` is not reliable and can be absent. Do not use this field to measure lesson progress. Use the guide progress and completion events instead.
+
+Draft saves, publishing, and other authoring usage are reported by the [block editor events](#block-editor-events).
+
+## Block editor events
+
+The block editor reports what authors do, never what they write. Every event goes through `reportAppInteraction`, so the Faro mirror and the existing consent and environment gates apply. The reporters live in `src/components/block-editor/block-editor-analytics.ts`.
+
+| Event                                  | Fires when                                                            | Properties                                                                                                                      |
+| -------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `pathfinder_block_editor_opened`       | The editor mounts, once any stored draft has been restored            | `embedded`, `restored_draft` (a stored local draft was loaded; false when it failed to load)                                    |
+| `pathfinder_block_editor_block_action` | An author acts on a block                                             | `action`, and where known `container`, `block_type`, `target_type`, `block_count`, `is_editing`                                 |
+| `pathfinder_block_editor_guide_action` | An author acts on the guide or the editor chrome                      | `action`, and where known `view_mode`, `block_count`, `confirmed`                                                               |
+| `pathfinder_block_editor_save`         | A draft save, publish or unpublish settles                            | `action`, `outcome`, `previous_status`, `block_count`, `overwrite_prompt`, `duration_ms`, and `http_status` on a failed request |
+| `pathfinder_block_editor_recording`    | Recording into a section or conditional starts, stops or is discarded | `action` (`started`, `stopped`, `discarded`), `target` (`section`, `conditional`), `step_count` on stop and discard             |
+
+Block `action` values: `add`, `edit`, `cancel_form`, `delete`, `bulk_delete`, `duplicate`, `move`, `nest`, `unnest`, `merge`, `split`, `switch_type`, `preview`, `set_author_note`. `container` is `root`, `section` or `conditional`. `block_type` and `target_type` are block types in snake_case (`code_block`). `merge` and `switch_type` carry the resulting type in `target_type`; `merge`, `split` and `bulk_delete` carry `block_count`. `add` and `edit` fire when the block form is submitted, and `cancel_form` when it is closed without submitting. Blocks created by a recording are not reported as `add` events. The recording's `step_count` is the number of steps recorded, before any the author drops in the poor selector review. Starting a recording while another is in progress throws the earlier one's steps away; that one reports `discarded` with its own `target`, and starting a new guide does the same. Every `started` is therefore followed by one `stopped` or `discarded` unless the editor closes mid-recording.
+
+Guide `action` values: `new_guide` (`confirmed` is true when the discard prompt was accepted), `import`, `import_markdown` (`block_count` is the number of blocks appended), `load_template`, `copy_json`, `download_json`, `open_library`, `load_from_library`, `delete_from_library`, `open_github_pr`, `open_tour`, `open_details`, `save_details`, `undo`, `redo`, `toggle_selection_mode`, `reset_preview_progress` and `set_view_mode` (`view_mode` is `edit`, `preview` or `json`).
+
+Save `action` is `save_draft`, `publish` or `unpublish`. `previous_status` is `not_saved`, `draft` or `published` at the click, so a `publish` with `previous_status = published` is an update. `outcome` values:
+
+- `ok`: the write landed.
+- `error`: the request failed; `http_status` is set when the failure carried one.
+- `cancelled`: the author declined the overwrite prompt, or the tracked guide changed during the save.
+- `rejected`: the editor refused before writing (no blocks, no usable name, or a draft save over a published guide).
+- `guide_deleted`: the tracked guide no longer exists (404), including when the read that found it missing was shared with the editor's restore.
+- `name_conflict`: a deleted guide's name was reclaimed (409).
+
+`duration_ms` is time spent on backend work only. It excludes any wait on the overwrite prompt, and `overwrite_prompt` is true for a save that showed one, so latency queries can filter on it. A click ignored because another save is settling reports nothing.
+
+Backend work also runs as critical Faro spans named `pathfinder_block_editor_save_request`, a different name from the event so its mirror is never mistaken for a span. Each carries `action`, a `phase` and an `outcome`:
+
+- `phase: save`: the save up to its write. `outcome` is `ok`, `cancelled`, `error` or `timeout`, or `skipped` when it stopped to ask about an overwrite without writing. A `skipped` span ends there, before the author answers.
+- `phase: overwrite`: the write after the author confirmed, with `ok`, `error` or `timeout`.
+
+A span opens only when no other Faro action is active, and the tracker never changes an action it did not open. During a preview run, for example, the save has no spans and its mirror is attached to the running action as an event.
+
+The wait on the prompt is inside no span, so a slow answer cannot time one out. The `pathfinder_block_editor_save` mirror is pushed after the spans have ended, once per save, and is the place to read the final outcome.
+
+These events carry no guide ids, titles, resource names, author names, block content, selectors, recorded values or URLs. Counts are top-level block counts. Step events fired by the editor's preview are separate and are described under [Step events and percentages](#step-events-and-percentages).
+
+## Spotlight pop-outs
+
+A spotlight pop-out opens the sidebar without a click, so its events answer three questions: did it open, for which spotlight, and what did the user do next.
+
+| Event                                 | Fires when                                                       | Properties                                                                                                                                                 |
+| ------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pathfinder_docs_panel_interaction`   | The sidebar mounts after a pop-out                               | `action: 'auto_open'`, `source: 'spotlight_pop_out'`, `spotlight_path` (the spotlight's primary page path)                                                 |
+| `pathfinder_spotlight_pop_out_opened` | Straight after, once per pop-out, when the browser marks it seen | `spotlight_path` (the spotlight's primary page path), `pop_out_version` (its `popOutVersion`), `cohort_restricted` (true when the spotlight has `cohorts`) |
+| `pathfinder_open_resource_click`      | The user starts a spotlight guide from the hub                   | `interaction_location: 'hub_featured_card'`, `spotlight_path` (the spotlight that placed the card; absent for featured cards from other sources)           |
+
+All three carry the same `pathfinder_session_id`, so join on it to measure pop-out to guide start. Both `pathfinder_docs_panel_interaction` and `pathfinder_open_resource_click` carry `spotlight_path`, so opens and guide starts per spotlight need no join. A card's `spotlight_path` comes from the recommender, so it also attributes clicks by users who opened the sidebar themselves. `spotlight_path` is a Grafana page path from the published spotlight file, never a user's URL, query string or dashboard UID. Count unique browsers per `spotlight_path` and `pop_out_version` to see the reach of a re-open after the version was raised.
+
+A pop-out that could not open reports nothing to analytics. Three logger warnings reach Faro instead: `Could not load spotlight pop-outs` when the index request fails, `Could not check the audience of a spotlight pop-out` when the recommender's check for a cohort spotlight fails, and `Spotlight pop-out did not open the sidebar` when the open was requested but the sidebar did not mount within 10 seconds. A user who is outside a spotlight's cohorts reports nothing. The plugin never learns cohort names or memberships, so none are sent to analytics. No event fires for users who were not eligible (sidebar already open, kiosk, hidden tab), so there is no impression count for "would have popped out".
+
+The recommender counts index requests under `endpoint="spotlight_pop_outs"` in its request metrics.
+
 ## Guide progress events
 
 `pathfinder.progress-analytics` defaults to false, including when MTFF is unreachable.
@@ -234,7 +306,7 @@ Next-module clicks use `open_resource_click` with `interaction_location: content
 
 ## Gating and environments
 
-Faro initializes only when `resolveFaroEnvironment()` resolves: Grafana Cloud with analytics enabled, on `.grafana.com` / `.grafana.net` / `.grafana-ops.net` / `.grafana-dev.net` hosts, and only when the default-on `pathfinder.frontend-telemetry` flag is set. Local development sends nothing unless `localStorage['pathfinder.faro.local'] = 'true'` in a dev build. The activity gate drops everything except errors until a Pathfinder surface reports itself on mount — a persisted panel mode alone no longer opens it — so collector sessions mean "used Pathfinder, Pathfinder errored, or was enrolled in a closed-surface experiment", not "loaded a Grafana page". Three experiments enroll while Pathfinder is closed (see `FEATURE_FLAGS.md`). For the Help button nudge (`pathfinder.help-button-nudge-experiment`), its `experiment_viewed` exposure and its click and hint-dismissal outcomes pass the gate. For the auto-open guide experiment (`pathfinder.auto-open-guide-experiment`), its exposure and its `pathfinder_auto_open_guide_eligible` outcome pass. For the saved-exploring experiment (`pathfinder.onboarding-exploring-auto-open-experiment`), its exposure and its `pathfinder_onboarding_exploring_auto_open_eligible` outcome pass. All three pass in every arm including control, so each enrolled user starts a collector session carrying the usual user meta without opening Pathfinder. Those items do not latch the gate, so replay and general page telemetry still wait for a real open.
+Faro initializes only when `resolveFaroEnvironment()` resolves: Grafana Cloud with analytics enabled, on `.grafana.com` / `.grafana.net` / `.grafana-ops.net` / `.grafana-dev.net` hosts, and only when the default-on `pathfinder.frontend-telemetry` flag is set. Local development sends nothing unless `localStorage['pathfinder.faro.local'] = 'true'` in a dev build. The activity gate drops everything except errors until a Pathfinder surface reports itself on mount — a persisted panel mode alone no longer opens it — so collector sessions mean "used Pathfinder, Pathfinder errored, or was enrolled in a closed-surface experiment", not "loaded a Grafana page". Three experiments enroll while Pathfinder is closed (see `FEATURE_FLAGS.md`). For the Help button nudge (`pathfinder.cohort-help-button-nudge-experiment`), membership in any configured historical cohort prevents enrollment and exposure; only a successful lookup confirming nonmembership can qualify. Its `experiment_viewed` exposure and its click and hint-dismissal outcomes pass the gate. Its exposure includes `attention_dismissed_at_enrollment`, a boolean also sent in the RudderStack-only `pathfinder_help_button_enrolled` event with the exposure ID, experiment ID and arm. This records non-converting, previously dismissed users without sending cohort names or creating a second Faro exposure. For the auto-open guide experiment (`pathfinder.auto-open-guide-experiment`), its exposure and its `pathfinder_auto_open_guide_eligible` outcome pass. For the saved-exploring experiment (`pathfinder.onboarding-exploring-auto-open-experiment`), its exposure and its `pathfinder_onboarding_exploring_auto_open_eligible` outcome pass. All three pass in every arm including control, so each enrolled user starts a collector session carrying the usual user meta without opening Pathfinder. Those items do not latch the gate, so replay and general page telemetry still wait for a real open.
 
 Session replay adds a second remote switch (`pathfinder.session-replay`, also default-on) plus a volume dial (`pathfinder.session-replay-sampling-rate`, default `1`, range-checked at the point of use), but no new environment gate: it is registered from inside `initFaro`, after the `resolveFaroEnvironment()` early return, so a self-hosted or OSS Grafana never reaches it — such an instance does not construct a Faro instance in the first place, and the rrweb chunk is never fetched. The first Pathfinder surface open latches the activity gate and starts recording; closing the panel pauses recording after five seconds, while reopening resumes it immediately.
 
@@ -321,7 +393,7 @@ and upstream service recovery are separate observations.
 
 ## Step events and percentages
 
-The interactive step events — `show_me_button_click`, `do_it_button_click`, `step_auto_completed`, `step_skipped`, the blocking data check's `data_check_*` events and `gcx_setup_skipped` — all build their properties through `buildInteractiveStepProperties` in `src/lib/analytics.ts`. They share `source_document`, `step_id`, `current_step`, `total_document_steps`, `completion_percentage`, `section_id` and `section_title`, and join on `source_document` + `step_id`. A `step_id` is positional unless the author set an `id`, and `block_position` and the counts shift when a guide is edited, so treat that join as valid only within one revision of a guide. Step events carry no `guide_id`: to join them to `mark_complete_clicked` or the completion events, take the bundled guide id from `source_document` by stripping `bundled:` and `/content.json`; other sources need the published catalog.
+The interactive step events — `show_me_button_click`, `do_it_button_click`, `step_auto_completed`, `step_skipped`, and the blocking data check's `data_check_*` events — all build their properties through `buildInteractiveStepProperties` in `src/lib/analytics.ts`. They share `source_document`, `step_id`, `current_step`, `total_document_steps`, `completion_percentage`, `section_id` and `section_title`, and join on `source_document` + `step_id`. A `step_id` is positional unless the author set an `id`, and `block_position` and the counts shift when a guide is edited, so treat that join as valid only within one revision of a guide. Step events carry no `guide_id`: to join them to `mark_complete_clicked` or the completion events, take the bundled guide id from `source_document` by stripping `bundled:` and `/content.json`; other sources need the published catalog.
 
 ### What the step fields mean
 
@@ -356,14 +428,14 @@ The step stream cannot reconstruct exact guide progress. `do_it_button_click` fi
 
 `step_skipped` is emitted once per skip, from the click that performs it, by every Skip control and once for each step a Do section run skips. It carries the step properties above, so it joins `step_auto_completed` on `source_document` + `step_id`, plus `target_action` (the step type: the interactive action such as `button`, or `multistep`, `guided`, `quiz`, `challenge`, `code_block`, `terminal`, `terminal_connect`, `datasource_check`), `interaction_location` and `skip_reason`:
 
-| `skip_reason`        | Produced by                                                                                                                                                                                                                              |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `user`               | A Skip on a step that could still be done: the always-available Skip on plain, multistep, guided and quiz steps, a cancelled guided tour, a challenge or data check not yet failed, and gcx setup before any attempt.                    |
-| `requirements_unmet` | A Skip offered because the step cannot be done here: failed requirements (plain, code block, terminal, data check), an unavailable Coda sandbox (terminal), or no data source of the authored type.                                      |
-| `after_failure`      | A Skip after the step was tried and failed: multistep and guided execution errors and timeouts, a failed challenge check or setup, a data check that found no data or errored, and gcx setup that failed or fell back to a pasted token. |
-| `section_run_auto`   | A Do section run skipping a skippable step whose requirements failed and could not be fixed.                                                                                                                                             |
+| `skip_reason`        | Produced by                                                                                                                                                                                         |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user`               | A Skip on a step that could still be done: the always-available Skip on plain, multistep, guided and quiz steps, a cancelled guided tour, and a challenge or data check not yet failed.             |
+| `requirements_unmet` | A Skip offered because the step cannot be done here: failed requirements (plain, code block, terminal, data check), an unavailable Coda sandbox (terminal), or no data source of the authored type. |
+| `after_failure`      | A Skip after the step was tried and failed: multistep and guided execution errors and timeouts, a failed challenge check or setup, and a data check that found no data or errored.                  |
+| `section_run_auto`   | A Do section run skipping a skippable step whose requirements failed and could not be fixed.                                                                                                        |
 
-A skipped step credits the guide percentage like a completed one. It is evidence of progress, but does not make the incomplete stream an exact progress ledger. Input blocks have no step id and record nothing, so their Skip sends no event. `data_check_skipped` and `gcx_setup_skipped` still fire as before, gaining only the block properties every step event carries; each skip that sends one also sends `step_skipped`. Block-editor and PR-tester previews are not filtered out, as with every other step event. Neither are the local harness guides (`bundled:e2e-test`, `bundled:wysiwyg-preview`); their `source_document` identifies them, and #2071 stops the CLI guide runners sending to RudderStack. A PR-tester preview emits no completion record and no `mark_complete_clicked`.
+A skipped step credits the guide percentage like a completed one. It is evidence of progress, but does not make the incomplete stream an exact progress ledger. Input blocks have no step id and record nothing, so their Skip sends no event. `data_check_skipped` still fires as before, gaining only the block properties every step event carries; each skip that sends one also sends `step_skipped`. Block-editor and PR-tester previews are not filtered out, as with every other step event. Neither are the local harness guides (`bundled:e2e-test`, `bundled:wysiwyg-preview`); their `source_document` identifies them, and #2071 stops the CLI guide runners sending to RudderStack. A PR-tester preview emits no completion record and no `mark_complete_clicked`.
 
 ### Percentage properties by plugin version
 
@@ -471,12 +543,13 @@ The row sent when a reader accepts **Reset and continue** on an assignment is co
 
 ### Progress resets
 
-`reset_progress_click` means the reader confirmed a reset, not that it succeeded: it fires before storage is cleared, like the per-guide reset. It carries `reset_scope`, so a re-completion can be told apart from a first completion by an earlier reset of matching scope in the reader's stream:
+`reset_progress_click` for a guide means the reader confirmed a reset, not that it succeeded: it fires before storage is cleared. The Learn journey restart reports it only after the restart succeeded. It carries `reset_scope`, so a re-completion can be told apart from a first completion by an earlier reset of matching scope in the reader's stream:
 
 | `reset_scope` | Fires when                                                                                                             | `interaction_location`                 | Extra fields                                                             |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------ |
-| `guide`       | A reader chooses **Reset guide** in the guide toolbar menu, in the sidebar, floating panel or full screen              | `docs_content_meta_header`             | `content_url`, `content_type`, step context                              |
+| `guide`       | A reader chooses **Reset guide** (**Reset step** in a Learn journey) in the guide toolbar menu, in any surface         | `docs_content_meta_header`             | `content_url`, `content_type`, step context                              |
 | `path`        | A reader confirms **Restart** on a completed path card                                                                 | `learning_path_card_restart`           | `path_id`, only for a curated path in `paths.json` or `paths-cloud.json` |
+| `path`        | A reader confirms **Restart journey** on a Grafana Learn journey cover                                                 | `learn_journey_cover`                  | `content_url` (the journey URL), `content_type`                          |
 | `assignment`  | A reader accepts **Reset and continue** on an assignment whose locally completed guides the assignment does not credit | `learning_path_assignment_reset_modal` | `guides_cleared`, the number of guides cleared                           |
 | `all`         | A reader confirms **Reset progress** in the My Learning footer                                                         | `my_learning_footer`                   | None                                                                     |
 

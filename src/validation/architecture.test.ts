@@ -423,6 +423,7 @@ const ALLOWED_OFF_GRAPH_REACHABLE_ENTRIES: readonly AllowedArchitectureEntry[] =
   ...[
     'lib/guide-translation/availability.ts',
     'lib/guide-translation/compile-locale.ts',
+    'lib/guide-translation/coverage.ts',
     'lib/guide-translation/locale-chain.ts',
     'lib/guide-translation/projection-table.ts',
     'lib/guide-translation/review.ts',
@@ -479,6 +480,12 @@ const ALLOWED_OFF_GRAPH_REACHABLE_ENTRIES: readonly AllowedArchitectureEntry[] =
     violation: 'validation/package-io.ts',
     reason:
       'Imported by six src/cli/** tooling files and by validation/validate-package.ts, itself off-graph-reachable — no test file and no app code path reaches it.',
+    tracking: '#1923',
+  },
+  {
+    violation: 'validation/schema-version-match.ts',
+    reason:
+      'The schemaVersion rule shared by validation/validate-package.ts and src/cli/utils/package-io/state-validation.ts, both off-graph-reachable. The app runs neither gate.',
     tracking: '#1923',
   },
   {

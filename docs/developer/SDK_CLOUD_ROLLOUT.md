@@ -39,4 +39,4 @@ same clusters, in the same merge. Which side updates first can't be guaranteed, 
 work with the previous version on the other side. See the
 [release guide](./RELEASE_PROCESS.md#production-release-ordering).
 
-Grafana 13.3 is the plugin minimum. Bundled guides and the public recommendations feed remain available without registration. Features that persist data through SDK resources require a capable host and healthy registered routes.
+The plugin needs Grafana 13.3.0 or later because of the App Platform migration, and `grafanaDependency` in `src/plugin.json` is `>=13.3.0-0`. Bundled guides and the public recommendations feed remain available without registration. Features that persist data through SDK resources require a capable host and healthy registered routes.

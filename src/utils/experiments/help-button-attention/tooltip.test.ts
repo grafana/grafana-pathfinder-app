@@ -1,6 +1,6 @@
 import { createTheme } from '@grafana/data';
 import { randomUUID } from 'crypto';
-import { showHelpButtonTooltip } from './tooltip';
+import { EXPIRE_AFTER_MS, showHelpButtonTooltip } from './tooltip';
 
 let cleanup: () => void;
 beforeEach(() => {
@@ -25,7 +25,8 @@ it.each(['close', 'escape'])('dismisses with %s, restores focus and removes only
       message: 'Try interactive learning',
       dismiss: 'Dismiss learning hint',
     },
-    dismiss
+    dismiss,
+    jest.fn()
   );
   const close = document.querySelector<HTMLButtonElement>('[aria-label="Dismiss learning hint"]')!;
   expect(document.body.textContent).toContain('Try interactive learning');
@@ -54,7 +55,8 @@ it('ignores Escape pressed elsewhere or already handled, and dismisses from the 
     anchor,
     createTheme(),
     { message: 'Try interactive learning', dismiss: 'Dismiss learning hint' },
-    dismiss
+    dismiss,
+    jest.fn()
   );
   elsewhere.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -75,6 +77,7 @@ it("restores its description after Grafana's tooltip replaces aria-describedby",
     anchor,
     createTheme(),
     { message: 'Try interactive learning', dismiss: 'Dismiss learning hint' },
+    jest.fn(),
     jest.fn()
   );
   const hintId = anchor.getAttribute('aria-describedby')!;
@@ -110,6 +113,7 @@ it('keeps its pointer aligned when the toolbar moves without resizing', () => {
       anchor,
       createTheme(),
       { message: 'Try interactive learning', dismiss: 'Dismiss learning hint' },
+      jest.fn(),
       jest.fn()
     );
     const hint = document.querySelector<HTMLElement>('[data-testid="help-button-learning-hint"]')!;
@@ -124,5 +128,97 @@ it('keeps its pointer aligned when the toolbar moves without resizing', () => {
     cleanup();
     raf.mockRestore();
     rect.mockRestore();
+  }
+});
+
+it('expires when the user reaches for the page, but not for its own buttons', () => {
+  const anchor = document.createElement('button');
+  const page = document.createElement('button');
+  document.body.append(anchor, page);
+  const dismiss = jest.fn();
+  const expire = jest.fn();
+  cleanup = showHelpButtonTooltip(
+    anchor,
+    createTheme(),
+    { message: 'Try interactive learning', dismiss: 'Dismiss learning hint' },
+    dismiss,
+    expire
+  );
+  const close = document.querySelector<HTMLButtonElement>('[aria-label="Dismiss learning hint"]')!;
+  close.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  anchor.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  expect(expire).not.toHaveBeenCalled();
+  page.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  expect(expire).toHaveBeenCalledTimes(1);
+  expect(dismiss).not.toHaveBeenCalled();
+  cleanup();
+  page.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  expect(expire).toHaveBeenCalledTimes(1);
+});
+
+it('expires after six seconds unless the hint holds focus', () => {
+  jest.useFakeTimers();
+  try {
+    const anchor = document.createElement('button');
+    document.body.append(anchor);
+    const expire = jest.fn();
+    cleanup = showHelpButtonTooltip(
+      anchor,
+      createTheme(),
+      { message: 'Try interactive learning', dismiss: 'Dismiss learning hint' },
+      jest.fn(),
+      expire
+    );
+    document.querySelector<HTMLButtonElement>('[aria-label="Dismiss learning hint"]')!.focus();
+    jest.advanceTimersByTime(EXPIRE_AFTER_MS);
+    expect(expire).not.toHaveBeenCalled();
+    anchor.focus();
+    jest.advanceTimersByTime(EXPIRE_AFTER_MS);
+    expect(expire).toHaveBeenCalledTimes(1);
+  } finally {
+    cleanup();
+    jest.useRealTimers();
+  }
+});
+
+it('fades in over 600 ms and fades out over 300 ms before it is removed, unless motion is reduced', () => {
+  const animate = jest.fn(() => ({ finished: new Promise<void>(() => {}) }));
+  Object.defineProperty(Element.prototype, 'animate', { configurable: true, value: animate });
+  const originalMatchMedia = window.matchMedia;
+  const reduced = (matches: boolean) =>
+    (window.matchMedia = jest.fn((query: string) => ({ matches, media: query })) as never);
+  const labels = { message: 'Try interactive learning', dismiss: 'Dismiss learning hint' };
+  const hint = () => document.querySelector('[data-testid="help-button-learning-hint"]');
+  try {
+    reduced(false);
+    cleanup = showHelpButtonTooltip(
+      document.body.appendChild(document.createElement('button')),
+      createTheme(),
+      labels,
+      jest.fn(),
+      jest.fn()
+    );
+    expect(animate).toHaveBeenLastCalledWith([{ opacity: 0 }, { opacity: 1 }], { duration: 600, easing: 'ease-out' });
+    cleanup();
+    expect(animate).toHaveBeenLastCalledWith([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 300,
+      easing: 'ease-in',
+      fill: 'forwards',
+    });
+    expect(hint()).not.toBeNull();
+    reduced(true);
+    animate.mockClear();
+    cleanup = showHelpButtonTooltip(
+      document.body.appendChild(document.createElement('button')),
+      createTheme(),
+      labels,
+      jest.fn(),
+      jest.fn()
+    );
+    cleanup();
+    expect(animate).not.toHaveBeenCalled();
+  } finally {
+    delete (Element.prototype as { animate?: unknown }).animate;
+    window.matchMedia = originalMatchMedia;
   }
 });

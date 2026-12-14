@@ -1,4 +1,7 @@
+jest.mock('@openfeature/react-sdk', () => require('../test-utils/openfeature-mock').createReactSdkMock());
+
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { mockOpenFeature, setMockFeatureFlag } from '../test-utils/openfeature-mock';
 import { config } from '@grafana/runtime';
 import { fetchCustomGuideCatalogue } from '../lib/custom-guide-repository-client';
 import { fetchOnlinePackageRecommendations } from '../lib/package-recommendations-client';
@@ -15,10 +18,26 @@ jest.mock('../lib/package-recommendations-client', () => ({
 }));
 
 beforeEach(() => {
+  mockOpenFeature();
   config.namespace = 'org-a';
   jest.mocked(fetchOnlinePackageRecommendations).mockResolvedValue({ baseUrl: '', packages: [], available: false });
   jest.mocked(fetchCustomGuideCatalogue).mockResolvedValue({ entries: [], available: true });
   jest.mocked(fetchEligibleCatalog).mockResolvedValue({ items: [], available: true });
+});
+
+it('hides the authoring lesson in Browse until enabled and removes it again when disabled', async () => {
+  const { result, rerender } = renderHook(usePackageCatalog);
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  const hasLesson = () =>
+    result.current.items.some((item) => item.url === 'bundled:create-your-first-guide/content.json');
+  expect(hasLesson()).toBe(false);
+  setMockFeatureFlag('pathfinder.authoring-guide', true);
+  rerender();
+  expect(hasLesson()).toBe(true);
+  setMockFeatureFlag('pathfinder.authoring-guide', false);
+  rerender();
+  expect(hasLesson()).toBe(false);
+  expect(result.current.items.some((item) => item.id === 'first-dashboard')).toBe(true);
 });
 
 it('retains bundled content when online content is unavailable', async () => {

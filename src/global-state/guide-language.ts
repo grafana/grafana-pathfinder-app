@@ -3,6 +3,12 @@ import { FOLLOW_GRAFANA, type GuideLanguagePreference } from '../lib/guide-langu
 interface OneShotOverride {
   language: string;
   guideKey: string | null;
+  /** Set by a `?guideLang=` link hint, so the language picker can show itself. */
+  fromLink: boolean;
+}
+
+export interface GuideLanguageOverrideOptions {
+  fromLink?: boolean;
 }
 
 export interface GuideLanguageState {
@@ -43,8 +49,14 @@ export function setGuideLanguagePreferred(preferred: GuideLanguagePreference): v
   update({ ...state, preferred, preferredLoaded: true });
 }
 
-export function setGuideLanguageOverride(language: string, guideKey?: string): void {
-  update({ ...state, override: { language, guideKey: guideKey ?? state.openGuideKey } });
+/** Without a `guideKey` the override binds to the guide open now; `null` binds it to the next guide opened. */
+export function setGuideLanguageOverride(
+  language: string,
+  guideKey?: string | null,
+  { fromLink = false }: GuideLanguageOverrideOptions = {}
+): void {
+  const boundTo = guideKey === undefined ? state.openGuideKey : guideKey;
+  update({ ...state, override: { language, guideKey: boundTo, fromLink } });
 }
 
 export function clearGuideLanguageOverride(): void {

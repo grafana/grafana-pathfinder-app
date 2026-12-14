@@ -51,3 +51,28 @@ func TestResourceWritePreservesUpstreamValidation(t *testing.T) {
 		t.Fatal("cross-namespace request reached resource writer")
 	}
 }
+
+func TestResourceWriteRejectsBodyNamespaceMismatch(t *testing.T) {
+	called := false
+	handler := resourceWriteHandler("InteractiveGuide", 4096, func(context.Context, string, json.RawMessage, bool) (json.RawMessage, error) {
+		called = true
+		return json.RawMessage(`{}`), nil
+	}, nil)
+	ctx := authlib.WithAuthInfo(context.Background(), testIdentity{namespace: "default"})
+	for _, method := range []string{http.MethodPost, http.MethodPut} {
+		called = false
+		recorder := httptest.NewRecorder()
+		body := `{"apiVersion":"pathfinderbackend.ext.grafana.app/v1alpha1","kind":"InteractiveGuide","metadata":{"name":"guide","namespace":"org-2","resourceVersion":"1"},"spec":{}}`
+		request := &app.CustomRouteRequest{Method: method, ResourceIdentifier: resource.FullIdentifier{Namespace: "default"}, Body: io.NopCloser(strings.NewReader(body))}
+		if err := handler(ctx, recorder, request); err != nil {
+			t.Fatal(err)
+		}
+		var response map[string]string
+		if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		if called || recorder.Code != http.StatusForbidden || response["error"] != "namespace mismatch" {
+			t.Fatalf("%s with body namespace org-2 in namespace default: status %d, writer called %v, body %s", method, recorder.Code, called, recorder.Body.String())
+		}
+	}
+}

@@ -30,7 +30,9 @@ func TestAssignmentSourceChainParity(t *testing.T) {
 		for _, id := range []string{bundled.ID, "parity-custom"} {
 			items = append(items, map[string]any{"metadata": map[string]any{"name": id}, "spec": map[string]any{"id": id, "title": id, "status": "published", "manifest": map[string]any{"type": "path", "milestones": []string{"custom-member"}}}})
 		}
+		items = append(items, map[string]any{"metadata": map[string]any{"name": "parity-manifestless"}, "spec": map[string]any{"id": "parity-manifestless", "title": "parity-manifestless", "status": "published", "manifest": map[string]any{"type": "path", "milestones": []string{"custom-member", "manifestless-member"}}}})
 		items = append(items, map[string]any{"metadata": map[string]any{"name": "custom-member"}, "spec": map[string]any{"id": "custom-member", "title": "Member", "status": "published", "manifest": map[string]any{"type": "guide"}}})
+		items = append(items, map[string]any{"metadata": map[string]any{"name": "manifestless-member"}, "spec": map[string]any{"id": "manifestless-member", "title": "Manifestless", "status": "published"}})
 		return map[string]any{"items": items}
 	})
 	store, err := resourceaccess.NewGuideStore(client)
@@ -49,6 +51,7 @@ func TestAssignmentSourceChainParity(t *testing.T) {
 		{"OSS bundled", "getting-started", "bundled", services.GuideIdentities([]string{"welcome-to-grafana", "prometheus-grafana-101", "first-dashboard"}, "bundled")},
 		{"bundled first", bundled.ID, "", services.GuideIdentities(bundled.Guides, "bundled")},
 		{"custom before online", "parity-custom", "", services.GuideIdentities([]string{"custom-member"}, "app-platform")},
+		{"custom with manifestless member", "parity-manifestless", "app-platform", services.GuideIdentities([]string{"custom-member", "manifestless-member"}, "app-platform")},
 		{"qualified custom", bundled.ID, "app-platform", services.GuideIdentities([]string{"custom-member"}, "app-platform")},
 		{"online fallback", "parity-online", "", []services.AssignmentGuideIdentity{services.OnlineAssignmentGuide("online-member")}},
 		{"qualified online", bundled.ID, "interactive-tutorials", []services.AssignmentGuideIdentity{services.OnlineAssignmentGuide("online-member")}},

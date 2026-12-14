@@ -48,6 +48,11 @@ type FeatureFlag =
  * Naming convention: prefix with component name (e.g., pathfinder.feature-name)
  */
 const pathfinderFeatureFlags = {
+  'pathfinder.authoring-guide': {
+    valueType: 'boolean',
+    values: [true, false],
+    defaultValue: false,
+  },
   'pathfinder.package-browser': {
     valueType: 'boolean',
     values: [true, false],
@@ -62,7 +67,16 @@ const pathfinderFeatureFlags = {
   },
   'pathfinder.help-button-nudge-experiment': {
     valueType: 'object',
-    values: ['excluded', 'control', 'learn', 'learn_hint'].map((variant) => ({ variant })),
+    values: ['excluded', 'control', 'treatment'].map((variant) => ({ variant })),
+    defaultValue: { variant: 'excluded' },
+  },
+  'pathfinder.cohort-help-button-nudge-experiment': {
+    valueType: 'object',
+    values: [
+      { variant: 'excluded' },
+      { variant: 'control', cohorts: ['pathfinder-learn-button-treatment'] },
+      { variant: 'treatment', cohorts: ['pathfinder-learn-button-treatment'] },
+    ],
     defaultValue: { variant: 'excluded' },
   },
   /**

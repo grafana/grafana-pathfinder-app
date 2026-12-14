@@ -1,5 +1,79 @@
 # Changelog
 
+## 3.3.0
+
+### Added
+
+- **Coda pinned scenarios and sandbox extension**: Terminal steps can pin a scenario to a repository commit and show its progress, and the step completes when the workload is ready. Extending an SDK sandbox now works, and the sidebar terminal matches the Coda workspace terminal styling. (#2694)
+- **Clearer Learn journeys**: Breadcrumbs name the journey, My learning counts finished journeys, journey covers offer Restart journey, and Next and Previous move keyboard focus to the new step's heading. Behind the Learn journey flag. (#2652)
+- **Translation staleness notice**: When a translated guide is behind its English original, the reader says so and offers a View in English action that does not change the saved language. (#2645)
+- **Weak selector review while recording**: The recording banner counts steps with poor selectors, and authors keep or drop each flagged step before the blocks are added. (#2661)
+- **Block editor analytics**: The block editor reports opening, block and guide actions, saves, and recordings, and save, publish, and unpublish work is traced in Faro. (#2675)
+- **Spotlight attribution in analytics**: Sidebar opens from a spotlight pop-out and featured-card guide starts now carry the spotlight they came from. (#2684)
+- **Grouped MCP feedback**: MCP agents receive repeated warnings, hints, and validation errors once per kind with each site listed, and a failed batch reports every failing operation. This changes the MCP response shape; the MCP is not yet a stable contract. (#2676)
+
+### Fixed
+
+- **Learn button dismissal**: Dismissing the Learn button now persists across browser sessions, scoped to each user and stack. (#2696)
+- **Calmer Learn button and hint**: The Learn button and its hint use a subtle Grafana-orange fill and border with no sparkles or pulsing glow. (#2698)
+- **Signed-out Cloud sessions**: Signed-out visitors on Grafana Cloud no longer probe the SDK backend and retry every five seconds. (#2679)
+- **Import guide from the keyboard**: Enter and Space open the file picker from the Import guide drop zone. (#2671)
+- **Padded grafana selectors**: A padded bare `grafana:` selector now raises the unverified selector hint instead of passing verification. (#2674)
+- **E2E startup workaround on CI stacks**: The opt-in SDK startup workaround now also works on disposable CI stacks. Production pool behavior is unchanged. (#2691)
+
+### Chore
+
+- **Terminals no longer set up GCX**: Connecting a terminal gives a shell without prompting for a Grafana token. Existing terminal blocks that requested GCX credentials complete when the terminal connects. (#2548)
+- **Guide storage docs**: Documentation explains guide storage setup and states Grafana 13.3.0 as the minimum version. (#2491)
+- **Translation parity enforced**: All locales have full key parity, and the checker fails on any missing key, obsolete key, or interpolation mismatch without a baseline. (#2668, #2669)
+- **Faster CI**: Main-branch CI no longer cross-compiles every platform before end-to-end tests, shortening the critical path from about 18 minutes. (#2680)
+- **More reliable E2E tests**: Tests that open guides or kiosk by URL wait for the page to finish loading. (#2688)
+
+## 3.2.0
+
+### Added
+
+- **Clearer course overviews**: Browse course outlines and tracks, see completion progress and prerequisites, and ask Assistant a question with course context. (#2353)
+- **Consistent lesson readers**: Full-screen, sidebar, and pop-out readers keep progress and actions close to the lesson. Shared links preserve the active lesson, and compact Assistant buttons carry guide context. (#2526)
+- **Recommendations for new learners**: First visits lead with spotlight guides. Learning tiles appear after the first interactive action or for learners with existing completions. (#2560)
+- **Authoring companion lesson**: Follow “Create your first guide” beside the editor without replacing a draft. Entry points remain disabled until the authoring-guide feature flag is enabled. (#2509)
+- **Page spotlight pop-outs**: Configured page spotlights can open the recommendations sidebar once per browser and spotlight version. (#2664)
+- **Cohort-restricted pop-outs**: Restricted spotlights open only after the recommender confirms eligibility. Failed or unavailable checks leave the sidebar closed. (#2665)
+- **Help button experiment**: The learning nudge uses treatment and control groups, excludes phone-width tabs, and limits how long the hint covers page controls. (#2666)
+- **Navigation within a Learn journey**: Links to resolved steps in the current journey advance the active tab while keeping its progress. (#2634)
+- **Faster Learn page loading**: Readers request the unstyled page directly and fall back to the canonical page when needed. (#2633)
+- **Guide language links**: With translations enabled, a guideLang link hint selects a language for one guide opening without changing the saved preference. (#2614)
+- **Translation coverage reports**: Package validation reports translated, reviewed, stale, and available content for each locale without changing validation results. (#2613)
+- **Authoring quality hints**: MCP edits report actionable style and structure hints. Session finalization waits until each hint is fixed or explicitly retained with a reason. (#2482)
+- **Dev achievement catalogs**: Dev stacks select achievement definitions and badge art from the dev CDN after the instance hostname becomes available. (#2635)
+- **Cloud completion identity**: New completion writes can include a hash of the authenticated user's email so Analytics can connect completion activity to existing telemetry. Existing records need no migration. (#2608)
+
+### Fixed
+
+- **Public browsing on Play**: Public search and guides remain available on the two Play hosts while anonymous SDK settings reads are unavailable. Personalized recommendations retain their existing settings and consent requirements. (#2606)
+- **Spotlight headings**: Single and grouped page spotlights display their configured headings. (#2619)
+- **Assignment credit for published guides**: Published path members without individual manifests now count toward assignments and insights, matching learner progress. (#2616)
+- **Achievement source validation**: Catalog validation rejects counting rules whose sources cannot identify the resource being counted. (#2644)
+- **Root-relative guide URLs**: Rebuilding content and manifest URLs preserves a leading slash, along with query strings and fragments. (#2639)
+- **E2E side-effect classification**: Guided highlights count as clicks, and lease retirement reports side effects for the full guide chain. (#2628)
+- **Optional E2E startup workaround**: Disposable production pool tests can explicitly simulate SDK health and absent-settings reads when JWT authorization prevents startup. The workaround is disabled by default. (#2615)
+
+### Security
+
+- **Isolated Learn diagrams**: Mermaid diagrams on Grafana Learn pages render in an isolated frame with network access disabled, and the returned SVG is sanitized. Diagram source remains available when rendering fails. (#2601)
+- **Updated container base images**: Refreshed the Node image digests in the CA trust builds through a security dependency update. (#2603)
+
+### Chore
+
+- **One build per release**: Production releases build once from a matching version tag and roll frontend and backend versions through dev, ops, canary, and production in order. Branch builds carry commit-specific versions. (#2620)
+- **Removed inactive signing step**: Removed the unused CI signing step. (#2621)
+- **Published Coda client**: Sandbox terminals use client 1.14.0 for App SDK workspace discovery and reconnection. (#2561)
+- **Locale key parity**: Indonesian, Dutch, Swedish, Turkish, Russian, and Spanish catalogs match the English catalog's keys. Entries awaiting translation fall back to English. (#2609, #2623, #2624, #2626, #2629, #2630)
+- **Shared architecture map**: ESLint and architecture validation use the same frontend tier definitions. (#2642)
+- **Schema-derived guide fields**: Guide field validation derives its known fields from block schemas, with type checks for missing schema fields. (#2641)
+- **Lint suppression explanations**: Validation requires a non-empty explanation inside each suppression comment. (#2640)
+- **Resource-write namespace tests**: Regression coverage pins the namespace guard for resource-write request bodies. (#2625)
+
 ## 3.1.0
 
 ### Changed

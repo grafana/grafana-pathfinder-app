@@ -87,6 +87,12 @@ const ALLOWED_SEAM_USES: readonly AllowedArchitectureEntry[] = [
     tracking: ARCHITECTURE_BY_DESIGN,
   },
   {
+    violation: 'invalidateEmittedCompletion used in docs-retrieval/learn-journey-progress.ts',
+    reason:
+      'Restarting a Learn journey re-arms the guard of every step and of the journey, so finishing again writes a new record.',
+    tracking: ARCHITECTURE_BY_DESIGN,
+  },
+  {
     violation: 'invalidateEmittedCompletion used in learning-paths/learning-paths.hook.ts',
     reason: 'Resetting a learning path re-arms each member guide, which has no surface-owned storage to clear.',
     tracking: ARCHITECTURE_BY_DESIGN,

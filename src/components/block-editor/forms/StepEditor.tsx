@@ -39,6 +39,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { INTERACTIVE_ACTIONS, POPOUT_TARGET_MODES, TARGET_STATE_OPTIONS, parseAuthoredTargetState } from '../constants';
+import { stopRowDragKeys } from '../dnd-helpers';
 import { isGuidedActionType } from '../../../types/interactive-actions.types';
 import { useActionRecorder } from '../../../utils/devtools';
 import { suggestDefaultRequirements, mergeRequirements } from './requirements-suggester';
@@ -1015,6 +1016,7 @@ export function StepEditor({
                         className={styles.stepActions}
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => e.stopPropagation()}
+                        onKeyDown={stopRowDragKeys}
                       >
                         <IconButton
                           name="edit"

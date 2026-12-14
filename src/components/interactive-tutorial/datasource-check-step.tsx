@@ -12,7 +12,8 @@ import { GrafanaTheme2 } from '@grafana/data';
 
 import { testIds } from '../../constants/testIds';
 import { useGuideResponsesOptional } from '../../docs-retrieval';
-import { markStepCompleted, resetStep, useStepCompletion } from '../../global-state/completion-store';
+import { useStepCompletion } from '../../global-state/completion-store';
+import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import type { ProgressReason } from '../../global-state/progress-events';
 import {
   buildInteractiveStepProperties,
@@ -156,6 +157,7 @@ export function DatasourceCheckStep({
     timeTo,
   });
 
+  const { markStepCompleted, resetStep } = useScopedCompletionStore();
   const { completed: isCompleted, reason: completionReason } = useStepCompletion(renderedStepId, sectionId);
   const isStandalone = !onStepComplete;
 
@@ -186,14 +188,14 @@ export function DatasourceCheckStep({
       }
       onComplete?.();
     },
-    [isCompleted, onStepComplete, onComplete, renderedStepId, sectionId, isStandalone]
+    [isCompleted, isStandalone, onStepComplete, renderedStepId, onComplete, markStepCompleted, sectionId]
   );
 
   const persistReset = useCallback(() => {
     if (isStandalone) {
       resetStep(renderedStepId, sectionId);
     }
-  }, [isStandalone, renderedStepId, sectionId]);
+  }, [isStandalone, renderedStepId, resetStep, sectionId]);
 
   const checkerResetStep = checker.resetStep;
 

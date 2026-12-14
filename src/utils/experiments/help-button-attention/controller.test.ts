@@ -1,7 +1,7 @@
 import type { Experiment, ExperimentState } from '@grafana-experiments/sdk';
 import { findHelpButton, observeHelpButton, type LearnButton } from './controller';
 
-type Variant = 'control' | 'learn' | 'learn_hint';
+type Variant = 'control' | 'treatment';
 
 const active = (variant: Variant): ExperimentState => ({
   status: 'active',
@@ -53,12 +53,21 @@ async function frame() {
 const learnButton = () => document.querySelector<HTMLButtonElement>('[data-testid="learn"]');
 
 let stop: () => void;
-function setup(variant: Variant = 'learn', { enrolled = false, attentionDismissed = false } = {}) {
+function setup(
+  variant: Variant = 'treatment',
+  {
+    enrolled = false,
+    attentionDismissed = false,
+    eligible = true,
+    entrance = undefined as Promise<void> | undefined,
+  } = {}
+) {
   let state: ExperimentState = { status: 'inactive' };
   let open = false;
+  let eligibilityChanged = () => {};
   let openListener = () => {};
-  const flags = { enrolled, attentionDismissed, tooltipDismissed: false };
-  const activate = jest.fn(async () => {
+  const flags = { enrolled, attentionDismissed, attentionExpired: false, tooltipDismissed: false };
+  const activate = jest.fn(async (_options?: { signal?: AbortSignal }) => {
     state = active(variant);
     return state;
   });
@@ -66,25 +75,38 @@ function setup(variant: Variant = 'learn', { enrolled = false, attentionDismisse
   const reportClick = jest.fn();
   const openLearning = jest.fn();
   const removeTooltip = jest.fn();
-  const showTooltip = jest.fn((_anchor: HTMLButtonElement, _dismiss: () => void) => removeTooltip);
+  const showTooltip = jest.fn((_anchor: HTMLButtonElement, _dismiss: () => void, _expire: () => void) => removeTooltip);
+  const expireTooltip = jest.fn(() => {
+    flags.attentionExpired = true;
+    flags.tooltipDismissed = true;
+  });
   const dismissTooltip = jest.fn(() => {
     flags.tooltipDismissed = true;
   });
-  const showLearnButton = jest.fn((help: HTMLButtonElement, onClick: () => void): LearnButton => {
+  const showLearnButton = jest.fn((help: HTMLButtonElement, onClick: () => void, _animate: boolean): LearnButton => {
     const element = document.createElement('button');
     element.dataset.testid = 'learn';
     element.addEventListener('click', onClick);
     help.before(element);
     return {
       element,
+      ready: entrance,
       setAttention: (attention) => {
         element.dataset.attention = String(attention);
+      },
+      setActive: (active) => {
+        element.setAttribute('aria-expanded', String(active));
       },
       remove: () => element.remove(),
     };
   });
   stop = observeHelpButton({
     experiment,
+    isEligible: () => eligible,
+    subscribeToEligibility: (listener) => {
+      eligibilityChanged = listener;
+      return () => {};
+    },
     helpLabel: 'Help',
     isOpen: () => open,
     subscribeToOpen: (fn) => {
@@ -95,6 +117,7 @@ function setup(variant: Variant = 'learn', { enrolled = false, attentionDismisse
     markEnrolled: () => {
       flags.enrolled = true;
     },
+    isAttentionExpired: () => flags.attentionExpired,
     isAttentionDismissed: () => flags.attentionDismissed,
     dismissAttention: () => {
       flags.attentionDismissed = true;
@@ -105,9 +128,14 @@ function setup(variant: Variant = 'learn', { enrolled = false, attentionDismisse
     showTooltip,
     isTooltipDismissed: () => flags.tooltipDismissed,
     dismissTooltip,
+    expireTooltip,
   });
   return {
     flags,
+    setEligible: (next: boolean) => {
+      eligible = next;
+      eligibilityChanged();
+    },
     activate,
     reportClick,
     openLearning,
@@ -115,6 +143,7 @@ function setup(variant: Variant = 'learn', { enrolled = false, attentionDismisse
     showTooltip,
     removeTooltip,
     dismissTooltip,
+    expireTooltip,
     setOpen: (next: boolean) => {
       open = next;
       openListener();
@@ -149,8 +178,8 @@ it('tracks one Help click in control without adding a Learn button or changing t
   expect(runtime.flags.attentionDismissed).toBe(true);
 });
 
-it.each(['learn', 'learn_hint'] as const)(
-  'adds a sparkling Learn button before Help in %s that stays after it is used',
+it.each(['treatment'] as const)(
+  'adds a highlighted Learn button before Help in %s that stays after it is used',
   async (variant) => {
     const help = addButton();
     const runtime = setup(variant);
@@ -180,7 +209,7 @@ it.each(['learn', 'learn_hint'] as const)(
 
 it('attributes a first Help click in a treatment arm and keeps the Learn button', async () => {
   const help = addButton();
-  const runtime = setup('learn');
+  const runtime = setup('treatment');
   await frame();
   await frame();
   help.click();
@@ -189,7 +218,7 @@ it('attributes a first Help click in a treatment arm and keeps the Learn button'
   expect(learnButton()?.dataset.attention).toBe('false');
 });
 
-it.each([null, 'true'])('does not enroll dropdown or already-open buttons (%s)', async (expanded) => {
+it.each([null])('does not enroll unsupported toolbar buttons (%s)', async (expanded) => {
   addButton(expanded);
   const runtime = setup();
   await frame();
@@ -212,7 +241,7 @@ it('does not enroll hidden, offscreen or ambiguous buttons', async () => {
   expect(runtime.activate).not.toHaveBeenCalled();
 });
 
-it('never enrolls a tab that opened Pathfinder before the Help button was found', async () => {
+it('shows a neutral button after learning opened before the Help button was found', async () => {
   const runtime = setup();
   runtime.setOpen(true);
   await frame();
@@ -220,11 +249,12 @@ it('never enrolls a tab that opened Pathfinder before the Help button was found'
   addButton();
   await frame();
   await frame();
-  expect(runtime.activate).not.toHaveBeenCalled();
-  expect(learnButton()).toBeNull();
+  expect(runtime.activate).toHaveBeenCalledTimes(1);
+  expect(learnButton()?.dataset.attention).toBe('false');
+  expect(runtime.showTooltip).not.toHaveBeenCalled();
 });
 
-it('ends the sparkle when another route opens Pathfinder and never reports a toolbar click', async () => {
+it('ends attention when another route opens Pathfinder and never reports a toolbar click', async () => {
   const help = addButton();
   const runtime = setup();
   await frame();
@@ -239,9 +269,9 @@ it('ends the sparkle when another route opens Pathfinder and never reports a too
   expect(runtime.openLearning).toHaveBeenCalledTimes(1);
 });
 
-it('restores the Learn button without sparkle for a tab that already used it', async () => {
+it('restores the Learn button without attention for a tab that already used it', async () => {
   const help = addButton('true');
-  const runtime = setup('learn', { enrolled: true, attentionDismissed: true });
+  const runtime = setup('treatment', { enrolled: true, attentionDismissed: true });
   await frame();
   await frame();
   expect(runtime.activate).toHaveBeenCalledTimes(1);
@@ -270,7 +300,7 @@ it('handles delayed toolbar mounting and replacement without reactivating', asyn
 
 it('does not abort reactivation for an enrolled user with learning open', async () => {
   addButton();
-  const runtime = setup('learn', { enrolled: true, attentionDismissed: true });
+  const runtime = setup('treatment', { enrolled: true, attentionDismissed: true });
   runtime.activate.mockImplementation(() => new Promise(() => {}));
   runtime.setOpen(true);
   await frame();
@@ -291,9 +321,9 @@ it('aborts activation when the target disappears', async () => {
   expect(runtime.reportClick).not.toHaveBeenCalled();
 });
 
-it('anchors the hint on Learn, dismisses just the hint, and still attributes a later click', async () => {
+it('dismisses the hint and highlight without consuming the first toolbar click', async () => {
   addButton();
-  const runtime = setup('learn_hint');
+  const runtime = setup('treatment');
   await frame();
   await frame();
   expect(runtime.showTooltip).toHaveBeenCalledTimes(1);
@@ -302,20 +332,53 @@ it('anchors the hint on Learn, dismisses just the hint, and still attributes a l
   await frame();
   expect(runtime.removeTooltip).toHaveBeenCalledTimes(1);
   expect(runtime.dismissTooltip).toHaveBeenCalledTimes(1);
-  expect(learnButton()?.dataset.attention).toBe('true');
+  expect(learnButton()?.dataset.attention).toBe('false');
   expect(runtime.showTooltip).toHaveBeenCalledTimes(1);
   learnButton()!.click();
   expect(runtime.reportClick).toHaveBeenCalledWith('learn');
 });
 
+it('ends the attention highlight with the hint when it expires, without reporting a click', async () => {
+  addButton();
+  const runtime = setup('treatment');
+  await frame();
+  await frame();
+  runtime.showTooltip.mock.calls[0]![2]();
+  await frame();
+  expect(runtime.removeTooltip).toHaveBeenCalledTimes(1);
+  expect(runtime.expireTooltip).toHaveBeenCalledTimes(1);
+  expect(runtime.dismissTooltip).not.toHaveBeenCalled();
+  expect(runtime.reportClick).not.toHaveBeenCalled();
+  expect(runtime.showTooltip).toHaveBeenCalledTimes(1);
+  expect(runtime.flags.attentionDismissed).toBe(false);
+  expect(runtime.flags.attentionExpired).toBe(true);
+  expect(learnButton()?.dataset.attention).toBe('false');
+});
+
 it('removes the hint immediately when another route opens Pathfinder', async () => {
   addButton();
-  const runtime = setup('learn_hint');
+  const runtime = setup('treatment');
   await frame();
   await frame();
   runtime.setOpen(true);
   expect(runtime.removeTooltip).toHaveBeenCalledTimes(1);
   expect(runtime.reportClick).not.toHaveBeenCalled();
+});
+
+it('marks Learn as toggled while Help reports the panel open', async () => {
+  const help = addButton();
+  setup('treatment');
+  await frame();
+  await frame();
+  expect(learnButton()?.getAttribute('aria-expanded')).toBe('false');
+  help.setAttribute('aria-expanded', 'true');
+  await frame();
+  await frame();
+  expect(learnButton()?.getAttribute('aria-expanded')).toBe('true');
+  help.setAttribute('aria-expanded', 'false');
+  await frame();
+  await frame();
+  expect(learnButton()?.getAttribute('aria-expanded')).toBe('false');
 });
 
 it('removes the Learn button on stop', async () => {
@@ -340,4 +403,92 @@ it('finds localized toolbar Help despite matching page and form icons', () => {
   const formHelp = addButton('false', 'Hilfe');
   document.body.append(pageHelp, formHelp);
   expect(findHelpButton()).toBe(help);
+});
+
+it('ignores the small-screen Help dropdown, whose trigger also carries aria-expanded', () => {
+  const help = addButton();
+  expect(findHelpButton('Help', true, 544)).toBe(help);
+  const width = window.innerWidth;
+  try {
+    window.innerWidth = 375;
+    expect(findHelpButton('Help', true, 544)).toBeUndefined();
+    expect(findHelpButton('Help', false, 544)).toBeUndefined();
+  } finally {
+    window.innerWidth = width;
+  }
+});
+
+it('stays idle while ineligible and enrolls once eligibility is confirmed', async () => {
+  addButton();
+  const runtime = setup('treatment', { eligible: false });
+  await frame();
+  await frame();
+  expect(runtime.activate).not.toHaveBeenCalled();
+  expect(learnButton()).toBeNull();
+  runtime.setEligible(true);
+  await frame();
+  await frame();
+  expect(runtime.activate).toHaveBeenCalledTimes(1);
+  expect(learnButton()).not.toBeNull();
+});
+
+it('ignores toolbar clicks and removes Learn once eligibility is lost', async () => {
+  const help = addButton();
+  const runtime = setup();
+  await frame();
+  await frame();
+  const learn = learnButton()!;
+  runtime.setEligible(false);
+  learn.click();
+  help.click();
+  expect(runtime.openLearning).not.toHaveBeenCalled();
+  expect(runtime.reportClick).not.toHaveBeenCalled();
+  expect(runtime.flags.attentionDismissed).toBe(false);
+  await frame();
+  expect(learnButton()).toBeNull();
+  expect(runtime.removeTooltip).toHaveBeenCalledTimes(1);
+  help.click();
+  expect(runtime.reportClick).not.toHaveBeenCalled();
+});
+
+it('aborts a pending activation when eligibility is lost', async () => {
+  addButton();
+  const runtime = setup();
+  let signal: AbortSignal | undefined;
+  runtime.activate.mockImplementationOnce((options) => {
+    signal = options?.signal;
+    return new Promise(() => {});
+  });
+  await frame();
+  expect(signal?.aborted).toBe(false);
+  runtime.setEligible(false);
+  expect(signal?.aborted).toBe(true);
+  await frame();
+  expect(learnButton()).toBeNull();
+});
+
+it('holds the hint until the Learn entrance finishes', async () => {
+  addButton();
+  let finishEntrance = () => {};
+  const runtime = setup('treatment', { entrance: new Promise<void>((resolve) => (finishEntrance = resolve)) });
+  await frame();
+  await frame();
+  expect(learnButton()).not.toBeNull();
+  expect(runtime.showTooltip).not.toHaveBeenCalled();
+  finishEntrance();
+  await frame();
+  await frame();
+  expect(runtime.showTooltip).toHaveBeenCalledTimes(1);
+});
+
+it('animates only the first appearance of Learn', async () => {
+  addButton();
+  const runtime = setup();
+  await frame();
+  await frame();
+  learnButton()!.remove();
+  await frame();
+  await frame();
+  expect(learnButton()).not.toBeNull();
+  expect(runtime.showLearnButton.mock.calls.map((call) => call[2])).toEqual([true, false]);
 });

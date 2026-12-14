@@ -12,10 +12,14 @@ export const StorageKeys = {
   SETTINGS_ABSENT_PREFIX: 'grafana-pathfinder-settings-absent-v1:',
   SETTINGS_GENERATION_PREFIX: 'grafana-pathfinder-settings-generation-v1:',
   HELP_BUTTON_ATTENTION_DISMISSED_PREFIX: 'pathfinder-help-button-nudge-v1:dismissed:',
+  HELP_BUTTON_COHORT_STATE_PREFIX: 'pathfinder-cohort-help-button-nudge-v1:state:',
   JOURNEY_COMPLETION: 'grafana-pathfinder-app-journey-completion',
+  // Grafana Learn journeys whose durable journey record was written; a progress percentage cannot stand in for it.
+  LEARN_JOURNEY_RECORDED: 'grafana-pathfinder-app-learn-journey-recorded',
   INTERACTIVE_COMPLETION: 'grafana-pathfinder-app-interactive-completion', // Stores completion percentage by contentKey
   TABS: 'grafana-pathfinder-app-tabs',
   ACTIVE_TAB: 'grafana-pathfinder-app-active-tab',
+  GUIDE_ACTION_USED_PREFIX: 'grafana-pathfinder-app-guide-action-used:',
   CUSTOM_GUIDES_COLLAPSED: 'pathfinder-custom-guides-collapsed',
   INTERACTIVE_SKIPPED_STEPS_PREFIX: 'grafana-pathfinder-app-interactive-skipped-steps-',
   INTERACTIVE_STEPS_PREFIX: 'grafana-pathfinder-app-interactive-steps-', // Dynamic: see buildVersionedSectionStorageKey
@@ -64,6 +68,9 @@ export const StorageKeys = {
   // The auto-open guide visit already offered in this tab (sessionStorage, hostname suffix), so a
   // reload on the same matched pages does not offer an overlapping experience.
   AUTO_OPEN_GUIDE_VISIT_PREFIX: 'grafana-pathfinder-auto-open-guide-visit-',
+  // Spotlight pop-out markers (localStorage, `{hostname}:{spotlight id}` suffix). Holds the last
+  // popOutVersion this browser popped out for, so a higher published version re-opens the sidebar.
+  SPOTLIGHT_POP_OUT_SEEN_PREFIX: 'grafana-pathfinder-spotlight-pop-out-seen-',
   // Interactive-learning banner dismissal (used with a hostname suffix). Hostname-scoped
   // to match the other experiment markers, so one reset sweep clears them together.
   INTERACTIVE_LEARNING_BANNER_DISMISSED_PREFIX: 'grafana-pathfinder-interactive-learning-banner-dismissed-',
@@ -88,6 +95,7 @@ export const StorageKeys = {
   // ==========================================================================
   BLOCK_EDITOR_STATE: 'pathfinder-block-editor-state',
   BLOCK_EDITOR_RECORDING_STATE: 'pathfinder-block-editor-recording-state',
+  BLOCK_EDITOR_RECORDING_REVIEW: 'pathfinder-block-editor-recording-review',
   BLOCK_EDITOR_BACKEND_TRACKING: 'pathfinder-block-editor-backend-tracking',
   BLOCK_EDITOR_HEALTH_PANEL_OPEN: 'pathfinder.blockEditor.healthPanel.open',
   BLOCK_EDITOR_CONDITION_RAW_MODE: 'pathfinder.blockEditor.conditionField.rawMode',

@@ -96,3 +96,22 @@ describe('closeSidebar', () => {
     expect(sidebarState.getIsSidebarMounted()).toBe(true);
   });
 });
+
+describe('pending open source', () => {
+  it('carries the spotlight path for one open, then falls back to the default', () => {
+    sidebarState.setPendingOpenSource('spotlight_pop_out', 'auto_open', '/a/app/checks');
+
+    expect(sidebarState.consumePendingOpenSource()).toEqual({
+      source: 'spotlight_pop_out',
+      action: 'auto_open',
+      spotlightPath: '/a/app/checks',
+    });
+    expect(sidebarState.consumePendingOpenSource()).toEqual({ source: 'sidebar_toggle', action: 'open' });
+  });
+
+  it('omits the spotlight path when none is given', () => {
+    sidebarState.setPendingOpenSource('package_browser');
+
+    expect(sidebarState.consumePendingOpenSource()).toEqual({ source: 'package_browser', action: 'open' });
+  });
+});

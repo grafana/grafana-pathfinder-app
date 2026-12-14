@@ -15,6 +15,7 @@ import { useContentReset, useAutoOpenListener, useAssistantPathfinderListener } 
 import { useKeyboardShortcuts } from '../docs-panel/keyboard-shortcuts.hook';
 import { consumePendingGuideOnMount, initializePanelTabsOnMount } from '../docs-panel/pendingGuideRouter';
 import { LearningJourneyMilestoneToolbar } from '../docs-panel/components';
+import { FullScreenRestartJourneyButton } from '../docs-panel/components/RestartLearnJourney';
 import { getGuideStripTabs, isNonContentTab } from '../docs-panel/utils';
 import { FloatingPanelContent } from '../floating-panel/FloatingPanelContent';
 import { GuideProgressBar } from '../guide-progress';
@@ -27,6 +28,7 @@ import { panelModeManager } from '../../global-state/panel-mode';
 import { sidebarState } from '../../global-state/sidebar';
 import { getConfigWithDefaults, PLUGIN_BASE_URL, ROUTES } from '../../constants';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
+import { reportAuthoringGuideOpened } from '../../lib/authoring-guide-analytics';
 import { reportPathfinderSurface } from '../../lib/telemetry/surface';
 import { REQUEST_FULLSCREEN_GUIDE_EVENT, REQUEST_SIDEBAR_HANDOFF_EVENT } from '../../lib/event-names';
 import { logger } from '../../lib/logging';
@@ -228,6 +230,7 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
     } else {
       panel.openDocsPage(docsPage.url, docsPage.title, { source: 'url_param' });
     }
+    reportAuthoringGuideOpened(docsPage.url, 'direct_link');
   }, [restorationDone, panel, restoreLesson]);
 
   // Flip the in-flight flag synchronously so the empty-state fallback doesn't
@@ -659,6 +662,11 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
       // own "Pop out" button which dispatches the equivalent event.
       onGoFloating={hasActiveGuide || isEditorTab ? handleSwitchToFloating : undefined}
       subHeader={readerToolbar}
+      headerActions={
+        isCoverPage && activeTab?.type === 'learning-journey' ? (
+          <FullScreenRestartJourneyButton activeTab={activeTab} />
+        ) : undefined
+      }
       assistant={
         content && hasActiveGuide ? <ReaderAssistant content={content} activeTab={activeTab ?? null} /> : undefined
       }

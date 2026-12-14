@@ -1,4 +1,4 @@
-import { buildCourseContext } from './course-context';
+import { buildCourseContext, getCourseTitle } from './course-context';
 import type { RawContent, Milestone } from '../../types/content.types';
 
 const fundamentals: Milestone[] = [{ number: 1, title: 'Overview', url: 'backend-guide:overview', isActive: false }];
@@ -132,4 +132,48 @@ it('uses a generic path title when a directly opened module has no known owning 
   });
   expect(context?.courseTitle).toBe('Learning path');
   expect(context?.currentPage.title).toBe('Build a dashboard');
+});
+
+it('names a Grafana Learn step’s journey from its own title, not the generic path title', () => {
+  const step: RawContent = {
+    url: 'https://grafana.com/docs/learning-hub/basic-alerting/01-intro/01-journey-overview/',
+    content: '<p>Step</p>',
+    type: 'learning-journey',
+    lastFetched: '2026-12-04T00:00:00.000Z',
+    metadata: {
+      title: 'Journey overview',
+      learningJourney: {
+        currentMilestone: 1,
+        totalMilestones: 18,
+        milestones: [],
+        baseUrl: 'https://grafana.com/docs/learning-hub/basic-alerting',
+        title: 'Introduction to Grafana Alerting',
+      },
+    },
+  };
+
+  expect(getCourseTitle(step, { title: 'Journey overview', baseUrl: step.url })).toBe(
+    'Introduction to Grafana Alerting'
+  );
+  expect(buildCourseContext(step, null)?.courseTitle).toBe('Introduction to Grafana Alerting');
+});
+
+it('falls back to the generic path title for a Learn step whose journey title is unknown', () => {
+  const step: RawContent = {
+    url: 'https://grafana.com/docs/learning-hub/basic-alerting/01-intro/01-journey-overview/',
+    content: '<p>Step</p>',
+    type: 'learning-journey',
+    lastFetched: '2026-12-04T00:00:00.000Z',
+    metadata: {
+      title: 'Journey overview',
+      learningJourney: {
+        currentMilestone: 1,
+        totalMilestones: 18,
+        milestones: [],
+        baseUrl: 'https://grafana.com/docs/learning-hub/basic-alerting',
+      },
+    },
+  };
+
+  expect(getCourseTitle(step, { title: 'Journey overview', baseUrl: step.url })).toBe('Learning path');
 });

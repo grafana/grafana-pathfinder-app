@@ -15,11 +15,8 @@ import { conditionTokens, conditionLabel, hasConditionPrefix, hasConditionToken 
 import { useReducer, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { subscribeProgressEvent, type ProgressOrigin } from '../global-state/progress-events';
-import {
-  markStepCompleted,
-  resetStep as resetStepInStore,
-  STANDALONE_SECTION_ID,
-} from '../global-state/completion-store';
+import { useScopedCompletionStore } from '../global-state/use-scoped-completion-store';
+import { STANDALONE_SECTION_ID } from '../global-state/completion-store';
 // getRequirementExplanation is used in check-phases.ts
 import {
   createObjectivesCompletedState,
@@ -111,6 +108,7 @@ function mergeRequirementResults(
  * Integrates with SequentialRequirementsManager for state propagation
  */
 export function useStepChecker(props: UseStepCheckerProps): UseStepCheckerReturn {
+  const { markStepCompleted, resetStep: resetStepInStore } = useScopedCompletionStore();
   const {
     requirements: rawRequirements,
     objectives,
@@ -155,7 +153,7 @@ export function useStepChecker(props: UseStepCheckerProps): UseStepCheckerReturn
       }
       markStepCompleted(stepId, storeSectionTarget ?? STANDALONE_SECTION_ID, reason, undefined, origin);
     },
-    [stepId, storeSectionTarget]
+    [markStepCompleted, stepId, storeSectionTarget]
   );
 
   // Mirror of `writeStoreCompletion` for the reset axis. Closes the
@@ -170,7 +168,7 @@ export function useStepChecker(props: UseStepCheckerProps): UseStepCheckerReturn
       return;
     }
     resetStepInStore(stepId, storeSectionTarget ?? STANDALONE_SECTION_ID);
-  }, [stepId, storeSectionTarget]);
+  }, [resetStepInStore, stepId, storeSectionTarget]);
 
   // Pause requirement checks while an implied-0th-step alignment prompt is
   // pending — keeps step 1 from racing the user's redirect decision and

@@ -259,6 +259,7 @@ jest.mock(
 // ---------------------------------------------------------------------------
 
 import { CombinedLearningJourneyPanel } from './docs-panel';
+import { requestSpotlightHubFocus } from '../../global-state/spotlight-pop-out';
 import type { LaunchSource } from '../../recovery';
 import type { RawContent } from '../../types/content.types';
 import type { PackageOpenInfo } from '../../types/content-panel.types';
@@ -616,6 +617,30 @@ describe('CombinedLearningJourneyPanel — implied-0th-step alignment', () => {
       expect(tab.pendingAlignment).toBeUndefined();
       // Sanity check that the loader actually ran for this tab.
       expect(mockLoadDocsTabContentResult).toHaveBeenCalled();
+    });
+
+    it('shows the recommendations hub instead of the restored tab after a spotlight pop-out', async () => {
+      const utilsMock = jest.requireMock('./utils');
+      utilsMock.restoreTabsFromStorage.mockResolvedValue([
+        {
+          id: 'tab-restored-1',
+          title: 'Restored Guide',
+          baseUrl: 'bundled:connections-guide',
+          currentUrl: 'bundled:connections-guide',
+          type: 'docs',
+          content: null,
+          isLoading: false,
+          error: null,
+        },
+      ]);
+      utilsMock.restoreActiveTabFromStorage.mockResolvedValue('tab-restored-1');
+      requestSpotlightHubFocus();
+
+      const panel = new CombinedLearningJourneyPanel();
+      await panel.restoreTabsAsync();
+
+      expect(panel.state.activeTabId).toBe('recommendations');
+      expect(panel.state.tabs.some((tab) => tab.id === 'tab-restored-1')).toBe(true);
     });
 
     it('does NOT set pendingAlignment when source is mcp_launch', async () => {

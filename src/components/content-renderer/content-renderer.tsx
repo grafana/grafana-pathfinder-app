@@ -18,6 +18,7 @@ import { getTypographyVariant } from '../../styles/typography-compat';
 
 import { RawContent, ContentParseResult, GuideCountingSource, Milestone } from '../../types/content.types';
 import { logger } from '../../lib/logging';
+import { focusRequestedStepHeading } from '../../lib/step-focus';
 import {
   parseHTMLToComponents,
   ParsedElement,
@@ -27,6 +28,9 @@ import {
   CodeBlock,
   CollapsibleBlock,
   CalloutBlock,
+  LearnCallout,
+  LearnDirectory,
+  LearnDirectoryItem,
   ExpandableTable,
   ImageRenderer,
   ContentParsingError,
@@ -92,7 +96,8 @@ import { assertExhaustive } from '../../lib/assert-exhaustive';
 import { useGuideIdentityRegistration } from './useGuideIdentityRegistration';
 import { GuideContentKeyContext } from '../interactive-tutorial/guide-content-key-context';
 import { GuideAnalyticsIdentityContext } from '../interactive-tutorial/guide-analytics-identity-context';
-import { resolveGuideContentKey } from '../../global-state/guide-content-key';
+import { useResolvedGuideContentKey } from '../../global-state/guide-content-key';
+import { contentKeyForUrl } from '../../global-state/content-key';
 import {
   evictGuideIndex,
   getGuideIndex,
@@ -114,6 +119,9 @@ import { LearningPathBadges } from '../LearningPaths/LearningPathBadges';
 import { LearningPathOverviewTabs } from '../LearningPaths/LearningPathOverviewTabs';
 import { getCourseCompletionBadges } from '../../learning-paths';
 import { Prerequisites } from '../Prerequisites';
+import { AUTHORING_GUIDE_FLAG } from '../../constants/authoring-guide';
+import { isAuthoringGuideReference } from '../../utils/authoring-guide-enablement';
+import { useBooleanFlag } from '../../utils/openfeature';
 import { MarkCompleteFooter } from '../mark-complete';
 import { getUserScope } from '../../lib/user-scope';
 import { t } from '@grafana/i18n';
@@ -218,9 +226,27 @@ interface ContentRendererProps {
   containerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
-// Memoize ContentRenderer to prevent re-renders when parent re-renders
-// but content prop hasn't changed
 export const ContentRenderer = React.memo(function ContentRenderer(props: ContentRendererProps) {
+  const input = props.completion.kind === 'tracked' ? props.completion.input : undefined;
+  const url = input?.currentUrl || input?.baseUrl || props.content.url;
+  const resolveKey = useCallback(() => contentKeyForUrl(url), [url]);
+  return (
+    <GuideContentKeyContext.Provider value={resolveKey}>
+      {isAuthoringGuideReference(props.content.url) ? (
+        <FlaggedAuthoringGuideRenderer {...props} />
+      ) : (
+        <ContentRendererWithLifecycle {...props} />
+      )}
+    </GuideContentKeyContext.Provider>
+  );
+});
+
+function FlaggedAuthoringGuideRenderer(props: ContentRendererProps) {
+  const enabled = useBooleanFlag(AUTHORING_GUIDE_FLAG, false);
+  return enabled ? <ContentRendererWithLifecycle {...props} /> : null;
+}
+
+const ContentRendererWithLifecycle = React.memo(function ContentRendererWithLifecycle(props: ContentRendererProps) {
   const context = props.content.loadContext;
   const paused = useIsAlignmentPaused();
   useGuideIdentityRegistration(props.content.url, props.completion.kind === 'tracked' ? props.completion.input : null);
@@ -263,11 +289,15 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
   className,
   containerRef,
 }: ContentRendererProps) {
+  const resolveGuideContentKey = useResolvedGuideContentKey();
   const internalRef = useRef<HTMLDivElement>(null);
   const activeRef = containerRef || internalRef;
   const scope = getUserScope();
   const guideCompleteCalledRef = useRef(false);
-  const resolveOwnerContentKey = useCallback(() => resolveGuideContentKey(content.url), [content.url]);
+  const resolveOwnerContentKey = useCallback(
+    () => resolveGuideContentKey(content.url),
+    [content.url, resolveGuideContentKey]
+  );
 
   // Text selection tracking for assistant integration
   const selectionState = useTextSelection(activeRef);
@@ -307,7 +337,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
       const durationMs = measured && readyAt?.url === content.url ? Date.now() - readyAt.at : undefined;
       recordCompletion(completionRef.current, source ?? getGuideCompletionSource(contentKey), contentKey, durationMs);
     },
-    [content.url]
+    [content.url, resolveGuideContentKey]
   );
 
   const triggerGuideCompleteFromMark = useCallback(() => {
@@ -332,7 +362,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
           triggerGuideComplete(undefined, { measured: !takeLoadCompletionCrossing(key) });
         }
       }),
-    [content.url, triggerGuideComplete]
+    [content.url, resolveGuideContentKey, triggerGuideComplete]
   );
 
   // Reset tracking state when content changes (new guide = fresh start)
@@ -358,7 +388,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
     return () => {
       window.removeEventListener(StorageEvents.InteractiveProgressCleared, handleCleared);
     };
-  }, [content?.url]);
+  }, [content?.url, resolveGuideContentKey]);
 
   // Ref to track the current content URL - updated synchronously before effects run
   // This allows handlers to detect if they're stale (created for different content)
@@ -547,7 +577,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
         clearTimeout(debounceTimer);
       }
     };
-  }, [activeRef, content?.url, triggerGuideComplete]); // completion is read through a ref
+  }, [activeRef, content?.url, resolveGuideContentKey, triggerGuideComplete]); // completion is read through a ref
 
   // Expose current content key globally for interactive persistence.
   // MUST be useLayoutEffect so the global is set before children's useEffect
@@ -605,7 +635,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
       }
     }, COMPLETION_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [content.url, isCoverPage, triggerGuideComplete]);
+  }, [content.url, isCoverPage, resolveGuideContentKey, triggerGuideComplete]);
 
   const onContentReadyRef = useRef(onContentReady);
   useEffect(() => {
@@ -627,7 +657,8 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
     }
     setReadyFor({ url: content.url, contentKey: resolveGuideContentKey(content.url) });
     onContentReadyRef.current?.();
-  }, [content.url]);
+    focusRequestedStepHeading(activeRef, content.url, milestoneScrollReader);
+  }, [content.url, resolveGuideContentKey, activeRef, milestoneScrollReader]);
   const handleEndViewed = useCallback(() => {
     const contentKey = resolveGuideContentKey(content.url);
     if (readyFor?.contentKey !== contentKey || !markGuideEndViewed(contentKey, isJsonGuideContent(content.content))) {
@@ -635,7 +666,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
     }
     triggerGuideComplete('objectives');
     return true;
-  }, [content.url, content.content, readyFor, triggerGuideComplete]);
+  }, [resolveGuideContentKey, content.url, content.content, readyFor?.contentKey, triggerGuideComplete]);
 
   const packageManifest = content.metadata.packageManifest;
   const prerequisites =
@@ -1111,6 +1142,7 @@ function ContentProcessor({
   // "this render was caused by the eviction this same effect just made" —
   // without that distinction, evicting on every run would notify, which
   // re-renders, which re-runs the effect, forever.
+  const resolveGuideContentKey = useResolvedGuideContentKey();
   const lastPublishedPreviewGuideRef = useRef<{ contentKey: string; guide: JsonGuide } | null>(null);
 
   useEffect(() => {
@@ -1159,13 +1191,13 @@ function ContentProcessor({
     // evidence at all, so this never fills the capped percentage namespace
     // with zeros just from being opened.
     refreshGuidePercentageOnLoad(contentKey);
-  }, [rawGuide, countingGuide, baseUrl, guideIndexEvictionRevision]);
+  }, [rawGuide, countingGuide, baseUrl, guideIndexEvictionRevision, resolveGuideContentKey]);
 
   React.useLayoutEffect(() => {
     if (responsesLoading) {
       setGuideChoiceResponses(resolveGuideContentKey(baseUrl), undefined);
     }
-  }, [responsesLoading, baseUrl]);
+  }, [responsesLoading, baseUrl, resolveGuideContentKey]);
 
   useEffect(() => {
     const key = resolveGuideContentKey(baseUrl);
@@ -1173,7 +1205,7 @@ function ContentProcessor({
       setGuideChoiceResponses(key, responses);
       refreshAndNotifyGuideProgress(key, getGuideIndex(key)?.contentRevision ? 'load' : undefined);
     }
-  }, [responses, responsesLoading, baseUrl, rawGuide, guideIndexEvictionRevision]);
+  }, [responses, responsesLoading, baseUrl, rawGuide, guideIndexEvictionRevision, resolveGuideContentKey]);
 
   // The resolved overlay is keyed to the inputs it was computed from, so an
   // overlay from a previous guide never paints after html/baseUrl change.
@@ -1929,7 +1961,6 @@ function renderParsedElement(
           vmTemplate={element.props.vmTemplate}
           vmApp={element.props.vmApp}
           vmScenario={element.props.vmScenario}
-          gcx={element.props.gcx}
           stepIndex={standaloneStepPosition?.stepIndex}
           totalSteps={standaloneStepPosition?.totalSteps}
         >
@@ -2116,6 +2147,29 @@ function renderParsedElement(
         <CalloutBlock key={key} id={element.props.id} title={sub(element.props.title) ?? ''}>
           {renderChildren(element.children)}
         </CalloutBlock>
+      );
+    case 'learn-callout':
+      return (
+        <LearnCallout
+          key={key}
+          title={element.props.title}
+          severity={element.props.severity}
+          calloutType={element.props['data-learn-callout']}
+        >
+          {renderChildren(element.children)}
+        </LearnCallout>
+      );
+    case 'learn-directory':
+      return <LearnDirectory key={key}>{renderChildren(element.children)}</LearnDirectory>;
+    case 'learn-directory-item':
+      return (
+        <LearnDirectoryItem
+          key={key}
+          title={element.props.title}
+          href={element.props.href}
+          description={element.props.description}
+          duration={element.props.duration}
+        />
       );
     case 'expandable-table':
       return (

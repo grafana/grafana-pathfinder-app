@@ -53,7 +53,6 @@ export const TELEMETRY_EVENTS = {
   sandboxUnavailable: 'pathfinder_sandbox_unavailable',
   proxyFailure: 'pathfinder_proxy_failure',
   settingsStoreResolved: 'pathfinder_settings_store_resolved',
-  gcxCredentialDegraded: 'pathfinder_gcx_credential_degraded',
   assignmentsUnavailable: 'pathfinder_assignments_unavailable',
   assignmentTargetUnresolved: 'pathfinder_assignment_target_unresolved',
   packageMilestonesLocked: 'pathfinder_package_milestones_locked',
@@ -75,4 +74,5 @@ export const TELEMETRY_MEASUREMENTS = {
 // interaction name via analytics.ts's createInteractionName instead).
 export const TELEMETRY_ACTIONS = {
   remoteStep: 'pathfinder_remote_step',
+  blockEditorSaveRequest: 'pathfinder_block_editor_save_request',
 } as const;

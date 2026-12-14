@@ -25,6 +25,7 @@ export const testIds = {
     nextMilestoneButton: 'docs-panel-next-milestone-button',
     previousMilestoneButton: 'docs-panel-previous-milestone-button',
     resetGuideButton: 'docs-panel-reset-guide-button',
+    restartJourneyButton: 'docs-panel-restart-journey-button',
   },
 
   // Full screen mode page (sibling of the sidebar / floating panel)
@@ -48,6 +49,12 @@ export const testIds = {
   // Guide min-version notice — warn-only, no actions
   guideVersionNotice: {
     container: 'guide-version-notice-container',
+  },
+
+  // Translation staleness notice - shown above a translated guide
+  translationNotice: {
+    container: 'translation-notice-container',
+    viewInEnglishButton: 'translation-notice-view-in-english-button',
   },
 
   // Context Panel - Recommendations and content
@@ -122,13 +129,6 @@ export const testIds = {
     terminalCopyButton: (stepId: string) => `interactive-terminal-copy-${stepId}`,
     terminalExecButton: (stepId: string) => `interactive-terminal-exec-${stepId}`,
     terminalConnectButton: (stepId: string) => `interactive-terminal-connect-button-${stepId}`,
-    gcxMintButton: (stepId: string) => `interactive-gcx-mint-${stepId}`,
-    gcxTokenInput: (stepId: string) => `interactive-gcx-token-${stepId}`,
-    gcxTokenLifetime: (stepId: string) => `interactive-gcx-token-lifetime-${stepId}`,
-    gcxInstallButton: (stepId: string) => `interactive-gcx-install-${stepId}`,
-    gcxSkipButton: (stepId: string) => `interactive-gcx-skip-${stepId}`,
-    gcxReady: (stepId: string) => `interactive-gcx-ready-${stepId}`,
-    gcxError: (stepId: string) => `interactive-gcx-error-${stepId}`,
     lazyScrollRetryButton: (stepId: string) => `interactive-lazy-retry-${stepId}`,
   },
 
@@ -257,6 +257,10 @@ export const testIds = {
     formCancelButton: 'block-editor-form-cancel',
     recordStartButton: 'block-editor-record-start',
     recordStopButton: 'block-editor-record-stop',
+    poorSelectorCount: 'block-editor-poor-selector-count',
+    poorSelectorReview: 'block-editor-poor-selector-review',
+    poorSelectorKeep: 'block-editor-poor-selector-keep',
+    poorSelectorDrop: 'block-editor-poor-selector-drop',
     mergeMultistepButton: 'block-editor-merge-multistep',
     mergeGuidedButton: 'block-editor-merge-guided',
     bulkDeleteButton: 'block-editor-bulk-delete',
@@ -269,6 +273,12 @@ export const testIds = {
     importCancelButton: 'block-editor-import-cancel',
     importResetButton: 'block-editor-import-reset',
     importDropZone: 'block-editor-import-drop-zone',
+    importMarkdownModal: 'block-editor-import-markdown-modal',
+    importMarkdownInput: 'block-editor-import-markdown-input',
+    importMarkdownFileInput: 'block-editor-import-markdown-file-input',
+    importMarkdownButton: 'block-editor-import-markdown-button',
+    importMarkdownCancelButton: 'block-editor-import-markdown-cancel',
+    importMarkdownMenuItem: 'block-editor-import-markdown-menu-item',
     previewResetButton: 'block-editor-preview-reset',
   },
 
@@ -372,15 +382,7 @@ export const testIds = {
     searchNext: 'coda-terminal-search-next',
     searchClose: 'coda-terminal-search-close',
     vmExpiry: 'coda-terminal-vm-expiry',
-    gcxButton: 'coda-terminal-gcx',
     openIdeButton: 'coda-open-workspace', // Preserve the existing selector across the IDE rename.
-    gcxMint: 'coda-terminal-gcx-mint',
-    gcxToken: 'coda-terminal-gcx-token',
-    gcxTokenLifetime: 'coda-terminal-gcx-token-lifetime',
-    gcxInstall: 'coda-terminal-gcx-install',
-    gcxReady: 'coda-terminal-gcx-ready',
-    gcxRedo: 'coda-terminal-gcx-redo',
-    gcxError: 'coda-terminal-gcx-error',
   },
 
   // Home Page

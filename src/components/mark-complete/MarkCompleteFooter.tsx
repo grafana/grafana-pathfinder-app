@@ -45,7 +45,7 @@ import { guideCompletionMarkStorage, interactiveCompletionStorage } from '../../
 import { isPrTestUrl } from '../../lib/pr-test-marker';
 import { logger } from '../../lib/logging';
 import { StorageEvents } from '../../lib/event-names';
-import { resolveGuideContentKey } from '../../global-state/guide-content-key';
+import { useResolvedGuideContentKey } from '../../global-state/guide-content-key';
 import {
   isBlockEditorPreviewUrl,
   peekGuidePercentage,
@@ -107,6 +107,7 @@ export function MarkCompleteFooter({
   renderCompleted,
   onCompletionPanelVisibilityChange,
 }: MarkCompleteFooterProps) {
+  const resolveGuideContentKey = useResolvedGuideContentKey();
   const styles = useStyles2(getStyles);
   // Carries the resolved key alongside the mark and is tagged with the guide
   // both were read for, so a guide change re-arms the control by derivation
@@ -184,7 +185,7 @@ export function MarkCompleteFooter({
       cancelled = true;
       unsubscribe();
     };
-  }, [contentUrl, markRevision]);
+  }, [contentUrl, markRevision, resolveGuideContentKey]);
 
   // A bulk reset clears the mark without remounting this footer, so the read
   // has to re-run on the signal every reset path already emits — otherwise the
@@ -200,7 +201,7 @@ export function MarkCompleteFooter({
     return () => {
       window.removeEventListener(StorageEvents.InteractiveProgressCleared, handleCleared);
     };
-  }, [contentUrl]);
+  }, [contentUrl, resolveGuideContentKey]);
 
   useEffect(
     () => () => {

@@ -12,7 +12,7 @@
 import React, { createContext, useContext, useCallback, useRef, useState, useEffect } from 'react';
 import { TERMINAL_STATUS_CHANGED_EVENT } from '../../lib/event-names';
 import type { ConnectionStatus, TerminalVMOptions } from './useTerminalLive.hook';
-import { invalidateGcxCredentialForSession } from './gcx-credential-store';
+import type { ScenarioProgressState } from './ScenarioProgress';
 import { setLastVmOpts } from './terminal-storage';
 import { logger } from '../../lib/logging';
 
@@ -70,6 +70,14 @@ export interface TerminalContextValue {
    * that is being deleted.
    */
   openTerminal: (vmOpts?: TerminalVMOptions) => Promise<string | null>;
+  /**
+   * The connected sandbox's scenario: `undefined` until the sandbox has been
+   * looked up, `null` when it has none, otherwise how far it has got. A step
+   * that needs the scenario's workload waits for `state === 'ready'`.
+   */
+  scenario?: ScenarioProgressState;
+  /** Set by the panel, which follows the scenario. */
+  _setScenario?: (scenario: ScenarioProgressState) => void;
   /** Whether the terminal panel is expanded */
   isExpanded: boolean;
   /** Set terminal panel expanded state */
@@ -80,7 +88,6 @@ export interface TerminalContextValue {
   _register: (opts: {
     status: ConnectionStatus;
     sessionId: string | null;
-    vmId?: string | null;
     error: string | null;
     connect: (vmOpts?: TerminalVMOptions) => void;
     disconnect: () => void;
@@ -110,6 +117,7 @@ export function TerminalProvider({ children }: TerminalProviderProps) {
   const [registeredSessionId, setRegisteredSessionId] = useState<string | null>(null);
   const [registeredError, setRegisteredError] = useState<string | null>(null);
   const [isTerminalRegistered, setIsTerminalRegistered] = useState(false);
+  const [scenario, setScenario] = useState<ScenarioProgressState>(undefined);
   const registeredConnectRef = useRef<((vmOpts?: TerminalVMOptions) => void) | null>(null);
   const registeredDisconnectRef = useRef<(() => void) | null>(null);
   const registeredSendCommandRef = useRef<((command: string) => Promise<void>) | null>(null);
@@ -181,7 +189,6 @@ export function TerminalProvider({ children }: TerminalProviderProps) {
     (opts: {
       status: ConnectionStatus;
       sessionId: string | null;
-      vmId?: string | null;
       error: string | null;
       connect: (vmOpts?: TerminalVMOptions) => void;
       disconnect: () => void;
@@ -194,7 +201,6 @@ export function TerminalProvider({ children }: TerminalProviderProps) {
       registeredConnectRef.current = opts.connect;
       registeredDisconnectRef.current = opts.disconnect;
       registeredSendCommandRef.current = opts.sendCommand;
-      invalidateGcxCredentialForSession(opts.sessionId, opts.vmId ?? null);
       settleWaiters(opts.status, opts.sessionId);
 
       // When a disconnect/error originates outside openTerminal (e.g. panel button,
@@ -240,7 +246,6 @@ export function TerminalProvider({ children }: TerminalProviderProps) {
     setRegisteredStatus('disconnected');
     setRegisteredSessionId(null);
     setRegisteredError(null);
-    invalidateGcxCredentialForSession(null, null);
   }, [disconnect]);
 
   const sendCommand = useCallback(async (command: string) => {
@@ -310,6 +315,8 @@ export function TerminalProvider({ children }: TerminalProviderProps) {
     disconnect,
     sendCommand,
     openTerminal,
+    scenario,
+    _setScenario: setScenario,
     isExpanded,
     setIsExpanded,
     _register: register,

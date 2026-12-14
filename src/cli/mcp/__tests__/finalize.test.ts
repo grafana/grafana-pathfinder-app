@@ -210,7 +210,7 @@ describe('pathfinder_finalize_for_app_platform contract', () => {
           "  - clientGuidance.grafanaAppPlatform: you are running inside Grafana with App Platform available. Prefer the named tools in clientGuidance.grafanaAppPlatform.preferredTools (pathfinder_manage_guide_drafts, pathfinder_publish_guide) when they are registered; otherwise follow the generic-write fallback step.",
           "  - clientGuidance.grafanaOss: you are running inside Grafana without App Platform (OSS, or aggregator off).",
           "  - clientGuidance.nonGrafanaClient: you have no Grafana session (Cursor, Claude Desktop, CI).",
-          "If validation.warnings lists PLACEHOLDER_SELECTOR entries, still save the draft, then list each of those steps for the user and say they need verified selectors before the guide will run. When the user replaces a placeholder selector, they must also delete that step's \`**⚠️ TODO: add the selector for <target>**\` lead from the block content.",
+          "If validation.warnings lists a PLACEHOLDER_SELECTOR entry, still save the draft, then list each of its \`locations\` as a step for the user and say they need verified selectors before the guide will run. When the user replaces a placeholder selector, they must also delete that step's \`**⚠️ TODO: add the selector for <target>**\` lead from the block content.",
           "If unsure, try grafanaAppPlatform first; on a 404 from the collection POST, fall through to grafanaOss. The localExport block at the end of this response is the fallback used by both grafanaOss and nonGrafanaClient.",
         ],
         "localExport": {
@@ -238,6 +238,7 @@ describe('pathfinder_finalize_for_app_platform contract', () => {
           "guide": [
             {
               "code": "KIND_NOT_GIVEN",
+              "locations": [],
               "steer": "No guide kind was given, so kind checks were skipped. Pass \`kind\` to check against it.",
             },
           ],
@@ -303,8 +304,11 @@ describe('pathfinder_finalize_for_app_platform contract', () => {
     expect(payload.status).toBe('ready');
     expect(JSON.stringify(payload.artifact)).not.toContain('authorNote');
     expect(JSON.stringify(payload.resource)).not.toContain('authorNote');
-    expect((payload.validation as { warnings: Array<{ code: string; path: string }> }).warnings).toEqual([
-      expect.objectContaining({ code: 'PLACEHOLDER_SELECTOR', path: 'blocks[0].steps[0]/reftarget' }),
+    expect((payload.validation as { warnings: unknown[] }).warnings).toEqual([
+      expect.objectContaining({
+        code: 'PLACEHOLDER_SELECTOR',
+        locations: [{ path: 'blocks[0].steps[0]/reftarget' }],
+      }),
     ]);
   });
 
@@ -448,6 +452,28 @@ describe('pathfinder_finalize_for_app_platform — session mode', () => {
 
     // Caller still has a usable session to fix and re-finalize.
     expect(await store.load(token)).not.toBeNull();
+  });
+
+  it('groups the issues of an invalid finalize like validate does', async () => {
+    const store = new InMemorySessionStore();
+    const token = generateSessionToken();
+    const bad = ['a', 'b', 'c'].map(
+      (id) => ({ type: 'markdown', id }) as unknown as (typeof fixtureContent.blocks)[number]
+    );
+    await store.save(
+      token,
+      { content: { ...fixtureContent, blocks: bad }, manifest: fixtureManifest },
+      SESSION_GENERATION_ABSENT
+    );
+
+    const payload = (await callFinalizeWithStore(store, { sessionToken: token, status: 'draft' })) as {
+      status: string;
+      validation: { message: string; issues: Array<{ message: string; locations: unknown[] }> };
+    };
+    expect(payload.status).toBe('invalid');
+    expect(payload.validation.message).not.toContain('\n');
+    expect(JSON.stringify(payload.validation.issues)).not.toContain('content.json: ');
+    expect(payload.validation.issues.some((group) => group.locations.length === 3)).toBe(true);
   });
 
   it('rejects ambiguous input (both artifact and sessionToken)', async () => {

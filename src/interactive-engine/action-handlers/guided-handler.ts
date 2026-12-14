@@ -666,6 +666,20 @@ export class GuidedHandler {
     }
 
     if (targetElements.length > 1) {
+      const visibleRadio = targetElements.find((element) => {
+        if (!element.closest('[role="radiogroup"]')) {
+          return false;
+        }
+        for (let ancestor: HTMLElement | null = element; ancestor; ancestor = ancestor.parentElement) {
+          if (getComputedStyle(ancestor).display === 'none') {
+            return false;
+          }
+        }
+        return true;
+      });
+      if (visibleRadio) {
+        return visibleRadio;
+      }
       logger.warn(`Multiple elements found matching selector: ${resolvedSelector}, using first element`);
     }
 
@@ -1164,7 +1178,7 @@ export class GuidedHandler {
 
       // Check if initial value already matches (auto-complete without showing checking state)
       const initialValue = getElementValue();
-      if (initialValue.trim() !== '') {
+      if (initialValue.trim() !== '' || (validateInput === true && targetValue)) {
         // If validation disabled, any non-empty initial value completes the step
         if (validateInput !== true) {
           showSuccessAndComplete();

@@ -4,6 +4,17 @@ import { BlockEditorHeader } from './BlockEditorHeader';
 import { panelModeManager, type PanelMode } from '../../global-state/panel-mode';
 import { testIds } from '../../constants/testIds';
 
+let mockAuthoringGuideEnabled = true;
+jest.mock('../../utils/openfeature', () => ({
+  useBooleanFlag: (flag: string, fallback: boolean) =>
+    flag === 'pathfinder.authoring-guide' ? mockAuthoringGuideEnabled : fallback,
+  getFeatureFlagValue: (flag: string, fallback: boolean) =>
+    flag === 'pathfinder.authoring-guide' ? mockAuthoringGuideEnabled : fallback,
+}));
+beforeEach(() => {
+  mockAuthoringGuideEnabled = true;
+});
+
 // Surface Grafana's Badge `color`/`icon` props as data-attributes so a color
 // regression (e.g. Draft reverting to purple) fails loudly. `text` passes through
 // unchanged, so the presence/location assertions below still exercise real markup.
@@ -29,6 +40,7 @@ const baseProps = {
   onOpenGuideLibrary: jest.fn(),
   onOpenGuideDetails: jest.fn(),
   onOpenImport: jest.fn(),
+  onOpenImportMarkdown: jest.fn(),
   onCopy: jest.fn(),
   onDownload: jest.fn(),
   onOpenGitHubPR: jest.fn(),
@@ -62,6 +74,23 @@ describe('BlockEditorHeader: pop out / dock (in the more-actions kebab)', () => 
 
   const openKebab = () => fireEvent.click(screen.getByTestId(testIds.blockEditor.moreActionsButton));
   const popOutItem = () => screen.getByTestId('pathfinder-block-editor-toggle-popout');
+
+  it.each([false, true])('keeps the lesson out of the editor menu when its flag is %s', (enabled) => {
+    getModeSpy.mockReturnValue('sidebar');
+    mockAuthoringGuideEnabled = enabled;
+    render(<BlockEditorHeader {...baseProps} />);
+    openKebab();
+    expect(screen.queryByText('Create your first guide')).not.toBeInTheDocument();
+    expect(screen.getByText('New guide', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('Take tour', { exact: true })).toBeInTheDocument();
+  });
+
+  it.each(['floating', 'fullscreen'] as const)('does not offer a companion in %s mode', (mode) => {
+    getModeSpy.mockReturnValue(mode);
+    render(<BlockEditorHeader {...baseProps} />);
+    openKebab();
+    expect(screen.queryByText('Create your first guide', { exact: true })).not.toBeInTheDocument();
+  });
 
   it('shows "Pop out" in the kebab when the panel is in sidebar mode', () => {
     getModeSpy.mockReturnValue('sidebar');
@@ -162,6 +191,29 @@ describe('BlockEditorHeader: Guide details menu item', () => {
   });
 });
 
+describe('BlockEditorHeader: Import markdown menu item', () => {
+  it('opens the markdown import modal from the kebab', () => {
+    const onOpenImportMarkdown = jest.fn();
+    render(<BlockEditorHeader {...baseProps} onOpenImportMarkdown={onOpenImportMarkdown} />);
+    fireEvent.click(screen.getByTestId(testIds.blockEditor.moreActionsButton));
+    fireEvent.click(screen.getByTestId(testIds.blockEditor.importMarkdownMenuItem));
+    expect(onOpenImportMarkdown).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['edit', 'preview'] as const)('offers the item in %s view', (viewMode) => {
+    render(<BlockEditorHeader {...baseProps} viewMode={viewMode} />);
+    fireEvent.click(screen.getByTestId(testIds.blockEditor.moreActionsButton));
+    expect(screen.getByTestId(testIds.blockEditor.importMarkdownMenuItem)).toBeInTheDocument();
+  });
+
+  it('hides the item in JSON view, where leaving the view reloads the guide from the JSON draft', () => {
+    render(<BlockEditorHeader {...baseProps} viewMode="json" />);
+    fireEvent.click(screen.getByTestId(testIds.blockEditor.moreActionsButton));
+    expect(screen.getByText('Import')).toBeInTheDocument();
+    expect(screen.queryByTestId(testIds.blockEditor.importMarkdownMenuItem)).not.toBeInTheDocument();
+  });
+});
+
 describe('BlockEditorHeader: full screen (in the more-actions kebab)', () => {
   let getModeSpy: jest.SpyInstance<PanelMode, []>;
 
@@ -255,6 +307,13 @@ describe('BlockEditorHeader: toolbar row + undo/redo', () => {
     expect(screen.getByRole('radio', { name: 'Edit' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Preview' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'JSON' })).toBeInTheDocument();
+  });
+
+  it('handles direct activation of the Preview control', () => {
+    const onSetViewMode = jest.fn();
+    render(<BlockEditorHeader {...baseProps} viewMode="edit" onSetViewMode={onSetViewMode} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Preview' }));
+    expect(onSetViewMode).toHaveBeenCalledWith('preview');
   });
 
   it('shows undo/redo in edit mode, disabled when there is no history', () => {

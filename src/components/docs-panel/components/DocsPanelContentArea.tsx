@@ -30,6 +30,7 @@ import { getMilestoneScrollKey } from '../../content-renderer/useMilestoneScroll
 import { GuideReaderToolbar } from './GuideReaderToolbar';
 import { PathLessonProgressBar, usePathLessonProgress } from '../../LearningPaths/PathLessonProgressBar';
 import { GuideLanguageSlot, TranslationNoticeSlot } from '../../guide-language';
+import { readTranslationAnnotation } from '../../guide-language/translation-annotation';
 import { InteractiveLearningBanner } from '../../InteractiveLearningBanner';
 import { AlignmentPendingContext } from '../../../global-state/alignment-pending-context';
 import { SkeletonLoader } from '../../SkeletonLoader';
@@ -454,6 +455,7 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
                       <TranslationNoticeSlot
                         guideUrl={activeTab?.baseUrl || activeTab?.currentUrl}
                         guideTitle={activeTab?.title}
+                        translation={readTranslationAnnotation(stableContent)}
                       />
                       {activeTab?.pendingAlignment && (
                         <AlignmentPrompt

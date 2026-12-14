@@ -24,6 +24,10 @@ import type {
   PreviewTarget,
 } from './types';
 import { testIds } from '../../constants/testIds';
+import { usePanelModeControls } from '../../global-state/use-panel-mode';
+import { openAuthoringGuide } from '../../global-state/companion-guide';
+import { AUTHORING_GUIDE_FLAG } from '../../constants/authoring-guide';
+import { useBooleanFlag } from '../../utils/openfeature';
 
 export interface BlockEditorContentProps {
   /** Current view mode */
@@ -101,6 +105,8 @@ export function BlockEditorContent({
   const { isSelectionMode, selectedBlockIds } = operations;
   const selectedCount = selectedBlockIds.size;
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = React.useState(false);
+  const { panelMode } = usePanelModeControls();
+  const authoringGuideEnabled = useBooleanFlag(AUTHORING_GUIDE_FLAG, false);
   const selectedLabel = `${selectedCount} block${selectedCount === 1 ? '' : 's'} selected`;
   const deleteLabel = `Delete ${selectedCount} block${selectedCount === 1 ? '' : 's'}`;
 
@@ -214,7 +220,12 @@ export function BlockEditorContent({
         <div className={styles.emptyState}>
           <div className={styles.emptyStateIcon}>📄</div>
           <p className={styles.emptyStateText}>Your guide is empty. Add your first block to get started.</p>
-          <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+          {panelMode === 'sidebar' && authoringGuideEnabled && (
+            <Button variant="primary" onClick={() => openAuthoringGuide('empty_editor')} icon="book-open">
+              Create your first guide
+            </Button>
+          )}
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px', marginTop: '8px' }}>
             <Button
               variant="secondary"
               onClick={onLoadTemplate}

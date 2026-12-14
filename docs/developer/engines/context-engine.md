@@ -203,6 +203,28 @@ The recommendation system follows a three-tier approach with automatic fallback:
 3. **Platform Filtering** - Filter by target platform (Cloud/OSS)
 4. **Top-Level Only** - Exclude tag-based rules (only navigation-level recommendations)
 
+## Spotlight pop-out
+
+A page spotlight is a team-curated group of guides pinned to exact Grafana pages. Teams author it in `spotlight/<team>.json` in `interactive-tutorials`, the recommender returns it in the `featured` list of `/api/v1/recommend` with a `groupTitle`, and the sidebar hub renders it through `FeaturedGuides`.
+
+A spotlight with `popOut: true` also opens the sidebar by itself. The closed sidebar never calls `/api/v1/recommend`, so `startSpotlightPopOut` (`src/utils/spotlight-pop-out.ts`, started from `module.tsx` with the config-driven auto-open) reads the anonymous `GET /api/v1/spotlights/pop-outs` index instead. The request carries no context or identity, uses the same URL allowlist and terms gate as recommendations, and is refreshed at most every 15 minutes on navigation.
+
+On a matching page it opens the sidebar on the recommendations hub when all of these hold: the user is signed in, no Pathfinder surface or other extension sidebar is open, the tab is visible, and no kiosk or deep link is active (`canPopOutSidebar`, shared with the auto-open guide experiment). Analytics are described in [TELEMETRY.md](../TELEMETRY.md#spotlight-pop-outs).
+
+**Cohort spotlights.** A spotlight with `cohorts` is shown only to members of at least one listed cohort, and the recommender makes that decision in both places. Cohort names and a user's memberships never reach the browser.
+
+- **Guides:** `/api/v1/recommend` already carries the hashed email, and returns the spotlight's featured guides only for a member. The plugin needs no change for this; a non-member simply gets the page's ordinary recommendations.
+- **Pop-out:** the index lists the spotlight under `cohortPopOuts`, apart from `popOuts`, so a plugin version without cohort support ignores it instead of opening for everyone. On such a page that this browser has not seen and where the sidebar could open, the plugin sends `POST /api/v1/spotlights/pop-outs/check` with the same email hash and the spotlight id, and opens only on `{"open": true}`. The decision is kept per spotlight version for the page load. It fails closed: a disabled check (404), an error or a malformed answer mean no pop-out. Only a failed check backs off, for 30 seconds and only for that spotlight version, then retries on a later navigation; a yes or no for one spotlight never delays the check for another.
+
+On OSS the hashed identity is a shared placeholder, as it is for `/api/v1/recommend`, so cohort spotlights do not show there unless that placeholder is in a cohort.
+
+**Storage and reset.** Each browser stores the last version it popped out under `StorageKeys.SPOTLIGHT_POP_OUT_SEEN_PREFIX` + `{hostname}:{spotlight primary path}` in localStorage. This is separate from the auto-open guide experiment markers, so neither reset touches the other. The sidebar pops out again only when the published `popOutVersion` is higher than the stored one:
+
+- **Everyone:** increase `popOutVersion` in the team file. It takes effect after CDN publication and the next recommender reload (every 20 minutes in the deployed service). A browser that already read the index then waits out its own caches: the response is HTTP-cacheable for five minutes, and a page that stays open re-reads it at most every 15 minutes.
+- **One browser (QA):** run `__pathfinderExperiment.clearSpotlightPopOutMarkers()` and reload.
+
+The marker is written only once the sidebar reports that it mounted (the `pathfinder-sidebar-mounted` event, within 10 seconds, still on the spotlight's page). A visit where it could not pop out (already open, kiosk, hidden tab) or where the open failed does not use it up, and the next navigation tries again. If an auto-open guide experiment opens the sidebar on the same visit, the pop-out waits for a later visit.
+
 ## Completion history in recommend requests
 
 Each `POST {recommenderServiceUrl}/api/v1/recommend` may carry an optional `completions` object built from the plugin backend's `GET /completion-records/my`.

@@ -11,6 +11,7 @@ import { AuthorNoteModal } from './AuthorNoteModal';
 import { ConfirmDeleteButton } from './ConfirmDeleteButton';
 import { LintBadge } from './LintBadge';
 import { BLOCK_TYPE_METADATA } from './constants';
+import { stopRowDragKeys } from './dnd-helpers';
 import type { EditorBlock, BlockType } from './types';
 import { isSectionBlock, isConditionalBlock } from '../../types/json-guide.types';
 import { getBlockPreview } from './utils';
@@ -231,6 +232,7 @@ export function BlockItem({
         draggable={false}
         onMouseDown={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={stopRowDragKeys}
       >
         {/* Secondary actions — hidden by default, revealed on row hover or
             keyboard focus via the parent container's data-attribute

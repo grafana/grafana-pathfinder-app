@@ -135,6 +135,7 @@ jest.mock('../../global-state/link-interception', () => ({
 
 jest.mock('../../global-state/panel-mode', () => ({
   panelModeManager: { getMode: jest.fn(() => 'sidebar'), setMode: jest.fn() },
+  requestSidebarHandoffAndWait: jest.fn(async () => {}),
 }));
 
 jest.mock('../LearningPaths', () => ({
@@ -239,6 +240,7 @@ jest.mock('../../hooks', () => ({}));
 import { isDevModeEnabled } from '../../utils/dev-mode';
 import { tabStorage } from '../../lib/user-storage';
 import { CombinedLearningJourneyPanel } from './docs-panel';
+import { closeCompanionGuide, getCompanionGuide } from '../../global-state/companion-guide';
 import type { LearningJourneyTab } from '../../types/content-panel.types';
 import { loadDocsTabContentResult, shouldUseDocsLoader } from './utils';
 import { resolveActiveMilestoneSequence } from '../../docs-retrieval';
@@ -285,6 +287,206 @@ describe('CombinedLearningJourneyPanel — tab restoration guard (#782)', () => 
     jest.requireMock('../../utils/openfeature').getFeatureFlagValue.mockReturnValue(true);
     (isDevModeEnabled as jest.Mock).mockReturnValue(false);
     setupRestoreMocks();
+  });
+
+  it('does not switch to the editor for a stale authoring recommendation when disabled', async () => {
+    jest
+      .requireMock('../../utils/openfeature')
+      .getFeatureFlagValue.mockImplementation((flag: string) => flag !== 'pathfinder.authoring-guide');
+    const panel = new CombinedLearningJourneyPanel({}, { persistTabs: false });
+    const before = panel.state;
+    const openEditor = jest.spyOn(panel, 'openEditorTab');
+    await (panel as any).openRecommendation(
+      'bundled:create-your-first-guide',
+      'Authoring lesson',
+      'recommender',
+      undefined,
+      true
+    );
+    expect(panel.state).toBe(before);
+    expect(openEditor).not.toHaveBeenCalled();
+    expect(getCompanionGuide()).toBeNull();
+  });
+
+  it('blocks prefetched authoring content when disabled', async () => {
+    jest
+      .requireMock('../../utils/openfeature')
+      .getFeatureFlagValue.mockImplementation((flag: string) => flag !== 'pathfinder.authoring-guide');
+    const panel = new CombinedLearningJourneyPanel({}, { persistTabs: false });
+    const url = 'bundled:create-your-first-guide/content.json';
+    const tabId = await panel.openDocsPage(url, 'Authoring lesson', {
+      preparedContent: {
+        url,
+        type: 'interactive',
+        content: '{}',
+        metadata: { title: 'Authoring lesson' },
+        lastFetched: '',
+        countingSource: {
+          kind: 'pre-inlining',
+          guideJson: '{"id":"create-your-first-guide","title":"Authoring lesson","blocks":[]}',
+        },
+      },
+    });
+    const tab = panel.state.tabs.find((item) => item.id === tabId)!;
+    expect(tab.content).toBeNull();
+    expect(tab.error).toBe('This guide is not available.');
+    expect(loadDocsTabContentResult).not.toHaveBeenCalled();
+  });
+
+  it.each(['bundled:create-your-first-guide', 'bundled:create-your-first-guide/content.json'])(
+    'opens the authoring recommendation beside the existing editor (%s)',
+    async (url) => {
+      const user = jest.requireMock('@grafana/runtime').config.bootData.user;
+      const previousRole = user.orgRole;
+      user.orgRole = 'Editor';
+      closeCompanionGuide();
+      try {
+        const panel = new CombinedLearningJourneyPanel({}, { persistTabs: false });
+        panel.openEditorTab();
+        panel.updateEditorTabTitle('Existing draft');
+        const tabs = panel.state.tabs;
+        const openDocs = jest.spyOn(panel, 'openDocsPage');
+        await (panel as any).openRecommendation(
+          url,
+          'Create your first interactive guide',
+          'recommender',
+          undefined,
+          true
+        );
+        expect(panel.state.tabs).toBe(tabs);
+        expect(panel.state.tabs.find((tab) => tab.id === panel.state.activeTabId)?.title).toBe('Existing draft');
+        expect(openDocs).not.toHaveBeenCalled();
+        expect(getCompanionGuide()?.currentUrl).toBe('bundled:create-your-first-guide/content.json');
+      } finally {
+        closeCompanionGuide();
+        user.orgRole = previousRole;
+      }
+    }
+  );
+
+  it.each(['sidebar', 'floating', 'fullscreen'])(
+    'waits for saved tabs before opening the authoring recommendation from %s',
+    async (mode) => {
+      const user = jest.requireMock('@grafana/runtime').config.bootData.user;
+      const previousRole = user.orgRole;
+      const { panelModeManager, requestSidebarHandoffAndWait } = jest.requireMock('../../global-state/panel-mode');
+      user.orgRole = 'Editor';
+      panelModeManager.getMode.mockReturnValue(mode);
+      if (mode !== 'sidebar') {
+        requestSidebarHandoffAndWait.mockImplementationOnce(async () => {
+          panelModeManager.getMode.mockReturnValue('sidebar');
+        });
+      }
+      closeCompanionGuide();
+
+      let persistedTabs: Array<{ id: string }> = [...RESTORED_TABS];
+      let finishRead!: () => void;
+      const readBarrier = new Promise<void>((resolve) => {
+        finishRead = resolve;
+      });
+      mockRestoreTabsFromStorage.mockImplementationOnce(async () => {
+        await readBarrier;
+        return persistedTabs;
+      });
+      jest.mocked(tabStorage.setTabs).mockImplementation(async (tabs) => {
+        persistedTabs = [...tabs] as Array<{ id: string }>;
+      });
+      const panel = new CombinedLearningJourneyPanel();
+      const restoring = panel.restoreTabsAsync();
+      const opening = (panel as any).openRecommendation(
+        'bundled:create-your-first-guide',
+        'Authoring lesson',
+        'recommender',
+        undefined,
+        true
+      );
+      try {
+        await Promise.resolve();
+        expect(tabStorage.setTabs).not.toHaveBeenCalled();
+        expect(requestSidebarHandoffAndWait).not.toHaveBeenCalled();
+        expect(getCompanionGuide()).toBeNull();
+        expect(persistedTabs).toEqual(RESTORED_TABS);
+
+        finishRead();
+        await Promise.all([restoring, opening]);
+        expect(panel.state.tabs.some((tab) => tab.id === 'tab-guide-1')).toBe(true);
+        expect(persistedTabs.some((tab) => tab.id === 'tab-guide-1')).toBe(true);
+        expect(persistedTabs.some((tab) => tab.id === 'editor')).toBe(true);
+        expect(panel.state.activeTabId).toBe('editor');
+        expect(getCompanionGuide()?.currentUrl).toBe('bundled:create-your-first-guide/content.json');
+        expect(requestSidebarHandoffAndWait).toHaveBeenCalledTimes(mode === 'sidebar' ? 0 : 1);
+      } finally {
+        finishRead();
+        await Promise.all([restoring, opening]);
+        jest.mocked(tabStorage.setTabs).mockReset();
+        panelModeManager.getMode.mockReturnValue('sidebar');
+        user.orgRole = previousRole;
+        closeCompanionGuide();
+      }
+    }
+  );
+
+  it.each(['floating', 'fullscreen'])(
+    'does not create or report a hidden lesson when a handoff from %s does not reach the sidebar',
+    async (mode) => {
+      const user = jest.requireMock('@grafana/runtime').config.bootData.user;
+      const previousRole = user.orgRole;
+      const { panelModeManager, requestSidebarHandoffAndWait } = jest.requireMock('../../global-state/panel-mode');
+      const { reportAppInteraction } = jest.requireMock('../../lib/analytics');
+      user.orgRole = 'Editor';
+      panelModeManager.getMode.mockReturnValue(mode);
+      closeCompanionGuide();
+      try {
+        const panel = new CombinedLearningJourneyPanel({}, { persistTabs: false });
+        await (panel as any).openRecommendation(
+          'bundled:create-your-first-guide',
+          'Authoring lesson',
+          'recommender',
+          undefined,
+          true
+        );
+        expect(requestSidebarHandoffAndWait).toHaveBeenCalledTimes(1);
+        expect(getCompanionGuide()).toBeNull();
+        expect(reportAppInteraction).not.toHaveBeenCalled();
+        panelModeManager.getMode.mockReturnValue('sidebar');
+        expect(getCompanionGuide()).toBeNull();
+      } finally {
+        panelModeManager.getMode.mockReturnValue('sidebar');
+        user.orgRole = previousRole;
+        closeCompanionGuide();
+      }
+    }
+  );
+
+  it('keeps the editor active when an earlier reader restoration finishes late', async () => {
+    let finish!: (id: string) => void;
+    mockRestoreActiveTabFromStorage.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    );
+    const panel = new CombinedLearningJourneyPanel();
+    const restoring = panel.restoreTabsAsync();
+    await Promise.resolve();
+    panel.openEditorTab();
+    finish('tab-guide-1');
+    await restoring;
+    expect(panel.state.activeTabId).toBe('editor');
+    expect(panel.state.tabs.find((tab) => tab.id === 'tab-guide-1')).toBeDefined();
+  });
+
+  it('does not persist an ephemeral reader over the editor workspace', async () => {
+    const panel = new CombinedLearningJourneyPanel({}, { persistTabs: false });
+    await panel.saveTabsToStorage();
+    expect(tabStorage.setTabs).not.toHaveBeenCalled();
+    expect(tabStorage.setActiveTab).not.toHaveBeenCalled();
+  });
+
+  it('keeps normal workspace persistence enabled by default', async () => {
+    const panel = new CombinedLearningJourneyPanel();
+    await panel.saveTabsToStorage();
+    expect(tabStorage.setTabs).toHaveBeenCalledTimes(1);
+    expect(tabStorage.setActiveTab).toHaveBeenCalledTimes(1);
   });
 
   it('should restore tabs on the first call to restoreTabsAsync', async () => {

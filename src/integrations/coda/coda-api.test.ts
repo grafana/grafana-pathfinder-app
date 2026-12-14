@@ -3,25 +3,19 @@
  * `CodaClient` — request classification, `isCodaUsable`, `codaSessionEligibility`
  * and friends are plain re-exports and covered by the package's own test suite.
  * These tests cover only what's Pathfinder-local: the `execInSession` request
- * re-join, `isRoleForbidden`, `isMintForbidden`, the `provisionGcx` wrapper that
- * supplies the shared client, and the error sentences.
+ * re-join, `isRoleForbidden`, and the error sentences.
  */
 
 import { of } from 'rxjs';
 import { getBackendSrv } from '@grafana/runtime';
 import { CodaError } from '@grafana/coda-client';
 
-import {
-  codaErrorCodeMessage,
-  execInSession,
-  isMintForbidden,
-  isRoleForbidden,
-  listVMs,
-  provisionGcx,
-} from './coda-api';
+import { codaErrorCodeMessage, execInSession, isRoleForbidden, lifetimeClient, listVMs } from './coda-api';
 
 jest.mock('@grafana/runtime', () => ({
   getBackendSrv: jest.fn(),
+  // An SDK workspace is addressed under the stack's namespace.
+  config: { namespace: 'stacks-1', appSubUrl: '' },
 }));
 
 const mockedGetBackendSrv = getBackendSrv as jest.MockedFunction<typeof getBackendSrv>;
@@ -80,62 +74,57 @@ describe('isRoleForbidden', () => {
   });
 });
 
-describe('provisionGcx', () => {
-  it('installs a supplied token without minting', async () => {
-    const fetch = mockFetch({
-      data: { path: '/home/ubuntu/.config/gcx/config.yaml', contextName: 'coda', server: 'https://g.example.com' },
-    });
-
-    const written = await provisionGcx('s_1', { token: 'glsa_supplied' });
-
-    // One call only: a supplied token must not touch /api/serviceaccounts.
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const [request] = fetch.mock.calls[0]!;
-    expect(request).toMatchObject({
-      method: 'POST',
-      url: expect.stringContaining('/sessions/s_1/credential'),
-      data: { token: 'glsa_supplied' },
-    });
-    expect(written).toEqual({
-      path: '/home/ubuntu/.config/gcx/config.yaml',
-      contextName: 'coda',
-      server: 'https://g.example.com',
-    });
-  });
-
-  it('percent-encodes the session id into the path', async () => {
-    const fetch = mockFetch({ data: { path: '/p', contextName: 'coda', server: 'https://g' } });
-    await provisionGcx('s_1/../s_2', { token: 'glsa_x' });
-
-    const [request] = fetch.mock.calls[0]! as [{ url: string }];
-    expect(request.url).toContain('s_1%2F..%2Fs_2');
-    expect(request.url).not.toContain('s_1/../s_2');
-  });
-});
-
-describe('isMintForbidden', () => {
-  it('reads the client-synthesised mint_forbidden code', () => {
-    expect(isMintForbidden(new CodaError('nope', 'mint_forbidden', 403))).toBe(true);
-  });
-
-  it('does not confuse it with role_forbidden', () => {
-    // Different refusals: one is Grafana declining to mint, the other is the
-    // Coda plugin declining the session. They need different guidance.
-    expect(isMintForbidden(new CodaError('nope', 'role_forbidden', 403))).toBe(false);
-    expect(isRoleForbidden(new CodaError('nope', 'mint_forbidden', 403))).toBe(false);
-  });
-});
-
-describe('codaErrorCodeMessage for the credential codes', () => {
-  it.each([
-    ['mint_forbidden', /Paste one instead/],
-    ['invalid_token', /usable Grafana service account token/],
-    ['credential_write_failed', /could not be written into the sandbox VM/],
-  ] as const)('has a sentence for %s', (code, matcher) => {
-    expect(codaErrorCodeMessage(code, 'fallback')).toMatch(matcher);
-  });
+describe('codaErrorCodeMessage for the retired credential codes', () => {
+  it.each(['mint_forbidden', 'invalid_token', 'credential_write_failed'] as const)(
+    'keeps the backend sentence for %s',
+    (code) => {
+      expect(codaErrorCodeMessage(code, 'fallback')).toBe('fallback');
+    }
+  );
 
   it('still falls back for a code this build does not know', () => {
     expect(codaErrorCodeMessage('something_new_in_v1', 'the backend sentence')).toBe('the backend sentence');
+  });
+});
+
+// The terminal's Extend button used to post to the plugin's `/v1/vms/{id}/extend`
+// itself. That route only knows legacy VMs, so an SDK workspace was answered
+// "Upstream Coda request failed". The shared client picks the route by the id.
+describe('lifetimeClient.extendVM', () => {
+  const expiresAt = '2026-12-08T17:23:53.977559066Z';
+
+  it('extends a legacy VM through the plugin backend', async () => {
+    const fetch = mockFetch({ data: { id: 'vm-1', expiresAt } });
+    await lifetimeClient.extendVM('vm-1', 'request-key-000001', expiresAt);
+    expect(fetch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'POST',
+        url: expect.stringMatching(/\/v1\/vms\/vm-1\/extend$/),
+        data: { requestKey: 'request-key-000001', expiresAt },
+      })
+    );
+  });
+
+  it('extends an SDK workspace through its own lifecycle route, not the legacy one', async () => {
+    const legacy = mockFetch();
+    const workspace = `w-${'a'.repeat(32)}-0.${'b'.repeat(36)}`;
+    const answer = { id: workspace, expiresAt: '2026-12-08T17:38:41Z' };
+    const sdk = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => answer });
+    const original = global.fetch;
+    global.fetch = sdk as unknown as typeof fetch;
+    try {
+      await expect(lifetimeClient.extendVM(workspace, 'request-key-000001', expiresAt)).resolves.toEqual(answer);
+    } finally {
+      global.fetch = original;
+    }
+    expect(legacy).not.toHaveBeenCalled();
+    const [url, init] = sdk.mock.calls[0];
+    expect(url).toMatch(/\/workspace-lifecycle$/);
+    expect(JSON.parse(init.body)).toEqual({
+      workspace,
+      operation: 'extend',
+      requestKey: 'request-key-000001',
+      expiresAt,
+    });
   });
 });

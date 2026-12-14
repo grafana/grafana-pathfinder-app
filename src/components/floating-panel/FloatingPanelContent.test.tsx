@@ -70,6 +70,7 @@ jest.mock('../../hooks', () => ({
   usePublishSurfaceContentKey: jest.fn(),
   useDocumentStepProgressFromEvents: () => undefined,
   usePathfinderPluginConfig: () => ({ config: {} }),
+  useGuideLanguageOverride: () => ({ enabled: false, applyOneShotOverride: jest.fn() }),
 }));
 
 jest.mock('../docs-panel/link-handler.hook', () => ({
@@ -86,8 +87,19 @@ jest.mock('../guide-language', () => ({
   GuideLanguageSlot: ({ guideUrl }: { guideUrl?: string }) => (
     <div data-testid="guide-language-slot" data-guide-url={guideUrl} />
   ),
-  TranslationNoticeSlot: ({ guideUrl }: { guideUrl?: string }) => (
-    <div data-testid="translation-notice-slot" data-guide-url={guideUrl} />
+  TranslationNoticeSlot: ({
+    guideUrl,
+    translation,
+  }: {
+    guideUrl?: string;
+    translation?: { language: string; staleBlockIds: string[] };
+  }) => (
+    <div
+      data-testid="translation-notice-slot"
+      data-guide-url={guideUrl}
+      data-translation-language={translation?.language}
+      data-stale-count={translation?.staleBlockIds.length}
+    />
   ),
 }));
 
@@ -116,9 +128,10 @@ jest.mock('../../global-state/active-guide-index', () => ({
   getGuideIndexEvictionRevision: () => 0,
 }));
 
-jest.mock('../../global-state/guide-content-key', () => ({
-  resolveGuideContentKey: (url: string | undefined) => url ?? 'default',
-}));
+jest.mock('../../global-state/guide-content-key', () => {
+  const resolve = (url: string | undefined) => url ?? 'default';
+  return { resolveGuideContentKey: resolve, useResolvedGuideContentKey: () => resolve };
+});
 
 jest.mock('@grafana/ui', () => ({
   useStyles2: (getStyles: unknown) => (getStyles === journeyContentHtml ? 'journey-prose' : {}),
@@ -226,6 +239,34 @@ describe('FloatingPanelContent guide language slots', () => {
     );
   });
 
+  it('passes the translation annotation of the open guide to the notice slot', () => {
+    const compiled = content({
+      content: JSON.stringify({
+        id: 'guide',
+        title: 'Guide',
+        blocks: [],
+        translation: {
+          language: 'ja',
+          canonicalLanguage: 'en',
+          canonicalTitle: 'Guide',
+          staleBlockIds: ['a', 'b'],
+          fallbackBlockIds: [],
+        },
+      }),
+    });
+    render(<FloatingPanelContent content={compiled} activeTab={activeTab()} model={panelModel()} />);
+
+    const slot = screen.getByTestId('translation-notice-slot');
+    expect(slot).toHaveAttribute('data-translation-language', 'ja');
+    expect(slot).toHaveAttribute('data-stale-count', '2');
+  });
+
+  it('passes no annotation for a canonical guide', () => {
+    render(<FloatingPanelContent content={content()} activeTab={activeTab()} model={panelModel()} />);
+
+    expect(screen.getByTestId('translation-notice-slot')).not.toHaveAttribute('data-translation-language');
+  });
+
   it('renders nothing of its own in either slot', () => {
     const { GuideLanguageSlot, TranslationNoticeSlot } = jest.requireActual('../guide-language');
     const { container } = render(
@@ -247,6 +288,17 @@ describe('FloatingPanelContent guide language slots', () => {
 });
 
 describe('FloatingPanelContent content key publication', () => {
+  it('does not publish a companion key over the primary reader', () => {
+    render(
+      <FloatingPanelContent
+        content={content()}
+        activeTab={activeTab()}
+        model={panelModel()}
+        publishContentKey={false}
+      />
+    );
+    expect(usePublishSurfaceContentKey).toHaveBeenLastCalledWith(undefined);
+  });
   it("publishes the active tab's currentUrl", () => {
     render(<FloatingPanelContent content={content()} activeTab={activeTab()} model={panelModel()} />);
 

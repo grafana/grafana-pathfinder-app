@@ -1,7 +1,7 @@
 import { contextLocationKey } from '../lib/context-location';
 // eslint-disable-next-line no-restricted-imports -- [ratchet] Shared resolved settings dependency tracked in PR #1691.
 import { usePathfinderPluginConfig } from '../hooks';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { locationService } from '@grafana/runtime';
 import { ContextService } from './context.service';
 import { getDetectedDatasourceType, getDetectedVisualizationType, onContextChange } from './context-event-bus';
@@ -13,12 +13,16 @@ import { logger } from '../lib/logging';
 import { suggestionState, SUGGESTIONS_UPDATED_EVENT } from '../global-state/suggestion';
 import { subscribeToAutoOpenGuideEnrollment } from '../utils/experiments/auto-open-guide/state';
 import { recommendationsInputKey } from './recommendation-inputs';
+import { AUTHORING_GUIDE_FLAG } from '../constants/authoring-guide';
+import { isAuthoringGuideReference } from '../utils/authoring-guide-enablement';
+import { useBooleanFlag } from '../utils/openfeature';
 import { isPlayPublicCatalogHost } from '../lib/play-public-catalog';
 
 export function useContextPanel(options: UseContextPanelOptions = {}): UseContextPanelReturn {
   const { onOpenLearningJourney, onOpenDocsPage } = options;
 
   const { config: pluginConfig, isResolved } = usePathfinderPluginConfig();
+  const authoringGuideEnabled = useBooleanFlag(AUTHORING_GUIDE_FLAG, false);
   const waitingForPlaySettings = isPlayPublicCatalogHost() && !isResolved;
 
   // State
@@ -302,7 +306,7 @@ export function useContextPanel(options: UseContextPanelOptions = {}): UseContex
     if (waitingForPlaySettings || contextData.isLoading || !contextData.currentPath) {
       return;
     }
-    const key = recommendationsInputKey(contextData);
+    const key = JSON.stringify([recommendationsInputKey(contextData), authoringGuideEnabled]);
     const last = lastRecommendationsInputRef.current;
     if (!forceRecommendationsRef.current && last?.key === key && last.pluginConfig === pluginConfig) {
       return;
@@ -311,7 +315,7 @@ export function useContextPanel(options: UseContextPanelOptions = {}): UseContex
     lastRecommendationsInputRef.current = { key, pluginConfig };
     fetchRecommendations(contextData);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- contextVersion marks each landed context; depending on contextData would refetch on every list update
-  }, [contextVersion, contextData.isLoading, fetchRecommendations, waitingForPlaySettings]);
+  }, [contextVersion, contextData.isLoading, fetchRecommendations, authoringGuideEnabled, waitingForPlaySettings]);
 
   // Actions
   const refreshContext = useCallback(() => {
@@ -420,8 +424,23 @@ export function useContextPanel(options: UseContextPanelOptions = {}): UseContex
     locationService.push(path);
   }, []);
 
+  const visibleContextData = useMemo(() => {
+    if (authoringGuideEnabled) {
+      return contextData;
+    }
+    const withoutLesson = (recommendations: Recommendation[]) =>
+      recommendations.some((rec) => isAuthoringGuideReference(rec.url))
+        ? recommendations.filter((rec) => !isAuthoringGuideReference(rec.url))
+        : recommendations;
+    return {
+      ...contextData,
+      recommendations: withoutLesson(contextData.recommendations),
+      featuredRecommendations: withoutLesson(contextData.featuredRecommendations),
+    };
+  }, [contextData, authoringGuideEnabled]);
+
   return {
-    contextData,
+    contextData: visibleContextData,
     isLoadingRecommendations,
     hasFetchedRecommendations,
 

@@ -16,7 +16,7 @@ import { initializeConfiguredSurfaces } from './utils/configured-bootstrap';
 // guide index), which would land in module.js. createCompositeResolver is
 // deferred behind a dynamic import below for the same reason.
 import { setPackageResolverFactory } from './docs-retrieval/content-fetcher/package-resolver-registry';
-import { PANEL_MODE_CHANGE_EVENT } from './lib/event-names';
+import { PANEL_MODE_CHANGE_EVENT, COMPANION_GUIDE_CHANGE_EVENT } from './lib/event-names';
 import { linkInterceptionState } from './global-state/link-interception';
 import { sidebarState } from 'global-state/sidebar';
 import { panelModeManager } from './global-state/panel-mode';
@@ -339,6 +339,11 @@ plugin.init = function () {
           featureFlagEnabled: getAutoOpenFeatureFlag(),
           pluginConfig: config,
         });
+        retryChunkImport(() => import('./utils/spotlight-pop-out'))
+          .then(({ startSpotlightPopOut }) => {
+            window.addEventListener('pagehide', startSpotlightPopOut(config), { once: true });
+          })
+          .catch((error: unknown) => logger.exception(error, { source: 'Spotlight pop-out init' }));
       },
     }
   ).catch((error) => logger.error('[Pathfinder] Failed to initialize configured surfaces', { error }));
@@ -378,6 +383,12 @@ plugin.init = function () {
     mountFloatingPanel();
   }
 
+  document.addEventListener(COMPANION_GUIDE_CHANGE_EVENT, ((event: CustomEvent<{ open: boolean }>) => {
+    if (event.detail.open) {
+      mountFloatingPanel();
+    }
+  }) as EventListener);
+
   document.addEventListener(PANEL_MODE_CHANGE_EVENT, ((e: CustomEvent<{ mode: string }>) => {
     if (e.detail.mode === 'floating') {
       mountFloatingPanel();
@@ -404,13 +415,12 @@ if (pathfinderEnabled) {
         // exposure event, so this seam is what makes it mean "first sidebar open".
         enrollInteractiveLearningBannerExperiment();
 
-        // Track sidebar open via component mount
-        // consumePendingOpenSource() returns { source, action } set before opening
-        const { source, action } = sidebarState.consumePendingOpenSource();
+        const { source, action, spotlightPath } = sidebarState.consumePendingOpenSource();
 
         reportAppInteraction(UserInteraction.DocsPanelInteraction, {
           action,
           source: source === 'learning-hub' ? toAnalyticsValue(source) : source,
+          ...(spotlightPath !== undefined && { spotlight_path: spotlightPath }),
         });
 
         // Fire custom event when sidebar component mounts

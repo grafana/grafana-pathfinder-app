@@ -9,14 +9,21 @@ import { z } from 'zod';
 import * as fs from 'fs';
 import * as path from 'path';
 
+import {
+  summarizeTranslationCoverage,
+  type CoverageAvailability,
+  type TranslationCoverage,
+} from '../../lib/guide-translation/coverage';
 import { SnippetCatalogSchema } from '../../types/json-snippet.schema';
+import { ContentJsonSchema, ManifestJsonSchema } from '../../types/package.schema';
 import type { ContentJson, ManifestJson } from '../../types/package.types';
+import type { TranslationSidecar } from '../../types/translation-sidecar.schema';
 import { validateGuideFromString, toLegacyResult } from '../../validation';
 import { readJsonFile } from '../../validation/package-io';
 import { validatePackage, validatePackageTree, type PackageValidationResult } from '../../validation/validate-package';
 import { defineCommand } from '../contracts';
 import { loadGuideFiles, loadBundledGuides, resolveCliPath, type LoadedGuide } from '../utils/file-loader';
-import { validatePackageState } from '../utils/package-io';
+import { readPackageSidecars, validatePackageState } from '../utils/package-io';
 import { manyIssuesOutcome, type CommandOutcome } from '../utils/output';
 import { placeholderSelectorWarnings } from '../utils/warnings';
 
@@ -133,11 +140,61 @@ function formatJsonOutput(summary: ValidationSummary): void {
   console.log(JSON.stringify(summary, null, 2));
 }
 
+// --- Translation coverage (docs/design/I18N.md §9) ---
+
+/**
+ * Coverage for the package's readable sidecars, or undefined when it has
+ * none. A sidecar that failed to read is left out; the sidecar seam in
+ * `validatePackage` already reports it.
+ */
+async function translationCoverageOf(packageDir: string): Promise<TranslationCoverage[] | undefined> {
+  const sidecars: Record<string, TranslationSidecar> = {};
+  for (const read of readPackageSidecars(packageDir)) {
+    if (read.ok) {
+      sidecars[read.tag] = read.sidecar;
+    }
+  }
+  if (Object.keys(sidecars).length === 0) {
+    return undefined;
+  }
+  const content = readJsonFile(path.join(packageDir, 'content.json'), ContentJsonSchema);
+  if (!content.ok) {
+    return undefined;
+  }
+  const manifest = readJsonFile(path.join(packageDir, 'manifest.json'), ManifestJsonSchema);
+  // ContentJsonSchema parsed the blocks, but its inferred type widens them to unknown.
+  return summarizeTranslationCoverage(content.data as ContentJson, manifest.ok ? manifest.data : {}, sidecars);
+}
+
+/** Attach coverage after validation so `validatePackage` stays sync and coverage never touches `isValid`. */
+async function withTranslationCoverage(
+  packageDir: string,
+  result: PackageValidationResult
+): Promise<PackageValidationResult> {
+  const coverage = await translationCoverageOf(packageDir);
+  return coverage === undefined ? result : { ...result, translationCoverage: coverage };
+}
+
+const AVAILABILITY_TEXT: Record<CoverageAvailability, string> = {
+  yes: 'yes',
+  no: 'no',
+  latched: 'yes (kept by _available)',
+};
+
+function formatCoverageLine(coverage: TranslationCoverage): string {
+  const { locale, units, translated, reviewed, stale, available } = coverage;
+  return `${locale}: ${translated}/${units} translated, ${reviewed} reviewed, ${stale} stale, available: ${AVAILABILITY_TEXT[available]}`;
+}
+
 // --- Package validation output ---
 
 function formatPackageResult(dirName: string, result: PackageValidationResult, strict: boolean, verbose = false): void {
   const status = result.isValid ? '✅' : '❌';
   console.log(`\n${status} ${dirName} (${result.packageId ?? 'unknown id'})`);
+
+  for (const coverage of result.translationCoverage ?? []) {
+    console.log(`  ${formatCoverageLine(coverage)}`);
+  }
 
   for (const err of result.errors) {
     console.log(`  ❌ ERROR: ${err.message}`);
@@ -189,13 +246,14 @@ function formatPackageResult(dirName: string, result: PackageValidationResult, s
   }
 }
 
-function runPackageValidation(packageDir: string, options: ValidateOptions): CommandOutcome {
+async function runPackageValidation(packageDir: string, options: ValidateOptions): Promise<CommandOutcome> {
   const absoluteDir = resolveCliPath(packageDir);
-  const result = validatePackage(absoluteDir, {
+  const validated = validatePackage(absoluteDir, {
     strict: options.strict,
     snippetCatalogIds: options.snippetCatalogIds,
     allowStaleTranslations: options.allowStaleTranslations,
   });
+  const result = await withTranslationCoverage(absoluteDir, validated);
 
   if (options.format === 'json') {
     console.log(JSON.stringify(result, null, 2));
@@ -208,13 +266,17 @@ function runPackageValidation(packageDir: string, options: ValidateOptions): Com
     : { status: 'error', code: 'PACKAGE_INVALID', message: `${path.basename(absoluteDir)} failed validation` };
 }
 
-function runPackagesValidation(rootDir: string, options: ValidateOptions): CommandOutcome {
+async function runPackagesValidation(rootDir: string, options: ValidateOptions): Promise<CommandOutcome> {
   const absoluteRoot = resolveCliPath(rootDir);
-  const results = validatePackageTree(absoluteRoot, {
+  const validated = validatePackageTree(absoluteRoot, {
     strict: options.strict,
     snippetCatalogIds: options.snippetCatalogIds,
     allowStaleTranslations: options.allowStaleTranslations,
   });
+  const results = new Map<string, PackageValidationResult>();
+  for (const [name, result] of validated) {
+    results.set(name, await withTranslationCoverage(path.join(absoluteRoot, name), result));
+  }
 
   if (results.size === 0) {
     const message = `No package directories found under ${absoluteRoot}`;
@@ -544,10 +606,10 @@ export async function runValidateCli(args: ValidateCliInput): Promise<CommandOut
         return runStdinValidation(await readStdin(), options);
 
       case 'package':
-        return runPackageValidation(mode.path, options);
+        return await runPackageValidation(mode.path, options);
 
       case 'packages':
-        return runPackagesValidation(mode.path, options);
+        return await runPackagesValidation(mode.path, options);
 
       case 'bundled':
       case 'files': {

@@ -47,13 +47,24 @@ export function bindExperimentsProvider(fn: GetActiveExperimentsFn): void {
 export enum UserInteraction {
   // Core Panel Interactions
   DocsPanelInteraction = 'docs_panel_interaction',
+  HelpButtonEnrolled = 'help_button_enrolled',
   HelpButtonClickedToolbar = 'help_button_clicked_toolbar',
   HelpButtonDismissedHint = 'help_button_dismissed_hint',
+  HelpButtonSkippedSmallScreen = 'help_button_skipped_small_screen',
   AutoOpenGuideEligible = 'auto_open_guide_eligible',
   CohortAutoOpenEligible = 'cohort_auto_open_eligible',
   OnboardingExploringEligible = 'onboarding_exploring_auto_open_eligible',
+  SpotlightPopOutOpened = 'spotlight_pop_out_opened',
   PanelScroll = 'panel_scroll',
   CatalogInteraction = 'catalog_interaction',
+  AuthoringGuideOpened = 'authoring_guide_opened',
+
+  // Block editor
+  BlockEditorOpened = 'block_editor_opened',
+  BlockEditorBlockAction = 'block_editor_block_action',
+  BlockEditorGuideAction = 'block_editor_guide_action',
+  BlockEditorSave = 'block_editor_save',
+  BlockEditorRecording = 'block_editor_recording',
 
   // Navigation & Tab Management
   CloseTabClick = 'close_tab_click',
@@ -140,10 +151,6 @@ export enum UserInteraction {
   SectionRecoveryPaused = 'section_recovery_paused',
   SectionRecoveryRestore = 'section_recovery_restore',
   SectionRecoveryResolved = 'section_recovery_resolved',
-
-  // Sandbox gcx credentials
-  GcxCredentialInstalled = 'gcx_credential_installed',
-  GcxSetupSkipped = 'gcx_setup_skipped',
 
   // AI auto-heal
   AiFixOffered = 'ai_fix_offered',

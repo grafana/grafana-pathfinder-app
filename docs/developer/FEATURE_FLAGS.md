@@ -14,6 +14,24 @@ The plugin uses the [OpenFeature](https://openfeature.dev/) standard with the OF
 
 ## Current feature flags
 
+### `pathfinder.authoring-guide`
+
+**Type**: Boolean
+
+**Default**: `false`
+
+Controls only the bundled **Create your first guide** lesson. The flag gates the empty-editor button, home recommendation, Browse catalogue, direct links, content loading, and companion launch. Existing editor actions and other bundled guides remain available.
+
+Disabling the flag removes cached lesson recommendations and hides lesson content that a reader already loaded. It closes an open companion lesson without closing the editor or deleting its draft. Existing author-role checks still apply. This flag controls the lesson UI, not access to bundled static files.
+
+Production opt-in requires a public flag in both `flags/` and `flag-definitions.libsonnet` in `grafana/deployment_tools`. The remote default must also remain `false`. App-side registration does not create or enable that remote flag.
+
+For local tests, set `grafana.openfeature.pathfinder.authoring-guide` to `true` in local storage before loading Grafana. Remove the override and reload to restore the default.
+
+**Tracking key**: None. Authoring adoption analytics remain separate.
+
+---
+
 ### `pathfinder.package-browser`
 
 **Type**: Boolean
@@ -416,7 +434,7 @@ It is checked at boot, on every SPA navigation, and when a hidden tab becomes vi
 
 **Measurement.** Experiment ID `pathfinder-auto-open-guide-v1`, group `matched-page-closed-panel`. Each offer emits `pathfinder_auto_open_guide_eligible` in both arms, with `experiment_auto_open_guide`, `exposure_id`, `event_id`, `experience_index` (0–2), and `opened` (false for control, and for treatment when the panel could no longer pop out by the time activation resolved). The SDK owns that event's Faro mirror. Once activated, the arm also rides `getActiveExperiments` enrichment and the Faro session cohorts, so `docs_panel_interaction`, `guide_progress`, and `guide_completed` carry it — those are the outcome. Guide tabs opened by treatment use the `auto_open_guide_experiment` `LaunchSource` (aligned by construction, no alignment prompt). The closed-surface Faro gate admits this experiment's exposure and eligible event, because control users never open Pathfinder.
 
-**Interaction with the Help button nudge.** Treatment opens Pathfinder, which makes that page load ineligible for `pathfinder.help-button-nudge-experiment`. Don't target the same stacks with both.
+**Interaction with the Help button nudge.** Treatment opens Pathfinder, which suppresses Help-button attention for confirmed cohort members without preventing their enrollment or neutral Learn button. Don't target the same stacks with both.
 
 **Code**: [`src/utils/experiments/auto-open-guide/`](../../src/utils/experiments/auto-open-guide/), with constants in `src/constants/auto-open-guide-experiment.ts`.
 
@@ -545,59 +563,64 @@ Enrollment also re-stamps the Faro session `experiments` attribute, because `ini
 
 ---
 
-### `pathfinder.help-button-nudge-experiment`
+### `pathfinder.cohort-help-button-nudge-experiment`
 
-Object flag, default `{ "variant": "excluded" }`. `control` leaves the toolbar unchanged.
-`learn` inserts a separate **Learn** button (graduation cap and label, Grafana's theme-aware orange)
-immediately before the unchanged question-mark Help button; it opens the interactive learning panel
-with open source `help_button_learn`. Until its attention ends, the Learn button shows three small
-twinkling sparkles (static for reduced motion, hidden in forced colors). `learn_hint` adds the
-dismissible “Try interactive learning” hint below the Learn button.
+Object flag, default `{ "variant": "excluded" }`. Active payloads require a nonempty list of recommender cohorts to exclude:
+`{ "variant": "control", "cohorts": ["<cohort-name>"] }` or
+`{ "variant": "treatment", "cohorts": ["<cohort-name>"] }`.
+Keep the legacy `pathfinder.help-button-nudge-experiment` excluded: older plugins do not
+understand cohort gating. The new flag and experiment ID prevent those clients from enrolling.
 
-The Learn button stays for the rest of the tab session once the tab is enrolled, including while the
-panel is open and after a reload. Attention (sparkle and hint) ends for the tab on the first toolbar
-click or when any route opens Pathfinder. Closing the hint, or pressing Escape while focus is on the
-hint or its button, hides only the hint; the sparkle stays and a later toolbar click remains
-attributable. State is scoped by namespace and signed-in user.
+Both arms wait for a successful membership lookup through the same cohort reader used by auto-open guides. Membership in any configured cohort excludes the user from both control and treatment. Users outside every listed cohort can enroll, including a valid empty membership response. For this experiment, `cohorts` is an exclusion list: `pathfinder-learn-button-treatment` identifies users previously shown treatment, who must not enter the relaunch. Missing, empty, malformed, and singular `cohort` targeting payloads are rejected; this experiment never defaults to an unrestricted audience.
+Unknown membership, errors, excluded cohort members, identity changes, disabled analytics, and unavailable
+telemetry fail closed: no Learn button or exposure. Membership is page-local, never persisted;
+previous enrollment and dismissal markers cannot bypass eligibility. The reader uses the configured
+recommender's `/api/v1/cohorts` endpoint with a SHA-256 email hash and the existing consent,
+Cloud, URL validation, timeout, and retry protections.
 
-Enrollment happens only when the unique, visible question-mark Help button exposes
-`aria-expanded="false"` while Pathfinder is closed; a tab that opens Pathfinder first is not enrolled. Mobile Help dropdowns, hidden tabs, ambiguous matches, anonymous sessions,
-missing namespaces, disabled analytics, and unavailable Pathfinder Faro instances do not enroll.
-The DOM adapter depends on Grafana's question-circle icon test ID, localized Help label (read from
-core's `grafana` namespace), and expanded-state contract, and inserts the Learn button as a sibling in
-Grafana's top bar; unsupported markup fails closed.
+Control leaves the toolbar unchanged. Treatment inserts Learn immediately before Help after
+nonmembership in all excluded cohorts is confirmed. Its first appearance expands the toolbar space (400 ms), then draws the
+border, fades the button in and glides a soft sheen across it (800 ms); reduced-motion users see it
+immediately. Toolbar remounts do not repeat the animation. The hint fades in once the border is drawn.
+The highlight uses the theme's `badge/orange/border` and `accent/subtleBackground` tokens; the hint has a
+neutral background and orange icon. Neither sparkles nor pulses. After 6 s the hint and the highlight fade out together.
 
-This experiment uses `@grafana-experiments/sdk@0.3.0` with Pathfinder's existing OpenFeature client
-and isolated Faro instance. It deliberately has **no `trackingKey`**: the SDK owns the single
-`experiment_viewed` denominator through `reportExperimentView` and Faro. Experiment ID:
-`pathfinder-help-button-nudge-v1`; group: `closed-help-toolbar`. SDK exposure deduplication is per
-Faro session and assignment, with sessionStorage persistence when available. Pathfinder's Faro
-sessions are volatile, so a full reload can create a new session and exposure. Dismissal survives
-reloads within the same tab. Do not interpret exposure rows as unique people or allocation units.
+The first toolbar click or another route opening interactive learning ends attention and future click
+attribution. Hint close/Escape dismisses only the hint. After six seconds, unless hovered/focused,
+or on an outside pointer press, the hint and highlight fade without ending click attribution.
+A Help pointer press can expire the hint before its click; that click is still attributed. Visual
+expiry persists separately, so reloading keeps the neutral button while retaining the first-click outcome.
+Dismissal and enrollment persist in localStorage by namespace and user, including across browser
+restarts, but nonmembership must be confirmed again on each load. Only the attention dismissal keeps
+the legacy key (`pathfinder-help-button-nudge-v1:dismissed:<namespace>:<user>`), so a user who
+already dismissed the nudge sees a neutral button without the hint after eligibility is confirmed. Enrollment, hint dismissal, visual expiry (`:attention-expired`), and the
+small-screen marker live under `pathfinder-cohort-help-button-nudge-v1:state:`; legacy enrollment
+cannot relax this experiment's enrollment preconditions. A lookup that fails or times out is
+retried on the next in-app navigation or tab re-show, at most once every 30 seconds.
 
-The primary outcome is `pathfinder_help_button_clicked_toolbar`, once per tab on the first toolbar
-click before Pathfinder opens any other way, in all three arms. `toolbar_target` says which button:
-`help` or `learn` (control can only report `help`). Later Learn opens are visible as
-`docs_panel_interaction` opens with source `help_button_learn`. RudderStack properties include
-`experiment_help_button_nudge`, `exposure_id`, `event_id`, and `toolbar_target`; Faro receives the SDK's full assignment snapshot. The SDK owns this event's Faro mirror,
-so `reportAppInteraction` skips its normal mirror for this call. The closed-surface Faro gate admits
-only this experiment's exposure, click, and hint dismissal; it does not activate replay or general page telemetry.
+Enrollment requires a unique visible desktop Help button. Opening learning before enrollment
+suppresses attention and the hint, but eligible treatment users still enroll and see the neutral button.
+Openings while membership is unresolved are remembered only in memory, then persisted after eligibility
+is confirmed. Excluded cohort members and changed identities do not acquire new dismissal or enrollment state.
+Mobile layouts, hidden tabs, anonymous users, and unsupported toolbar markup do not enroll.
+The new experiment ID is `pathfinder-cohort-help-button-nudge-v1`, group `closed-help-toolbar`.
+The SDK owns exposure reporting; there is no `trackingKey`. Exposure deduplication is per Faro
+session/assignment, not per person. Existing click, hint-dismissal, and small-screen outcome names
+and properties remain unchanged. Small-screen skips are reported only for confirmed eligible nonmembers.
+Each new SDK exposure also emits `pathfinder_help_button_enrolled` to RudderStack with `experiment_id`,
+`experiment_help_button_nudge`, `exposure_id`, and the boolean `attention_dismissed_at_enrollment`.
+The same boolean enriches Faro's `experiment_viewed`. It identifies already-dismissed users even when
+they never click; join by exposure ID and segment both arms consistently. SDK deduplication prevents
+repeat enrollment events on reload within the same assignment/session. No cohort names are sent.
 
-Remote provisioning is separate: create a public object flag with excluded/control/learn/learn_hint values,
-excluded outside the chosen population, and the intended three-arm split inside it. Assignment uses
-the existing stack/org OpenFeature context, never client-side user bucketing. Verify the deployed
-bucketing field and allocation before declaring randomized inference. Keep the experiment's allocation
-stable after launch; changing variation weights or ordering can change assignment boundaries.
-The SDK accepts any caller-defined list of variation names; this integration declares these three.
-Analysis is performed independently of Odin's two-arm analysis model. Verify ingestion for all arms
-before launch. Hint dismissal emits `pathfinder_help_button_dismissed_hint` with the same attribution
-properties as the click. A RudderStack dashboard needs staging models for these outcome events.
+Remote rollout remains separate: configure the same `cohorts` exclusion list in both active arms, keep the legacy flag excluded, and verify org/stack bucketing and collector delivery before launch.
+Publish and verify the historical cohort before activation: a successful empty membership response cannot prove the cohort has been published. Deploy this exclusion-aware client before activating the rollout; an older inclusion-based client interprets the same payload in the opposite way.
+Do not enable the legacy flag. Preview mode bypasses membership for visual testing only and emits
+no experiment telemetry.
 
-Retirement removes the flag registry entry, `help-button-attention/`, its bootstrap call, the shared
-constants and dismissal key, the click event and mirror option (if unused elsewhere), the narrow
-Faro filter exception and getter, the closed-surface experiment note in `TELEMETRY.md`, these documentation
-sections, and the remote flag/experiment. If no other experiment uses it, also remove `@grafana-experiments/sdk`
-and `src/lib/telemetry/experiments.ts`.
+Retirement removes `help-button-attention/`, its bootstrap, constants, registry entries, events,
+closed-surface telemetry exceptions, and remote flags. Keep the cohort reader in `auto-open-guide/`:
+it is shared by both experiments. Remove the SDK only when no remaining experiment uses it.
 
 ### `pathfinder.guide-translations`
 
@@ -609,8 +632,8 @@ and `src/lib/telemetry/experiments.ts`.
 
 **Behavior**:
 
-- **`true`**: the guide language is the reader's saved preference, otherwise Grafana's UI locale, and `applyOneShotOverride` applies a one-open language.
-- **`false`**: `useGuideLanguage()` reports `enabled: false`, `effective` is always the guide's canonical language, `override` is `null`, `applyOneShotOverride` does nothing, and the saved preference is never read from user storage. The slots in the panel chrome render nothing either way until a later change fills them.
+- **`true`**: the guide language is the reader's saved preference, otherwise Grafana's UI locale, and `applyOneShotOverride` applies a one-open language. A `?guideLang=` link hint applies a one-open language to the guide the link opens. The translation notice shows when the open guide's `translation` annotation lists stale or fallback blocks.
+- **`false`**: `useGuideLanguage()` reports `enabled: false`, `effective` is always the guide's canonical language, `override` is `null`, `applyOneShotOverride` does nothing, a `?guideLang=` link hint is removed from the URL without effect, and the saved preference is never read from user storage. The language picker slot in the panel chrome renders nothing either way until a later change fills it. The translation notice renders nothing.
 
 The flag is read once per page load, so a flip takes effect on the next reload.
 

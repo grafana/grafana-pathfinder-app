@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 import { StepEditor } from './StepEditor';
 import type { JsonStep } from '../types';
+import { pressEnter, sortableRow, stubRowScrollIntoView } from '../../../test-utils/sortable-row-keyboard';
 
 // `Combobox` from @grafana/ui measures option text on a <canvas> and renders a
 // virtualized listbox, neither of which jsdom drives. A plain text input keeps
@@ -123,5 +124,46 @@ describe('StepEditor', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith([first, first, second]);
     expect(onChange.mock.calls[0][0][1]).not.toBe(first);
+  });
+});
+
+describe('StepEditor step action keyboard activation', () => {
+  stubRowScrollIntoView();
+
+  it('opens a step for editing when Enter lands on its edit button', () => {
+    renderEditor([{ action: 'highlight', reftarget: '#drawer' }]);
+
+    expect(pressEnter(screen.getByRole('button', { name: 'Edit step' }))).toBe(true);
+
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
+  });
+
+  it('duplicates a step when Enter lands on its duplicate button', () => {
+    const onChange = jest.fn();
+    const step: JsonStep = { action: 'button', reftarget: 'Add' };
+    renderEditor([step], onChange);
+
+    expect(pressEnter(screen.getByRole('button', { name: 'Duplicate step' }))).toBe(true);
+
+    expect(onChange).toHaveBeenCalledWith([step, step]);
+  });
+
+  it('removes a step when Enter lands on its remove button', () => {
+    const onChange = jest.fn();
+    renderEditor([{ action: 'button', reftarget: 'Add' }], onChange);
+
+    expect(pressEnter(screen.getByRole('button', { name: 'Remove step' }))).toBe(true);
+
+    expect(onChange).toHaveBeenCalledWith([]);
+  });
+
+  it.each([
+    ['Enter', 'Enter'],
+    ['Space', ' '],
+  ])('still arms a keyboard drag when %s lands on the row itself', (code, key) => {
+    renderEditor([{ action: 'button', reftarget: 'Add' }]);
+    const row = sortableRow(screen.getByRole('button', { name: 'Edit step' }));
+
+    expect(fireEvent.keyDown(row, { key, code })).toBe(false);
   });
 });

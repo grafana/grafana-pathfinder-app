@@ -162,6 +162,41 @@ func TestCatalogRejectsOccurrenceCountsOnAPairWithSeveralSources(t *testing.T) {
 	}
 }
 
+func TestCatalogRejectsCountingByAResourceASourceDoesNotMap(t *testing.T) {
+	registryWith := func(sources string) *Registry {
+		t.Helper()
+		r, err := loadRegistry([]byte(`{"entities":{"dashboards":{"actions":{"created":{
+  "context":{"resourceId":{"type":"string"},"folderUid":{"type":"string"}},
+  "resources":[{"unit":"dashboard","id":["resourceId"]},{"unit":"folder","id":["folderUid"]}],
+  "sources":[` + sources + `]}}}}}`))
+		if err != nil {
+			t.Fatalf("registry: %v", err)
+		}
+		return r
+	}
+	createdWithFolder := strings.Replace(dashboardCreatedSource, `"numPanels":"numPanels"`, `"folderUid":"folderUid"`, 1)
+	savedWithFolder := strings.Replace(dashboardSavedSource, `"resourceId":"dashboardUid"`, `"resourceId":"dashboardUid","folderUid":"folderUid"`, 1)
+	byFolder := `{"achievements":[{"id":"folder-filler","title":"T","description":"D.",
+  "tiers":[{"id":"bronze","goal":1,"rules":[{"entity":"dashboards","action":"created","countBy":{"resource":"folder"}}]}]}]}`
+	byDashboard := `{"achievements":[{"id":"dash-builder","title":"T","description":"D.",
+  "tiers":[{"id":"bronze","goal":1,"rules":[{"entity":"dashboards","action":"created","countBy":{"resource":"dashboard"}}]}]}]}`
+
+	partial := registryWith(createdWithFolder + "," + dashboardSavedSource)
+	_, err := loadCatalog([]byte(byFolder), partial)
+	if err == nil || !strings.Contains(err.Error(), `source grafana_dashboard_saved does not map "folderUid"`) {
+		t.Fatalf("err = %v, want the second source's unmapped id field named", err)
+	}
+	if strings.Contains(err.Error(), "grafana_dashboard_created") {
+		t.Fatalf("err = %v, the first source maps folderUid", err)
+	}
+	if _, err := loadCatalog([]byte(byDashboard), partial); err != nil {
+		t.Fatalf("a resource every source maps may be counted: %v", err)
+	}
+	if _, err := loadCatalog([]byte(byFolder), registryWith(createdWithFolder+","+savedWithFolder)); err != nil {
+		t.Fatalf("every source maps folderUid, so counting by folder may load: %v", err)
+	}
+}
+
 func sourceEvent(id, source string, props map[string]any) EventRequest {
 	return EventRequest{SchemaVersion: 1, EventID: id, Source: source, OccurredAt: fixedNow.UTC().Format(time.RFC3339), Properties: props}
 }

@@ -113,8 +113,19 @@ jest.mock('../../guide-language', () => ({
   GuideLanguageSlot: ({ guideUrl }: { guideUrl?: string }) => (
     <div data-testid="guide-language-slot" data-guide-url={guideUrl} />
   ),
-  TranslationNoticeSlot: ({ guideUrl }: { guideUrl?: string }) => (
-    <div data-testid="translation-notice-slot" data-guide-url={guideUrl} />
+  TranslationNoticeSlot: ({
+    guideUrl,
+    translation,
+  }: {
+    guideUrl?: string;
+    translation?: { language: string; staleBlockIds: string[] };
+  }) => (
+    <div
+      data-testid="translation-notice-slot"
+      data-guide-url={guideUrl}
+      data-translation-language={translation?.language}
+      data-stale-count={translation?.staleBlockIds.length}
+    />
   ),
 }));
 
@@ -278,6 +289,38 @@ describe('DocsPanelContentArea guide language slots', () => {
       'data-guide-url',
       'https://example.com/guide'
     );
+  });
+
+  it('passes the translation annotation of the open guide to the notice slot', () => {
+    const stableContent: any = {
+      url: 'https://example.com/guide',
+      type: 'docs',
+      metadata: {},
+      lastFetched: '',
+      content: JSON.stringify({
+        id: 'guide',
+        title: 'Guide',
+        blocks: [],
+        translation: {
+          language: 'ja',
+          canonicalLanguage: 'en',
+          canonicalTitle: 'Guide',
+          staleBlockIds: ['a', 'b'],
+          fallbackBlockIds: [],
+        },
+      }),
+    };
+    render(<DocsPanelContentArea {...makeProps({ stableContent })} />);
+
+    const slot = screen.getByTestId('translation-notice-slot');
+    expect(slot).toHaveAttribute('data-translation-language', 'ja');
+    expect(slot).toHaveAttribute('data-stale-count', '2');
+  });
+
+  it('passes no annotation for a canonical guide', () => {
+    render(<DocsPanelContentArea {...makeProps()} />);
+
+    expect(screen.getByTestId('translation-notice-slot')).not.toHaveAttribute('data-translation-language');
   });
 
   it('does not mount them before content has loaded', () => {

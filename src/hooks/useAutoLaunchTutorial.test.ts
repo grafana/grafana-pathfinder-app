@@ -9,6 +9,10 @@
  */
 
 import { renderHook } from '@testing-library/react';
+import { reportAuthoringGuideOpened } from '../lib/authoring-guide-analytics';
+
+jest.mock('../lib/authoring-guide-analytics', () => ({ reportAuthoringGuideOpened: jest.fn() }));
+beforeEach(() => jest.mocked(reportAuthoringGuideOpened).mockClear());
 import { useAutoLaunchTutorial, type AutoLaunchPanel } from './useAutoLaunchTutorial';
 import { autoLaunchChannel, readerReturnChannel, type AutoLaunchTutorialDetail } from '../global-state/auto-launch';
 
@@ -32,6 +36,28 @@ describe('useAutoLaunchTutorial', () => {
     // Drain any value latched by a test that emitted while unsubscribed so it
     // cannot leak into the next test's mount.
     autoLaunchChannel.subscribe(() => {})();
+  });
+
+  it('reports a direct lesson launch once without counting rerenders or handoff skips', () => {
+    const panel = makePanel();
+    const options = { skipLaunch: () => false };
+    const { rerender } = renderHook(() => useAutoLaunchTutorial(asPanel(panel), options));
+    const detail = {
+      url: 'bundled:create-your-first-guide/content.json',
+      title: 'Lesson',
+      type: 'interactive',
+      source: 'private-query-value',
+    };
+    dispatchAutoLaunch(detail);
+    expect(reportAuthoringGuideOpened).toHaveBeenCalledTimes(1);
+    expect(reportAuthoringGuideOpened).toHaveBeenCalledWith(detail.url, 'direct_link');
+    rerender();
+    expect(reportAuthoringGuideOpened).toHaveBeenCalledTimes(1);
+    options.skipLaunch = () => true;
+    rerender();
+    dispatchAutoLaunch(detail);
+    expect(reportAuthoringGuideOpened).toHaveBeenCalledTimes(1);
+    expect(panel.openDocsPage).toHaveBeenCalledTimes(1);
   });
 
   it('restores a reader position queued before the sidebar mounts', () => {
@@ -142,6 +168,7 @@ describe('useAutoLaunchTutorial', () => {
     expect(onIncoming).toHaveBeenCalledTimes(1);
     expect(panel.openDocsPage).not.toHaveBeenCalled();
     expect(panel.openLearningJourney).not.toHaveBeenCalled();
+    expect(reportAuthoringGuideOpened).not.toHaveBeenCalled();
   });
 
   it('fires onIncoming synchronously before the panel is mutated (in-flight gate use case)', () => {

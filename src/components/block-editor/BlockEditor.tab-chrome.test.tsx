@@ -4,6 +4,8 @@
  * in sync: the `onGuideTitleChange` callback and the published chrome status.
  */
 
+jest.mock('@openfeature/react-sdk', () => require('../../test-utils/openfeature-mock').createReactSdkMock());
+
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 

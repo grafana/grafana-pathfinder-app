@@ -9,7 +9,7 @@ import {
   StorageEvents,
   TERMINAL_STATUS_CHANGED_EVENT,
 } from '../../lib/event-names';
-import { resolveGuideContentKey } from '../../global-state/guide-content-key';
+import { useResolvedGuideContentKey } from '../../global-state/guide-content-key';
 import { usePathfinderPluginConfig } from '../../hooks';
 import { getFeatureFlagValue } from '../../utils/openfeature';
 import React, { useEffect, useLayoutEffect, useState, type PropsWithChildren } from 'react';
@@ -176,6 +176,7 @@ function createObservationCheck() {
 }
 
 export function CompletionObservationProvider({ children, contentKey }: PropsWithChildren<{ contentKey: string }>) {
+  const resolveGuideContentKey = useResolvedGuideContentKey();
   const { checkPostconditions } = useGuideRequirements();
   const mode = useInteractiveMode();
   const channel = useControllerChannel();
@@ -337,7 +338,7 @@ export function CompletionObservationProvider({ children, contentKey }: PropsWit
       window.removeEventListener(TERMINAL_STATUS_CHANGED_EVENT, visibleCheck);
       document.removeEventListener('visibilitychange', visibleCheck);
     };
-  }, [coordinator, mode, contentKey, observing, observationCheck]);
+  }, [coordinator, mode, contentKey, observing, observationCheck, resolveGuideContentKey]);
   useEffect(() => {
     if (!observing || mode !== 'controller' || !channel || !connected) {
       return;

@@ -36,7 +36,8 @@ import {
 } from '../../integrations/coda/coda-api';
 import type { ConditionInput } from '../../types/requirements.types';
 import { useGuideRequirements, useStepChecker, validateInteractiveRequirements } from '../../requirements-manager';
-import { markStepCompleted, useStepCompletion } from '../../global-state/completion-store';
+import { useStepCompletion } from '../../global-state/completion-store';
+import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import { reportStepSkipped } from '../../lib/analytics';
 import { assertExhaustive } from '../../lib/assert-exhaustive';
 import { checkVerdict } from '../../lib/check-verdict';
@@ -391,6 +392,7 @@ export const ChallengeBlock: React.FC<ChallengeBlockProps> = ({
     };
   }, []);
 
+  const { markStepCompleted } = useScopedCompletionStore();
   const { completed: storedCompleted, reason: storedReason } = useStepCompletion(stepId, sectionId);
   const isStandalone = !onStepComplete;
   const isCompleted = storedCompleted || state === 'solved';
@@ -466,7 +468,7 @@ export const ChallengeBlock: React.FC<ChallengeBlockProps> = ({
         detail: { stepId, blockType: 'challenge', state: 'completed' },
       })
     );
-  }, [storedCompleted, onStepComplete, stepId, sectionId, isStandalone]);
+  }, [storedCompleted, isStandalone, onStepComplete, stepId, markStepCompleted, sectionId]);
 
   const resetToIdle = useCallback(() => {
     setupRunIdRef.current++;
