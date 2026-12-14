@@ -112,6 +112,14 @@
     "resetGuideErrorMessage": "Не удалось сбросить прогресс руководства. Попробуйте ещё раз или перезагрузите страницу.",
     "resetGuideErrorTitle": "Сброс не выполнен",
     "resetGuideTooltip": "Сбрасывает все интерактивные шаги",
+    "resetStep": "",
+    "restartJourney": "",
+    "restartJourneyBody": "",
+    "restartJourneyCancel": "",
+    "restartJourneyConfirm": "",
+    "restartJourneyErrorMessage": "",
+    "restartJourneyErrorTitle": "",
+    "restartJourneyTitle": "",
     "settings": "Настройки",
     "showMoreTabs_few": "Показать еще {{count}} вкладки",
     "showMoreTabs_many": "Показать еще {{count}} вкладок",
@@ -119,7 +127,8 @@
     "showMoreTabs_other": "Показать еще {{count}} вкладок",
     "switchToTab": "Перейти к {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "continueInSidebar": ""
   },
   "feedbackButton": {
     "ariaLabel": "Оставить отзыв об этом плагине",

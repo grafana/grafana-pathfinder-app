@@ -22,7 +22,7 @@ import { readPackage } from '../../utils/package-io';
 
 import { parseCommandInput, variantNames, type CommandSpec } from '../../contracts';
 import { ARTIFACT_ETAG_FIELD, computeArtifactEtag } from '../../utils/etag';
-import type { CommandOutcome } from '../../utils/output';
+import type { CommandOutcome, ErrorOutcome } from '../../utils/output';
 import { bindCommandInterface, commandArgViolations } from '../lib/command-interface';
 import { COMMAND_GROUPS, COMMAND_SPECS } from '../../commands/manifest';
 import type { AuthoringSessionStore } from '../lib/session-store';
@@ -170,7 +170,7 @@ const ManageBlockInputSchema = z.object({
     .min(1)
     .max(MAX_BATCH_OPERATIONS)
     .describe(
-      `1-${MAX_BATCH_OPERATIONS} operations, each \`{ operation, opts }\`, applied sequentially in order, each seeing the results of the ones before it, all or nothing; one entry for a single change. Pass explicit \`id\`s on blocks a later one will address.`
+      `1-${MAX_BATCH_OPERATIONS} operations, each \`{ operation, opts }\`, applied sequentially in order, each seeing the results of the ones before it, and nothing is written unless all succeed: every failing operation, whether its arguments are wrong or it fails when applied, is listed together in \`data.errors\`; one entry for a single change. Pass explicit \`id\`s on blocks a later one will address.`
     ),
 });
 const ManageGuideInputSchema = mutationSuiteSchema(MANAGE_GUIDE_OPERATIONS);
@@ -354,10 +354,37 @@ function mutationRunner(
   };
 }
 
+const NOT_FOUND_CODES = new Set(['BLOCK_NOT_FOUND', 'CONTAINER_NOT_FOUND', 'NOT_FOUND']);
+
+type BatchFailure = { index: number; operation: string; outcome: ErrorOutcome; dependsOn?: number };
+
+const failureEntry = ({ index, operation, outcome, dependsOn }: BatchFailure) => ({
+  index,
+  operation,
+  code: outcome.code,
+  message: outcome.message,
+  ...(outcome.data ? { data: outcome.data } : {}),
+  ...(dependsOn === undefined ? {} : { dependsOn }),
+});
+
 /**
- * Runs the operations in order against one working directory. The first failure
- * stops the run and `withArtifact` then writes nothing. Warnings are tracked
- * per op (`trackWarnings`) so the ack matches the final tree.
+ * The first failure's `code` and `message` with `data.index` and `data.operation`, and `data.errors` listing
+ * every failure in index order; the first failure's detail lives only in `errors[0]`. A one-entry call keeps
+ * its plain shape.
+ */
+function batchFailure(failures: readonly BatchFailure[], total: number): ErrorOutcome {
+  const { index, operation, outcome } = failures[0]!;
+  if (total === 1) {
+    return { ...outcome, data: { ...outcome.data, index, operation } };
+  }
+  return { ...outcome, data: { index, operation, errors: failures.map(failureEntry) } };
+}
+
+/**
+ * Runs the operations in order against one working directory. A failing operation, including one with
+ * argument problems, is recorded and skipped while the rest still run in the working copy, so every failing
+ * operation is reported; a failed batch returns an error, so `withArtifact` writes nothing. Warnings are
+ * tracked per op (`trackWarnings`) so the ack matches the final tree.
  */
 function operationsRunner(
   ops: readonly ManageOperation[],
@@ -366,14 +393,31 @@ function operationsRunner(
 ): (dir: string) => Promise<CommandOutcome> {
   return async (dir) => {
     const results: Array<Record<string, unknown>> = [];
+    const failures: BatchFailure[] = [];
+    const failedIds = new Map<string, number>();
     let warnings: LocatedWarning[] = [];
     let last: CommandOutcome | undefined;
     for (const [index, { operation, opts }] of ops.entries()) {
       const before = operation === 'remove-block' && warnings.length > 0 ? readPackage(dir).content : undefined;
-      const rejected = commandArgViolations(operation, opts);
-      const outcome = rejected ?? (await mutationRunner(operation, opts)(dir));
+      const outcome = commandArgViolations(operation, opts) ?? (await mutationRunner(operation, opts)(dir));
       if (outcome.status !== 'ok') {
-        return batch ? { ...outcome, data: { ...outcome.data, index, operation } } : outcome;
+        if (!batch) {
+          return outcome;
+        }
+        const needed = operation.startsWith('add-') ? opts.parent : opts.id;
+        const cause =
+          NOT_FOUND_CODES.has(outcome.code) && typeof needed === 'string' ? failedIds.get(needed) : undefined;
+        failures.push({ index, operation, outcome, ...(cause === undefined ? {} : { dependsOn: cause }) });
+        if (operation === 'add-block' && typeof opts.id === 'string' && outcome.code !== 'DUPLICATE_ID') {
+          failedIds.set(opts.id, index);
+        }
+        continue;
+      }
+      if ((operation === 'add-block' || operation === 'remove-block') && typeof outcome.data?.id === 'string') {
+        failedIds.delete(outcome.data.id);
+      }
+      if (failures.length > 0) {
+        continue;
       }
       const { id, parent } = outcome.data ?? {};
       const touched = [id, parent].find((value): value is string => typeof value === 'string');
@@ -390,6 +434,9 @@ function operationsRunner(
       }
       results.push({ index, operation, ...outcome.data });
       last = outcome;
+    }
+    if (failures.length > 0) {
+      return batchFailure(failures, ops.length);
     }
     if (!batch && last?.status === 'ok') {
       return { ...last, warnings: warnings.length > 0 ? warnings : undefined };
@@ -469,11 +516,11 @@ export function registerMutationTools(
       description: [
         'Use this tool when the user wants to add, edit, or remove blocks, or append steps, quiz choices, or challenge hints, in a Pathfinder guide.',
         'Scope: blocks addressed by id inside the guide tree. Guide-level metadata (description, category, language, targeting) is NOT a block operation — use pathfinder_manage_guide for that.',
-        'Pass `operations: [{ operation, opts }, ...]`, 1-20 entries (one for a single change), where `operation` is the CLI command name: "add-block" | "edit-block" | "remove-block" | "add-step" | "add-choice" | "add-hint". They are applied sequentially in order, each seeing the results of the ones before it, all or nothing; pass explicit `id`s on any block a later operation will address. Prefer one batch per section.',
+        'Pass `operations: [{ operation, opts }, ...]`, 1-20 entries (one for a single change), where `operation` is the CLI command name: "add-block" | "edit-block" | "remove-block" | "add-step" | "add-choice" | "add-hint". They are applied sequentially in order, each seeing the results of the ones before it, and nothing is written unless all succeed: every failing operation, whether its arguments are wrong or it fails when applied, is listed together in `data.errors` (a failure marked `dependsOn` follows from an earlier one, so fix that first); pass explicit `id`s on any block a later operation will address. Prefer one batch per section.',
         'Adds append under the parent (reorder = remove-block + add-block). Duplicate ids → DUPLICATE_ID.',
         'Steps, choices, and hints are not individually editable or removable; cascade-remove their parent block and rebuild it instead.',
         "Call pathfinder_help({ command: <operation> }) with an entry's `operation` for the `opts` interface; for add-block, call help again with the chosen block type as `subcommand`.",
-        'Returns a session ack (or the updated artifact in stateless mode). Read its `warnings` and `qualityHints` first, each with the `blockId` to fix. They never fail an edit.',
+        'Returns a session ack (or the updated artifact in stateless mode). Read its `warnings` and `qualityHints` first: grouped by kind, with the `blockId` of each site to fix under `locations`. They never fail an edit.',
       ].join(' '),
       // Deliberately NOT destructive: MCP hints are per-tool (no per-operation
       // hints), and every operation here mutates an in-flight authoring

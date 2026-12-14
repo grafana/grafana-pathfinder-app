@@ -206,7 +206,10 @@ describe('Learn home through fetchContent', () => {
     elements.flatMap((element) =>
       typeof element === 'string'
         ? []
-        : [...(element.type === 'a' ? [String(element.props.href)] : []), ...links(element.children)]
+        : [
+            ...(element.type === 'a' || element.type === 'learn-directory-item' ? [String(element.props.href)] : []),
+            ...links(element.children),
+          ]
     );
 
   it('serves the home as a single document with the directory, not as a learning journey', async () => {

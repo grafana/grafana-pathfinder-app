@@ -1,7 +1,8 @@
 /**
  * A fetch stand-in that serves the committed Grafana Learn `index.json`
  * fixtures from `src/docs-retrieval/__fixtures__/learn/`, plus any page body a
- * test registers. A fixture named `a.b.json` answers `https://grafana.com/docs/learning-hub/a/b/index.json`.
+ * test registers. A fixture named `a.b.json` answers `https://grafana.com/docs/learning-hub/a/b/index.json`,
+ * and `_home.json` answers the Learn home directory, `https://grafana.com/docs/learning-hub/index.json`.
  * Anything unregistered answers 404, which is how a section's index fails.
  */
 
@@ -25,7 +26,8 @@ export function learnIndexUrl(...segments: string[]): string {
 export function learnIndexFixtures(): Record<string, unknown> {
   const fixtures: Record<string, unknown> = {};
   for (const file of fs.readdirSync(FIXTURE_DIR).filter((name) => name.endsWith('.json'))) {
-    const segments = file.replace(/\.json$/, '').split('.');
+    const name = file.replace(/\.json$/, '');
+    const segments = name === '_home' ? [] : name.split('.');
     fixtures[learnIndexUrl(...segments)] = JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, file), 'utf-8'));
   }
   return fixtures;

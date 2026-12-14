@@ -25,6 +25,7 @@ export const testIds = {
     nextMilestoneButton: 'docs-panel-next-milestone-button',
     previousMilestoneButton: 'docs-panel-previous-milestone-button',
     resetGuideButton: 'docs-panel-reset-guide-button',
+    restartJourneyButton: 'docs-panel-restart-journey-button',
   },
 
   // Full screen mode page (sibling of the sidebar / floating panel)
@@ -272,6 +273,12 @@ export const testIds = {
     importCancelButton: 'block-editor-import-cancel',
     importResetButton: 'block-editor-import-reset',
     importDropZone: 'block-editor-import-drop-zone',
+    importMarkdownModal: 'block-editor-import-markdown-modal',
+    importMarkdownInput: 'block-editor-import-markdown-input',
+    importMarkdownFileInput: 'block-editor-import-markdown-file-input',
+    importMarkdownButton: 'block-editor-import-markdown-button',
+    importMarkdownCancelButton: 'block-editor-import-markdown-cancel',
+    importMarkdownMenuItem: 'block-editor-import-markdown-menu-item',
     previewResetButton: 'block-editor-preview-reset',
   },
 

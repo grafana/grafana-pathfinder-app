@@ -52,7 +52,6 @@ export function GuideList({
   const fullPageStyles = useStyles2(getFullPageStyles);
   const styles = fullPage ? { ...compactStyles, ...fullPageStyles } : compactStyles;
   const listId = useId();
-  const TextGroup = fullPage ? 'div' : 'span';
 
   return (
     <div className={cx(styles.list, className)}>
@@ -69,11 +68,13 @@ export function GuideList({
           const descriptionId = `${listId}-${index}-description`;
           const metaId = `${listId}-${index}-meta`;
           const describedBy = [guide.description && descriptionId, hasMeta && metaId].filter(Boolean).join(' ');
+          const Row = isRowLink ? 'button' : 'div';
           return (
             <React.Fragment key={guide.id}>
               {guide.sectionHeading && <h3 className={styles.sectionHeading}>{guide.sectionHeading}</h3>}
-              <div
+              <Row
                 className={cx(
+                  isRowLink && styles.guideItemButton,
                   styles.guideItem,
                   fullPage && index < guides.length - 1 && fullPageStyles.guideItemDivider,
                   !fullPage && guide.isCurrent && styles.guideItemCurrent,
@@ -83,10 +84,11 @@ export function GuideList({
                 )}
                 // Same attribute contract as the cover page's CTA button, picked
                 // up by the shared click handler on contentRef's container
-                // (link-handler.hook.ts) rather than a React onClick here, so
-                // keyboard activation dispatches a real click via `.click()`.
+                // (link-handler.hook.ts) rather than a React onClick here. A
+                // native button gives Enter and Space activation for free.
                 {...(isRowLink
                   ? {
+                      type: 'button' as const,
                       'data-journey-start': 'true',
                       'data-milestone-url': guide.url,
                       // guide.id is a React-key-only fallback for some producers;
@@ -94,16 +96,8 @@ export function GuideList({
                       ...(guide.guideId != null && { 'data-milestone-id': guide.guideId }),
                       'data-interaction-location': 'module_row_click',
                       'data-row-state': rowState(guide),
-                      role: 'button',
-                      tabIndex: 0,
                       'aria-label': rowAccessibleName(guide),
                       ...(describedBy && { 'aria-describedby': describedBy }),
-                      onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          event.currentTarget.click();
-                        }
-                      },
                     }
                   : {})}
               >
@@ -125,7 +119,7 @@ export function GuideList({
                     <Icon name="circle" size={fullPage ? 'lg' : 'md'} />
                   )}
                 </span>
-                <TextGroup
+                <span
                   className={cx(
                     styles.guideTextGroup,
                     fullPage && !guide.description && !hasMeta && fullPageStyles.guideTextGroupTitleOnly
@@ -153,12 +147,12 @@ export function GuideList({
                       {guide.locked && t('coverPage.locked', 'Locked')}
                     </span>
                   )}
-                </TextGroup>
+                </span>
                 {showCurrentChrome && !fullPage && (
                   <span className={styles.guideUpNext}>{t('coverPage.upNext', 'Up next')}</span>
                 )}
                 {isRowLink && <Icon name="angle-right" size={fullPage ? 'lg' : 'md'} className={styles.guideChevron} />}
-              </div>
+              </Row>
             </React.Fragment>
           );
         })

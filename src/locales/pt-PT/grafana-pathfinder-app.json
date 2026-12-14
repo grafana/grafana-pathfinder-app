@@ -104,13 +104,22 @@
     "resetGuideErrorMessage": "Não foi possível reiniciar o progresso do guia. Tente novamente ou recarregue a página.",
     "resetGuideErrorTitle": "Falha ao reiniciar",
     "resetGuideTooltip": "Reinicia todos os passos interativos",
+    "resetStep": "",
+    "restartJourney": "",
+    "restartJourneyBody": "",
+    "restartJourneyCancel": "",
+    "restartJourneyConfirm": "",
+    "restartJourneyErrorMessage": "",
+    "restartJourneyErrorTitle": "",
+    "restartJourneyTitle": "",
     "settings": "Definições",
     "showMoreTabs_many": "Mostrar {{count}} separadores a mais",
     "showMoreTabs_one": "Mostrar {{count}} separador a mais",
     "showMoreTabs_other": "Mostrar {{count}} separadores a mais",
     "switchToTab": "Mudar para {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "continueInSidebar": ""
   },
   "feedbackButton": {
     "ariaLabel": "Dar feedback sobre este plugin",

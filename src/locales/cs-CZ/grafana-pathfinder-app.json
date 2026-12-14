@@ -112,6 +112,14 @@
     "resetGuideErrorMessage": "Nepodařilo se resetovat postup průvodce. Zkuste to znovu nebo znovu načtěte stránku.",
     "resetGuideErrorTitle": "Resetování selhalo",
     "resetGuideTooltip": "Resetuje všechny interaktivní kroky",
+    "resetStep": "",
+    "restartJourney": "",
+    "restartJourneyBody": "",
+    "restartJourneyCancel": "",
+    "restartJourneyConfirm": "",
+    "restartJourneyErrorMessage": "",
+    "restartJourneyErrorTitle": "",
+    "restartJourneyTitle": "",
     "settings": "Nastavení",
     "showMoreTabs_few": "Zobrazit {{count}} další karty",
     "showMoreTabs_many": "Zobrazit {{count}} dalších karet",
@@ -119,7 +127,8 @@
     "showMoreTabs_other": "Zobrazit {{count}} dalších karet",
     "switchToTab": "Přepnout na {{title}}",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "continueInSidebar": ""
   },
   "feedbackButton": {
     "ariaLabel": "Poskytnout zpětnou vazbu o tomto pluginu",

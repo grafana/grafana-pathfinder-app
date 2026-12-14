@@ -24,6 +24,7 @@ describe('StorageKeys — stable string contract', () => {
       SETTINGS_GENERATION_PREFIX: 'grafana-pathfinder-settings-generation-v1:',
       // Core learner / progress state
       JOURNEY_COMPLETION: 'grafana-pathfinder-app-journey-completion',
+      LEARN_JOURNEY_RECORDED: 'grafana-pathfinder-app-learn-journey-recorded',
       INTERACTIVE_COMPLETION: 'grafana-pathfinder-app-interactive-completion',
       TABS: 'grafana-pathfinder-app-tabs',
       ACTIVE_TAB: 'grafana-pathfinder-app-active-tab',
@@ -56,6 +57,7 @@ describe('StorageKeys — stable string contract', () => {
 
       // Experiment / feature-flag state
       HELP_BUTTON_ATTENTION_DISMISSED_PREFIX: 'pathfinder-help-button-nudge-v1:dismissed:',
+      HELP_BUTTON_COHORT_STATE_PREFIX: 'pathfinder-cohort-help-button-nudge-v1:state:',
       EXPERIMENT_EXPOSURE_REPORTED_PREFIX: 'grafana-pathfinder-experiment-exposure-reported-',
       AUTO_OPEN_GUIDE_SHOWN_PREFIX: 'grafana-pathfinder-auto-open-guide-shown-',
       AUTO_OPEN_GUIDE_VISIT_PREFIX: 'grafana-pathfinder-auto-open-guide-visit-',

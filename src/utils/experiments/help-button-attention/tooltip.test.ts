@@ -1,6 +1,6 @@
 import { createTheme } from '@grafana/data';
 import { randomUUID } from 'crypto';
-import { showHelpButtonTooltip } from './tooltip';
+import { EXPIRE_AFTER_MS, showHelpButtonTooltip } from './tooltip';
 
 let cleanup: () => void;
 beforeEach(() => {
@@ -156,7 +156,7 @@ it('expires when the user reaches for the page, but not for its own buttons', ()
   expect(expire).toHaveBeenCalledTimes(1);
 });
 
-it('expires after ten seconds unless the hint holds focus', () => {
+it('expires after six seconds unless the hint holds focus', () => {
   jest.useFakeTimers();
   try {
     const anchor = document.createElement('button');
@@ -170,13 +170,55 @@ it('expires after ten seconds unless the hint holds focus', () => {
       expire
     );
     document.querySelector<HTMLButtonElement>('[aria-label="Dismiss learning hint"]')!.focus();
-    jest.advanceTimersByTime(10_000);
+    jest.advanceTimersByTime(EXPIRE_AFTER_MS);
     expect(expire).not.toHaveBeenCalled();
     anchor.focus();
-    jest.advanceTimersByTime(10_000);
+    jest.advanceTimersByTime(EXPIRE_AFTER_MS);
     expect(expire).toHaveBeenCalledTimes(1);
   } finally {
     cleanup();
     jest.useRealTimers();
+  }
+});
+
+it('fades in over 600 ms and fades out over 300 ms before it is removed, unless motion is reduced', () => {
+  const animate = jest.fn(() => ({ finished: new Promise<void>(() => {}) }));
+  Object.defineProperty(Element.prototype, 'animate', { configurable: true, value: animate });
+  const originalMatchMedia = window.matchMedia;
+  const reduced = (matches: boolean) =>
+    (window.matchMedia = jest.fn((query: string) => ({ matches, media: query })) as never);
+  const labels = { message: 'Try interactive learning', dismiss: 'Dismiss learning hint' };
+  const hint = () => document.querySelector('[data-testid="help-button-learning-hint"]');
+  try {
+    reduced(false);
+    cleanup = showHelpButtonTooltip(
+      document.body.appendChild(document.createElement('button')),
+      createTheme(),
+      labels,
+      jest.fn(),
+      jest.fn()
+    );
+    expect(animate).toHaveBeenLastCalledWith([{ opacity: 0 }, { opacity: 1 }], { duration: 600, easing: 'ease-out' });
+    cleanup();
+    expect(animate).toHaveBeenLastCalledWith([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 300,
+      easing: 'ease-in',
+      fill: 'forwards',
+    });
+    expect(hint()).not.toBeNull();
+    reduced(true);
+    animate.mockClear();
+    cleanup = showHelpButtonTooltip(
+      document.body.appendChild(document.createElement('button')),
+      createTheme(),
+      labels,
+      jest.fn(),
+      jest.fn()
+    );
+    cleanup();
+    expect(animate).not.toHaveBeenCalled();
+  } finally {
+    delete (Element.prototype as { animate?: unknown }).animate;
+    window.matchMedia = originalMatchMedia;
   }
 });

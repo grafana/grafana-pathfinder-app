@@ -96,12 +96,21 @@
     "resetGuideErrorMessage": "Der Fortschritt der Anleitung konnte nicht zurückgesetzt werden. Bitte versuchen Sie es erneut oder laden Sie die Seite neu.",
     "resetGuideErrorTitle": "Zurücksetzen fehlgeschlagen",
     "resetGuideTooltip": "Setzt alle interaktiven Schritte zurück",
+    "resetStep": "",
+    "restartJourney": "",
+    "restartJourneyBody": "",
+    "restartJourneyCancel": "",
+    "restartJourneyConfirm": "",
+    "restartJourneyErrorMessage": "",
+    "restartJourneyErrorTitle": "",
+    "restartJourneyTitle": "",
     "settings": "Einstellungen",
     "showMoreTabs_one": "{{count}} weiteren Tab anzeigen",
     "showMoreTabs_other": "{{count}} weitere Tabs anzeigen",
     "switchToTab": "Zu {{title}} wechseln",
     "beta": "Beta",
-    "classicHelpMenuSettings": "Classic Help menu settings"
+    "classicHelpMenuSettings": "Classic Help menu settings",
+    "continueInSidebar": ""
   },
   "feedbackButton": {
     "ariaLabel": "Feedback zu diesem Plugin geben",

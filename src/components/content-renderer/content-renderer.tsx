@@ -18,6 +18,7 @@ import { getTypographyVariant } from '../../styles/typography-compat';
 
 import { RawContent, ContentParseResult, GuideCountingSource, Milestone } from '../../types/content.types';
 import { logger } from '../../lib/logging';
+import { focusRequestedStepHeading } from '../../lib/step-focus';
 import {
   parseHTMLToComponents,
   ParsedElement,
@@ -27,6 +28,9 @@ import {
   CodeBlock,
   CollapsibleBlock,
   CalloutBlock,
+  LearnCallout,
+  LearnDirectory,
+  LearnDirectoryItem,
   ExpandableTable,
   ImageRenderer,
   ContentParsingError,
@@ -618,7 +622,8 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
     }
     setReadyFor({ url: content.url, contentKey: resolveGuideContentKey(content.url) });
     onContentReadyRef.current?.();
-  }, [content.url, resolveGuideContentKey]);
+    focusRequestedStepHeading(activeRef, content.url, milestoneScrollReader);
+  }, [content.url, resolveGuideContentKey, activeRef, milestoneScrollReader]);
   const handleEndViewed = useCallback(() => {
     const contentKey = resolveGuideContentKey(content.url);
     if (readyFor?.contentKey !== contentKey || !markGuideEndViewed(contentKey, isJsonGuideContent(content.content))) {
@@ -2087,6 +2092,29 @@ function renderParsedElement(
         <CalloutBlock key={key} id={element.props.id} title={sub(element.props.title) ?? ''}>
           {renderChildren(element.children)}
         </CalloutBlock>
+      );
+    case 'learn-callout':
+      return (
+        <LearnCallout
+          key={key}
+          title={element.props.title}
+          severity={element.props.severity}
+          calloutType={element.props['data-learn-callout']}
+        >
+          {renderChildren(element.children)}
+        </LearnCallout>
+      );
+    case 'learn-directory':
+      return <LearnDirectory key={key}>{renderChildren(element.children)}</LearnDirectory>;
+    case 'learn-directory-item':
+      return (
+        <LearnDirectoryItem
+          key={key}
+          title={element.props.title}
+          href={element.props.href}
+          description={element.props.description}
+          duration={element.props.duration}
+        />
       );
     case 'expandable-table':
       return (
