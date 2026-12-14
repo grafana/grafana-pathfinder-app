@@ -22,9 +22,9 @@ A related pre-post change — **PLG Onboarding Flow Revamp** — auto-opens Path
 Use a signed-in Cloud QA stack with analytics and Pathfinder frontend telemetry enabled. Set
 `pathfinder.cohort-help-button-nudge-experiment` through feature control to `{ "variant": "control", "cohorts": ["<cohort-name>"] }`,
 `{ "variant": "treatment", "cohorts": ["<cohort-name>"] }`, or `{ "variant": "excluded" }`, then reload with the sidebar closed.
-Confirm the signed-in user belongs to that cohort in `/api/v1/cohorts`. Delay the response:
-there must be no button or exposure while pending, followed by a single entrance (about 1.2 s) for a
-treatment member, with the hint starting its fade after the border is drawn (about 600 ms). Empty membership, failures, malformed payloads, and an identity
+Confirm the signed-in user is outside that cohort in `/api/v1/cohorts`; the configured list excludes historical participants. Delay the response:
+there must be no button or exposure while pending, followed by a single entrance (about 1.2 s) for an
+eligible treatment user, with the hint starting its fade after the border is drawn (about 600 ms). A valid empty membership list qualifies. Membership in any excluded cohort, failures, malformed payloads, and an identity
 change during the request must produce neither UI nor exposure, including with saved enrollment.
 Keep the legacy flag excluded throughout testing.
 On older Grafana hosts without local feature-control support, use a remote QA targeting rule.
@@ -74,19 +74,24 @@ sessions must produce neither a Learn button nor an exposure. Exposing the toolb
 After expiry or an outside press, verify the highlight stays faded through reload and the first Help
 or Learn click is still attributed. Press Help while the hint is visible to exercise pointerdown before
 click. A second click must not add another outcome. Open learning while membership is pending, then
-close it: localStorage must remain unchanged until membership succeeds. A confirmed treatment member
-then receives the neutral button and exposure without a new click outcome; a nonmember remains untouched.
+close it: localStorage must remain unchanged until the lookup succeeds and confirms nonmembership. An eligible treatment user
+then receives the neutral button and exposure without a new click outcome; an excluded cohort member remains untouched.
 Repeat with saved dismissal in both arms. Each new exposure must have a matching
 `pathfinder_help_button_enrolled` event with `attention_dismissed_at_enrollment: true`; fresh users
 send `false`. Faro's exposure carries the same value. Reload must not duplicate enrollment reporting.
 Test the rollout payload `{ "variant": "treatment", "cohorts": ["pathfinder-learn-button-treatment"] }`
-and its control counterpart with a known member and a nonmember. Empty or singular targeting must
+and its control counterpart with a known historical member and an otherwise eligible nonmember.
+The historical member must not enroll, emit exposure, or receive a Learn button in either arm.
+The nonmember must enroll in the assigned arm; only treatment shows the button. Repeat with an empty
+membership response and with unrelated cohort membership. Empty or singular targeting must
 fail closed. Reduced motion must retain the static orange ring without any entrance animation.
 
 The legacy `__pathfinderExperiment.clearExposures()` helper does not clear SDK storage. This is a
 DOM-based integration: check the selector contract on every supported Grafana version before launch.
 Unit tests exercise the real SDK with an in-memory OpenFeature provider; they do not prove remote
 assignment, live appearance, or collector delivery.
+
+Verify that the historical cohort has been published and loaded by the recommender before activation; an empty membership response alone cannot establish publication. Deploy the exclusion-aware client to the target stacks before enabling the flag.
 
 ## Debug-surface API
 

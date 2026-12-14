@@ -93,7 +93,9 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   const isEligible = () =>
     identityKey === getOnboardingIntentContextKey() &&
     email === config.bootData.user.email &&
-    (Boolean(previewVariant) || targeting?.cohorts?.some((cohort) => membership?.has(cohort) === true) === true);
+    (Boolean(previewVariant) ||
+      (membership?.isResolved() === true &&
+        targeting?.cohorts?.every((cohort) => membership?.has(cohort) === false) === true));
   const minWidth = config.theme2.breakpoints.values.sm;
   const attentionDismissed = createPersistentFlag(dismissalKey);
   const attentionExpired = createPersistentFlag(`${stateKey}:attention-expired`);

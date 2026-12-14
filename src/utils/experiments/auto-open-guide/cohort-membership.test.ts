@@ -57,7 +57,9 @@ afterEach(() => {
 });
 
 it('sends only the exact-email hash and matches all returned memberships exactly', async () => {
+  expect(reader.isResolved()).toBe(false);
   reader.refresh();
+  expect(reader.isResolved()).toBe(false);
   await settle();
   expect(hashString).toHaveBeenCalledWith('Case@Example.com');
   const [url, options] = mockFetch.mock.calls[0];
@@ -73,6 +75,7 @@ it('sends only the exact-email hash and matches all returned memberships exactly
     })
   );
   expect(reader.has('billing')).toBe(true);
+  expect(reader.isResolved()).toBe(true);
   expect(reader.has('alerts')).toBe(true);
   expect(reader.has('Billing')).toBe(false);
   expect(reader.has('unknown')).toBe(false);
@@ -89,6 +92,7 @@ it('deduplicates pending requests and caches successful results including empty 
   await settle();
   expect(mockFetch).toHaveBeenCalledTimes(1);
   expect(reader.has('billing')).toBe(false);
+  expect(reader.isResolved()).toBe(true);
 });
 
 it.each([404, 429, 503])('fails closed on HTTP %s and retries only after cooldown on demand', async (status) => {
@@ -96,6 +100,7 @@ it.each([404, 429, 503])('fails closed on HTTP %s and retries only after cooldow
   reader.refresh();
   await settle();
   expect(reader.has('billing')).toBe(false);
+  expect(reader.isResolved()).toBe(false);
   reader.refresh();
   await settle();
   expect(mockFetch).toHaveBeenCalledTimes(1);
@@ -106,6 +111,7 @@ it.each([404, 429, 503])('fails closed on HTTP %s and retries only after cooldow
   await settle();
   expect(mockFetch).toHaveBeenCalledTimes(2);
   expect(reader.has('billing')).toBe(true);
+  expect(reader.isResolved()).toBe(true);
 });
 
 it.each([null, [], {}, { cohorts: 'billing' }, { cohorts: ['billing', 1] }])(
@@ -115,6 +121,7 @@ it.each([null, [], {}, { cohorts: 'billing' }, { cohorts: ['billing', 1] }])(
     reader.refresh();
     await settle();
     expect(reader.has('billing')).toBe(false);
+    expect(reader.isResolved()).toBe(false);
   }
 );
 
@@ -140,6 +147,7 @@ it.each(['settings', 'hash', 'fetch', 'json'])('contains %s failures', async (st
   reader.refresh();
   await settle();
   expect(reader.has('billing')).toBe(false);
+  expect(reader.isResolved()).toBe(false);
 });
 
 it.each([
@@ -199,6 +207,7 @@ it('drops the pending lookup if telemetry becomes unavailable while hashing', as
   await settle();
   expect(mockFetch).not.toHaveBeenCalled();
   expect(reader.has('billing')).toBe(false);
+  expect(reader.isResolved()).toBe(false);
 });
 
 it('aborts a hung request after five seconds and ignores its late response', async () => {
@@ -217,10 +226,12 @@ it('aborts a hung request after five seconds and ignores its late response', asy
   resolve({ ok: true, json: async () => ({ cohorts: ['billing'] }) });
   await settle();
   expect(reader.has('billing')).toBe(false);
+  expect(reader.isResolved()).toBe(false);
   jest.advanceTimersByTime(30000);
   reader.refresh();
   await settle();
   expect(reader.has('billing')).toBe(true);
+  expect(reader.isResolved()).toBe(true);
 });
 
 it('times out settings resolution without allowing a late identity request', async () => {
@@ -262,6 +273,7 @@ it.each(['user', 'organization', 'email', 'dispose'])('ignores a response after 
   resolve({ ok: true, json: async () => ({ cohorts: ['billing'] }) });
   await settle();
   expect(reader.has('billing')).toBe(false);
+  expect(reader.isResolved()).toBe(false);
   expect(onChange).not.toHaveBeenCalled();
 });
 
@@ -269,8 +281,10 @@ it('invalidates cached membership immediately when identity changes', async () =
   reader.refresh();
   await settle();
   expect(reader.has('billing')).toBe(true);
+  expect(reader.isResolved()).toBe(true);
   config.bootData.user.orgId = 2;
   expect(reader.has('billing')).toBe(false);
+  expect(reader.isResolved()).toBe(false);
 });
 
 it.each([false, true])('requires a browser opt-in for custom endpoints (opt-in: %s)', async (optedIn) => {

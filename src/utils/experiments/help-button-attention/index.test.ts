@@ -18,7 +18,8 @@ jest.mock('../../../lib/plugin-translations', () => ({
   loadTranslatedModule: jest.fn((load: () => Promise<unknown>) => load()),
 }));
 
-let mockCohorts = new Set(['learn-test']);
+let mockCohorts = new Set<string>();
+let mockMembershipResolved = true;
 let mockMembershipChanged = () => {};
 const mockMembershipDispose = jest.fn();
 const mockMembershipRefresh = jest.fn();
@@ -26,6 +27,7 @@ jest.mock('../auto-open-guide/cohort-membership', () => ({
   createCohortMembershipReader: (onChange: () => void) => {
     mockMembershipChanged = onChange;
     return {
+      isResolved: () => mockMembershipResolved,
       has: (cohort: string) => mockCohorts.has(cohort),
       refresh: mockMembershipRefresh,
       dispose: mockMembershipDispose,
@@ -121,7 +123,8 @@ beforeEach(() => {
   mockSurfaceOpen = false;
   mockSurfaceListeners.clear();
   mockLocationListeners.clear();
-  mockCohorts = new Set(['learn-test']);
+  mockCohorts = new Set();
+  mockMembershipResolved = true;
   mockMembershipChanged = () => {};
   config.bootData.user.email = 'member@example.com';
   config.namespace = 'stacks-123';
@@ -330,7 +333,7 @@ it('keeps tooltip dismissal separate from a click and preserves its assignment',
   expect(reportExperimentView).toHaveBeenCalledTimes(1);
 });
 
-it('shows a neutral button for a dismissed, unenrolled treatment member', async () => {
+it('shows a neutral button for a dismissed, unenrolled eligible treatment user', async () => {
   localStorage.setItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42`, 'true');
   await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
@@ -438,15 +441,15 @@ it.each(['user', 'stack'])('does not share dismissal with another %s', async (co
   expect(learn()?.dataset.attention).toBe('true');
 });
 
-it('waits for confirmed membership before showing the button or recording exposure', async () => {
-  mockCohorts.clear();
+it('waits for a resolved nonmember lookup before showing the button or recording exposure', async () => {
+  mockMembershipResolved = false;
   await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
   await settle();
   expect(learn()).toBeNull();
   expect(reportExperimentView).not.toHaveBeenCalled();
   expect(mockMembershipRefresh).toHaveBeenCalled();
-  mockCohorts.add('learn-test');
+  mockMembershipResolved = true;
   mockMembershipChanged();
   await settle();
   expect(learn()).not.toBeNull();
@@ -454,10 +457,10 @@ it('waits for confirmed membership before showing the button or recording exposu
 });
 
 it.each(['control', 'treatment'])(
-  'does not enroll nonmembers in %s even with persisted enrollment',
+  'does not enroll historical cohort members in %s even with persisted enrollment',
   async (variant) => {
     localStorage.setItem(`${StorageKeys.HELP_BUTTON_COHORT_STATE_PREFIX}stacks-123:42:enrolled`, 'true');
-    mockCohorts = new Set(['another-cohort']);
+    mockCohorts = new Set(['learn-test']);
     await flag({ variant });
     stop = await startHelpButtonExperiment();
     await settle();
@@ -468,7 +471,7 @@ it.each(['control', 'treatment'])(
 );
 
 it('retries an unresolved membership lookup on navigation and stops listening afterwards', async () => {
-  mockCohorts.clear();
+  mockMembershipResolved = false;
   await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
   await settle();
@@ -476,7 +479,7 @@ it('retries an unresolved membership lookup on navigation and stops listening af
   expect(learn()).toBeNull();
   [...mockLocationListeners].forEach((listener) => listener());
   expect(mockMembershipRefresh).toHaveBeenCalledTimes(2);
-  mockCohorts.add('learn-test');
+  mockMembershipResolved = true;
   mockMembershipChanged();
   await settle();
   expect(learn()).not.toBeNull();
@@ -486,7 +489,7 @@ it('retries an unresolved membership lookup on navigation and stops listening af
   expect(mockLocationListeners.size).toBe(0);
 });
 
-it('shows a neutral button to a treatment member while learning is already open', async () => {
+it('shows a neutral button to an eligible treatment user while learning is already open', async () => {
   localStorage.setItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42:enrolled`, 'true');
   mockSurfaceOpen = true;
   button.setAttribute('aria-expanded', 'true');
@@ -498,7 +501,7 @@ it('shows a neutral button to a treatment member while learning is already open'
   expect(reportExperimentView).toHaveBeenCalledTimes(1);
 });
 
-it('preserves legacy attention dismissal while enrolling a confirmed treatment member', async () => {
+it('preserves legacy attention dismissal while enrolling a confirmed eligible treatment user', async () => {
   const legacy = `${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42`;
   localStorage.setItem(legacy, 'true');
   localStorage.setItem(`${legacy}:enrolled`, 'true');
@@ -510,7 +513,7 @@ it('preserves legacy attention dismissal while enrolling a confirmed treatment m
   expect(mockMembershipRefresh).toHaveBeenCalled();
 });
 
-it('shows the hint to a member whose legacy hint was dismissed or expired', async () => {
+it('shows the hint to an eligible user whose legacy hint was dismissed or expired', async () => {
   localStorage.setItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42:tooltip`, 'true');
   await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
@@ -523,7 +526,7 @@ it('removes the button when membership becomes invalid', async () => {
   stop = await startHelpButtonExperiment();
   await settle();
   expect(learn()).not.toBeNull();
-  mockCohorts.clear();
+  mockMembershipResolved = false;
   mockMembershipChanged();
   await settle();
   expect(learn()).toBeNull();
@@ -531,11 +534,11 @@ it('removes the button when membership becomes invalid', async () => {
 });
 
 it('ignores a late membership response after the signed-in identity changes', async () => {
-  mockCohorts.clear();
+  mockMembershipResolved = false;
   await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
   config.bootData.user.email = 'other@example.com';
-  mockCohorts.add('learn-test');
+  mockMembershipResolved = true;
   mockMembershipChanged();
   await settle();
   expect(learn()).toBeNull();
@@ -543,12 +546,12 @@ it('ignores a late membership response after the signed-in identity changes', as
 });
 
 it('disposes membership and ignores a response after stopping', async () => {
-  mockCohorts.clear();
+  mockMembershipResolved = false;
   await flag({ variant: 'treatment' });
   stop = await startHelpButtonExperiment();
   stop();
   expect(mockMembershipDispose).toHaveBeenCalled();
-  mockCohorts.add('learn-test');
+  mockMembershipResolved = true;
   mockMembershipChanged();
   await settle();
   expect(learn()).toBeNull();
@@ -615,7 +618,7 @@ it('keeps reset controls available for a dismissed unenrolled preview', async ()
 it.each(['already open', 'opened while membership pending'])(
   'shows neutral treatment after learning was %s before enrollment',
   async (scenario) => {
-    mockCohorts.clear();
+    mockMembershipResolved = false;
     mockSurfaceOpen = scenario === 'already open';
     button.setAttribute('aria-expanded', mockSurfaceOpen ? 'true' : 'false');
     await flag({ variant: 'treatment' });
@@ -629,7 +632,7 @@ it.each(['already open', 'opened while membership pending'])(
       mockSurfaceOpen = false;
       mockSurfaceListeners.forEach((listener) => listener());
     }
-    mockCohorts.add('learn-test');
+    mockMembershipResolved = true;
     mockMembershipChanged();
     await settle();
     expect(learn()).not.toBeNull();
@@ -709,9 +712,9 @@ it('attributes Help when its pointerdown expires the visible hint before the cli
 });
 
 it.each(['already open', 'opened later'])(
-  'does not persist experiment state for a nonmember with learning %s',
+  'does not persist experiment state for an excluded cohort member with learning %s',
   async (scenario) => {
-    mockCohorts.clear();
+    mockCohorts.add('learn-test');
     mockSurfaceOpen = scenario === 'already open';
     await flag({ variant: 'treatment' });
     stop = await startHelpButtonExperiment();
@@ -727,7 +730,7 @@ it.each(['already open', 'opened later'])(
 );
 
 it.each(['control', 'treatment'])('accepts the exact production %s payload', async (variant) => {
-  mockCohorts = new Set(['pathfinder-learn-button-treatment']);
+  mockCohorts = new Set(['unrelated-cohort']);
   const value = { variant, cohorts: ['pathfinder-learn-button-treatment'] };
   expect(isHelpButtonExperimentConfig(value)).toBe(true);
   await flag(value);
@@ -737,11 +740,15 @@ it.each(['control', 'treatment'])('accepts the exact production %s payload', asy
   expect(Boolean(learn())).toBe(variant === 'treatment');
 });
 
-it.each(['control', 'treatment'])('matches any configured cohort for %s', async (variant) => {
-  await flag({ variant, cohorts: ['not-a-member', 'learn-test'] });
+it.each(['control', 'treatment'])('excludes membership in any configured cohort for %s', async (variant) => {
+  mockCohorts.add('learn-test');
+  await flag({ variant, cohorts: ['another-cohort', 'learn-test'] });
   stop = await startHelpButtonExperiment();
   await settle();
-  expect(reportExperimentView).toHaveBeenCalledTimes(1);
+  expect(reportExperimentView).not.toHaveBeenCalled();
+  expect(reportAppInteraction).not.toHaveBeenCalled();
+  expect(learn()).toBeNull();
+  expect(localStorage.length).toBe(0);
 });
 
 it.each([undefined, null, '', 'learn-test', [], [''], [' '], [42], ['learn-test', null]])(
@@ -800,3 +807,30 @@ it('records fresh enrollment separately from a subsequent click', async () => {
   const exposures = mockPushEvent.mock.calls.filter(([name]) => name === 'experiment_viewed');
   expect(exposures[0]![1].attention_dismissed_at_enrollment).toBe('false');
 });
+
+it.each(['control', 'treatment'])('blocks unresolved lookup in %s even with saved enrollment', async (variant) => {
+  mockMembershipResolved = false;
+  localStorage.setItem(`${StorageKeys.HELP_BUTTON_COHORT_STATE_PREFIX}stacks-123:42:enrolled`, 'true');
+  await flag({ variant });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  mockMembershipChanged();
+  await settle();
+  expect(learn()).toBeNull();
+  expect(reportExperimentView).not.toHaveBeenCalled();
+  expect(reportAppInteraction).not.toHaveBeenCalled();
+});
+
+it.each(['control', 'treatment'])(
+  'excludes the historical treatment user with the exact production %s payload',
+  async (variant) => {
+    mockCohorts.add('pathfinder-learn-button-treatment');
+    await flag({ variant, cohorts: ['pathfinder-learn-button-treatment'] });
+    stop = await startHelpButtonExperiment();
+    await settle();
+    expect(learn()).toBeNull();
+    expect(reportExperimentView).not.toHaveBeenCalled();
+    expect(reportAppInteraction).not.toHaveBeenCalled();
+    expect(localStorage.length).toBe(0);
+  }
+);

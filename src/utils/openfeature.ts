@@ -74,8 +74,8 @@ const pathfinderFeatureFlags = {
     valueType: 'object',
     values: [
       { variant: 'excluded' },
-      { variant: 'control', cohorts: ['example'] },
-      { variant: 'treatment', cohorts: ['example'] },
+      { variant: 'control', cohorts: ['pathfinder-learn-button-treatment'] },
+      { variant: 'treatment', cohorts: ['pathfinder-learn-button-treatment'] },
     ],
     defaultValue: { variant: 'excluded' },
   },
