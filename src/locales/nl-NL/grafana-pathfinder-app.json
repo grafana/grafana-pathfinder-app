@@ -158,9 +158,7 @@
     "stepFallbackTitle": ""
   },
   "markComplete": {
-    "completed": "",
-    "guideButton": "",
-    "milestoneButton": ""
+    "completed": ""
   },
   "myLearning": {
     "assignedBadge": "",

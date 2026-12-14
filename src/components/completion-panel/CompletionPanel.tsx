@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon, useStyles2 } from '@grafana/ui';
 import { t } from '@grafana/i18n';
-import { cx } from '@emotion/css';
 import type { Milestone, RawContent } from '../../types/content.types';
 import type { AnalyticsCompletionIdentity } from '../../docs-retrieval';
 import { useBooleanFlag } from '../../utils/openfeature';
@@ -16,7 +15,6 @@ export interface CompletionPanelProps {
   nextModule?: Milestone;
   onContinue?: () => void | Promise<void>;
   moduleContext?: { position: number; total: number; pathComplete?: boolean };
-  celebrating?: boolean;
   onView?: () => void;
 }
 
@@ -26,7 +24,6 @@ export function CompletionPanel({
   nextModule,
   onContinue,
   moduleContext,
-  celebrating = false,
   onView,
 }: CompletionPanelProps) {
   const styles = useStyles2(getCompletionPanelStyles);
@@ -55,13 +52,7 @@ export function CompletionPanel({
       : t('completionPanel.guideComplete', 'Guide complete');
 
   return (
-    <section
-      ref={panel}
-      tabIndex={-1}
-      aria-label={heading}
-      className={cx(styles.panel, celebrating && styles.celebrating)}
-      data-testid="completion-panel"
-    >
+    <section ref={panel} tabIndex={-1} aria-label={heading} className={styles.panel} data-testid="completion-panel">
       <div className={styles.success}>
         <span className={styles.check} aria-hidden="true">
           <Icon name="check" size="lg" />

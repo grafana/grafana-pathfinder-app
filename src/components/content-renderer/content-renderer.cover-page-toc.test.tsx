@@ -663,7 +663,7 @@ describe('ContentRenderer cover-page table of contents', () => {
     expect(screen.getAllByRole('heading', { level: 1, name: 'Demo' })).toHaveLength(1);
     expect(screen.queryByText('Path-only need')).not.toBeInTheDocument();
     expect(prerequisite.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByTestId(testIds.markComplete.button)).toBeInTheDocument();
+    expect(screen.queryByTestId(testIds.markComplete.button)).not.toBeInTheDocument();
   });
 
   it('renders Markdown prerequisite links in the guide body as secure new-tab links', () => {
