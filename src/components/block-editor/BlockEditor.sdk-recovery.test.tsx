@@ -9,10 +9,10 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { config, getBackendSrv } from '@grafana/runtime';
 import { of, throwError } from 'rxjs';
 import { testIds } from '../../constants/testIds';
-import { SDK_BACKEND_RETRY_DELAY_MS } from '../../lib/backend-routes';
+import { discoverSdkBackend } from '../../lib/backend-routes';
 import { BlockEditor } from './BlockEditor';
 
-it('shows Save automatically when SDK health recovers, preserving the open draft', async () => {
+it('shows Save when another caller discovers SDK recovery, preserving the open draft', async () => {
   jest.useFakeTimers();
   localStorage.clear();
   const namespace = config.namespace;
@@ -46,7 +46,7 @@ it('shows Save automatically when SDK health recovers, preserving the open draft
     expect(screen.queryByTestId(testIds.blockEditor.saveDraftButton)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Guide title'), { target: { value: 'Edited while offline' } });
     healthy = true;
-    await act(() => jest.advanceTimersByTimeAsync(SDK_BACKEND_RETRY_DELAY_MS));
+    await act(discoverSdkBackend);
     expect(screen.getByTestId(testIds.blockEditor.saveDraftButton)).toBeVisible();
     expect(screen.getByLabelText('Guide title')).toHaveValue('Edited while offline');
     expect(screen.getByText('Draft content')).toBeInTheDocument();

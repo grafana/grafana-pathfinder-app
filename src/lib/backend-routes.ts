@@ -5,8 +5,6 @@ import { compareVersions, parseVersion } from './guide-version';
 let healthyNamespace: string | undefined;
 const availabilityListeners = new Set<() => void>();
 
-export const SDK_BACKEND_RETRY_DELAY_MS = 5000;
-
 export function subscribeSdkBackend(listener: () => void): () => void {
   availabilityListeners.add(listener);
   return () => {
@@ -126,6 +124,6 @@ async function probeNamespace(namespace: string): Promise<void> {
     }
   }
   if (config.namespace === namespace && !usesSdkBackend()) {
-    retryAfter = { namespace, at: Date.now() + SDK_BACKEND_RETRY_DELAY_MS };
+    retryAfter = { namespace, at: Date.now() + 5000 };
   }
 }

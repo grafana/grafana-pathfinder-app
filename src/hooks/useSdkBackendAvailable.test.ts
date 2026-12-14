@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { config, getBackendSrv } from '@grafana/runtime';
 import { NEVER, of, Subject, throwError } from 'rxjs';
-import { discoverSdkBackend, SDK_BACKEND_RETRY_DELAY_MS } from '../lib/backend-routes';
+import { discoverSdkBackend } from '../lib/backend-routes';
 import { useSdkBackendAvailable } from './useSdkBackendAvailable';
 
 jest.mock('@grafana/runtime', () => ({
@@ -29,19 +29,31 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-it('recovers after repeated failures without focus or remount and stops polling on success', async () => {
+it('does not poll while idle and recovers on focus', async () => {
   const { result } = renderHook(useSdkBackendAvailable);
   await act(async () => {});
   expect(result.current).toBe(false);
-  await act(() => jest.advanceTimersByTimeAsync(SDK_BACKEND_RETRY_DELAY_MS));
-  expect(fetch).toHaveBeenCalledTimes(2);
+  await act(() => jest.advanceTimersByTimeAsync(300_000));
+  expect(fetch).toHaveBeenCalledTimes(1);
   fetch.mockReturnValue(of({ data: { status: 'ok' } }));
-  await act(() => jest.advanceTimersByTimeAsync(SDK_BACKEND_RETRY_DELAY_MS));
+  await act(async () => window.dispatchEvent(new Event('focus')));
   expect(result.current).toBe(true);
-  expect(fetch).toHaveBeenCalledTimes(3);
   await act(() => jest.advanceTimersByTimeAsync(60_000));
-  expect(fetch).toHaveBeenCalledTimes(3);
+  act(() => window.dispatchEvent(new Event('focus')));
+  expect(fetch).toHaveBeenCalledTimes(2);
   expect(jest.getTimerCount()).toBe(0);
+});
+
+it('rechecks when the editor remounts after the cooldown', async () => {
+  const first = renderHook(useSdkBackendAvailable);
+  await act(async () => {});
+  first.unmount();
+  await act(() => jest.advanceTimersByTimeAsync(5000));
+  fetch.mockReturnValue(of({ data: { status: 'ok' } }));
+  const second = renderHook(useSdkBackendAvailable);
+  await act(async () => {});
+  expect(second.result.current).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 it('updates immediately when another caller discovers the backend', async () => {
@@ -55,12 +67,14 @@ it('updates immediately when another caller discovers the backend', async () => 
   expect(jest.getTimerCount()).toBe(0);
 });
 
-it('retries after a timed-out health request', async () => {
+it('rechecks on focus after a timed-out health request', async () => {
   fetch.mockReturnValueOnce(NEVER).mockReturnValue(of({ data: { status: 'ok' } }));
   const { result } = renderHook(useSdkBackendAvailable);
   await act(() => jest.advanceTimersByTimeAsync(2000));
   expect(result.current).toBe(false);
-  await act(() => jest.advanceTimersByTimeAsync(SDK_BACKEND_RETRY_DELAY_MS));
+  await act(() => jest.advanceTimersByTimeAsync(5000));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await act(async () => window.dispatchEvent(new Event('focus')));
   expect(result.current).toBe(true);
 });
 
@@ -76,7 +90,9 @@ it('coalesces concurrent consumers and respects the cooldown on focus', async ()
   await act(async () => {});
   expect(fetch).toHaveBeenCalledTimes(1);
   fetch.mockReturnValue(of({ data: { status: 'ok' } }));
-  await act(() => jest.advanceTimersByTimeAsync(SDK_BACKEND_RETRY_DELAY_MS));
+  await act(() => jest.advanceTimersByTimeAsync(5000));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await act(async () => window.dispatchEvent(new Event('focus')));
   expect(first.result.current).toBe(true);
   expect(second.result.current).toBe(true);
   expect(fetch).toHaveBeenCalledTimes(2);
@@ -98,7 +114,7 @@ it.each(['pending', 'failed'])('cleans up when unmounted with a %s probe', async
 });
 
 it.each(['unregistered', 'missing namespace', 'wildcard namespace', 'signed-out Cloud'])(
-  'does not poll an ineligible host: %s',
+  'does not probe an ineligible host: %s',
   async (host) => {
     if (host === 'unregistered') {
       config.featureToggles = {};
