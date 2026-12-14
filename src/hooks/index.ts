@@ -22,3 +22,4 @@ export {
 } from './usePathfinderPluginConfig';
 
 export { useLearningPageScroll } from './useLearningPageScroll';
+export { useSdkBackendAvailable } from './useSdkBackendAvailable';

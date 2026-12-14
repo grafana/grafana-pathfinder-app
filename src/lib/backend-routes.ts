@@ -3,6 +3,16 @@ import { config, getBackendSrv } from '@grafana/runtime';
 import { compareVersions, parseVersion } from './guide-version';
 
 let healthyNamespace: string | undefined;
+const availabilityListeners = new Set<() => void>();
+
+export const SDK_BACKEND_RETRY_DELAY_MS = 5000;
+
+export function subscribeSdkBackend(listener: () => void): () => void {
+  availabilityListeners.add(listener);
+  return () => {
+    availabilityListeners.delete(listener);
+  };
+}
 
 export function usesSdkBackend(): boolean {
   return healthyNamespace !== undefined && config.namespace === healthyNamespace;
@@ -50,6 +60,10 @@ function isSignedOutOnCloud(): boolean {
   return /^stacks-[0-9]+$/.test(config.namespace) && config.bootData?.user?.isSignedIn === false;
 }
 
+export function canProbeSdkBackend(): boolean {
+  return shouldProbeSdkBackend() && !isSignedOutOnCloud();
+}
+
 let unsupportedNamespace: string | undefined;
 
 export function expectsSdkBackend(): boolean {
@@ -72,7 +86,7 @@ export async function recoverSdkBackend(): Promise<boolean> {
 
 export async function discoverSdkBackend(): Promise<void> {
   const namespace = config.namespace;
-  if (!shouldProbeSdkBackend() || usesSdkBackend() || isSignedOutOnCloud()) {
+  if (!canProbeSdkBackend() || usesSdkBackend()) {
     return;
   }
   if (probe?.namespace === namespace) {
@@ -99,6 +113,7 @@ async function probeNamespace(namespace: string): Promise<void> {
     if (response.data?.status === 'ok' && config.namespace === namespace) {
       unsupportedNamespace = undefined;
       healthyNamespace = namespace;
+      availabilityListeners.forEach((listener) => listener());
     }
   } catch (error) {
     if (config.namespace === namespace) {
@@ -111,6 +126,6 @@ async function probeNamespace(namespace: string): Promise<void> {
     }
   }
   if (config.namespace === namespace && !usesSdkBackend()) {
-    retryAfter = { namespace, at: Date.now() + 5000 };
+    retryAfter = { namespace, at: Date.now() + SDK_BACKEND_RETRY_DELAY_MS };
   }
 }

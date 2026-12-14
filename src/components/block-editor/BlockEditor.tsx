@@ -26,7 +26,7 @@ import { useBackendSaveFlow } from './hooks/useBackendSaveFlow';
 import { useGuideDetails } from './hooks/useGuideDetails';
 import { authorNameToWrite, type DefaultedAuthor } from './utils/derive-manifest';
 import { useGuidePreviewProgress } from './hooks/useGuidePreviewProgress';
-import { discoverSdkBackend, usesSdkBackend } from '../../lib/backend-routes';
+import { useSdkBackendAvailable } from '../../hooks';
 import { currentUserAuthorName } from '../../utils/current-user-name';
 import { EDITOR_FALLBACK_AUTHOR } from '../../types/author-defaults';
 import { getBlockEditorStyles } from './block-editor.styles';
@@ -338,22 +338,7 @@ function BlockEditorInner({
   // Block selection mode state (for merging and bulk deletion)
   const selection = useBlockSelection();
 
-  const [backendAvailable, setBackendAvailable] = useState(usesSdkBackend);
-  useEffect(() => {
-    let active = true;
-    const refresh = async () => {
-      await discoverSdkBackend();
-      if (active) {
-        setBackendAvailable(usesSdkBackend());
-      }
-    };
-    void refresh();
-    window.addEventListener('focus', refresh);
-    return () => {
-      active = false;
-      window.removeEventListener('focus', refresh);
-    };
-  }, []);
+  const backendAvailable = useSdkBackendAvailable();
 
   // Backend guides management
   const backendGuides = useBackendGuides();
