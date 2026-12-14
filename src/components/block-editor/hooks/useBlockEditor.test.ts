@@ -185,3 +185,37 @@ describe('loadGuide viewMode restoration', () => {
     expect(result.current.state.viewMode).toBe('preview');
   });
 });
+
+describe('appendBlocks', () => {
+  it('appends after the existing root blocks as one undoable step', () => {
+    const { result } = renderHook(() => useBlockEditor({ initialGuide }));
+
+    act(() =>
+      result.current.appendBlocks([
+        { type: 'markdown', content: '# One' },
+        { type: 'markdown', content: '# Two' },
+      ])
+    );
+
+    expect(result.current.state.blocks.map((b) => b.block)).toEqual([
+      initialGuide.blocks[0],
+      { type: 'markdown', content: '# One' },
+      { type: 'markdown', content: '# Two' },
+    ]);
+    expect(new Set(result.current.state.blocks.map((b) => b.id)).size).toBe(3);
+    expect(result.current.isDirty).toBe(true);
+    expect(result.current.undoLabel).toBe('Import 2 blocks');
+
+    act(() => result.current.undo());
+    expect(result.current.state.blocks.map((b) => b.block)).toEqual(initialGuide.blocks);
+  });
+
+  it('leaves the guide untouched when there is nothing to append', () => {
+    const { result } = renderHook(() => useBlockEditor({ initialGuide }));
+
+    act(() => result.current.appendBlocks([]));
+
+    expect(result.current.isDirty).toBe(false);
+    expect(result.current.canUndo).toBe(false);
+  });
+});

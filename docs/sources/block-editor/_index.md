@@ -284,6 +284,12 @@ If **Save** appears but reports a permission error, ask your Grafana administrat
 
 Refresh the page. The Interactive learning sidebar reads the list of published custom guides on load.
 
+## Import markdown
+
+To reuse existing CommonMark text, select **More actions** > **Import markdown**, then paste the text or select **Choose file** to load a `.md` file. Each heading starts a new markdown block, and the blocks are added after your existing content. Nothing in the current guide is replaced. The option is available in the edit and preview views. In JSON view, switch back to edit view first.
+
+Before inserting, the editor warns you about content that does not import cleanly, such as front matter, raw HTML, tables, task lists, images, Hugo shortcodes, footnotes, and reference-style links that span several blocks. Select **Import anyway** to continue or **Cancel** to leave the guide unchanged. The import does not fetch URLs or convert text into interactive blocks.
+
 ## Share or move a guide
 
 To share an internal guide, select **Publish**. The published guide stays within the current Grafana organization on this instance.
