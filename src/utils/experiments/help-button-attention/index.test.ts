@@ -36,8 +36,9 @@ jest.mock('../auto-open-guide/cohort-membership', () => ({
 }));
 
 const mockPushEvent = jest.fn();
+let mockSessionId = 'test-session';
 const mockFaro = {
-  api: { getSession: () => ({ id: 'test-session' }), pushEvent: mockPushEvent, getActiveUserAction: () => undefined },
+  api: { getSession: () => ({ id: mockSessionId }), pushEvent: mockPushEvent, getActiveUserAction: () => undefined },
   metas: { addListener: jest.fn(), removeListener: jest.fn() },
 };
 jest.mock('../../../lib/telemetry/faro-adapter', () => ({ getPathfinderFaro: () => mockFaro }));
@@ -120,6 +121,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   sessionStorage.clear();
   localStorage.clear();
+  mockSessionId = 'test-session';
   mockSurfaceOpen = false;
   mockSurfaceListeners.clear();
   mockLocationListeners.clear();
@@ -332,6 +334,56 @@ it('keeps tooltip dismissal separate from a click and preserves its assignment',
   );
   expect(reportExperimentView).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  ['help', false],
+  ['learn', false],
+  ['help', true],
+  ['learn', true],
+] as const)(
+  'keeps a closed hint neutral and counts the first %s click once (fresh session: %s)',
+  async (target, restart) => {
+    await flag({ variant: 'treatment' });
+    stop = await startHelpButtonExperiment();
+    await settle();
+    expect(learn()?.dataset.attention).toBe('true');
+    document.querySelector<HTMLButtonElement>('[aria-label="Dismiss learning hint"]')!.click();
+    jest.advanceTimersByTime(6_000);
+    await settle();
+    expect(document.querySelector('[data-testid="help-button-learning-hint"]')).toBeNull();
+    expect(learn()?.dataset.attention).toBe('false');
+    jest.advanceTimersByTime(4_000);
+    await settle();
+    expect(document.querySelector('[data-testid="help-button-learning-hint"]')).toBeNull();
+    expect(learn()?.dataset.attention).toBe('false');
+    expect(localStorage.getItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42`)).toBeNull();
+    if (restart) {
+      stop();
+      sessionStorage.clear();
+      mockSessionId = 'fresh-session';
+      stop = await startHelpButtonExperiment();
+      await settle();
+      expect(document.querySelector('[data-testid="help-button-learning-hint"]')).toBeNull();
+      expect(learn()?.dataset.attention).toBe('false');
+    }
+    const clicks = () => mockPushEvent.mock.calls.filter(([name]) => name === HELP_BUTTON_CLICK_EVENT);
+    expect(clicks()).toHaveLength(0);
+    (target === 'help' ? button : learn()!).click();
+    button.click();
+    learn()!.click();
+    expect(clicks()).toHaveLength(1);
+    expect(clicks()[0]![1].target).toBe(target);
+    expect(
+      jest.mocked(reportAppInteraction).mock.calls.filter(([name]) => name === UserInteraction.HelpButtonClickedToolbar)
+    ).toEqual([
+      [
+        UserInteraction.HelpButtonClickedToolbar,
+        expect.objectContaining({ toolbar_target: target }),
+        { mirrorToFaro: false },
+      ],
+    ]);
+  }
+);
 
 it('shows a neutral button for a dismissed, unenrolled eligible treatment user', async () => {
   localStorage.setItem(`${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}stacks-123:42`, 'true');

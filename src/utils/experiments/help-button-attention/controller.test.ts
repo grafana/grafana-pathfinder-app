@@ -321,7 +321,7 @@ it('aborts activation when the target disappears', async () => {
   expect(runtime.reportClick).not.toHaveBeenCalled();
 });
 
-it('anchors the hint on Learn, dismisses just the hint, and still attributes a later click', async () => {
+it('dismisses the hint and highlight without consuming the first toolbar click', async () => {
   addButton();
   const runtime = setup('treatment');
   await frame();
@@ -332,7 +332,7 @@ it('anchors the hint on Learn, dismisses just the hint, and still attributes a l
   await frame();
   expect(runtime.removeTooltip).toHaveBeenCalledTimes(1);
   expect(runtime.dismissTooltip).toHaveBeenCalledTimes(1);
-  expect(learnButton()?.dataset.attention).toBe('true');
+  expect(learnButton()?.dataset.attention).toBe('false');
   expect(runtime.showTooltip).toHaveBeenCalledTimes(1);
   learnButton()!.click();
   expect(runtime.reportClick).toHaveBeenCalledWith('learn');

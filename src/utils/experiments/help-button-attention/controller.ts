@@ -98,7 +98,8 @@ export function observeHelpButton(options: Options): () => void {
     button?.removeEventListener('click', onHelpClick, true);
     button = undefined;
   };
-  const hasAttention = () => !options.isAttentionDismissed() && !options.isAttentionExpired();
+  const hasAttention = () =>
+    !options.isAttentionDismissed() && !options.isAttentionExpired() && !options.isTooltipDismissed();
   const fadeAttention = () => {
     hideTooltip();
     learn?.setAttention(false);
@@ -215,7 +216,7 @@ export function observeHelpButton(options: Options): () => void {
             if (options.isEligible()) {
               options.dismissTooltip();
             }
-            hideTooltip();
+            fadeAttention();
           },
           () => {
             if (options.isEligible()) {
