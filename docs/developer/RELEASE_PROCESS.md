@@ -25,25 +25,38 @@ The tag pins the exact release-branch commit tested in dev. Changes on `main` ar
 
 ## Release process steps
 
-1. **Prepare.** Create a release branch from the intended base, open the version and changelog PR with `/release-prep`, and run source CI. Get the candidate reviewed before tagging. Review compatibility with the SDK backend routes, persisted settings, APIs and external content. The PR stays open during release testing and publication.
-2. **Test the candidate in dev.** Dispatch **Plugins - CD** with the release branch in **Use workflow from**, **environment=dev**, and **docs-only** unchecked. Record the run URL, its full resolved source commit SHA, and the resulting `<version>+<commit>` version. Wait for the frontend and backend rollout, verify the served versions with local overrides disabled, and test the affected journey. Record the acceptance results against that SHA.
-3. **Tag the tested commit.** Copy the full source SHA from the accepted dev run. Confirm that commit contains the intended version and changelog, its required checks and review passed, and the proposed tag does not exist locally or remotely. Then tag that exact SHA:
+1. **Prepare the candidate.** Start on clean `main`. Run `/release-prep` to fetch tags, confirm the version, branch from the fetched `origin/main` and validate the local version and changelog commit. For an existing release branch, preserve its scope. The skill stops locally. Record the full candidate SHA with `git rev-parse HEAD`, push with `git push -u origin <release-branch>` and open or update the PR against `main`. Review compatibility with backend routes, persisted settings, APIs and external content. Keep the PR open.
+2. **Test the candidate in dev.** Dispatch **Plugins - CD** from the release branch with **environment=dev** and **docs-only** unchecked. Shared CD resolves the branch by name. Read the full SHA from the resulting `<version>+<sha>` build suffix. Wait for frontend and backend rollout, disable local overrides, verify the served versions and exercise the affected journey. Post a comment on the release PR with the run URL, full SHA, served versions, checks and acceptance results.
+3. **Tag the accepted SHA.** Require review and green PR checks. PR CI tests GitHub’s proposed merge (`refs/pull/N/merge`), which can include newer changes on `main`. For the candidate itself, verify that `npm run check` and `npm run build` passed on the exact tree served and accepted in dev. Compare the recorded candidate, reviewed PR head and dev suffix. If they differ, stop and validate the intended commit again. A rebase or update from `main` creates a new candidate.
+
+   On the release branch, set `version` to the bare version and `tested_sha` to the full SHA from the accepted dev build. Inspect the version and changelog at that commit with `git show "$tested_sha:package.json"` and `git show "$tested_sha:CHANGELOG.md"`. Run the following in Bash. An existing tag or a failed lookup stops the release.
 
    ```bash
-   git fetch origin
-   git tag -a v<version> <tested-release-commit-sha> -m "Release v<version>"
-   git push origin v<version>
+   (
+     set -euo pipefail
+     tag="v${version:?set the release version}"
+     git fetch --tags origin
+     test "$(git rev-parse --verify "${tested_sha:?set the accepted SHA}^{commit}")" = "$tested_sha"
+     test "$(gh pr view --json headRefOid --jq .headRefOid)" = "$tested_sha"
+     test "$(git show "$tested_sha:package.json" | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')" = "$version"
+     local_tag=$(git tag --list "$tag")
+     test -z "$local_tag"
+     remote_tag=$(git ls-remote --tags origin "refs/tags/$tag")
+     test -z "$remote_tag"
+     git tag -a "$tag" "$tested_sha" -m "Release $tag"
+     git push origin "refs/tags/$tag"
+   )
    ```
 
-   Do not substitute the branch's current tip, a merge commit, or current `main`. If the candidate changes after testing (including a rebase or merging `main` into it), either release the original accepted SHA or test the new SHA in dev before tagging it. Never move an existing release tag.
+4. **Release once.** Dispatch **Plugins - CD** with the **tag** in **Use workflow from**, **environment=prod** and **docs-only** unchecked. This builds the bare version from the tested source, publishes to the dev, ops and production catalogs and starts one Argo rollout. The dev candidate and signed release are separate builds. Verify the release at each wave.
+5. **Accept production.** Follow the rollout below, verify artifact provenance and publish the draft GitHub release that shared CD creates. Waiting keeps the release metadata on `main` aligned with accepted releases. Dispatch consumes the version even if rollout fails. Re-run failed jobs in the same run or recover a stalled Argo rollout with the platform owner. Never move the tag or dispatch it again.
+6. **Merge the release PR separately.** Choose **Create a merge commit** or run `gh pr merge <number> --merge --match-head-commit <reviewed-head-sha>`. This preserves the tagged commit in the history of `main` even when other PRs landed during testing. Squash and rebase rewrite history and can leave the tag outside that ancestry. Reserve them for ordinary PRs. If conflicts require a follow-up commit, preserve the tagged commit as an ancestor, retain newer versions and changelog entries, and review the resolution before merging. The published tag stays fixed.
 
-4. **Release once.** Dispatch **Plugins - CD** with the **tag** selected in **Use workflow from**, **environment=prod**, and **docs-only** unchecked. This builds the bare version from the tested source commit, publishes to the dev, ops and production catalogs, and starts one Argo rollout. It is a new release build from the same source, not promotion of the previously built dev artifact; verify it at each wave.
-5. **Follow the rollout** in the order below, then verify artifact provenance and publish the draft GitHub release that shared CD creates for the tag.
-6. **Merge the release PR separately.** After release acceptance, merge the reviewed version and changelog PR into `main` so future development carries the release metadata. This merge may include newer work on `main`; it does not change the tag or the published artifacts. Never retag the release to the PR's merge commit. Resolve any metadata conflicts without overwriting a newer version or dropping changelog entries.
+   After merging, run `git fetch --tags origin` and `git merge-base --is-ancestor "refs/tags/v$version^{commit}" origin/main`. Exit status zero confirms the release commit is reachable from `main`. Investigate any failure before relying on the next changelog range.
 
-If a job fails, re-run the failed jobs in the same run. If the run succeeded but a rollout stalled, recover the Argo run with the release or platform owner. A second dispatch of the tag is rejected.
+### Emergency hotfixes
 
-A hotfix follows the same steps from a branch cut at the released tag: bump the patch version, test the candidate in dev, tag the accepted SHA, and dispatch the new tag. Merge the fix back to `main` separately afterward.
+Fetch with `git fetch --tags origin` and create a named branch directly from the affected release, for example `git switch -c release/v3.4.1 refs/tags/v3.4.0`. Commit only the fix, push the branch and open a PR against `main` so `/changelog` can cite the fix before merge. Run `/release-prep 3.4.1` on that branch, push its preparation commit to the same PR and follow steps 2–6. Keep the separate dev test even in an emergency. The first wave of a production dispatch comes after the version has been consumed.
 
 ### Tag and GitHub release responsibilities
 

@@ -35,30 +35,12 @@ Verify the environment is safe to proceed:
 
    Must be empty. Abort otherwise.
 
-2. **Use a release branch**:
+2. **Identify the starting branch.** Run `git branch --show-current`. Abort on empty output (detached HEAD). Start on `main` or an intentional release or hotfix branch. Do not switch branches yet.
+3. **Fetch before choosing a base.** Run `git fetch --tags origin`. Abort on failure. Explicit tag fetching includes releases whose branches were deleted before their commits reached `main`.
+4. **Record the scope.** For a routine release starting on `main`, capture `git rev-parse origin/main` as the candidate base. Stop if local `main` has unpublished commits and clarify scope. On an existing release branch, use `HEAD` and report `git log HEAD..origin/main --oneline`. Preserve deliberate exclusions. Never pull, rebase or merge to catch up.
+5. **Identify the previous release.** Use the highest published stable version from `git ls-remote --tags --refs --sort=-v:refname origin 'refs/tags/v*'` matching `vX.Y.Z`. Check the release record if a tag is pending or failed. Keep any consumed version reserved. Abort if no previous release exists.
 
-   ```
-   git branch --show-current
-   ```
-
-   For a new release, create `codex/release-v<version>` from the intended base before editing. If already on a release branch, retain its chosen scope. Do not prepare a release directly on `main` or detached HEAD.
-
-3. **Inspect upstream without changing the candidate**:
-
-   ```
-   git fetch origin
-   git log HEAD..origin/main --oneline
-   ```
-
-   Report commits on `main` that are absent from the release branch; they are excluded from this candidate. Being behind `main` is not an abort condition for an intentional release branch or hotfix. Do not pull, merge or rebase just to catch up. Any change to a tested candidate requires new dev acceptance before that new SHA can be tagged.
-
-4. **Capture the last tag**:
-
-   ```
-   git tag --sort=-v:refname | head -1
-   ```
-
-   Format `v<SemVer>`. If no tags exist, abort with "No prior release tag found. First release must be done manually."
+   For a hotfix, use the affected release tag as the changelog base. Start on a named branch created with `git switch -c release/v<patch-version> refs/tags/v<released-version>` after fetching and choosing the patch version. Verify the tag is an ancestor with `git merge-base --is-ancestor refs/tags/v<released-version> HEAD` and inspect the full range for only the intended fix. The operator must push the fix and open the hotfix PR before drafting its changelog. Stop if the fix or PR is missing. Never cut a hotfix from current `main`.
 
 ### Phase 1 — Resolve target version
 
@@ -68,11 +50,11 @@ If the user passed `/release-prep <version>`, use it. Otherwise suggest one.
 
 - Must be valid semver: `\d+\.\d+\.\d+` (no pre-release suffixes — the repo uses none).
 - Must be strictly greater than the last tag (no regressions).
-- Tag `v<version>` must not already exist: `git tag -l v<version>` returns nothing.
+- Require successful, empty results from both `git tag --list v<version>` and `git ls-remote --tags origin refs/tags/v<version>`. Abort on any match or lookup failure.
 
 **Auto-suggestion** (when no arg given):
 
-Invoke the `changelog` skill's Phase 1 + Phase 2 logic to count categories since the last tag, then suggest:
+Invoke the `changelog` skill's Phase 1 + Phase 2 logic against the recorded base (use `v<last-version>..<candidate-base-sha>` before branching) to count categories, then suggest:
 
 - Any breaking change → major bump (`X.0.0`)
 - Any feat → minor bump (`X.Y.0`, reset patch to 0)
@@ -88,6 +70,8 @@ Suggested: v2.11.0 (minor bump)
 Reply with the version to proceed, or override with a different one.
 ```
 
+**Select the branch only after version confirmation.** Validate the chosen version above. For a new routine release starting on `main`, run `git switch -c release/v<version> <candidate-base-sha>` using the fetched `origin/main` SHA from Phase 0. On an existing release or hotfix branch keep its name and scope. Reject a bare version branch such as `v3.4.1` because it collides with the tag in shared CD. Verify the expected branch and SHA before editing. Abort on a mismatch.
+
 ### Phase 2 — Bump version
 
 The version lives in **two** files that must stay in lock-step: `package.json` (the manifest) and `package-lock.json` (two occurrences — root `version` + the root project entry under `packages[""].version`). `src/plugin.json` uses the literal `"%VERSION%"` placeholder substituted at build time and must not be edited by this skill.
@@ -101,7 +85,7 @@ The version lives in **two** files that must stay in lock-step: `package.json` (
    line 9:  "version": "2.10.0",          → "2.11.0"   (under packages[""])
    ```
 
-   **Why a targeted edit and not `npm version` / `npm install --package-lock-only`:** those commands tend to pull in unrelated lockfile churn (peer-flag annotations, resolved-URL or integrity-hash drift, transitive range updates) on top of the version bump. A release-prep PR must contain only the bump, so we edit the two specific lines directly. `npm version <ver> --no-git-tag-version` would also create a commit + ignore the lockfile-only path; `npm install --package-lock-only` updates the lockfile but with the noted churn risk. Targeted edit is the single deterministic option.
+   **Why a targeted edit and not `npm version` / `npm install --package-lock-only`:** those commands tend to pull in unrelated lockfile churn (peer-flag annotations, resolved-URL or integrity-hash drift, transitive range updates) on top of the version bump. The release-prep commit must contain only the bump and changelog, so we edit the two specific lines directly. `npm version <ver> --no-git-tag-version` would also create a commit + ignore the lockfile-only path; `npm install --package-lock-only` updates the lockfile but with the noted churn risk. Targeted edit is the single deterministic option.
 
    If you ever observe more than the two version lines drifting in the lockfile from a previous developer's `npm install`, that drift is **separate** from the release and belongs in its own `chore(deps)` PR — do not bundle it.
 
@@ -111,15 +95,15 @@ The version lives in **two** files that must stay in lock-step: `package.json` (
    rg '"version"\s*:\s*"<previous-version>"' --glob '!node_modules' --glob '!.claude' --glob '!**/dist/**'
    ```
 
-   Expected: only `package.json` and `package-lock.json` (×2). Anything else (e.g., a new manifest a feature PR added) is a signal — surface it to the user before continuing.
+   The previous version should now be absent from those three fields. Anything else (e.g., a new manifest a feature PR added) is a signal — surface it to the user before continuing.
 
-4. **Run `npm run prettier`** on the edited files to keep formatting canonical.
+4. **Run `npx prettier --write package.json package-lock.json`** to keep formatting canonical.
 
-**Do not stage or commit yet** — combine with the CHANGELOG draft into one commit at the end of Phase 3.
+**Do not stage or commit yet** — combine with the CHANGELOG draft into one commit in Phase 5 after validation.
 
 ### Phase 3 — Draft CHANGELOG
 
-Invoke the `changelog` skill (or replicate its Phase 1-3 inline if the skill is unavailable). Pass the target version explicitly.
+Invoke the `changelog` skill (or replicate its Phase 1-3 inline if the skill is unavailable). Pass the target version and previous release tag explicitly. For a hotfix, include the open fix PR from the current branch.
 
 When the `changelog` skill is invoked from `release-prep`, override its Phase 3 commit step:
 
@@ -145,14 +129,14 @@ When the `changelog` skill is invoked from `release-prep`, override its Phase 3 
 
    Failure here is rare but blocking. Abort if it fails.
 
-3. **Skip plugin signing.** Per `docs/developer/RELEASE_PROCESS.md`, signing is currently disabled (would require `policy_token` in repo secrets). If signing is re-enabled later, this skill should be updated to run `npm run sign` here.
+3. **Leave plugin signing to shared CD.** The local build validates the candidate.
 
 ### Phase 5 — Commit and hand off
 
 1. Verify only the expected files changed:
 
    ```
-   git diff --name-only
+   git diff HEAD --name-only
    ```
 
    Must be exactly:
@@ -163,7 +147,7 @@ When the `changelog` skill is invoked from `release-prep`, override its Phase 3 
    package.json
    ```
 
-   If anything else appears, abort. The skill should never modify other files.
+   Also check `git status --short` for untracked files. Abort on any additional path.
 
 2. **Commit** (do not push):
 
@@ -172,27 +156,32 @@ When the `changelog` skill is invoked from `release-prep`, override its Phase 3 
    git commit -m "chore: prep v<version> release"
    ```
 
-3. **Print the release summary**:
+3. **Print the handoff for the operator.** Fill in the actual branch from `git branch --show-current` and full candidate SHA from `git rev-parse HEAD`. Print the following steps without executing them.
 
    ```
    Prepared v<version> for dev testing.
-
    Previous: v<last-version>
    Included: <N> PRs (<X> added, <Y> fixed, <Z> chore)
+   Candidate SHA: <full-sha>
 
-   Dispatch Plugins - CD from the release branch with environment=dev and docs-only=false.
-   Record the run URL, full source SHA, served version, and acceptance results.
-   After checks, review, and dev acceptance, tag that exact SHA:
+   git push -u origin <release-branch>
+   Open a PR against main or update the existing hotfix PR. Get review and passing checks.
+   Dispatch Plugins - CD from <release-branch> with environment=dev and docs-only=false.
+   Comment on the release PR with the run URL, full SHA from <version>+<sha>,
+   served versions, check results and dev acceptance results.
+   Follow RELEASE_PROCESS.md step 3 to verify the SHA and check both tag namespaces.
+   Only after acceptance, tag the tested SHA:
 
      git tag -a v<version> <tested-release-commit-sha> -m "Release v<version>"
-     git push origin v<version>
+     git push origin refs/tags/v<version>
 
-   Then dispatch Plugins - CD once, with the tag in "Use workflow from" and environment=prod.
+   Dispatch Plugins - CD once from the tag with environment=prod and docs-only=false.
+   After production acceptance use Create a merge commit on the release PR.
    ```
 
-   Print `git rev-parse HEAD` as the prepared candidate's full SHA, but do not claim it was tested in dev without acceptance evidence from the matching run. The tag target must come from that evidence, never from a later branch tip, `main`, or the PR's merge commit. Verify the target's version and changelog and that the tag is absent locally and remotely. If the candidate changes, test the new SHA before tagging it, or keep the original accepted SHA.
+   PR CI normally runs on `refs/pull/N/merge`. It tests integration with `main`. Record the local `npm run check` and build results for the candidate separately. The branch can move during dispatch. Confirm the reviewed head, validated candidate and SHA in the served dev build suffix agree. Stop on mismatch and repeat validation and dev testing for any new SHA. Never use a later branch tip or merge SHA as a substitute.
 
-   Keep the release PR open through testing and release. After production acceptance, merge it separately to carry the version and changelog onto `main`; that merge does not change the release. Pushing the tag runs nothing; dispatching it with environment=prod builds the bare version once from the tested source. This is a separate build from the dev artifact, so verify it through dev, ops, canary and prod. Never move the tag to the later merge commit.
+   Pushing a tag starts no deployment. Production builds a separate signed artifact from the tested source. Verify dev, ops, canary and prod before merging. Use a merge commit to preserve the tag in history and verify its ancestry as described in the release guide. Never move the tag.
 
 ## Reuses
 
@@ -211,14 +200,16 @@ When the `changelog` skill is invoked from `release-prep`, override its Phase 3 
 
 The skill must abort cleanly (no partial state, no commits) if any of these are true:
 
-| Condition                                     | Reason                                                                |
-| --------------------------------------------- | --------------------------------------------------------------------- |
-| Working tree dirty                            | Cannot reason about what state is being released                      |
-| Tag `v<version>` already exists               | Cannot reuse a tag; double-tagging breaks GitHub releases             |
-| Version is not strictly > last tag            | Regression — semver violation                                         |
-| `npm run check` fails                         | Test suite or lint catches a real problem                             |
-| `npm run build` fails                         | Production bundle is broken                                           |
-| `git diff --name-only` shows unexpected paths | Skill must only touch package.json + package-lock.json + CHANGELOG.md |
+| Condition                                          | Reason                                                                |
+| -------------------------------------------------- | --------------------------------------------------------------------- |
+| Detached HEAD or unexpected branch                 | Need a named branch with an explicit release scope                    |
+| Fetch or remote tag lookup fails                   | Cannot establish the release base or tag availability                 |
+| Working tree dirty                                 | Cannot reason about what state is being released                      |
+| Tag `v<version>` already exists                    | Cannot reuse a tag; double-tagging breaks GitHub releases             |
+| Version is not strictly > last tag                 | Regression — semver violation                                         |
+| `npm run check` fails                              | Test suite or lint catches a real problem                             |
+| `npm run build` fails                              | Production bundle is broken                                           |
+| `git diff HEAD --name-only` shows unexpected paths | Skill must only touch package.json + package-lock.json + CHANGELOG.md |
 
 When aborting, print the failure reason clearly and (where applicable) the exact log line that triggered the abort. Do not leave partial commits behind.
 
@@ -236,13 +227,13 @@ Total context per run: under 30k tokens for a typical release. Pull `npm run che
 ## Expected invocation patterns
 
 - **Routine release**: maintainer runs `/release-prep <version>` (or `/release-prep` for an auto-suggested version) before each release window.
-- **Sprint review**: maintainer runs `/release-prep` without confirming, captures the category counts + suggested version, and uses that to communicate scope. Then reverts the local changes and reruns once the release window is open.
+- **Sprint review**: maintainer runs `/release-prep` without confirming, captures the category counts + suggested version, and uses that to communicate scope. No branch or file changes occur before confirmation. The maintainer reruns once the release window is open.
 - **Post-incident hotfix**: maintainer runs `/release-prep <patch-version>` for an urgent fix. The skill enforces the same gates (`npm run check` must pass) without bypass.
 
 ## What this skill does NOT do
 
 - Push commits or tags
-- Sign the plugin (disabled per RELEASE_PROCESS.md)
+- Sign the plugin
 - Run E2E tests (`npm run e2e` is not part of `npm run check`; if needed, the user runs it separately)
 - Coordinate cross-repo releases (e.g., `grafana-recommender`) — out of scope
 - Edit `docs/sources/` user-facing docs — those follow a different update cadence
@@ -274,13 +265,18 @@ Reply with the version to proceed.
 
 Prepared v2.11.0 for dev testing.
 
-Dispatch Plugins - CD from the release branch with environment=dev and docs-only=false.
-Record the run URL, full source SHA, served version, and acceptance results.
-After checks, review, and dev acceptance, tag that exact SHA:
+Candidate SHA: 0123456789abcdef0123456789abcdef01234567
+
+git push -u origin release/v2.11.0
+Open a PR against main and obtain review and passing checks.
+Dispatch Plugins - CD from release/v2.11.0 with environment=dev and docs-only=false.
+Comment on the PR with the run URL, full SHA from 2.11.0+<sha>, served versions,
+check results and dev acceptance results. Verify the SHA and tag availability
+using RELEASE_PROCESS.md step 3 before running:
 
   git tag -a v2.11.0 <tested-release-commit-sha> -m "Release v2.11.0"
-  git push origin v2.11.0
+  git push origin refs/tags/v2.11.0
 
-Then dispatch Plugins - CD once, with the tag in "Use workflow from" and environment=prod.
-After production acceptance, merge the release PR separately. Keep the tag on the tested SHA.
+Dispatch Plugins - CD once from v2.11.0 with environment=prod and docs-only=false.
+After production acceptance choose Create a merge commit and verify tag ancestry.
 ```
