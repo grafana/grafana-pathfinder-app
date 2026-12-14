@@ -99,6 +99,46 @@ describe('golden translation fixture package: compile on build', () => {
     expect(JSON.parse(fs.readFileSync(out, 'utf-8'))['translation-golden'].translations).toEqual(['ja']);
   });
 
+  it('keeps files whose names only look like generated locale files', async () => {
+    const out = path.join(work, 'repository.json');
+    const dir = path.join(work, 'translation-golden');
+    const lookAlikes = ['content.fr.json#notes', 'content.fr.json?v=2', 'content.fr.json.bak'];
+    for (const name of lookAlikes) {
+      fs.writeFileSync(path.join(dir, name), 'keep me');
+    }
+    fs.writeFileSync(path.join(dir, 'content.fr.json'), '{}');
+
+    const outcome = await runBuildRepository({ root: work, output: out, exclude: [] });
+    expect(outcome.status).toBe('ok');
+
+    expect(fs.existsSync(path.join(dir, 'content.fr.json'))).toBe(false);
+    for (const name of lookAlikes) {
+      expect(fs.readFileSync(path.join(dir, name), 'utf-8')).toBe('keep me');
+    }
+  });
+
+  it('removes compiled locale files when the last sidecar is removed, and keeps files it did not generate', async () => {
+    const out = path.join(work, 'repository.json');
+    const dir = path.join(work, 'translation-golden');
+    await runBuildRepository({ root: work, output: out, exclude: [] });
+    expect(fs.existsSync(path.join(dir, 'content.ja.json'))).toBe(true);
+    expect(fs.existsSync(path.join(dir, 'content.ja-JP.json'))).toBe(true);
+    fs.writeFileSync(path.join(dir, 'content.fr.json'), '{"authored":true}');
+
+    fs.rmSync(path.join(dir, 'i18n'), { recursive: true });
+    const outcome = await runBuildRepository({ root: work, output: out, exclude: [] });
+    expect(outcome.status).toBe('ok');
+
+    expect(fs.existsSync(path.join(dir, 'content.ja.json'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, 'content.ja-JP.json'))).toBe(false);
+    expect(fs.readFileSync(path.join(dir, 'content.fr.json'), 'utf-8')).toBe('{"authored":true}');
+    expect(fs.existsSync(path.join(dir, 'content.json'))).toBe(true);
+    expect(JSON.parse(fs.readFileSync(out, 'utf-8'))['translation-golden']).not.toHaveProperty('translations');
+
+    await runBuildRepository({ root: work, output: out, exclude: [] });
+    expect(fs.existsSync(path.join(dir, 'content.ja.json'))).toBe(false);
+  });
+
   it('replaces committed content.<locale>.json symlinks instead of writing through them', async () => {
     const out = path.join(work, 'repository.json');
     const dir = path.join(work, 'translation-golden');

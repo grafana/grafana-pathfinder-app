@@ -520,7 +520,9 @@ describe('buildRepository', () => {
     const { repository, info, errors, compiled } = await buildRepository(tmpDir);
     expect(errors).toHaveLength(0);
     expect(repository['guide-with-translations']).not.toHaveProperty('translations');
-    expect(compiled).toEqual([]);
+    expect(compiled).toEqual([
+      { packageDir: path.join(tmpDir, 'guide-with-translations'), files: new Map(), hasSidecars: false },
+    ]);
     expect(info).toEqual([
       'guide-with-translations: manifest translations lists "ja", which is not available; the build is authoritative',
     ]);

@@ -369,6 +369,8 @@ export interface CompiledPackageOutput {
   packageDir: string;
   /** Available locales only, keyed by file name. */
   files: ReadonlyMap<string, string>;
+  /** False when the package has no `i18n/` sidecars, so only files this build marked as generated are removed. */
+  hasSidecars: boolean;
 }
 
 export interface BuildRepositoryResult extends RepositoryIndex {
@@ -455,8 +457,8 @@ export async function buildRepository(root: string, options?: { exclude?: string
       if (written.length > 0) {
         entry.translations = [...written].sort();
       }
-      compiled.push({ packageDir: pkg.dir, files: result.files });
     }
+    compiled.push({ packageDir: pkg.dir, files: result?.files ?? new Map(), hasSidecars: result !== undefined });
     for (const locale of pkg.manifest?.translations ?? []) {
       if (!written.includes(locale)) {
         index.info.push(
@@ -468,18 +470,37 @@ export async function buildRepository(root: string, options?: { exclude?: string
   return { ...index, compiled };
 }
 
+function generatedLocaleOf(fileName: string): string | undefined {
+  const locale = parseContentFileUrl(fileName)?.locale;
+  return locale !== undefined && contentFileName(locale) === fileName ? locale : undefined;
+}
+
+function isCompiledLocaleFile(filePath: string, locale: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    const translation = (parsed as { translation?: { language?: unknown } } | null)?.translation;
+    return translation?.language === locale;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Write each package's compiled locale files and remove compiled files for
- * locales that are no longer available. Only packages with sidecars are touched.
+ * locales that are no longer available. Only a file named exactly as the build
+ * names it (`content.<canonical tag>.json`) is removed. A package without
+ * sidecars loses such a file only when it carries the compile annotation.
  */
 function writeCompiledLocales(compiled: readonly CompiledPackageOutput[]): number {
   let written = 0;
   for (const output of compiled) {
     for (const entry of fs.readdirSync(output.packageDir, { withFileTypes: true })) {
+      const locale = generatedLocaleOf(entry.name);
       if (
+        locale !== undefined &&
         (entry.isFile() || entry.isSymbolicLink()) &&
-        parseContentFileUrl(entry.name)?.locale &&
-        !output.files.has(entry.name)
+        !output.files.has(entry.name) &&
+        (output.hasSidecars || isCompiledLocaleFile(path.join(output.packageDir, entry.name), locale))
       ) {
         fs.rmSync(path.join(output.packageDir, entry.name));
       }
