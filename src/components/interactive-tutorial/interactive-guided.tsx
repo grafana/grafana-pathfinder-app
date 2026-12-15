@@ -46,7 +46,7 @@ import { useScopedCompletionStore } from '../../global-state/use-scoped-completi
 import { useInteractiveMode } from '../../global-state/interactive-mode-context';
 import { useControllerChannel } from '../../global-state/controller-channel';
 import { isGrafanaDrivingHandoffNeeded, requestSidebarHandoffAndWait } from '../../global-state/panel-mode';
-import { guidedStepWaitMs, toCrossTabInternalAction } from '../../types/cross-tab.types';
+import { guidedStepWaitMs, isGuidedLocalAction, toLiveTabSubsteps } from '../../types/cross-tab.types';
 import { getTrackedStepRootAttributes } from './tracked-step-root-attributes';
 import { useReportExecuting } from './hooks/use-report-executing';
 
@@ -641,6 +641,19 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
             });
             return;
           }
+          // Guided keeps noop on the wire, so only popout stays local here.
+          const posted = toLiveTabSubsteps(internalActions, isGuidedLocalAction);
+          const postedStart = posted.authoredIndex.findIndex((index) => index >= startIndex);
+          if (postedStart < 0) {
+            persistCompletion();
+            if (onStepComplete && stepId) {
+              onStepComplete(stepId);
+            }
+            if (onComplete) {
+              onComplete();
+            }
+            return;
+          }
           // Composite requirements use the entry gate to avoid repeated cross-tab round trips.
           isExecutingRef.current = true;
           setExecutionError(null);
@@ -654,25 +667,26 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
           // Subscribe before posting so the first live-tab progress tick cannot be lost.
           let lastIndex = startIndex;
           const stopProgress = controllerChannel.onStepProgress(renderedStepId, runId, (index) => {
-            lastIndex = index;
-            setCurrentStepIndex(index);
+            const authoredIndex = posted.authoredIndex[index] ?? index;
+            lastIndex = authoredIndex;
+            setCurrentStepIndex(authoredIndex);
             setCurrentStepStatus('waiting');
           });
           const completion = controllerChannel.awaitStepComplete(
             renderedStepId,
             runId,
-            guidedStepWaitMs(internalActions.length - startIndex)
+            guidedStepWaitMs(posted.actions.length - postedStart)
           );
           controllerChannel.post({
             kind: 'step-command',
-            startIndex,
+            startIndex: postedStart,
             phase: 'do',
             stepId: renderedStepId,
             runId,
             action: {
               targetAction: 'guided',
               refTarget: '',
-              internalActions: internalActions.map(toCrossTabInternalAction),
+              internalActions: posted.actions,
             },
           });
           try {
