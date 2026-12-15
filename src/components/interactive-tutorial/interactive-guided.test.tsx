@@ -24,6 +24,8 @@ import {
   renderWithCoordinator as render,
 } from '../../test-utils/completion-coordinator';
 import { reportStepSkipped } from '../../lib/analytics';
+import { markStepCompleted } from '../../global-state/completion-store';
+import { validateCrossTabMessage } from '../../types/cross-tab.types';
 
 const mockInteractiveMode = jest.fn(() => 'interactive');
 const mockControllerChannel = jest.fn();
@@ -883,6 +885,120 @@ describe('InteractiveGuided — current action recovery', () => {
       'data-test-step-state',
       'completed'
     );
+  });
+
+  function makeGuidedChannel() {
+    let progress!: (index: number) => void;
+    let finish!: (ok: boolean) => void;
+    const channel = {
+      post: jest.fn(),
+      onStepProgress: jest.fn((_step, _run, callback) => {
+        progress = callback;
+        return jest.fn();
+      }),
+      awaitStepComplete: jest.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            finish = resolve;
+          })
+      ),
+    };
+    mockControllerChannel.mockReturnValue(channel);
+    return { channel, progress: (index: number) => progress(index), finish: (ok: boolean) => finish(ok) };
+  }
+
+  it('posts popout-free substeps and keeps retry indices in the authored list', async () => {
+    mockInteractiveMode.mockReturnValue('controller');
+    const { channel, progress, finish } = makeGuidedChannel();
+    render(
+      <InteractiveGuided
+        stepId="remote-filtered"
+        internalActions={[
+          { targetAction: 'button', refTarget: '#one', targetComment: 'First instruction' },
+          { targetAction: 'popout', targetValue: 'floating' },
+          { targetAction: 'button', refTarget: '#two', targetComment: 'Second instruction' },
+        ]}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
+    const [first] = channel.post.mock.calls[0]!;
+    expect(
+      validateCrossTabMessage({ source: 'pathfinder', senderId: 'controller', timestamp: 0, ...first })
+    ).not.toBeNull();
+    expect(first).toEqual(expect.objectContaining({ startIndex: 0 }));
+    expect(first.action.internalActions.map((action: { refTarget?: string }) => action.refTarget)).toEqual([
+      '#one',
+      '#two',
+    ]);
+    act(() => progress(1));
+    expect(screen.getByText('Step 3 of 3')).toBeInTheDocument();
+    expect(screen.getByText('Second instruction')).toBeInTheDocument();
+    await act(async () => finish(false));
+    fireEvent.click(screen.getByTestId(testIds.interactive.requirementRetryButton('remote-filtered')));
+    expect(channel.post).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'step-command', startIndex: 1 }));
+    await act(async () => finish(true));
+    expect(screen.getByTestId(testIds.interactive.step('remote-filtered'))).toHaveAttribute(
+      'data-test-step-state',
+      'completed'
+    );
+  });
+
+  it('still posts a noop substep so the live tab shows its comment box (#2253)', () => {
+    mockInteractiveMode.mockReturnValue('controller');
+    const { channel } = makeGuidedChannel();
+    render(
+      <InteractiveGuided
+        stepId="remote-noop"
+        internalActions={[
+          { targetAction: 'noop', targetComment: 'A note' },
+          { targetAction: 'button', refTarget: '#one', targetComment: 'First instruction' },
+        ]}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
+    const [first] = channel.post.mock.calls[0]!;
+    expect(
+      validateCrossTabMessage({ source: 'pathfinder', senderId: 'controller', timestamp: 0, ...first })
+    ).not.toBeNull();
+    expect(first.action.internalActions.map((action: { targetAction: string }) => action.targetAction)).toEqual([
+      'noop',
+      'button',
+    ]);
+  });
+
+  it('sizes the controller wait from the substeps it posts', () => {
+    mockInteractiveMode.mockReturnValue('controller');
+    const { channel } = makeGuidedChannel();
+    render(
+      <InteractiveGuided
+        stepId="remote-wait"
+        internalActions={[
+          { targetAction: 'popout', targetValue: 'floating' },
+          { targetAction: 'popout', targetValue: 'sidebar' },
+          ...Array.from({ length: 8 }, (_, i) => ({ targetAction: 'button' as const, refTarget: `#b${i}` })),
+        ]}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
+    // 8 posted substeps x (120 s live budget + 10 s slack).
+    expect(channel.awaitStepComplete).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), 1_040_000);
+  });
+
+  it('completes on the controller when every substep is a popout', () => {
+    mockInteractiveMode.mockReturnValue('controller');
+    const { channel } = makeGuidedChannel();
+    render(
+      <InteractiveGuided
+        stepId="remote-local-only"
+        internalActions={[
+          { targetAction: 'popout', targetValue: 'floating' },
+          { targetAction: 'popout', targetValue: 'sidebar' },
+        ]}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
+    expect(channel.post).not.toHaveBeenCalled();
+    expect(jest.mocked(markStepCompleted).mock.calls.some(([id]) => id === 'remote-local-only')).toBe(true);
   });
 
   it('keeps the failed substep visible while retry waits for the execution render', async () => {

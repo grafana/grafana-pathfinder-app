@@ -21,7 +21,7 @@ export function isControllerLocalAction(targetAction: string): boolean {
   return CONTROLLER_LOCAL_ACTIONS.has(targetAction);
 }
 
-// The gate accepts noop inside guided (#2253), so the live tab can show its comment box.
+// The gate accepts noop inside guided, so the live tab can show its comment box.
 export function isGuidedLocalAction(targetAction: string): boolean {
   return targetAction === 'popout';
 }
