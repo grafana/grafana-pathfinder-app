@@ -49,9 +49,15 @@ import {
   isVideoBlock,
   isInputBlock,
   isCalloutBlock,
+  type JsonCalloutBlock,
+  type JsonImageBlock,
+  type JsonInputBlock,
   type JsonInteractiveBlock,
+  type JsonMarkdownBlock,
+  type JsonVideoBlock,
 } from '../../../types/json-guide.types';
 import { getBlockPreview } from '../utils';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 /** Fields this form rebuilds on save; everything else is carried over. */
 const FORM_OWNED_INTERACTIVE_FIELDS = [
@@ -66,13 +72,13 @@ const FORM_OWNED_INTERACTIVE_FIELDS = [
   'requirements',
 ] as const satisfies ReadonlyArray<keyof JsonInteractiveBlock>;
 
-function carriedOverInteractiveFields(block: JsonInteractiveBlock): Partial<JsonInteractiveBlock> {
-  const carried: Record<string, unknown> = { ...block };
-  for (const field of FORM_OWNED_INTERACTIVE_FIELDS) {
-    delete carried[field];
-  }
-  return carried as Partial<JsonInteractiveBlock>;
-}
+const FORM_OWNED_MARKDOWN_FIELDS = ['type', 'content'] as const satisfies ReadonlyArray<keyof JsonMarkdownBlock>;
+const FORM_OWNED_IMAGE_FIELDS = ['type', 'src', 'alt'] as const satisfies ReadonlyArray<keyof JsonImageBlock>;
+const FORM_OWNED_VIDEO_FIELDS = ['type', 'src'] as const satisfies ReadonlyArray<keyof JsonVideoBlock>;
+const FORM_OWNED_INPUT_FIELDS = ['type', 'prompt', 'variableName'] as const satisfies ReadonlyArray<
+  keyof JsonInputBlock
+>;
+const FORM_OWNED_CALLOUT_FIELDS = ['type', 'title', 'content'] as const satisfies ReadonlyArray<keyof JsonCalloutBlock>;
 
 // ============================================================================
 // Styles
@@ -468,7 +474,14 @@ export function BranchBlocksEditor({
     (type: BlockType, existing?: JsonBlock): JsonBlock => {
       switch (type) {
         case 'markdown':
-          return { type: 'markdown', content: formContent };
+          return {
+            ...carryOverUnownedFields(
+              existing && isMarkdownBlock(existing) ? existing : null,
+              FORM_OWNED_MARKDOWN_FIELDS
+            ),
+            type: 'markdown',
+            content: formContent,
+          };
         case 'interactive': {
           const reqArray = formRequirements
             .split(',')
@@ -478,7 +491,10 @@ export function BranchBlocksEditor({
             // This reduced form edits five fields of an interactive block; the
             // rest (targetstate, tooltip, objectives, …) are authored
             // elsewhere and must survive a save here.
-            ...(existing && isInteractiveBlock(existing) ? carriedOverInteractiveFields(existing) : {}),
+            ...carryOverUnownedFields(
+              existing && isInteractiveBlock(existing) ? existing : null,
+              FORM_OWNED_INTERACTIVE_FIELDS
+            ),
             type: 'interactive',
             action: formAction,
             reftarget: formReftarget,
@@ -489,31 +505,35 @@ export function BranchBlocksEditor({
         }
         case 'image':
           return {
+            ...carryOverUnownedFields(existing && isImageBlock(existing) ? existing : null, FORM_OWNED_IMAGE_FIELDS),
             type: 'image',
             src: formSrc,
             ...(formAlt && { alt: formAlt }),
           };
         case 'video':
-          return { type: 'video', src: formSrc };
+          return {
+            ...carryOverUnownedFields(existing && isVideoBlock(existing) ? existing : null, FORM_OWNED_VIDEO_FIELDS),
+            type: 'video',
+            src: formSrc,
+          };
         case 'input':
           return {
+            inputType: 'text',
+            ...carryOverUnownedFields(existing && isInputBlock(existing) ? existing : null, FORM_OWNED_INPUT_FIELDS),
             type: 'input',
             prompt: formPrompt,
-            inputType: 'text',
             variableName: formVariableName,
           };
-        case 'callout': {
-          // Mirrors the interactive case above: carry over fields this reduced
-          // form doesn't manage (id, authorNote) instead of dropping them.
-          const carried =
-            existing && isCalloutBlock(existing)
-              ? {
-                  ...(existing.id && { id: existing.id }),
-                  ...(existing.authorNote && { authorNote: existing.authorNote }),
-                }
-              : {};
-          return { ...carried, type: 'callout', title: formTitle, content: formContent };
-        }
+        case 'callout':
+          return {
+            ...carryOverUnownedFields(
+              existing && isCalloutBlock(existing) ? existing : null,
+              FORM_OWNED_CALLOUT_FIELDS
+            ),
+            type: 'callout',
+            title: formTitle,
+            content: formContent,
+          };
         case 'section':
         case 'divider':
         case 'html':

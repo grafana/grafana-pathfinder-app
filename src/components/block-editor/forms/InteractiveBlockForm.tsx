@@ -36,6 +36,7 @@ import { SelectorTestOverlay } from '../SelectorTestOverlay';
 import { useSelectorTest } from '../useSelectorTest';
 import type { BlockFormProps, JsonBlock, JsonInteractiveAction } from '../types';
 import type { JsonInteractiveBlock } from '../../../types/json-guide.types';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 /** Assistant content type options */
 const ASSISTANT_TYPE_OPTIONS: Array<ComboboxOption<'query' | 'config' | 'code' | 'text'>> = [
@@ -68,6 +69,35 @@ const DEFAULT_POPOUT_TARGET: PopoutTargetMode = 'floating';
 function isPopoutTargetMode(value: string): value is PopoutTargetMode {
   return value === 'sidebar' || value === 'floating';
 }
+
+const INTERACTIVE_OWNED_FIELDS = [
+  'type',
+  'action',
+  'targetAction',
+  'reftarget',
+  'refTarget',
+  'targetvalue',
+  'targetValue',
+  'targetstate',
+  'targetState',
+  'content',
+  'tooltip',
+  'requirements',
+  'objectives',
+  'skippable',
+  'hint',
+  'formHint',
+  'showMe',
+  'doIt',
+  'completeEarly',
+  'verify',
+  'lazyRender',
+  'scrollContainer',
+  'openGuide',
+  'assistantEnabled',
+  'assistantId',
+  'assistantType',
+] as const satisfies ReadonlyArray<keyof JsonInteractiveBlock>;
 
 /**
  * Interactive block form component
@@ -154,7 +184,11 @@ export function InteractiveBlockForm({
       const isStateOnlyAction = isNoopAction || isPopoutAction;
       const authoredTargetState = parseAuthoredTargetState(targetstate);
 
+      const { validateInput, ...carried } = carryOverUnownedFields(initial, INTERACTIVE_OWNED_FIELDS);
+
       const block: JsonInteractiveBlock = {
+        ...carried,
+        ...(validateInput !== undefined && action === 'formfill' && targetvalue.trim() && { validateInput }),
         type: 'interactive',
         action,
         // Only include reftarget for actions that operate on DOM elements
@@ -189,6 +223,7 @@ export function InteractiveBlockForm({
       onSubmit(block);
     },
     [
+      initial,
       action,
       reftarget,
       targetvalue,
