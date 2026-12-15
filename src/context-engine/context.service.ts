@@ -31,6 +31,7 @@ import { interactiveCompletionStorage } from '../lib/user-storage';
 import { logger } from '../lib/logging';
 import { fetchDataSources } from '../lib/grafana-api';
 import { withTimeout } from '../lib/async-utils';
+import bundledTutorials from '../constants/bundled-tutorials.json';
 import { currentPlatform } from '../lib/platform';
 import { getRecommenderStackContext } from '../lib/recommender-context';
 import {
@@ -61,6 +62,11 @@ import {
 import { isAllowedRecommenderUrl } from '../utils/recommender-url';
 import { getAutoOpenGuideFeatured } from '../utils/experiments/auto-open-guide/featured';
 import { completionsForRecommend, reportCompletionsAttachment } from './recommend-completions-attachment';
+
+// A stale CDN slash prefix must not expand a bundled Home tutorial to every page.
+const BUNDLED_HOME_IDS = new Set(
+  bundledTutorials.filter(({ url }) => url.length === 1 && url[0] === '/').map(({ id }) => id)
+);
 
 // Hoisted to module scope so the recursive `usesOnlySupportedMatchPredicates`
 // walk doesn't allocate (and discard) an identical Set on every node.
@@ -1448,6 +1454,9 @@ export class ContextService {
    * `assistant-self-hosted` (`urlRegex: "^/?$"`) on every page.
    */
   private static matchesPackageEntry(entry: OnlinePackageEntry, contextData: ContextData): boolean {
+    if (BUNDLED_HOME_IDS.has(entry.id)) {
+      return false;
+    }
     const match = entry.targeting?.match;
     if (!match) {
       return false;

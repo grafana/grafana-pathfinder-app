@@ -470,6 +470,63 @@ describe('ContextService: online package recommendations (recommender-disabled b
     expect(fetchOnlinePackageRecommendations).not.toHaveBeenCalled();
   });
 
+  it('retains CDN prefix matching for other bundled tutorials and unrelated packages', async () => {
+    (fetchOnlinePackageRecommendations as jest.Mock).mockResolvedValue({
+      baseUrl: 'https://interactive-learning.grafana.net/packages/',
+      packages: [
+        { id: 'loki-grafana-101', path: 'loki-grafana-101', targeting: { match: { urlPrefix: '/connections' } } },
+        { id: 'all-pages', path: 'all-pages', targeting: { match: { urlPrefix: '/' } } },
+      ],
+    });
+
+    const { recommendations } = await ContextService.fetchRecommendations(
+      { ...baseContext, currentPath: '/connections/datasources' },
+      { acceptedTermsAndConditions: false }
+    );
+
+    expect(recommendations.map((r) => r.url)).toEqual(
+      expect.arrayContaining(['package:loki-grafana-101', 'package:all-pages'])
+    );
+  });
+
+  describe.each(['oss', 'cloud'] as const)('Home tutorials on %s', (platform) => {
+    const home = [
+      { id: 'welcome-to-grafana', targetPlatform: 'oss' },
+      { id: 'first-dashboard', targetPlatform: 'oss' },
+      { id: 'welcome-to-grafana-cloud', targetPlatform: 'cloud' },
+      { id: 'first-dashboard-cloud', targetPlatform: 'cloud' },
+    ];
+
+    it.each(['offline', 'exact', 'legacy'])('keeps %s recommendations on Home only', async (mode) => {
+      const packages = home.map(({ id, targetPlatform }) => ({
+        id,
+        path: id,
+        targeting: {
+          match:
+            mode === 'legacy'
+              ? { and: [{ urlPrefix: '/' }, { targetPlatform }] }
+              : { or: [{ and: [{ urlRegex: '^/$' }, { targetPlatform }] }] },
+        },
+      }));
+      (fetchOnlinePackageRecommendations as jest.Mock).mockResolvedValue({
+        baseUrl: 'https://interactive-learning.grafana.net/packages/',
+        packages: mode === 'offline' ? [] : packages,
+      });
+
+      for (const currentPath of ['/', '/alerting', '/dashboards']) {
+        const { recommendations } = await ContextService.fetchRecommendations(
+          { ...baseContext, currentPath, platform },
+          { acceptedTermsAndConditions: false }
+        );
+        const urls = recommendations
+          .map((r) => r.url)
+          .filter((url) => home.some(({ id }) => url === `bundled:${id}` || url === `package:${id}`));
+        const expected = home.filter((entry) => entry.targetPlatform === platform).map(({ id }) => `bundled:${id}`);
+        expect(urls.sort()).toEqual(currentPath === '/' ? expected.sort() : []);
+      }
+    });
+  });
+
   it('returns bundled recommendations only when the online client returns none', async () => {
     (fetchOnlinePackageRecommendations as jest.Mock).mockResolvedValue({
       baseUrl: '',

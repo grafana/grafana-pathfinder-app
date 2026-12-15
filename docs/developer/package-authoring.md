@@ -540,6 +540,11 @@ The seven guides in `src/constants/bundled-tutorials.json` are maintained in
 Edit the upstream guide, then use the sync workflow to update the offline copies.
 Editor, demo, and test packages remain maintained in this repository.
 
+With the recommender disabled, the bundled index matches paths exactly.
+For tutorials listed only on Home (`["/"]`), it also owns platform selection.
+The local matcher skips their CDN duplicates so a cached slash prefix cannot
+recommend them on other pages. Other packages retain prefix matching.
+
 To reproduce a sync locally, check out an upstream commit without tracked edits,
 run `npm run build:cli`, then run:
 
