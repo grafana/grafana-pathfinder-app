@@ -14,6 +14,35 @@ export function toCrossTabInternalAction(action: InternalAction): CrossTabIntern
   return wire;
 }
 
+// The receive gate refuses these verbs, so the controller completes them itself.
+const CONTROLLER_LOCAL_ACTIONS: ReadonlySet<string> = new Set(['noop', 'popout']);
+
+export function isControllerLocalAction(targetAction: string): boolean {
+  return CONTROLLER_LOCAL_ACTIONS.has(targetAction);
+}
+
+// The gate accepts noop inside guided (#2253), so the live tab can show its comment box.
+export function isGuidedLocalAction(targetAction: string): boolean {
+  return targetAction === 'popout';
+}
+
+export interface LiveTabSubsteps {
+  actions: CrossTabInternalAction[];
+  // authoredIndex[i] is the authored position of actions[i]; live-tab progress indexes actions.
+  authoredIndex: number[];
+}
+
+export function toLiveTabSubsteps(
+  actions: readonly InternalAction[],
+  isLocal: (targetAction: string) => boolean = isControllerLocalAction
+): LiveTabSubsteps {
+  const kept = actions.flatMap((action, index) => (isLocal(action.targetAction) ? [] : [{ action, index }]));
+  return {
+    actions: kept.map(({ action }) => toCrossTabInternalAction(action)),
+    authoredIndex: kept.map(({ index }) => index),
+  };
+}
+
 // How long the controller waits for a step-complete before it gives up on a run.
 export const DEFAULT_STEP_WAIT_MS = 15 * 60_000;
 
