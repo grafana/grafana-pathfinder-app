@@ -11,15 +11,15 @@ Guided interactions highlight elements and display instructions, then **wait for
 
 ### Guided vs multistep
 
-| Feature             | Multistep            | Guided                        |
-| ------------------- | -------------------- | ----------------------------- |
-| Execution           | Fully automated      | User performs manually        |
+| Feature             | Multistep            | Guided                         |
+| ------------------- | -------------------- | ------------------------------ |
+| Execution           | Fully automated      | User performs manually         |
 | Hover support       | Simulated (limited)  | Learner hovers over the target |
-| CSS `:hover`        | Cannot trigger       | Triggers naturally            |
-| Learning            | Watch automation     | Learn by doing                |
-| Speed               | Fast                 | User-paced                    |
-| Reliability         | Depends on selectors | Depends on user               |
-| Section integration | Runs in sequence     | Pauses section                |
+| CSS `:hover`        | Cannot trigger       | Triggers naturally             |
+| Learning            | Watch automation     | Learn by doing                 |
+| Speed               | Fast                 | User-paced                     |
+| Reliability         | Depends on selectors | Depends on user                |
+| Section integration | Runs in sequence     | Pauses section                 |
 
 ## Basic syntax
 

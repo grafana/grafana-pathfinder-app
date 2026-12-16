@@ -164,18 +164,18 @@ These examples use Grafana 13.3.3 in English. Verify a unique match with the int
 
 ### Navigation and core areas
 
-| Component               | Preferred selector                                                | Notes                                                                      |
-| ----------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Component               | Preferred selector                                                | Notes                                                                  |
+| ----------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | Nav menu item (by href) | `a[data-testid='data-testid Nav menu item'][href='/connections']` | Replace `href` for Connections, Dashboards, Explore, Alerting or Admin |
-| Navigation container    | `div[data-testid="data-testid navigation mega-menu"]`             | Check the expanded navigation menu |
+| Navigation container    | `div[data-testid="data-testid navigation mega-menu"]`             | Check the expanded navigation menu                                     |
 
 ### Editor and panel building
 
-| Component                   | Preferred selector                                                              | Notes                      |
-| --------------------------- | ------------------------------------------------------------------------------- | -------------------------- |
-| Query mode toggle (Code)    | `input[data-testid="data-testid radio-button-option code"] + label` | Switch to Code mode        |
-| Visualizations tab | `button[data-testid="data-testid Tab Visualizations"]`                           | Panel editor |
-| Panel title input           | `input[data-testid="data-testid Panel editor option pane field input Title"]`   | Edit panel title           |
+| Component                | Preferred selector                                                            | Notes               |
+| ------------------------ | ----------------------------------------------------------------------------- | ------------------- |
+| Query mode toggle (Code) | `input[data-testid="data-testid radio-button-option code"] + label`           | Switch to Code mode |
+| Visualizations tab       | `button[data-testid="data-testid Tab Visualizations"]`                        | Panel editor        |
+| Panel title input        | `input[data-testid="data-testid Panel editor option pane field input Title"]` | Edit panel title    |
 
 ### Drilldowns (example)
 
@@ -185,8 +185,8 @@ These examples use Metrics Drilldown 3.4.0 with a Prometheus data source. Select
 | --------------------- | ---------------------------------------------------------------------------------------------- | ----------------------- |
 | Metrics drilldown app | `a[data-testid='data-testid Nav menu item'][href='/a/grafana-metricsdrilldown-app/drilldown']` | Opens app entrypoint    |
 | Select metric action  | `button[data-testid="select-action-<metric_name>"]`                                            | Replace `<metric_name>` |
-| Related metrics tab   | `button[data-testid="metric-action-tab-related"]`                                        | Tab toggle              |
-| Related logs tab      | `button[data-testid="metric-action-tab-logs"]`                                           | Tab toggle              |
+| Related metrics tab   | `button[data-testid="metric-action-tab-related"]`                                              | Tab toggle              |
+| Related logs tab      | `button[data-testid="metric-action-tab-logs"]`                                                 | Tab toggle              |
 
 ### Buttons by text
 
