@@ -15,9 +15,20 @@ jest.mock('@grafana/runtime', () => ({
     },
   },
 }));
+let mockSession = 'first';
+const mockListeners = new Set<() => void>();
 let mockTelemetryAvailable = true;
 jest.mock('../../../lib/telemetry/faro-adapter', () => ({
-  getPathfinderFaro: () => (mockTelemetryAvailable ? {} : null),
+  getPathfinderFaro: () =>
+    mockTelemetryAvailable
+      ? {
+          api: { getSession: () => ({ id: mockSession }) },
+          metas: {
+            addListener: (fn: () => void) => mockListeners.add(fn),
+            removeListener: (fn: () => void) => mockListeners.delete(fn),
+          },
+        }
+      : null,
 }));
 jest.mock('../../../lib/hash.util', () => ({ hashString: jest.fn() }));
 jest.mock('../../resolve-tenant-settings', () => ({ resolveTenantSettings: jest.fn() }));
@@ -38,6 +49,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
   global.fetch = mockFetch;
+  mockSession = 'first';
   mockTelemetryAvailable = true;
   config.bootData.settings.buildInfo.versionString = 'Grafana Cloud';
   config.namespace = 'stacks-123';
@@ -303,4 +315,44 @@ it.each([false, true])('requires a browser opt-in for custom endpoints (opt-in: 
   await settle();
   expect(mockFetch).toHaveBeenCalledTimes(optedIn ? 1 : 0);
   localStorage.clear();
+});
+
+it('shares one lookup and expires both readers after fifteen minutes', async () => {
+  const other = createCohortMembershipReader(jest.fn());
+  try {
+    reader.refresh();
+    other.refresh();
+    await settle();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(other.has('billing')).toBe(true);
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ cohorts: [] }) });
+    jest.advanceTimersByTime(900000);
+    expect(reader.isResolved()).toBe(false);
+    expect(other.isResolved()).toBe(false);
+    await settle();
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(other.isResolved()).toBe(true);
+    expect(reader.has('billing')).toBe(false);
+  } finally {
+    other.dispose();
+  }
+});
+
+it('discards a late nonmember result from the previous Faro session', async () => {
+  let resolve!: (value: unknown) => void;
+  mockFetch.mockReturnValueOnce(
+    new Promise((done) => {
+      resolve = done;
+    })
+  );
+  reader.refresh();
+  await settle();
+  mockSession = 'second';
+  mockListeners.forEach((fn) => fn());
+  expect(mockFetch.mock.calls[0][1].signal.aborted).toBe(true);
+  await settle();
+  expect(reader.has('billing')).toBe(true);
+  resolve({ ok: true, json: async () => ({ cohorts: [] }) });
+  await settle();
+  expect(reader.has('billing')).toBe(true);
 });

@@ -207,7 +207,7 @@ const ALLOWED_BARREL_VIOLATIONS = new Set(ALLOWED_BARREL_VIOLATION_ENTRIES.map((
 const ALLOWED_CYCLES: readonly AllowedArchitectureEntry[] = [
   {
     violation:
-      'lib/analytics.ts <-> lib/logging.ts <-> lib/telemetry/bridge.ts <-> lib/telemetry/faro-adapter.ts <-> lib/telemetry/session.ts <-> security/url-validator.ts <-> utils/dev-mode.ts <-> utils/openfeature-tracking.ts <-> utils/openfeature.ts',
+      'lib/analytics.ts <-> lib/logging.ts <-> lib/telemetry/bridge.ts <-> lib/telemetry/faro-adapter.ts <-> lib/telemetry/session.ts <-> security/url-validator.ts <-> utils/dev-mode.ts <-> utils/openfeature.ts',
     reason:
       'Tier 1 telemetry + OpenFeature tangle spanning lib/security/utils; largest cluster, needs a dedicated extraction pass rather than a one-edge fix.',
     tracking: '#1359',

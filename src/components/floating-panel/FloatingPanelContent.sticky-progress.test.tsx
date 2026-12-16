@@ -38,7 +38,6 @@ jest.mock('../docs-panel/components', () => ({
   GuideVersionNotice: () => null,
   LearningJourneyMilestoneToolbar: () => null,
 }));
-jest.mock('../InteractiveLearningBanner', () => ({ InteractiveLearningBanner: () => null }));
 jest.mock('../content-renderer/content-renderer', () => ({
   ContentRenderer: ({ content, showGeneratedTitle }: { content: RawContent; showGeneratedTitle?: boolean }) => {
     React.useLayoutEffect(() => {

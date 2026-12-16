@@ -1,3 +1,6 @@
+import { autoLaunchChannel, type AutoLaunchTutorialDetail } from '../../../global-state/auto-launch';
+import { installAutoLaunchOnMount } from './auto-launch';
+
 const mockSurfaceListeners = new Set<(surface: string) => void>();
 jest.mock('../../../lib/telemetry/surface', () => ({
   onPathfinderSurfaceChange: (listener: (surface: string) => void) => {
@@ -5,124 +8,91 @@ jest.mock('../../../lib/telemetry/surface', () => ({
     return () => mockSurfaceListeners.delete(listener);
   },
 }));
-const mockGetIsSidebarMounted = jest.fn();
-jest.mock('../../../global-state/sidebar', () => ({
-  sidebarState: { getIsSidebarMounted: () => mockGetIsSidebarMounted() },
-}));
 
-import { autoLaunchChannel } from '../../../global-state/auto-launch';
-import { installAutoLaunchOnMount } from './auto-launch';
-
-const DOC_PAGE = { url: 'bundled:onboarding', title: 'Onboarding', type: 'docs-page' as const };
-
-describe('installAutoLaunchOnMount', () => {
-  const unsubscribers: Array<() => void> = [];
-
-  beforeEach(() => {
-    jest.useFakeTimers();
-    // Drain mount listeners and latched values left by earlier tests.
-    window.dispatchEvent(new Event('pathfinder-sidebar-mounted'));
-    document.dispatchEvent(new Event('pathfinder-panel-mounted'));
-    jest.runAllTimers();
-    autoLaunchChannel.subscribe(() => {})();
-    mockGetIsSidebarMounted.mockReturnValue(false);
-  });
-
-  afterEach(() => {
-    unsubscribers.splice(0).forEach((unsubscribe) => unsubscribe());
-    jest.useRealTimers();
-  });
-
-  function capture(): jest.Mock {
-    const handler = jest.fn();
-    unsubscribers.push(autoLaunchChannel.subscribe(handler));
-    return handler;
+const page = { url: 'bundled:onboarding', title: 'Onboarding', type: 'docs-page' as const };
+const mount = () => window.dispatchEvent(new Event('pathfinder-sidebar-mounted'));
+const close = () => mockSurfaceListeners.forEach((listener) => listener('closed'));
+const request = {
+  requestOpen: jest.fn(() => true),
+  isEligible: jest.fn(() => true),
+  delivered: jest.fn(),
+  cancelled: jest.fn(),
+};
+const opened = jest.fn();
+const receive = (item: AutoLaunchTutorialDetail) => {
+  if (item.delivery?.claim()) {
+    opened(item.url);
+    item.delivery.complete(true);
   }
+};
+const cleanup: Array<() => void> = [];
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.clearAllMocks();
+  request.isEligible.mockReturnValue(true);
+});
+afterEach(() => {
+  cleanup.splice(0).forEach((fn) => fn());
+  autoLaunchChannel.subscribe(() => {})();
+  expect(mockSurfaceListeners.size).toBe(0);
+  jest.useRealTimers();
+});
 
-  function mount(event: 'sidebar' | 'panel') {
-    mockGetIsSidebarMounted.mockReturnValue(true);
-    if (event === 'sidebar') {
-      window.dispatchEvent(new Event('pathfinder-sidebar-mounted'));
-    } else {
-      document.dispatchEvent(new Event('pathfinder-panel-mounted'));
-    }
+it.each(['early', 'late'])('retries a lost startup event and delivers once to a %s listener', (timing) => {
+  if (timing === 'early') {
+    cleanup.push(autoLaunchChannel.subscribe(receive), autoLaunchChannel.subscribe(receive));
   }
+  const pending = jest.fn();
+  document.addEventListener('pathfinder-auto-launch-pending', pending);
+  cleanup.push(installAutoLaunchOnMount(page, request));
+  jest.advanceTimersByTime(750);
+  expect(request.requestOpen).toHaveBeenCalledTimes(3);
+  mount();
+  document.dispatchEvent(new Event('pathfinder-panel-mounted'));
+  document.removeEventListener('pathfinder-auto-launch-pending', pending);
+  expect(pending).toHaveBeenCalledTimes(1);
+  if (timing === 'late') {
+    expect(request.delivered).not.toHaveBeenCalled();
+    cleanup.push(autoLaunchChannel.subscribe(receive));
+  }
+  jest.advanceTimersByTime(30000);
+  expect(opened).toHaveBeenCalledTimes(1);
+  expect(opened).toHaveBeenCalledWith(page.url);
+  expect(request.delivered).toHaveBeenCalledTimes(1);
+  expect(request.cancelled).not.toHaveBeenCalled();
+  expect(request.requestOpen).toHaveBeenCalledTimes(3);
+});
 
-  it.each(['sidebar', 'panel'] as const)('emits the guide once the %s mounts', (surface) => {
-    const handler = capture();
-    installAutoLaunchOnMount(DOC_PAGE);
-    mount(surface);
-    jest.advanceTimersByTime(500);
-
-    expect(handler).toHaveBeenCalledTimes(1);
-    expect(handler.mock.calls[0][0]).toEqual({ ...DOC_PAGE, source: 'auto_open_guide_experiment' });
-  });
-
-  it('dispatches immediately when a surface is already mounted', () => {
-    mockGetIsSidebarMounted.mockReturnValue(true);
-    const handler = capture();
-    installAutoLaunchOnMount(DOC_PAGE);
-    jest.advanceTimersByTime(500);
-
-    expect(handler).toHaveBeenCalledTimes(1);
-  });
-
-  it('emits once when both surfaces mount', () => {
-    const handler = capture();
-    installAutoLaunchOnMount(DOC_PAGE);
-    mount('sidebar');
-    mount('panel');
-    jest.advanceTimersByTime(500);
-
-    expect(handler).toHaveBeenCalledTimes(1);
-  });
-
-  it('skips the emit when the surface unmounts before the delay ends', () => {
-    const handler = capture();
-    installAutoLaunchOnMount(DOC_PAGE);
-    mount('sidebar');
-    mockGetIsSidebarMounted.mockReturnValue(false);
-    jest.advanceTimersByTime(500);
-
-    expect(handler).not.toHaveBeenCalled();
-  });
-
-  it('signals a pending auto-launch synchronously on mount', () => {
-    const pending = jest.fn();
-    document.addEventListener('pathfinder-auto-launch-pending', pending);
-    installAutoLaunchOnMount(DOC_PAGE);
-    mount('sidebar');
-    document.removeEventListener('pathfinder-auto-launch-pending', pending);
-
-    expect(pending).toHaveBeenCalledTimes(1);
-  });
-  it('does not replay a canceled launch on a later manual mount', () => {
-    const handler = capture();
-    const cancel = installAutoLaunchOnMount(DOC_PAGE);
+it.each(['cancel', 'closed', 'expired', 'ineligible'])('never replays a %s launch on manual open', (reason) => {
+  const cancel = installAutoLaunchOnMount(page, request);
+  cleanup.push(cancel);
+  mount();
+  if (reason === 'cancel') {
     cancel();
-    mount('sidebar');
-    jest.runAllTimers();
-    expect(handler).not.toHaveBeenCalled();
-  });
-  it('rechecks eligibility after the surface mounts, before guide delivery', () => {
-    const handler = capture();
-    let eligible = true;
-    installAutoLaunchOnMount(DOC_PAGE, () => eligible);
-    mount('sidebar');
-    eligible = false;
-    jest.runAllTimers();
-    expect(handler).not.toHaveBeenCalled();
-  });
-  it('does not replay on a manual reopen after dismissal during the delivery delay', () => {
-    const handler = capture();
-    installAutoLaunchOnMount(DOC_PAGE);
-    mount('sidebar');
-    jest.advanceTimersByTime(100);
-    mockGetIsSidebarMounted.mockReturnValue(false);
-    mockSurfaceListeners.forEach((listener) => listener('closed'));
-    mount('sidebar');
-    jest.runAllTimers();
-    expect(handler).not.toHaveBeenCalled();
-    expect(mockSurfaceListeners.size).toBe(0);
-  });
+  }
+  if (reason === 'closed') {
+    close();
+  }
+  if (reason === 'expired') {
+    jest.advanceTimersByTime(30000);
+  }
+  if (reason === 'ineligible') {
+    request.isEligible.mockReturnValue(false);
+  }
+  mount();
+  cleanup.push(autoLaunchChannel.subscribe(receive));
+  expect(opened).not.toHaveBeenCalled();
+  expect(request.delivered).not.toHaveBeenCalled();
+  jest.runAllTimers();
+  expect(request.cancelled).toHaveBeenCalledTimes(1);
+});
+
+it('expires an unmounted request and releases its reservation', () => {
+  cleanup.push(installAutoLaunchOnMount(page, request));
+  jest.advanceTimersByTime(30000);
+  expect(request.cancelled).toHaveBeenCalledTimes(1);
+  expect(jest.getTimerCount()).toBe(0);
+  cleanup.push(autoLaunchChannel.subscribe(receive));
+  mount();
+  expect(opened).not.toHaveBeenCalled();
 });

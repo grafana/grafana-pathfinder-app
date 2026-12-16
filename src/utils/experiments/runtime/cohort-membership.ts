@@ -3,7 +3,12 @@ import { config } from '@grafana/runtime';
 import { ALLOWED_RECOMMENDER_DOMAINS, getConfigWithDefaults } from '../../../constants';
 import { getOnboardingIntentContextKey } from '../../../global-state/onboarding-exploring-intent';
 import { hashString } from '../../../lib/hash.util';
-import { isExperimentTelemetryAvailable } from '../../../lib/telemetry/experiments';
+import { isCohortName } from '../audience';
+import {
+  experimentSessionId,
+  watchExperimentSession,
+  isExperimentTelemetryAvailable,
+} from '../../../lib/telemetry/experiments';
 import { isGrafanaCloud } from '../../../lib/telemetry/filtering';
 import pluginJson from '../../../plugin.json';
 import { resolveDevModeOptIn } from '../../dev-mode';
@@ -12,7 +17,39 @@ import { resolveTenantSettings } from '../../resolve-tenant-settings';
 const LOOKUP_TIMEOUT_MS = 5000;
 const RETRY_DELAY_MS = 30000;
 
+const MAX_AGE_MS = 15 * 60_000;
+let shared: ReturnType<typeof createStore> | undefined;
+
 export function createCohortMembershipReader(onChange: () => void) {
+  if (!shared?.isCurrent()) {
+    shared?.dispose();
+    shared = createStore();
+  }
+  const store = shared;
+  const listener = () => onChange();
+  store.listeners.add(listener);
+  return {
+    isResolved: store.isResolved,
+    has: store.has,
+    refresh: store.refresh,
+    dispose() {
+      store.listeners.delete(listener);
+      if (store.listeners.size === 0) {
+        store.dispose();
+        if (shared === store) {
+          shared = undefined;
+        }
+      }
+    },
+  };
+}
+
+function createStore() {
+  const listeners = new Set<() => void>();
+  const notify = () => listeners.forEach((listener) => listener());
+  let session = experimentSessionId();
+  let expires = 0;
+  let expiryTimer: ReturnType<typeof setTimeout> | undefined;
   const contextKey = getOnboardingIntentContextKey();
   const email = config.bootData.user.email;
   let memberships: ReadonlySet<string> | undefined;
@@ -30,8 +67,23 @@ export function createCohortMembershipReader(onChange: () => void) {
     contextKey === getOnboardingIntentContextKey() &&
     email === config.bootData.user.email;
 
+  const clear = () => {
+    clearTimeout(expiryTimer);
+    pending?.abort();
+    pending = undefined;
+    memberships = undefined;
+    retryAfter = 0;
+    session = experimentSessionId();
+  };
+
+  const isResolved = () =>
+    isCurrent() && session === experimentSessionId() && Date.now() < expires && memberships !== undefined;
+
   const refresh = () => {
-    if (!isCurrent() || !email || memberships || pending || Date.now() < retryAfter) {
+    if (session !== experimentSessionId() || (memberships && Date.now() >= expires)) {
+      clear();
+    }
+    if (!isCurrent() || !session || !email || memberships || pending || Date.now() < retryAfter) {
       return;
     }
     const controller = new AbortController();
@@ -77,7 +129,7 @@ export function createCohortMembershipReader(onChange: () => void) {
         return;
       }
       const { cohorts } = payload;
-      if (!Array.isArray(cohorts) || !cohorts.every((cohort) => typeof cohort === 'string')) {
+      if (!Array.isArray(cohorts) || !cohorts.every(isCohortName)) {
         return;
       }
       return new Set(cohorts);
@@ -94,25 +146,40 @@ export function createCohortMembershipReader(onChange: () => void) {
           return;
         }
         pending = undefined;
-        if (!isCurrent()) {
+        if (!isCurrent() || session !== experimentSessionId()) {
           return;
         }
         memberships = signal.aborted ? undefined : result;
         retryAfter = Date.now() + RETRY_DELAY_MS;
-        onChange();
+        if (memberships) {
+          expires = Date.now() + MAX_AGE_MS;
+          expiryTimer = setTimeout(invalidate, MAX_AGE_MS);
+        }
+        notify();
       });
   };
 
+  function invalidate() {
+    clear();
+    if (!disposed) {
+      notify();
+      if (document.visibilityState === 'visible') {
+        refresh();
+      }
+    }
+  }
+  const unsubscribe = watchExperimentSession(invalidate);
   return {
+    listeners,
     isCurrent,
-    isResolved: () => isCurrent() && memberships !== undefined,
-    has: (cohort: string) => isCurrent() && memberships?.has(cohort) === true,
+    isResolved,
+    has: (cohort: string) => isResolved() && memberships?.has(cohort) === true,
     refresh,
     dispose: () => {
       disposed = true;
-      memberships = undefined;
-      pending?.abort();
-      pending = undefined;
+      unsubscribe();
+      clear();
+      listeners.clear();
     },
   };
 }

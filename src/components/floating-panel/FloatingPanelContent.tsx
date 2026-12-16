@@ -14,7 +14,6 @@ import { ReturnToMyLearning } from '../docs-panel/components/ReturnToMyLearning'
 import { GuideLanguageSlot, TranslationNoticeSlot } from '../guide-language';
 import { readTranslationAnnotation } from '../guide-language/translation-annotation';
 import { usePublishSurfaceContentKey } from '../../hooks';
-import { InteractiveLearningBanner } from '../InteractiveLearningBanner';
 import { journeyContentHtml, docsContentHtml } from '../../styles/content-html.styles';
 import { getInteractiveStyles } from '../../styles/interactive.styles';
 import { getContentStyles } from '../../styles/docs-panel.styles';
@@ -242,10 +241,6 @@ function FloatingPanelContentInner({
               />
             </div>
           )}
-          {/* Treatment arm of the interactive-learning banner experiment; renders null
-            otherwise. Covers floating and full-screen, neither of which has a
-            context page to carry it. */}
-          <InteractiveLearningBanner placement="guide" />
         </div>
 
         <ContentRenderer

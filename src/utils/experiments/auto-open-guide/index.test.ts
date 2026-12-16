@@ -5,14 +5,8 @@ import { config, reportExperimentView } from '@grafana/runtime';
 
 import { reportAppInteraction, UserInteraction } from '../../../lib/analytics';
 import {
-  COHORT_AUTO_OPEN_EXPERIMENT_ID,
-  COHORT_AUTO_OPEN_EXPERIMENT_FLAG,
-  COHORT_AUTO_OPEN_EXPERIMENT_GROUP,
-  AUTO_OPEN_GUIDE_ELIGIBLE_EVENT,
-  AUTO_OPEN_GUIDE_EXPERIMENT_FLAG,
-  AUTO_OPEN_GUIDE_EXPERIMENT_GROUP,
-  AUTO_OPEN_GUIDE_EXPERIMENT_ID,
   ONBOARDING_EXPLORING_EXPERIMENT_ID,
+  ONBOARDING_EXPLORING_ELIGIBLE_EVENT,
   ONBOARDING_EXPLORING_EXPERIMENT_FLAG,
   ONBOARDING_EXPLORING_EXPERIMENT_GROUP,
 } from '../../../constants/auto-open-guide-experiment';
@@ -54,12 +48,9 @@ jest.mock('../../../lib/telemetry/surface', () => ({ isPathfinderOpen: () => moc
 jest.mock('../../../lib/analytics', () => ({
   reportAppInteraction: jest.fn(),
   UserInteraction: {
-    CohortAutoOpenEligible: 'cohort_auto_open_eligible',
-    AutoOpenGuideEligible: 'auto_open_guide_eligible',
     OnboardingExploringEligible: 'onboarding_exploring_auto_open_eligible',
   },
 }));
-jest.mock('../../openfeature-tracking', () => ({ TrackingHook: jest.fn() }));
 jest.mock('../../../lib/logging', () => ({
   logger: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn(), exception: jest.fn() },
 }));
@@ -69,7 +60,10 @@ jest.mock('../../openfeature', () => ({
 }));
 jest.mock('../../find-doc-page', () => ({
   findDocPage: (guide: string) =>
-    guide.startsWith('bundled:') ? { url: guide, title: guide, type: 'docs-page' } : null,
+    guide.startsWith('bundled:') ||
+    guide === 'https://interactive-learning.grafana.net/packages/first-dashboard-infinity/content.json'
+      ? { url: guide, title: guide, type: 'docs-page' }
+      : null,
 }));
 jest.mock('../../sidebar-auto-open', () => ({
   attemptAutoOpen: jest.fn((_delay: number, shouldOpen: () => boolean) => {
@@ -78,11 +72,22 @@ jest.mock('../../sidebar-auto-open', () => ({
   }),
   getCurrentPath: () => window.location.pathname,
 }));
-jest.mock('./auto-launch', () => ({ installAutoLaunchOnMount: jest.fn(() => jest.fn()) }));
+jest.mock('./auto-launch', () => ({
+  installAutoLaunchOnMount: jest.fn((_page, request) => {
+    if (request.requestOpen()) {
+      request.delivered();
+    }
+    return jest.fn();
+  }),
+}));
 const mockStopIntentBridge = jest.fn();
 jest.mock('./saved-intent-bridge', () => ({ startSavedIntentBridge: jest.fn(() => mockStopIntentBridge) }));
 jest.mock('../../../global-state/sidebar', () => ({
-  sidebarState: { setPendingOpenSource: jest.fn(), getIsSidebarMounted: jest.fn(() => false) },
+  sidebarState: {
+    setPendingOpenSource: jest.fn(),
+    clearPendingOpenSource: jest.fn(),
+    getIsSidebarMounted: jest.fn(() => false),
+  },
 }));
 jest.mock('@grafana/runtime', () => ({
   config: {
@@ -115,19 +120,10 @@ async function settle() {
   }
 }
 
-async function flag(value: unknown, key: string = AUTO_OPEN_GUIDE_EXPERIMENT_FLAG, legacy?: unknown) {
+async function flag(value: unknown, key: string = ONBOARDING_EXPLORING_EXPERIMENT_FLAG) {
   await OpenFeature.setProviderAndWait(
     'auto-open-guide-test',
     new TypedInMemoryProvider({
-      ...(legacy
-        ? {
-            [AUTO_OPEN_GUIDE_EXPERIMENT_FLAG]: {
-              defaultVariant: 'configured',
-              variants: { configured: legacy as never },
-              disabled: false,
-            },
-          }
-        : {}),
       [key]: {
         defaultVariant: 'configured',
         variants: { configured: value as never },
@@ -152,7 +148,7 @@ async function navigate(path: string) {
 
 const exposures = () => mockPushEvent.mock.calls.filter(([name]) => name === 'experiment_viewed');
 
-it.each([AUTO_OPEN_GUIDE_EXPERIMENT_FLAG, ONBOARDING_EXPLORING_EXPERIMENT_FLAG])(
+it.each([ONBOARDING_EXPLORING_EXPERIMENT_FLAG])(
   'replaces a pending launch without letting its callback cancel the next offer for %s',
   async (experimentFlag) => {
     setOnboardingExploringIntent({ status: 'ready', exploring: true, contextKey: getOnboardingIntentContextKey() });
@@ -161,13 +157,11 @@ it.each([AUTO_OPEN_GUIDE_EXPERIMENT_FLAG, ONBOARDING_EXPLORING_EXPERIMENT_FLAG])
     stop = await startAutoOpenGuideExperiment();
     await settle();
     const firstShouldOpen = (attemptAutoOpen as jest.Mock).mock.calls[0]![1] as () => boolean;
-    const firstCancelOpen = (attemptAutoOpen as jest.Mock).mock.results[0]!.value as jest.Mock;
     const firstCancelLaunch = (installAutoLaunchOnMount as jest.Mock).mock.results[0]!.value as jest.Mock;
 
     await navigate('/dashboards');
 
     expect(attemptAutoOpen).toHaveBeenCalledTimes(2);
-    expect(firstCancelOpen).toHaveBeenCalledTimes(1);
     expect(firstCancelLaunch).toHaveBeenCalledTimes(1);
     const secondCancelLaunch = (installAutoLaunchOnMount as jest.Mock).mock.results[1]!.value as jest.Mock;
     expect(firstShouldOpen()).toBe(false);
@@ -197,7 +191,7 @@ beforeEach(() => {
   config.analytics.enabled = true;
   config.bootData.user.isSignedIn = true;
   setAutoOpenGuideEnrollment(null);
-  setOnboardingExploringIntent(null);
+  setOnboardingExploringIntent({ status: 'ready', exploring: true, contextKey: getOnboardingIntentContextKey() });
 });
 
 afterEach(async () => {
@@ -213,21 +207,21 @@ it('opens the matched guide for treatment with one exposure and an attributed ou
   await start('/explore/metrics', { variant: 'treatment', experiences: EXPERIENCES });
 
   expect(reportExperimentView).toHaveBeenCalledWith(
-    AUTO_OPEN_GUIDE_EXPERIMENT_ID,
-    AUTO_OPEN_GUIDE_EXPERIMENT_GROUP,
+    ONBOARDING_EXPLORING_EXPERIMENT_ID,
+    ONBOARDING_EXPLORING_EXPERIMENT_GROUP,
     'treatment'
   );
   expect(sidebarState.setPendingOpenSource).toHaveBeenCalledWith('auto_open_guide_experiment', 'auto_open');
   expect(installAutoLaunchOnMount).toHaveBeenCalledWith(
     expect.objectContaining({ url: 'bundled:test-explore' }),
-    expect.any(Function)
+    expect.objectContaining({ requestOpen: expect.any(Function) })
   );
   expect(attemptAutoOpen).toHaveBeenCalledTimes(1);
   expect(getAutoOpenGuideEnrollment()?.variant).toBe('treatment');
   expect(reportAppInteraction).toHaveBeenCalledWith(
-    UserInteraction.AutoOpenGuideEligible,
+    UserInteraction.OnboardingExploringEligible,
     expect.objectContaining({
-      experiment_auto_open_guide: 'treatment',
+      experiment_onboarding_exploring_auto_open: 'treatment',
       exposure_id: exposures()[0]![1].exposure_id,
       event_id: expect.any(String),
       experience_index: 0,
@@ -236,23 +230,27 @@ it('opens the matched guide for treatment with one exposure and an attributed ou
     { mirrorToFaro: false }
   );
   expect(exposures()).toHaveLength(1);
-  expect(mockPushEvent.mock.calls.filter(([name]) => name === AUTO_OPEN_GUIDE_ELIGIBLE_EVENT)).toHaveLength(1);
+  expect(mockPushEvent.mock.calls.filter(([name]) => name === ONBOARDING_EXPLORING_ELIGIBLE_EVENT)).toHaveLength(1);
 });
 
 it('counts control at the same moment without opening anything', async () => {
   await start('/explore', { variant: 'control', experiences: EXPERIENCES });
 
   expect(reportExperimentView).toHaveBeenCalledWith(
-    AUTO_OPEN_GUIDE_EXPERIMENT_ID,
-    AUTO_OPEN_GUIDE_EXPERIMENT_GROUP,
+    ONBOARDING_EXPLORING_EXPERIMENT_ID,
+    ONBOARDING_EXPLORING_EXPERIMENT_GROUP,
     'control'
   );
   expect(attemptAutoOpen).not.toHaveBeenCalled();
   expect(installAutoLaunchOnMount).not.toHaveBeenCalled();
   expect(getAutoOpenGuideEnrollment()?.variant).toBe('control');
   expect(reportAppInteraction).toHaveBeenCalledWith(
-    UserInteraction.AutoOpenGuideEligible,
-    expect.objectContaining({ experiment_auto_open_guide: 'control', experience_index: 0, opened: false }),
+    UserInteraction.OnboardingExploringEligible,
+    expect.objectContaining({
+      experiment_onboarding_exploring_auto_open: 'control',
+      experience_index: 0,
+      opened: false,
+    }),
     { mirrorToFaro: false }
   );
 });
@@ -272,10 +270,10 @@ it('enrolls on a later navigation into a configured page', async () => {
   expect(reportExperimentView).toHaveBeenCalledTimes(1);
   expect(installAutoLaunchOnMount).toHaveBeenCalledWith(
     expect.objectContaining({ url: 'bundled:test-dashboards' }),
-    expect.any(Function)
+    expect.objectContaining({ requestOpen: expect.any(Function) })
   );
   expect(reportAppInteraction).toHaveBeenCalledWith(
-    UserInteraction.AutoOpenGuideEligible,
+    UserInteraction.OnboardingExploringEligible,
     expect.objectContaining({ experience_index: 1, opened: true }),
     { mirrorToFaro: false }
   );
@@ -299,7 +297,9 @@ it('offers each guide once per browser, and the next guide on its own page', asy
 });
 
 const offers = () =>
-  (reportAppInteraction as jest.Mock).mock.calls.filter(([name]) => name === UserInteraction.AutoOpenGuideEligible);
+  (reportAppInteraction as jest.Mock).mock.calls.filter(
+    ([name]) => name === UserInteraction.OnboardingExploringEligible
+  );
 
 it('makes one offer per page visit when several experiences match it', async () => {
   const overlapping = [
@@ -419,7 +419,7 @@ it('opens the live guide, and stays bounded, when the session cached an older pa
 
   expect(installAutoLaunchOnMount).toHaveBeenCalledWith(
     expect.objectContaining({ url: 'bundled:test-replacement' }),
-    expect.any(Function)
+    expect.objectContaining({ requestOpen: expect.any(Function) })
   );
   expect(offers()).toHaveLength(1);
   expect(mockGetFeatureFlagClient.mock.calls.length).toBeLessThan(5);
@@ -457,7 +457,7 @@ it('warns once per page load for a rejected payload', async () => {
   await navigate('/alerting');
 
   expect(logger.warn).toHaveBeenCalledWith(
-    expect.stringContaining("Rejected the remote payload for 'pathfinder.auto-open-guide-experiment'"),
+    expect.stringContaining("Rejected the remote payload for 'pathfinder.onboarding-exploring-auto-open-experiment'"),
     { reason: 'invalid_shape' }
   );
 });
@@ -532,11 +532,12 @@ describe('blocked eligibility', () => {
 });
 
 describe('saved exploring cohort', () => {
+  beforeEach(() => setOnboardingExploringIntent(null));
   const saved = (exploring = true, status: 'ready' | 'loading' | 'unavailable' = 'ready') =>
     setOnboardingExploringIntent({ status, exploring, contextKey: getOnboardingIntentContextKey() });
-  async function startExploring(variant = 'treatment', legacy?: unknown, experiences = EXPERIENCES) {
+  async function startExploring(variant = 'treatment', experiences = EXPERIENCES) {
     window.history.replaceState(null, '', '/dashboards');
-    await flag({ variant, experiences }, ONBOARDING_EXPLORING_EXPERIMENT_FLAG, legacy);
+    await flag({ variant, experiences }, ONBOARDING_EXPLORING_EXPERIMENT_FLAG);
     stop = await startAutoOpenGuideExperiment();
     await settle();
   }
@@ -770,17 +771,6 @@ describe('saved exploring cohort', () => {
     stop?.();
     stop = undefined;
     expect(mockStopIntentBridge).toHaveBeenCalledTimes(1);
-    jest.clearAllMocks();
-    await start('/dashboards', { variant: 'treatment', experiences: EXPERIENCES });
-    expect(startSavedIntentBridge).not.toHaveBeenCalled();
-  });
-
-  it('rejects simultaneous enrollment in old and new experiments', async () => {
-    saved();
-    await startExploring('treatment', { variant: 'control', experiences: EXPERIENCES });
-    expect(reportExperimentView).not.toHaveBeenCalled();
-    expect(attemptAutoOpen).not.toHaveBeenCalled();
-    expect(logger.warn).toHaveBeenCalledWith('[Pathfinder] Auto-open experiments overlap; none will enroll');
   });
   it('preserves the consumed visit while a reloaded bridge is loading', async () => {
     const overlapping = [
@@ -788,12 +778,12 @@ describe('saved exploring cohort', () => {
       { guide: 'bundled:second', pages: ['/dashboards'] },
     ];
     saved();
-    await startExploring('treatment', undefined, overlapping);
+    await startExploring('treatment', overlapping);
     stop?.();
     setOnboardingExploringIntent(null);
     jest.clearAllMocks();
     setAutoOpenGuideEnrollment(null);
-    await startExploring('treatment', undefined, overlapping);
+    await startExploring('treatment', overlapping);
     expect(reportExperimentView).not.toHaveBeenCalled();
     saved();
     await settle();
@@ -803,15 +793,17 @@ describe('saved exploring cohort', () => {
   });
 
   it('keeps a committed launch through same-page navigation but cancels it when intent is lost', async () => {
+    jest.mocked(installAutoLaunchOnMount).mockImplementationOnce((_doc, request) => {
+      request.requestOpen();
+      return jest.fn(request.cancelled);
+    });
     saved();
     await startExploring();
-    const cancelOpen = (attemptAutoOpen as jest.Mock).mock.results[0]!.value as jest.Mock;
     const cancelLaunch = (installAutoLaunchOnMount as jest.Mock).mock.results[0]!.value as jest.Mock;
     await navigate('/dashboards?starred');
     saved();
     await settle();
     expect(cancelLaunch).not.toHaveBeenCalled();
-    expect(cancelOpen).not.toHaveBeenCalled();
     expect(getAutoOpenGuideEnrollment()?.variant).toBe('treatment');
     saved(false);
     await settle();
@@ -838,25 +830,31 @@ describe('saved exploring cohort', () => {
   });
 });
 
-describe('remote cohort child experiment', () => {
+describe('optional per-guide audiences', () => {
   const experiences = [
-    { cohort: 'alerts', guide: 'bundled:alerts', pages: ['/explore*'] },
-    { cohort: 'billing', guide: 'bundled:billing', pages: ['/explore*', '/dashboards'] },
-    { cohort: 'billing', guide: 'bundled:billing-second', pages: ['/explore*'] },
+    { audience: { mode: 'include-any', cohorts: ['alerts'] }, guide: 'bundled:alerts', pages: ['/explore*'] },
+    {
+      audience: { mode: 'include-any', cohorts: ['billing'] },
+      guide: 'bundled:billing',
+      pages: ['/explore*', '/dashboards'],
+    },
+    { audience: { mode: 'include-any', cohorts: ['billing'] }, guide: 'bundled:billing-second', pages: ['/explore*'] },
   ];
   const flush = async () => {
     for (let i = 0; i < 30; i++) {
       await Promise.resolve();
     }
   };
-  async function startCohort(variant = 'treatment', path = '/explore', legacy?: unknown) {
+  async function startCohort(variant = 'treatment', path = '/explore') {
     window.history.replaceState(null, '', path);
-    await flag({ variant, experiences }, COHORT_AUTO_OPEN_EXPERIMENT_FLAG, legacy);
+    await flag({ variant, experiences }, ONBOARDING_EXPLORING_EXPERIMENT_FLAG);
     stop = await startAutoOpenGuideExperiment();
     await flush();
   }
   const cohortOffers = () =>
-    (reportAppInteraction as jest.Mock).mock.calls.filter(([name]) => name === UserInteraction.CohortAutoOpenEligible);
+    (reportAppInteraction as jest.Mock).mock.calls.filter(
+      ([name]) => name === UserInteraction.OnboardingExploringEligible
+    );
 
   it.each(['control', 'treatment'])('enrolls %s only after membership and the trigger delay', async (variant) => {
     await startCohort(variant);
@@ -869,21 +867,21 @@ describe('remote cohort child experiment', () => {
     await settle();
     expect(reportExperimentView).toHaveBeenCalledTimes(1);
     expect(reportExperimentView).toHaveBeenCalledWith(
-      COHORT_AUTO_OPEN_EXPERIMENT_ID,
-      COHORT_AUTO_OPEN_EXPERIMENT_GROUP,
+      ONBOARDING_EXPLORING_EXPERIMENT_ID,
+      ONBOARDING_EXPLORING_EXPERIMENT_GROUP,
       variant
     );
     expect(attemptAutoOpen).toHaveBeenCalledTimes(variant === 'treatment' ? 1 : 0);
     expect(cohortOffers()).toHaveLength(1);
     expect(cohortOffers()[0][1]).toEqual(
       expect.objectContaining({
-        experiment_cohort_auto_open: variant,
+        experiment_onboarding_exploring_auto_open: variant,
         experience_index: 1,
         opened: variant === 'treatment',
       })
     );
-    expect(getActiveExperiments()).toEqual([{ flag: COHORT_AUTO_OPEN_EXPERIMENT_FLAG, variant }]);
-    expect(startSavedIntentBridge).not.toHaveBeenCalled();
+    expect(getActiveExperiments()).toEqual([{ flag: ONBOARDING_EXPLORING_EXPERIMENT_FLAG, variant }]);
+    expect(startSavedIntentBridge).toHaveBeenCalled();
     expect(getAutoOpenGuideFeatured('/explore')?.url).toBe(variant === 'treatment' ? 'bundled:billing' : undefined);
     expect(getAutoOpenGuideEnrollment()?.experiences.map((experience) => experience.guide)).toEqual([
       'bundled:billing',
@@ -898,7 +896,7 @@ describe('remote cohort child experiment', () => {
     expect(cohortOffers()[0][1]).toEqual(expect.objectContaining({ experience_index: 0 }));
     expect(installAutoLaunchOnMount).toHaveBeenCalledWith(
       expect.objectContaining({ url: 'bundled:alerts' }),
-      expect.any(Function)
+      expect.objectContaining({ requestOpen: expect.any(Function) })
     );
   });
 
@@ -1016,7 +1014,7 @@ describe('remote cohort child experiment', () => {
         variant: 'treatment',
         experiences: [{ ...experiences[0], pages: ['/explore/metrics'] }, experiences[1], experiences[2]],
       },
-      COHORT_AUTO_OPEN_EXPERIMENT_FLAG
+      ONBOARDING_EXPLORING_EXPERIMENT_FLAG
     );
     stop = await startAutoOpenGuideExperiment();
     await flush();
@@ -1063,7 +1061,7 @@ describe('remote cohort child experiment', () => {
     resolve({ ok: true, json: async () => ({ cohorts: ['billing'] }) });
     await flush();
     await settle();
-    expect(getAutoOpenGuideEnrollment()?.flag).toBe(COHORT_AUTO_OPEN_EXPERIMENT_FLAG);
+    expect(getAutoOpenGuideEnrollment()?.flag).toBe(ONBOARDING_EXPLORING_EXPERIMENT_FLAG);
     expect(attemptAutoOpen).not.toHaveBeenCalled();
     expect(reportExperimentView).not.toHaveBeenCalled();
     await navigate('/explore/metrics');
@@ -1097,24 +1095,106 @@ describe('remote cohort child experiment', () => {
     config.bootData.user.id = previousId;
   });
 
-  it('rejects overlapping experiments before requesting membership', async () => {
-    await startCohort('treatment', '/explore', { variant: 'control', experiences: EXPERIENCES });
-    await settle();
-    expect(mockCohortFetch).not.toHaveBeenCalled();
-    expect(reportExperimentView).not.toHaveBeenCalled();
-  });
-
   it('does not expose membership or the hash in eligibility analytics', async () => {
     await startCohort();
     await settle();
     expect(Object.keys(cohortOffers()[0][1]).sort()).toEqual([
       'event_id',
       'experience_index',
-      'experiment_cohort_auto_open',
+      'experiment_onboarding_exploring_auto_open',
       'exposure_id',
       'opened',
     ]);
     expect(JSON.stringify(mockPushEvent.mock.calls)).not.toContain('billing');
     expect(JSON.stringify(mockPushEvent.mock.calls)).not.toContain('a'.repeat(64));
   });
+});
+
+it.each(['control', 'treatment'])(
+  'combines the experiment and guide audience before activating %s',
+  async (variant) => {
+    const experiences = [{ ...EXPERIENCES[0], audience: { mode: 'include-any', cohorts: ['billing'] } }];
+    await start('/explore', { variant, experiences, audience: { mode: 'exclude-any', cohorts: ['billing'] } });
+    await settle();
+    expect(mockCohortFetch).toHaveBeenCalledTimes(1);
+    expect(exposures()).toHaveLength(0);
+    expect(getActiveExperiments()).toEqual([]);
+    expect(attemptAutoOpen).not.toHaveBeenCalled();
+  }
+);
+
+it('does not treat activation as a delivery when startup is cancelled', async () => {
+  jest.mocked(installAutoLaunchOnMount).mockImplementationOnce((_page, request) => {
+    request.requestOpen();
+    return request.cancelled;
+  });
+  await start('/explore', { variant: 'treatment', experiences: EXPERIENCES });
+  expect(mockCohortFetch).not.toHaveBeenCalled();
+  expect(exposures()).toHaveLength(1);
+  await navigate('/alerting');
+  expect(mockPushEvent.mock.calls.map(([name]) => name)).not.toContain(
+    'pathfinder_onboarding_exploring_auto_open_delivered'
+  );
+  expect(Object.keys(localStorage).filter((key) => key.includes('guide-shown'))).toEqual([]);
+  await navigate('/explore');
+  expect(
+    mockPushEvent.mock.calls.filter(([name]) => name === 'pathfinder_onboarding_exploring_auto_open_delivered')
+  ).toHaveLength(1);
+});
+
+it.each(['control', 'treatment'])(
+  'accepts the current production %s payload without a cohort request',
+  async (variant) => {
+    await start('/dashboards', {
+      variant,
+      experiences: [
+        {
+          guide: 'https://interactive-learning.grafana.net/packages/first-dashboard-infinity/content.json',
+          pages: ['/dashboards', '/dashboard/new*', '/profile', '/playlists'],
+        },
+      ],
+    });
+    expect(mockCohortFetch).not.toHaveBeenCalled();
+    expect(exposures()).toHaveLength(1);
+    expect(attemptAutoOpen).toHaveBeenCalledTimes(variant === 'treatment' ? 1 : 0);
+  }
+);
+
+it('cancels an undelivered request when a deep link takes over the same path', async () => {
+  const cancelled = jest.fn();
+  jest.mocked(installAutoLaunchOnMount).mockImplementationOnce((_page, request) => {
+    request.requestOpen();
+    return () => {
+      cancelled();
+      request.cancelled();
+    };
+  });
+  await start('/explore', { variant: 'treatment', experiences: EXPERIENCES });
+  await navigate('/explore?doc=bundled:other');
+  expect(cancelled).toHaveBeenCalledTimes(1);
+  expect(Object.keys(localStorage).filter((key) => key.includes('guide-shown'))).toEqual([]);
+});
+
+it('rechecks saved intent on a new Faro session and clears stale attribution', async () => {
+  const listeners = new Set<() => void>();
+  mockFaro.metas.addListener.mockImplementation((fn) => listeners.add(fn));
+  mockFaro.metas.removeListener.mockImplementation((fn) => listeners.delete(fn));
+  mockStopIntentBridge.mockImplementationOnce(() => setOnboardingExploringIntent(null));
+  try {
+    await start('/explore', { variant: 'control', experiences: EXPERIENCES });
+    expect(getActiveExperiments()).toHaveLength(1);
+    mockSessionId = 'second';
+    listeners.forEach((fn) => fn());
+    await settle();
+    expect(startSavedIntentBridge).toHaveBeenCalledTimes(2);
+    expect(getActiveExperiments()).toEqual([]);
+    await navigate('/dashboards');
+    expect(exposures()).toHaveLength(1);
+  } finally {
+    stop?.();
+    stop = undefined;
+    mockFaro.metas.addListener.mockReset();
+    mockFaro.metas.removeListener.mockReset();
+    mockStopIntentBridge.mockReset();
+  }
 });

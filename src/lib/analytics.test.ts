@@ -338,7 +338,7 @@ describe('reportAppInteraction Faro mirroring', () => {
 });
 
 describe('reportAppInteraction experiment enrichment', () => {
-  const EXPERIMENT = 'pathfinder.interactive-learning-banner-experiment';
+  const EXPERIMENT = 'pathfinder.onboarding-exploring-auto-open-experiment';
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -420,22 +420,6 @@ describe('reportAppInteraction experiment enrichment', () => {
     expect(mirroredProps).not.toHaveProperty('experiments');
     // Everything else still mirrors, including the small `variant` rollup.
     expect(mirroredProps.variant).toBe(reportedProps.variant);
-  });
-
-  it('does not enrich FeatureFlagEvaluated events (recursion guard)', () => {
-    bindExperimentsProvider(() => [{ flag: EXPERIMENT, variant: 'treatment', pages: [], guideId: 'g' }]);
-
-    reportAppInteraction(UserInteraction.FeatureFlagEvaluated, { flag_key: EXPERIMENT });
-
-    const props = mockReportInteraction.mock.calls[0][1];
-    expect(props).not.toHaveProperty('experiments');
-    expect(props).not.toHaveProperty('variant');
-    expect(props.flag_key).toBe(EXPERIMENT);
-  });
-
-  it('still mirrors flag exposures to Faro (beforeSend gates delivery, not the mirror)', () => {
-    reportAppInteraction(UserInteraction.FeatureFlagEvaluated, { flag_key: EXPERIMENT });
-    expect(mockPushFaroUserAction).toHaveBeenCalledTimes(1);
   });
 });
 

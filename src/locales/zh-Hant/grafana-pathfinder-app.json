@@ -143,10 +143,6 @@
       "toggleViewMode": "切換檢視模式"
     }
   },
-  "interactiveLearningBanner": {
-    "body": "互動式指南會一步一步帶您認識 Grafana。「Show me」會標示出要使用的控制項，「Do it」則會替您執行該步驟。",
-    "title": "從實作中學習"
-  },
   "learnJourney": {
     "diagramSource": "圖表原始碼",
     "sectionFallbackTitle": "第 {{number}} 節",

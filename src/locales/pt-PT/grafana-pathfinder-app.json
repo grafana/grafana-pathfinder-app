@@ -157,10 +157,6 @@
       "toggleViewMode": "Alternar modo de visualização"
     }
   },
-  "interactiveLearningBanner": {
-    "body": "",
-    "title": ""
-  },
   "learnJourney": {
     "diagramSource": "",
     "sectionFallbackTitle": "",

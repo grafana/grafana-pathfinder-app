@@ -65,6 +65,12 @@ class GlobalSidebarState {
     this._pendingOpenInfo = spotlightPath === undefined ? { source, action } : { source, action, spotlightPath };
   }
 
+  public clearPendingOpenSource(source: string): void {
+    if (this._pendingOpenInfo?.source === source) {
+      this._pendingOpenInfo = null;
+    }
+  }
+
   /**
    * Gets and clears the pending open info.
    * Returns the source and action if set, otherwise returns defaults.

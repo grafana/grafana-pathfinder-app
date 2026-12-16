@@ -18,13 +18,22 @@ jest.mock('../../../lib/plugin-translations', () => ({
   loadTranslatedModule: jest.fn((load: () => Promise<unknown>) => load()),
 }));
 
+let mockUseReader = false;
+jest.mock('../../../lib/telemetry/filtering', () => ({ isGrafanaCloud: () => true }));
+jest.mock('../../../lib/hash.util', () => ({ hashString: async () => 'a'.repeat(64) }));
+jest.mock('../../resolve-tenant-settings', () => ({
+  resolveTenantSettings: async () => ({ config: { pathfinderEnabled: true, acceptedTermsAndConditions: true } }),
+}));
 let mockCohorts = new Set<string>();
 let mockMembershipResolved = true;
 let mockMembershipChanged = () => {};
 const mockMembershipDispose = jest.fn();
 const mockMembershipRefresh = jest.fn();
-jest.mock('../auto-open-guide/cohort-membership', () => ({
+jest.mock('../runtime/cohort-membership', () => ({
   createCohortMembershipReader: (onChange: () => void) => {
+    if (mockUseReader) {
+      return jest.requireActual('../runtime/cohort-membership').createCohortMembershipReader(onChange);
+    }
     mockMembershipChanged = onChange;
     return {
       isResolved: () => mockMembershipResolved,
@@ -260,7 +269,7 @@ it('reuses the SDK exposure after remount without another impression', async () 
   stop = await startHelpButtonExperiment();
   await settle();
   expect(reportExperimentView).toHaveBeenCalledTimes(1);
-  expect(learn()?.dataset.attention).toBe('true');
+  expect(learn()?.dataset.attention).toBe('false');
 });
 
 it('opens interactive learning from Learn, attributes it, and keeps the button for the tab', async () => {
@@ -884,5 +893,85 @@ it.each(['control', 'treatment'])(
     expect(reportExperimentView).not.toHaveBeenCalled();
     expect(reportAppInteraction).not.toHaveBeenCalled();
     expect(localStorage.length).toBe(0);
+  }
+);
+
+it('shows attention only on the first treatment render even after leaving before timeout', async () => {
+  await flag({ variant: 'treatment' });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()?.dataset.attention).toBe('true');
+  stop();
+  mockSessionId = 'second';
+  sessionStorage.clear();
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()?.dataset.attention).toBe('false');
+  expect(document.querySelector('[data-testid="help-button-learning-hint"]')).toBeNull();
+  expect(reportExperimentView).toHaveBeenCalledTimes(2);
+  expect(
+    mockPushEvent.mock.calls
+      .filter(([name]) => name === 'pathfinder_help_button_presented')
+      .map(([, properties]) => properties.attention)
+  ).toEqual(['true', 'false']);
+});
+
+it('keeps a neutral treatment when local storage cannot be written', async () => {
+  await flag({ variant: 'treatment' });
+  jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('blocked');
+  });
+  stop = await startHelpButtonExperiment();
+  await settle();
+  expect(learn()?.dataset.attention).toBe('false');
+});
+
+it.each(['control', 'treatment'])(
+  'revalidates the real reader before SDK activation in a long-lived %s tab',
+  async (variant) => {
+    const originalFetch = global.fetch;
+    const listeners = new Set<() => void>();
+    mockFaro.metas.addListener.mockImplementation((fn) => listeners.add(fn));
+    mockFaro.metas.removeListener.mockImplementation((fn) => listeners.delete(fn));
+    mockUseReader = true;
+    const lookup = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ cohorts: [] }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ cohorts: ['pathfinder-learn-button-treatment'] }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ cohorts: [] }) });
+    global.fetch = lookup;
+    try {
+      await flag({ variant, cohorts: ['pathfinder-learn-button-treatment'] });
+      stop = await startHelpButtonExperiment();
+      await settle();
+      await settle();
+      await settle();
+      expect(reportExperimentView).toHaveBeenCalledTimes(1);
+      expect(!!learn()).toBe(variant === 'treatment');
+      jest.setSystemTime(Date.now() + 12 * 60 * 60 * 1000);
+      mockSessionId = 'next-morning';
+      listeners.forEach((fn) => fn());
+      await settle();
+      await settle();
+      await settle();
+      expect(lookup).toHaveBeenCalledTimes(2);
+      expect(learn()).toBeNull();
+      expect(reportExperimentView).toHaveBeenCalledTimes(1);
+      mockSessionId = 'later';
+      listeners.forEach((fn) => fn());
+      await settle();
+      await settle();
+      await settle();
+      expect(reportExperimentView).toHaveBeenCalledTimes(2);
+      expect(!!learn()).toBe(variant === 'treatment');
+      stop();
+      stop = undefined;
+      expect(listeners.size).toBe(0);
+    } finally {
+      global.fetch = originalFetch;
+      mockUseReader = false;
+      mockFaro.metas.addListener.mockReset();
+      mockFaro.metas.removeListener.mockReset();
+    }
   }
 );

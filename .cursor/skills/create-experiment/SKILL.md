@@ -1,186 +1,55 @@
 ---
 name: create-experiment
-description: 'Set up, review, or retire an A/B experiment in Grafana Pathfinder end to end: MTFF flag, variant validation, enrollment seam, exposure analytics, QA overrides, tests, docs, and a retirement plan. Use for `/create-experiment` or any request to add an experiment, a variant, or an experiment-gated feature.'
+description: 'Create, review, change or retire a Pathfinder experiment. Check SDK activation, optional cohort eligibility, display frequency, startup delivery, Faro, Deployment Tools and rollout safety. Use for /create-experiment, new variants and changes to experiment defaults.'
 ---
 
-# create-experiment — Set up a Pathfinder A/B experiment
+# Pathfinder experiments
 
-Experiments here are **remote-configured, per-stack, and temporary**. This skill covers the whole lifecycle so an experiment does not leak into the codebase permanently or ship with a broken readout.
+Use this workflow for new experiments and changes to existing experiments. During a review, report missing evidence and exceptions. During implementation, resolve them before rollout. Keep experiment-specific instructions in [the testing guide](../../../docs/developer/EXPERIMENT_TESTING.md).
 
-Read this whole file before writing code. Several of the constraints below are silent when violated — the experiment still compiles, still renders, and produces numbers that mean nothing.
+## Agree on the design
 
-## Before you start: is this actually an experiment?
+Read the repository instructions and use the acceptance-criteria skill. Identify the owner, hypothesis, exposure opportunity, eligible population, allocation unit, variants, success metric, guardrails, start and end conditions, rollback and retirement owner. Document which visible effect is one-time and which UI stays available on return. Check other live experiments and operator-configured auto-open triggers for overlap.
 
-| You want to…                                             | Use                                                    |
-| -------------------------------------------------------- | ------------------------------------------------------ |
-| Compare two behaviours and measure which performs better | An experiment (this skill)                             |
-| Turn something on or off remotely, or ship a kill switch | A boolean flag — see `docs/developer/FEATURE_FLAGS.md` |
-| Let an operator configure per-instance behaviour         | Plugin `jsonData` admin settings in `src/constants.ts` |
+### Explicit approval for exceptions
 
-**A boolean flag can never be an experiment.** `reportFeatureFlagExposure` in `src/utils/openfeature-tracking.ts` drops any flag whose `valueType` is not `'object'`, so a boolean experiment flag silently produces zero enrollment events and no readout. This is the single most expensive mistake to make here.
+Apply every applicable default below. If a requested or existing design departs from one, pause before implementing that departure. Give the developer the rule ID, proposed behaviour, reason, consequences for users and measurement, scope and duration, alternative, regression proof and rollback. Ask for explicit developer approval naming the exception. Record who approved it and a link or exact decision in the agreement and any issue or PR. General implementation approval, previous experiments, silence and an existing flag do not authorize an exception. Reconfirm changed exceptions. Mark genuinely inapplicable rules with the reason.
 
-## Hard constraints of the platform
+| ID  | Default                                                                                                                                                                          | Proof                                                                                                                      |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| E01 | Show each intrusive experience once per user, stack and experience per browser. Use localStorage and coordinate tabs. Keep sessionStorage for SDK and visit bookkeeping only.    | Leave before timeout, reload, change sessions and open two tabs. Check prior dismissal, another user and blocked storage.  |
+| E02 | Auto-open through a cancellable event queue. Register before the first open request, retry lost startup events within 30 seconds and let one ready surface acknowledge delivery. | Delay both the host and the panel subscriber. Race two surfaces. Cancel, expire or close, then reopen manually.            |
+| E03 | Default to excluded on missing, malformed, disabled or conflicting flags. Validate the whole payload.                                                                            | Test malformed and mixed shapes, missing provider, exclusions and kill switch.                                             |
+| E04 | Make cohort targeting optional and explicit. Both arms wait for confirmed eligibility when a rule exists.                                                                        | Test include-any, exclude-any, no audience, unavailable lookup, empty response, known member and nonmember.                |
+| E05 | Refresh membership on Faro session changes and after 15 minutes. Reject stale work when user, tenant, email or consent changes.                                                  | Change membership under a long-lived tab. Deliver an old response last. Check visibility restoration, expiry and recovery. |
+| E06 | Apply the same eligibility, timing and opportunity checks to control and treatment. Only treatment changes UI.                                                                   | Compare eligible arrivals by arm before exposure and test routes, viewport, busy surfaces and hidden tabs.                 |
+| E07 | Use one SDK exposure owner. Evaluate flags without enrolling. Activate at the first qualifying opportunity.                                                                      | Re-render, restore a session and start a new session. Check exposure IDs, duplicate transports and excluded users.         |
+| E08 | Record actual presentation separately from eligibility, exposure and scheduling. Persist successful delivery only on acknowledgement. Record control opportunities separately.   | Interrupt startup. Check zero false deliveries, no consumed treatment marker and a successful later opportunity.           |
+| E09 | Respect manual opens, dismissals, deep links, kiosk, occupied panels and competing experiments.                                                                                  | Navigate away, switch account, lose eligibility and dispose during activation. No late popup or forced close.              |
+| E10 | Honour telemetry consent and minimize data. Omit flag payloads, email, hashes, cohort names, identifiers and URLs from custom properties.                                        | Inspect sanitized Faro and RudderStack captures for each arm and verify that a closed surface stays gated.                 |
+| E11 | Isolate preview overrides, reset keys and telemetry from real enrollment.                                                                                                        | Verify preview produces no production events or real presentation markers. Verify remote assignment separately.            |
+| E12 | Plan shutdown, compatibility with older clients and complete retirement before activation.                                                                                       | Demonstrate fallback, inspect fresh and continued sessions by plugin version, then check for residual references.          |
 
-Confirm the experiment design survives all four before writing code. If it does not, say so to the user rather than building something that cannot measure what they asked for.
+## Implement with shared helpers
 
-1. **Allocation is per-stack, not per-user.** `initializeOpenFeature` sets `targetingKey: config.namespace` (`src/utils/openfeature.ts`). Every user on a Grafana stack lands in the same arm, so the readout compares stacks. There is no client-side bucketing in this repo and adding one is a much larger decision — raise it with the user rather than inventing it.
-2. **Flags are read once per page load.** The provider is created with `disableVisibilityRefresh: true` and `cacheMode: 'disabled'`. A mid-session flag flip reaches a tab only on its next load.
-3. **The `values` array is documentation.** Nothing validates a payload against it at runtime. Your validator is the only protection.
-4. **MTFF is Cloud-only.** With no `config.namespace` (OSS, local dev), initialization is skipped and every flag returns its default. Local testing goes through `localStorage` overrides.
+- Review `src/utils/experiments/`, `src/utils/openfeature.ts`, `src/lib/telemetry/experiments.ts` and `docs/developer/TELEMETRY.md`. Keep dependencies on Faro in the lazy experiment runtime. Preserve the architecture boundary between analytics and experiment modules.
+- Register an object flag with excluded, control and treatment, an excluded fallback, stable experiment ID and group, and a strict validator. Keep exposure ownership in `@grafana-experiments/sdk`. Set `recordFlagValue: false`. Do not attach a second evaluation-based reporter.
+- Use `src/utils/experiments/audience.ts` for audience rules. Omit the property for unrestricted participation. Otherwise use e.g. `{"audience":{"mode":"exclude-any","cohorts":["prior-treatment"]}}`. Inclusion requires at least one match. Exclusion requires zero matches in a successful response. Experiment and per-guide rules must both pass. A malformed rule must never become an omitted rule.
+- Use `src/utils/experiments/runtime/cohort-membership.ts` only for targeted opportunities. Share the lookup, dispose readers and recheck before SDK restoration, activation, rendering, launch and attribution. Never trust an old display marker as evidence of membership.
+- Use `src/utils/experiments/presentation.ts` for durable presentation. Suppress intrusive effects if persistence is unavailable. Preserve historical suppression keys across upgrades. Cancel abandoned reservations.
+- For guide launches use `src/utils/experiments/auto-open-guide/auto-launch.ts` and the existing auto-launch channel. Keep stale requests from replaying into manual opens. A fixed startup delay cannot establish readiness.
+- Keep enrichment cache-only. Notify enrollment subscribers on activation and revocation. Register narrowly scoped closed-surface events in `src/lib/telemetry/filtering.ts` when control stays closed. Avoid double mirroring. Test teardown and clean up listeners, requests, timers and pending state.
 
-## Steps
+## Validate the rollout
 
-### 1. Define the flag
+1. Inspect the current default branches of Grafana's cloud-cohorts and deployment_tools repositories and record revisions. Check pending PRs and the served plugin build. A local checkout may lag.
+2. For each cohort, inspect the exact slug, SQL grain, identity source, casing and hashing convention, lookback and late arrivals. Verify the publisher limit, actual snapshot size, latest successful publication timestamp and reader freshness. Confirm the configured recommender serves a known member and nonmember with authorized test identities. Keep raw data out of artifacts. If no cohort applies, verify zero membership requests.
+3. In deployment_tools inspect the hosted Grafana GOFF Pathfinder flag definitions and effective imports for dev, staging, canary and prod. Compare exact payloads against the client validator in both arms. Check fallback, plans, wave and stack overrides, split, exclusions, conflicts and actual bucketing key. Distinguish organization allocation from default targeting-key allocation and per-person eligibility.
+4. Run the focused Jsonnet test with `make test-jsonnet-file FILE=<test-path>` in deployment_tools. Replay real payloads against the plugin tests. Use a new flag key when an older client would ignore a new eligibility rule. Ship compatible readers before enabling traffic.
+5. Verify live OFREP with the complete frontend evaluation context, including namespace targetingKey and openFeatureContext. Check actual assigned variation and reason on authorized QA stacks, without local overrides. Distinguish merge, reconciliation, served configuration, plugin version and observed behaviour. Report gaps explicitly. Do not change live configuration without authorization.
+6. Run focused Jest tests with `npm run test:ci -- --coverage=false src/utils/experiments`, type checking, lint, architecture and skill validation. Demonstrate the browser cases in the defaults table. Update `docs/developer/FEATURE_FLAGS.md`, `docs/developer/EXPERIMENT_TESTING.md` and telemetry docs.
+7. After each authorized wave, compare eligible arrivals, unique exposed users, distinct exposure IDs, raw events and delivered treatments separately. Break down by allocation unit, variant, build and fresh versus continued session. Check plugin and telemetry availability before interpreting silence. For apparent leakage compare event time with the snapshot served then. Separate exact identity matches, casing differences, login-only matches, late cohort additions and duplicate transport records.
 
-Add to `pathfinderFeatureFlags` in `src/utils/openfeature.ts`. This is the one piece that must live outside your experiment directory — the registry is the typed source of `FeatureFlagName`.
+## Retire
 
-```typescript
-'pathfinder.<experiment-name>-experiment': {
-  valueType: 'object',
-  values: EXPERIMENT_VARIANTS.map((variant) => ({ variant })),
-  defaultValue: { variant: 'excluded' },
-  trackingKey: '<experiment_name>_experiment',
-},
-```
-
-- Name in kebab-case under the `pathfinder.` prefix (compile-time enforced).
-- **Default to `excluded`.** A missing or broken flag must enroll nobody.
-- A `trackingKey` is required for exposure events to fire at all.
-- Keep `defaultValue` an inline literal so the registry does not import your experiment module — that import direction causes a cycle (see step 3).
-
-Three arms, always: `excluded` (not in the experiment), `control` (in it, current behaviour), `treatment` (in it, new behaviour). `excluded` and `control` must render identically; the difference is only whether the user is counted.
-
-`EXPERIMENT_VARIANTS`, defined in `src/types/openfeature.types.ts` and re-exported from `src/utils/openfeature.ts`, is the runtime vocabulary and derives the TypeScript union. Adding an arm also requires an explicit policy in both total projections: `EXPERIMENT_VARIANT_EMITS_EXPOSURE` in `src/utils/openfeature-tracking.ts` and `EXPERIMENT_VARIANT_PRECEDENCE` in `src/lib/analytics.ts`. The compiler should fail until both decisions are made.
-
-The compiler does not cover runtime arm gates (`variant === 'treatment'` checks in the experiment modules under `src/utils/experiments/` and anything they feed); review each explicitly when adding an arm.
-
-### 2. Create the experiment module
-
-Everything else goes in `src/utils/experiments/<experiment-name>.ts` so retirement is a directory delete.
-
-The module owns: the config interface, the runtime default, the validator, the reader, and the enrollment memo.
-
-**Validate the whole payload, reject the whole payload.** Reuse `parseExperimentVariant` and `warnExperimentRejection` from `src/utils/openfeature.ts` — do not hand-roll variant checking. On rejection fall back to `excluded`.
-
-Two rejection sources behave differently, and this trips people up in QA:
-
-| Rejected payload from   | Result                                                           |
-| ----------------------- | ---------------------------------------------------------------- |
-| MTFF (remote)           | The `excluded` default — nobody is enrolled                      |
-| `localStorage` override | The override is **ignored** and the remote value applies instead |
-
-Warnings must carry a low-cardinality classification, never the raw payload — that is a privacy invariant from `docs/developer/TELEMETRY.md`.
-
-### 3. Choose the enrollment seam — the decision that matters most
-
-**Evaluating the flag is what emits the exposure event.** `TrackingHook` is registered at the OpenFeature API level, so wherever the flag is first read is when the user counts as enrolled. This is a design decision, not an implementation detail.
-
-Ask: _what must be true for a user to have had a fair chance to experience the treatment?_ Enroll there.
-
-Two shapes to choose between:
-
-- **Eager (boot).** Read at module scope in `src/module.tsx`. Right when the treatment can affect the very first paint. Enrolls everyone who loads Grafana, including users who never open Pathfinder.
-- **Lazy (on panel open).** Memoise behind an `enroll…` function called from the panel-mount effect. Right when the treatment only exists inside Pathfinder — enrolling a user who never opened it would dilute the readout with people who could not have seen it.
-
-For a lazy experiment, expose two functions and keep them distinct:
-
-```typescript
-let enrolledConfig: MyConfig | null = null;
-
-// Evaluates — and therefore enrolls. Call only from the chosen seam.
-export function enrollMyExperiment(): MyConfig {
-  enrolledConfig ??= readConfig();
-  return enrolledConfig;
-}
-
-// Cache read only. Never evaluates, so it cannot enroll anyone.
-export function getEnrolledMyExperimentConfig(): MyConfig | null {
-  return enrolledConfig;
-}
-```
-
-Then add a call-site tripwire: a test that walks `src/` for the `enroll…` symbol and asserts the set of callers matches an explicit allowlist. The timing contract is invisible at the call site — a stray early call silently invalidates the experiment and nothing else in the suite notices.
-
-Remember the panel opens on three surfaces (sidebar, floating, full screen). Decide whether all three enroll, and cover the ones you choose.
-
-### 4. Wire analytics enrichment
-
-Add the arm to the `getActiveExperiments` enrichment reader under `src/utils/experiments/`, dropping `excluded`. This stamps `experiments` and a rolled-up `variant` on every `reportAppInteraction` call and on Faro session cohorts.
-
-**For a lazy experiment, read the cache here, never the evaluator.** This function runs on every analytics event; calling the evaluator would enroll users at whatever the first analytics event happens to be, quietly destroying the timing you chose in step 3.
-
-Faro session attributes are stamped once at `initFaro`, before any lazy enrollment. If the experiment enrolls later, call `stampSessionExperiments()` again at the enrollment seam so the cohort reaches session-scoped Faro queries.
-
-**Do not import `utils/experiments` from `src/lib/telemetry/`.** That edge drags the experiment modules into the telemetry import cycle and `src/validation/architecture.test.ts` will fail. Read cohorts through `getBoundActiveExperiments` in `src/lib/analytics.ts` instead.
-
-### 5. Build the treatment
-
-Put the UI in its own directory (`src/components/<Experiment>/`) and gate it on `variant === 'treatment'`, returning `null` otherwise.
-
-- **Control must be byte-identical to today.** If the control arm renders anything new, the experiment measures the wrong thing.
-- Read the arm through `useMemo(() => enrollMyExperiment(), [])` rather than calling it bare in render — evaluation has a side effect and must not run on every render pass.
-- UI text goes through `t()` from `@grafana/i18n` in sentence case, then `npm run i18n-extract` and the `i18n-sync` skill for the other locales. Add only your keys; the locale files carry unrelated drift and a full re-extract buries the change.
-- If the treatment is dismissible, persist dismissal under a `StorageKeys` entry in `src/lib/storage-keys.ts` and read it synchronously so there is no flash. Dismissal hides the UI — it must not un-enroll the user.
-
-### 6. Add behaviour analytics
-
-Enrollment reuses the existing `pathfinder_feature_flag_evaluated` exposure event — do **not** invent a second enrollment event; the warehouse already consumes that one.
-
-Add `UserInteraction` members in `src/lib/analytics.ts` for the arm's own interactions (impression, the CTA, dismissal, completion). Points to hold:
-
-- Keep attributes low-cardinality literals. New user-derived free-text fields need privacy review.
-- The context panel remounts on tab switches, so an impression event needs a module-level once-per-page-load guard or it counts tab switches.
-- Prefer one terminal event carrying a step index over per-step events when you want a drop-off funnel.
-- No Faro facade op is needed unless the feature has a fallback ladder, a latency budget, or a new surface — see `docs/developer/TELEMETRY.md`. Every `reportAppInteraction` call already mirrors into Faro.
-
-### 7. Make it QA-able
-
-Use Grafana's feature-control UI with `?featureControl=true` to set registered flags during QA. Beyond that:
-
-- Keep flag evaluation on the OpenFeature client so `TrackingHook` records the exposure normally.
-- For a lazy experiment, add a **getter** to `src/utils/experiments/experiment-debug.ts`, following whichever lazy experiment is current. A captured snapshot would always read as not-enrolled, and a getter that evaluates would enroll the tester by opening DevTools.
-
-### 8. Test
-
-- Arm resolution: each variant, plus rejection cases (unknown variant, missing field, non-object, null, thrown evaluation) all landing on `excluded`.
-- Feature-control values honoured, and rejected values falling back to `excluded`.
-- Enrichment: arm absent from `getActiveExperiments` when excluded.
-- For a lazy experiment: **no evaluation before enrollment**, exactly one evaluation across repeated calls, and `getActiveExperiments` not evaluating. Plus the call-site tripwire from step 3.
-- Treatment UI: renders for `treatment`, renders nothing for `control` and `excluded`, and each analytics event fires with the expected payload.
-
-Use `jest.isolateModules` throughout — the enrollment memo is module state, and the tests are precisely about when it is populated. `src/test-utils/openfeature-mock.ts` has `createIsolatedWebSdkMock` / `createIsolatedReactSdkMock` for this.
-
-### 9. Document
-
-- `docs/developer/FEATURE_FLAGS.md` — a section under "Current feature flags": purpose, type, default, variant table, tracking key, and **the enrollment timing** if it is not the boot default.
-- `docs/developer/EXPERIMENT_TESTING.md` — add a row to "Current experiments", an override recipe per arm, and any extra storage keys the reset snippet must clear.
-
-### 10. Plan the retirement now
-
-Experiments are temporary; commit `ecefbeaa` retired the previous batch. Write the teardown list into the PR description while it is all still in your head:
-
-- The flag entry in `src/utils/openfeature.ts`
-- `src/utils/experiments/<experiment-name>.ts` and its test
-- The arm in `getActiveExperiments`, and the tripwire test
-- The treatment UI directory
-- `UserInteraction` members, `StorageKeys` entries, `testIds` entries, i18n keys
-- The doc sections in both files above
-- The MTFF flag itself
-
-Leaving a retired arm in the registry means a future operator can re-enroll users into an experiment nobody is reading.
-
-## Traps
-
-- **A boolean flag never emits exposures.** Object-valued with a `variant` field, or no readout.
-- **`excluded` is skipped by design.** Only `control` and `treatment` produce exposure events. A missing event for an excluded user is correct, not a bug.
-- **Exposure dedup is per `(hostname, flag, variant)` and permanent.** Once fired, it never fires again for that arm on that browser. Use `__pathfinderExperiment.clearExposures()` when re-testing, or you will conclude the event is broken.
-- **Variant reassignment re-fires.** The marker key includes the variant, which is what downstream A/B tools expect.
-- **A rejected override falls back to remote, not to the default.** Locally that looks like silence; on a Cloud stack you get the remote arm's behaviour instead of the one you asked for.
-- **Enrichment must never evaluate.** `getActiveExperiments` runs on every analytics event.
-- **`values` validates nothing.** Only your validator does.
-
-## Why this skill names no experiment
-
-Every reference in this file is to permanent infrastructure — the flag registry, the tracking hook, the debug surface, the analytics module. It deliberately cites no specific experiment, because experiments are temporary: step 10 exists to delete them, and a worked example that points at one becomes a broken link the moment it retires.
-
-To find the current shapes, look at what is in `src/utils/experiments/` right now and read the two entry points named above: the module-scope read in `src/module.tsx` for the eager shape, and the panel-mount effect for the lazy one. `docs/developer/FEATURE_FLAGS.md` lists whatever is live.
+Route all arms to excluded before deleting a live experiment. Confirm fresh evaluations and identify traffic from old clients. Remove experiment-owned registration, bootstrap, UI, state, telemetry allowlists, debug helpers, tests and docs. Preserve reusable infrastructure, historic suppression compatibility, ordinary feature flags and existing dashboard history. Track separate Deployment Tools and cohort removal after consumers have drained. Re-run the active experiment regression suite.

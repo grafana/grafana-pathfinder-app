@@ -77,7 +77,6 @@ async function boot(
     getIsSidebarMounted: jest.fn(() => true),
     setSuggestions: jest.fn(),
     closeSidebar: jest.fn(),
-    enrollInteractiveLearningBannerExperiment: jest.fn(),
     recordStartupSettings: jest.fn(),
     startHelpButtonExperiment: jest.fn().mockResolvedValue(jest.fn()),
     startAutoOpenGuideExperiment: jest.fn().mockResolvedValue(jest.fn()),

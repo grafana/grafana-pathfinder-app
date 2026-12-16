@@ -148,10 +148,6 @@
       "toggleViewMode": "Nézetmód váltása"
     }
   },
-  "interactiveLearningBanner": {
-    "body": "",
-    "title": ""
-  },
   "learnJourney": {
     "diagramSource": "",
     "sectionFallbackTitle": "",

@@ -143,10 +143,6 @@
       "toggleViewMode": "Alihkan mode tampilan"
     }
   },
-  "interactiveLearningBanner": {
-    "body": "",
-    "title": ""
-  },
   "learnJourney": {
     "diagramSource": "",
     "sectionFallbackTitle": "",

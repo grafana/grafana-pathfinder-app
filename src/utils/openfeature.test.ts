@@ -22,21 +22,10 @@ jest.mock('@openfeature/ofrep-web-provider', () => ({
   })),
 }));
 
-// Mock the TrackingHook and the exposure helper
-const mockReportFeatureFlagExposure = jest.fn();
-jest.mock('./openfeature-tracking', () => ({
-  TrackingHook: jest.fn().mockImplementation(() => ({
-    after: jest.fn(),
-  })),
-  reportFeatureFlagExposure: (...args: unknown[]) => mockReportFeatureFlagExposure(...args),
-}));
-
 // Mock analytics to prevent actual tracking
 jest.mock('../lib/analytics', () => ({
   reportAppInteraction: jest.fn(),
-  UserInteraction: {
-    FeatureFlagEvaluated: 'feature_flag_evaluated',
-  },
+  UserInteraction: {},
 }));
 
 // Create mock for OpenFeature (web-sdk)
@@ -129,7 +118,9 @@ describe('openfeature', () => {
         const { pathfinderFeatureFlags } = require('./openfeature');
         expect(pathfinderFeatureFlags['pathfinder.auto-open-sidebar'].trackingKey).toBe('auto_open_sidebar');
         // The experiments SDK owns this exposure; a trackingKey would double-count it.
-        expect(pathfinderFeatureFlags['pathfinder.auto-open-guide-experiment']).not.toHaveProperty('trackingKey');
+        expect(pathfinderFeatureFlags['pathfinder.onboarding-exploring-auto-open-experiment']).not.toHaveProperty(
+          'trackingKey'
+        );
         expect(pathfinderFeatureFlags['pathfinder.frontend-telemetry'].trackingKey).toBe('frontend_telemetry');
         expect(pathfinderFeatureFlags['pathfinder.section-recovery']).toMatchObject({
           trackingKey: 'section_recovery',
@@ -138,9 +129,6 @@ describe('openfeature', () => {
         expect(pathfinderFeatureFlags['pathfinder.session-replay'].trackingKey).toBe('session_replay');
         expect(pathfinderFeatureFlags['pathfinder.session-replay-sampling-rate'].trackingKey).toBe(
           'session_replay_sampling_rate'
-        );
-        expect(pathfinderFeatureFlags['pathfinder.interactive-learning-banner-experiment'].trackingKey).toBe(
-          'interactive_learning_banner_experiment'
         );
         expect(pathfinderFeatureFlags['pathfinder.coda-terminal'].trackingKey).toBe('coda_terminal');
         expect(pathfinderFeatureFlags['pathfinder.intercept-docs-links'].trackingKey).toBe('intercept_docs_links');
@@ -273,7 +261,7 @@ describe('openfeature', () => {
       });
     });
 
-    it('pathfinder.interactive-learning-banner-experiment must be object-valued to emit exposures', () => {
+    it('pathfinder.cohort-help-button-nudge-experiment must be object-valued to emit exposures', () => {
       jest.isolateModules(() => {
         const mockOF = createMockOpenFeature();
         const mockReact = createMockReactSdk();
@@ -281,9 +269,7 @@ describe('openfeature', () => {
         jest.doMock('@openfeature/react-sdk', () => mockReact);
 
         const { pathfinderFeatureFlags } = require('./openfeature');
-        // reportFeatureFlagExposure drops non-object flags, so a boolean here would
-        // silently mean the experiment never records an enrollment.
-        expect(pathfinderFeatureFlags['pathfinder.interactive-learning-banner-experiment'].valueType).toBe('object');
+        expect(pathfinderFeatureFlags['pathfinder.cohort-help-button-nudge-experiment'].valueType).toBe('object');
       });
     });
 
@@ -384,7 +370,7 @@ describe('openfeature', () => {
       });
     });
 
-    it('should add TrackingHook at API level after provider is ready', async () => {
+    it('leaves exposure reporting to explicit SDK activation', async () => {
       await jest.isolateModulesAsync(async () => {
         const mockOF = createMockOpenFeature();
         const mockReact = createMockReactSdk();
@@ -394,8 +380,7 @@ describe('openfeature', () => {
         const { initializeOpenFeature } = require('./openfeature');
         await initializeOpenFeature();
 
-        // TrackingHook should be added at API level (not client level) during initialization
-        expect(mockOF.apiAddHooks).toHaveBeenCalledTimes(1);
+        expect(mockOF.apiAddHooks).not.toHaveBeenCalled();
       });
     });
 
@@ -560,7 +545,6 @@ describe('openfeature', () => {
         const { evaluateFeatureFlag } = require('./openfeature');
         const result = await evaluateFeatureFlag('pathfinder.auto-open-sidebar');
 
-        // TrackingHook is added during initializeOpenFeature, not during evaluate
         expect(mockOF.mockClient.getBooleanValue).toHaveBeenCalledWith('pathfinder.auto-open-sidebar', false);
         expect(result).toBe(true);
       });
@@ -576,10 +560,10 @@ describe('openfeature', () => {
         jest.doMock('@openfeature/react-sdk', () => mockReact);
 
         const { evaluateFeatureFlag } = require('./openfeature');
-        const result = await evaluateFeatureFlag('pathfinder.interactive-learning-banner-experiment');
+        const result = await evaluateFeatureFlag('pathfinder.cohort-help-button-nudge-experiment');
 
         expect(mockOF.mockClient.getObjectValue).toHaveBeenCalledWith(
-          'pathfinder.interactive-learning-banner-experiment',
+          'pathfinder.cohort-help-button-nudge-experiment',
           { variant: 'excluded' }
         );
         expect(result).toEqual(expectedConfig);
@@ -646,7 +630,7 @@ describe('openfeature', () => {
       jest.isolateModules(() => {
         const consoleSpy = jest.spyOn(console, 'warn').mockImplementation();
         const { warnExperimentRejection } = load();
-        const flag = 'pathfinder.interactive-learning-banner-experiment';
+        const flag = 'pathfinder.cohort-help-button-nudge-experiment';
 
         warnExperimentRejection('remote', flag, remoteValue);
         warnExperimentRejection('remote', flag, remoteValue);

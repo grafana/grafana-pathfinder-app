@@ -69,8 +69,6 @@ jest.mock('../OpenFeatureProvider', () => ({
   PathfinderFeatureProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
-jest.mock('../InteractiveLearningBanner', () => ({ InteractiveLearningBanner: () => null }));
-
 jest.mock('../docs-panel/components/LearningJourneyMilestoneToolbar', () => ({
   LearningJourneyMilestoneToolbar: () => null,
 }));

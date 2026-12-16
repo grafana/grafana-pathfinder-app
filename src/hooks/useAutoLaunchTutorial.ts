@@ -59,7 +59,9 @@ export function useAutoLaunchTutorial(panel: AutoLaunchPanel, options?: UseAutoL
 
   useEffect(() => {
     const handleAutoLaunch = (detail: AutoLaunchTutorialDetail) => {
-      onIncoming?.(detail);
+      if (!detail.delivery) {
+        onIncoming?.(detail);
+      }
 
       if (skipLaunch?.()) {
         return;
@@ -70,17 +72,28 @@ export function useAutoLaunchTutorial(panel: AutoLaunchPanel, options?: UseAutoL
         return;
       }
 
+      if (detail.delivery && !detail.delivery.claim()) {
+        return;
+      }
       // Coerce the untrusted detail.source to a typed LaunchSource at the
       // boundary. Unknown literals fall through to undefined ("needs check"),
       // which is the safer default than passing typo'd strings into the model.
       const typedSource = coerceLaunchSource(source) ?? undefined;
       const openedAsLearningJourney = shouldOpenAsLearningJourney(type, source);
-      if (openedAsLearningJourney) {
-        panel.openLearningJourney(url, title, { source: typedSource });
-      } else {
-        panel.openDocsPage(url, title, { source: typedSource });
+      try {
+        if (detail.delivery) {
+          onIncoming?.(detail);
+        }
+        if (openedAsLearningJourney) {
+          panel.openLearningJourney(url, title, { source: typedSource });
+        } else {
+          panel.openDocsPage(url, title, { source: typedSource });
+        }
+      } catch (error) {
+        detail.delivery?.complete(false);
+        throw error;
       }
-
+      detail.delivery?.complete(true);
       reportAuthoringGuideOpened(url, 'direct_link');
       onLaunched?.(detail, openedAsLearningJourney);
     };

@@ -1,3 +1,4 @@
+import { reservePresentation, type Presentation } from '../presentation';
 import type { Experiment } from '@grafana-experiments/sdk';
 
 export type HelpToolbarTarget = 'help' | 'learn';
@@ -13,6 +14,8 @@ export interface LearnButton {
 interface Options {
   experiment: Experiment;
   isEligible: () => boolean;
+  attentionKey: string;
+  reportPresentation: (attention: boolean, exposureId: string) => void;
   subscribeToEligibility: (listener: () => void) => () => void;
   helpLabel?: string;
   minWidth?: number;
@@ -75,7 +78,9 @@ export function observeHelpButton(options: Options): () => void {
   let frame: number | undefined;
   let button: HTMLButtonElement | undefined;
   let learn: LearnButton | undefined;
-  let hasShownLearn = false;
+  let attentionActive = false;
+  let reserving = false;
+  let cancelReservation = () => {};
   let entranceReady = false;
   let pending: AbortController | undefined;
   let attempted: HTMLButtonElement | undefined;
@@ -86,6 +91,9 @@ export function observeHelpButton(options: Options): () => void {
     removeTooltip = undefined;
   };
   const removeLearn = () => {
+    cancelReservation();
+    reserving = false;
+    attentionActive = false;
     hideTooltip();
     learn?.remove();
     learn = undefined;
@@ -101,6 +109,7 @@ export function observeHelpButton(options: Options): () => void {
   const hasAttention = () =>
     !options.isAttentionDismissed() && !options.isAttentionExpired() && !options.isTooltipDismissed();
   const fadeAttention = () => {
+    attentionActive = false;
     hideTooltip();
     learn?.setAttention(false);
   };
@@ -178,6 +187,7 @@ export function observeHelpButton(options: Options): () => void {
       options.markEnrolled();
       button.addEventListener('click', onHelpClick, true);
       if (state.variant === 'control') {
+        removeLearn();
         return;
       }
       if (!uiReady) {
@@ -194,19 +204,53 @@ export function observeHelpButton(options: Options): () => void {
         return;
       }
       if (!learn || !learn.element.isConnected || learn.element.nextElementSibling !== button) {
+        if (reserving) {
+          return;
+        }
         removeLearn();
-        learn = options.showLearnButton(button, onLearnClick, !hasShownLearn && hasAttention());
-        hasShownLearn = true;
-        entranceReady = !learn.ready;
-        const shown = learn;
-        void learn.ready?.then(() => {
-          if (!stopped && learn === shown) {
-            entranceReady = true;
+        const target = button;
+        const mount = (claim?: Presentation) => {
+          reserving = false;
+          if (
+            stopped ||
+            !options.isEligible() ||
+            target !== findTarget() ||
+            options.experiment.getSnapshot() !== state
+          ) {
+            claim?.cancel();
             schedule();
+            return;
           }
-        });
+          const animate = !!claim && hasAttention();
+          const shown = options.showLearnButton(target, onLearnClick, animate);
+          learn = shown;
+          attentionActive = animate && shown.element.isConnected && claim?.commit() === true;
+          claim?.cancel();
+          shown.setAttention(attentionActive);
+          shown.setActive(target.getAttribute('aria-expanded') === 'true');
+          if (shown.element.isConnected) {
+            options.reportPresentation(attentionActive, state.assignment.exposure_id);
+          }
+          entranceReady = !shown.ready;
+          void shown.ready?.then(() => {
+            if (!stopped && learn === shown) {
+              entranceReady = true;
+              schedule();
+            }
+          });
+          schedule();
+        };
+        if (hasAttention()) {
+          reserving = true;
+          cancelReservation = reservePresentation(options.attentionKey, mount);
+        } else {
+          mount();
+        }
+        if (!learn) {
+          return;
+        }
       }
-      const attention = hasAttention();
+      const attention = attentionActive && hasAttention();
       learn.setAttention(attention);
       learn.setActive(button.getAttribute('aria-expanded') === 'true');
       if (entranceReady && attention && !options.isTooltipDismissed() && !removeTooltip) {

@@ -1,25 +1,20 @@
 import { clearKeysByPrefix, collectKeysByPrefix } from '../../../lib/storage/key-utils';
-import {
-  COHORT_AUTO_OPEN_EXPERIMENT_ID,
-  ONBOARDING_EXPLORING_EXPERIMENT_ID,
-} from '../../../constants/auto-open-guide-experiment';
+import { ONBOARDING_EXPLORING_EXPERIMENT_ID } from '../../../constants/auto-open-guide-experiment';
 import { StorageKeys } from '../../../lib/storage-keys';
 
+// Read-only compatibility with previously offered guides.
+const HISTORICAL_ID = 'pathfinder-cohort-auto-open-v1';
+export const historicalScope = (hostname: string, contextKey: string) =>
+  [hostname, HISTORICAL_ID, contextKey].join(':');
+export const guideMarker = (scope: string, guide: string) => markerPrefix(scope) + guide;
 const markerPrefix = (hostname: string) => `${StorageKeys.AUTO_OPEN_GUIDE_SHOWN_PREFIX}${hostname}:`;
 
 export function hasAutoOpenGuideShown(hostname: string, guide: string): boolean {
   try {
-    return localStorage.getItem(`${markerPrefix(hostname)}${guide}`) === 'true';
+    const value = localStorage.getItem(guideMarker(hostname, guide));
+    return value === 'true' || value === 'control';
   } catch {
     return false;
-  }
-}
-
-export function markAutoOpenGuideShown(hostname: string, guide: string): void {
-  try {
-    localStorage.setItem(`${markerPrefix(hostname)}${guide}`, 'true');
-  } catch {
-    // Blocked storage re-offers the guide on the next page load.
   }
 }
 
@@ -46,10 +41,11 @@ export function writeConsumedVisit(hostname: string, visit: string | undefined):
 
 export function listAutoOpenGuidesShown(hostname: string, contextKey: string): string[] {
   const prefix = markerPrefix(hostname);
-  const scopedPrefixes = [ONBOARDING_EXPLORING_EXPERIMENT_ID, COHORT_AUTO_OPEN_EXPERIMENT_ID].map(
-    (id) => `${prefix}${id}:`
-  );
+  const scopedPrefixes = [ONBOARDING_EXPLORING_EXPERIMENT_ID, HISTORICAL_ID].map((id) => `${prefix}${id}:`);
   const guides = collectKeysByPrefix(localStorage, prefix).flatMap((key) => {
+    if (localStorage.getItem(key) !== 'true') {
+      return [];
+    }
     const scopedPrefix = scopedPrefixes.find((candidate) => key.startsWith(candidate));
     if (!scopedPrefix) {
       return [key.slice(prefix.length)];

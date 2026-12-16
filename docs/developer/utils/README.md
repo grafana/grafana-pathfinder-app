@@ -31,7 +31,6 @@ The only top-level hook in `src/utils/` is `usePublishedGuides.ts`. Development-
 - `timeout-manager.ts` - Centralized timeout/debounce management
 - `dev-mode.ts` - Development mode utilities
 - `openfeature.ts` - Feature toggle utilities
-- `openfeature-tracking.ts` - OpenFeature hook for tracking flag evaluations to analytics
 - `sidebar-auto-open.ts` - Config-driven sidebar auto-open on launch (open-panel-on-launch)
 - `experiments/` - The live A/B experiments, the enrolled-arm registry read by analytics, and the `window.__pathfinderExperiment` debug surface
 - `variable-substitution.ts` - Template variable (`{{variableName}}`) substitution for dynamic content
@@ -257,21 +256,7 @@ function prefixRoute(route: string): string {
 - `src/utils/experiments/active-experiments.ts` - Enrolled-arm registry for analytics enrichment
 - `src/utils/experiments/experiment-debug.ts` - Experiment debugging console tools
 - `src/utils/experiments/auto-open-guide/` - Auto-open guide experiment (OpenFeature client, path matching)
-- `src/utils/experiments/interactive-learning-banner.ts` - Interactive-learning banner enrollment
-- `src/utils/openfeature-tracking.ts` - Flag evaluation analytics tracking
 - `src/module.tsx` - Provider initialization, kill switches, and experiment analytics
-
----
-
-### `openfeature-tracking.ts`
-
-**Purpose**: Reports enrolled experiment exposures to Pathfinder analytics.
-
-`TrackingHook` delegates OpenFeature evaluations to `reportFeatureFlagExposure()`. Only `control` and `treatment` variants of tracked object-valued Pathfinder flags are reported, with browser-and-hostname deduplication.
-
-**Used by**:
-
-- `src/utils/openfeature.ts`
 
 ---
 
@@ -280,10 +265,11 @@ function prefixRoute(route: string): string {
 **Purpose**: Implements the live A/B experiments and owns which arms the current user is enrolled in.
 
 - `active-experiments.ts` - `getActiveExperiments()`, the enrolled arms for analytics enrichment and Faro session cohorts. Late-bound into `lib/analytics.ts` via `bindExperimentsProvider` in `src/module.tsx`, which is what keeps the OpenFeature SDK out of the telemetry chunk
-- `enrollment-notifier.ts` - `subscribeToEnrollment()` / `notifyEnrollment()`, the seam that lets an enroller wake the Faro session re-stamp and the banner without importing either. Deliberately importless
+- `enrollment-notifier.ts` - `subscribeToEnrollment()` / `notifyEnrollment()`, the seam that lets an enroller wake the Faro session re-stamp without importing telemetry. Deliberately importless
 - `auto-open-guide/` - Auto-open guide experiment on `@grafana-experiments/sdk`: payload validation, once-per-browser markers, the SDK-free activation cache that analytics enrichment and the Featured slot read, and the runner `module.tsx` starts after Faro. `enrollment-boundary.test.ts` pins where it starts and where its flag is read
-- `interactive-learning-banner.ts` - Interactive-learning banner arm, enrolled lazily on first panel open rather than at boot. `enrollment-boundary.test.ts` pins the three panel-mount call sites, because evaluating the flag is what emits the exposure; the banner component reads the arm through `subscribeToEnrollment` instead of enrolling
-- `experiment-debug.ts` - Exposes feature-flag names and exposure inspection through `window.__pathfinderExperiment`
+- `help-button-attention/` - Eligible toolbar presentation and first-interaction reporting
+- `audience.ts`, `runtime/cohort-membership.ts` and `presentation.ts` - Shared audience rules, session-aware membership and one-time display
+- `experiment-debug.ts` - Exposes feature-flag names and guide marker inspection through `window.__pathfinderExperiment`
 - `index.ts` - Public exports consumed by `src/module.tsx`
 
 ---

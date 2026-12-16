@@ -57,13 +57,7 @@ export const StorageKeys = {
   ACHIEVEMENT_SOURCES_PREFIX: 'grafana-pathfinder-app-achievement-sources-v1:',
   // Guide responses from input blocks (user-entered values for variables)
   GUIDE_RESPONSES: 'grafana-pathfinder-app-guide-responses',
-  // Persistent dedup for experiment exposure events. Used with `{hostname}:{flagKey}:{variant}`
-  // suffix so the analytics event fires at most once per arm assignment per browser. Variant
-  // reassignment (e.g. control → treatment) yields a new key and re-fires, which is what
-  // downstream A/B tools expect.
-  EXPERIMENT_EXPOSURE_REPORTED_PREFIX: 'grafana-pathfinder-experiment-exposure-reported-',
-  // Auto-open guide experiment markers (used with `{hostname}:{guide}` suffix). LocalStorage,
-  // not session — each guide is offered once per browser, in every arm.
+  // Preserve the original key format when reading historical guide suppression markers.
   AUTO_OPEN_GUIDE_SHOWN_PREFIX: 'grafana-pathfinder-auto-open-guide-shown-',
   // The auto-open guide visit already offered in this tab (sessionStorage, hostname suffix), so a
   // reload on the same matched pages does not offer an overlapping experience.
@@ -71,9 +65,6 @@ export const StorageKeys = {
   // Spotlight pop-out markers (localStorage, `{hostname}:{spotlight id}` suffix). Holds the last
   // popOutVersion this browser popped out for, so a higher published version re-opens the sidebar.
   SPOTLIGHT_POP_OUT_SEEN_PREFIX: 'grafana-pathfinder-spotlight-pop-out-seen-',
-  // Interactive-learning banner dismissal (used with a hostname suffix). Hostname-scoped
-  // to match the other experiment markers, so one reset sweep clears them together.
-  INTERACTIVE_LEARNING_BANNER_DISMISSED_PREFIX: 'grafana-pathfinder-interactive-learning-banner-dismissed-',
   // This user's opt-in to developer surfaces (localStorage). Per-user, so it
   // replaces the old org-wide `devModeUserIds` array in plugin jsonData. Still
   // gated by the tenant-level `devMode`: both must be true.

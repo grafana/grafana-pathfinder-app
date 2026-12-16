@@ -1,64 +1,80 @@
 import { autoLaunchChannel } from '../../../global-state/auto-launch';
-import { sidebarState } from '../../../global-state/sidebar';
 import { onPathfinderSurfaceChange } from '../../../lib/telemetry/surface';
 import type { DocPage } from '../../find-doc-page';
 
-// Emits once on whichever surface mounts first: the floating panel can race the sidebar.
-export function installAutoLaunchOnMount(docPage: DocPage, isStillEligible: () => boolean = () => true): () => void {
-  let autoLaunched = false;
+interface LaunchRequest {
+  isEligible(): boolean;
+  requestOpen(): boolean;
+  delivered(): void;
+  cancelled(): void;
+}
+
+const DEADLINE_MS = 30_000;
+
+export function installAutoLaunchOnMount(docPage: DocPage, request: LaunchRequest): () => void {
   let mounted = false;
-  let unsubscribeSurface = () => {};
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const cancel = () => {
-    autoLaunched = true;
-    clearTimeout(timer);
-    unsubscribeSurface();
-    window.removeEventListener('pathfinder-sidebar-mounted', dispatch);
-    document.removeEventListener('pathfinder-panel-mounted', dispatch);
-  };
-  const dispatch = () => {
-    if (autoLaunched) {
-      return;
-    }
-    autoLaunched = true;
-    window.removeEventListener('pathfinder-sidebar-mounted', dispatch);
-    document.removeEventListener('pathfinder-panel-mounted', dispatch);
-
-    if (!isStillEligible()) {
-      cancel();
-      return;
-    }
-
-    mounted = true;
-
-    // Synchronous, so the floating panel's empty-state fallback doesn't race the incoming guide.
-    document.dispatchEvent(new CustomEvent('pathfinder-auto-launch-pending'));
-
-    timer = setTimeout(() => {
-      unsubscribeSurface();
-      // The channel latches, so an emit after unmount would replay on a later manual open.
-      if (!sidebarState.getIsSidebarMounted() || !isStillEligible()) {
-        return;
-      }
-      autoLaunchChannel.emit({
-        url: docPage.url,
-        title: docPage.title,
-        type: docPage.type,
-        source: 'auto_open_guide_experiment',
-      });
-    }, 500);
-  };
-
-  unsubscribeSurface = onPathfinderSurfaceChange((surface) => {
-    if (mounted && surface === 'closed') {
-      cancel();
+  let claimed = false;
+  let finished = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  const deadline = Date.now() + DEADLINE_MS;
+  const timeout = setTimeout(() => finish(false), DEADLINE_MS);
+  const unsubscribe = onPathfinderSurfaceChange((surface) => {
+    if (surface === 'closed' || surface === 'kiosk' || surface === 'controller') {
+      finish(false);
     }
   });
-  window.addEventListener('pathfinder-sidebar-mounted', dispatch, { once: true });
-  document.addEventListener('pathfinder-panel-mounted', dispatch, { once: true });
-
-  if (sidebarState.getIsSidebarMounted()) {
-    dispatch();
+  function finish(delivered: boolean) {
+    if (finished) {
+      return;
+    }
+    finished = true;
+    clearTimeout(timeout);
+    clearTimeout(retry);
+    unsubscribe();
+    window.removeEventListener('pathfinder-sidebar-mounted', mount);
+    document.removeEventListener('pathfinder-panel-mounted', mount);
+    if (delivered) {
+      request.delivered();
+    } else {
+      request.cancelled();
+    }
   }
-  return cancel;
+  const current = () => !finished && Date.now() < deadline && request.isEligible();
+
+  function mount() {
+    if (mounted || !current()) {
+      return;
+    }
+    mounted = true;
+    clearTimeout(retry);
+    document.dispatchEvent(new CustomEvent('pathfinder-auto-launch-pending'));
+    // The panel may mount before its lazy guide listener. The channel replays to that listener.
+    autoLaunchChannel.emit({
+      url: docPage.url,
+      title: docPage.title,
+      type: docPage.type,
+      source: 'auto_open_guide_experiment',
+      delivery: {
+        claim: () => {
+          if (claimed || !current()) {
+            return false;
+          }
+          claimed = true;
+          return true;
+        },
+        complete: finish,
+      },
+    });
+  }
+  function open(delay: number) {
+    if (!current() || !request.requestOpen()) {
+      finish(false);
+    } else if (!mounted && !finished) {
+      retry = setTimeout(() => open(Math.min(delay * 2, 4000)), delay);
+    }
+  }
+  window.addEventListener('pathfinder-sidebar-mounted', mount);
+  document.addEventListener('pathfinder-panel-mounted', mount);
+  open(250);
+  return () => finish(false);
 }
