@@ -121,7 +121,7 @@ auto-detection order and the explicit `"attribute:value"` form.
 - **Purpose**: hover over an element to reveal hover-dependent UI.
 - **reftarget**: CSS selector for the element to hover.
 - **Show**: highlights the element without triggering hover events.
-- **Do**: dispatches `mouseenter`, `mouseover`, `mousemove` events, triggering CSS `:hover` and Tailwind `group-hover:` classes. Maintains hover state for 2 seconds.
+- **Do**: dispatches mouse events and applies styles for supported `group-hover:` classes. Synthetic events do not activate native CSS `:hover`. Use a guided action when the learner must hover.
 - **Use when**: UI elements are hidden behind hover states. Commonly used inside `multistep` or `guided` blocks.
 
 ```json

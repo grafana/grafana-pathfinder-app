@@ -14,7 +14,7 @@ Guided interactions highlight elements and display instructions, then **wait for
 | Feature             | Multistep            | Guided                        |
 | ------------------- | -------------------- | ----------------------------- |
 | Execution           | Fully automated      | User performs manually        |
-| Hover support       | Simulated (limited)  | Real hover (works everywhere) |
+| Hover support       | Simulated (limited)  | Learner hovers over the target |
 | CSS `:hover`        | Cannot trigger       | Triggers naturally            |
 | Learning            | Watch automation     | Learn by doing                |
 | Speed               | Fast                 | User-paced                    |
