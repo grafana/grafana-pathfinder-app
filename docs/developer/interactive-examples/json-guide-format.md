@@ -1366,11 +1366,14 @@ See [requirements-reference.md](./requirements-reference.md) for the complete li
 
 ## Author notes
 
-`authorNote` is an optional string on a block for an author-facing reminder, such
-as an assumption that still needs manual verification. It is accepted by the guide
-schema. Block editor exports and the authoring MCP's finalize operation remove it
-from every block, so it is not learner-facing through those export channels. Put it
-on a block, not a guided or multistep step.
+Use `authorNote` for an optional reminder on a block. Guided and multistep
+actions inside a block do not accept this field. Learners do not see the note
+in the reader, but anyone with the JSON can read it.
+
+Saving to the backend and finalizing through the authoring MCP strip notes.
+**Copy JSON**, **Download JSON** and the editor’s GitHub PR flow keep notes
+that are present in the guide. Inspect the JSON and remove any notes before
+sharing or publishing it through those paths.
 
 ```json
 {

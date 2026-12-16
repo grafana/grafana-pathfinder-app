@@ -365,6 +365,10 @@ This requirement is evaluated differently by different rendering tools, allowing
 
 ### `var-<variableName>:<expectedValue>`
 
+Checks if a guide response variable has a specific value. Variables are set by [input blocks](./json-guide-format.md#input-block) and are scoped to the guide that collected them -- an answer given in one guide does not satisfy a `var-` requirement in another.
+
+Syntax: `var-{variableName}:{expectedValue}`
+
 - `var-name:*` passes for every value except a missing, empty, or `null` response.
   It therefore passes for `0` and `false` when those values can be stored.
 - `var-name:true` and `var-name:false` each accept the corresponding boolean or its
@@ -378,8 +382,6 @@ This requirement is evaluated differently by different rendering tools, allowing
 }
 ```
 
-Checks if a guide response variable has a specific value. Variables are set by [input blocks](./json-guide-format.md#input-block) and are scoped to the guide that collected them -- an answer given in one guide does not satisfy a `var-` requirement in another.
-
 ```json
 {
   "type": "section",
@@ -388,8 +390,6 @@ Checks if a guide response variable has a specific value. Variables are set by [
   "blocks": []
 }
 ```
-
-Syntax: `var-{variableName}:{expectedValue}`
 
 Examples:
 
@@ -617,8 +617,8 @@ The CLI validates condition syntax statically. Invalid conditions produce **warn
 | `in-environment:<env>`                     | Running in a specific environment                                 |
 | `min-version:<version>`                    | Grafana version meets minimum requirement                         |
 | `section-completed:<sectionId>`            | Another section has been completed                                |
-| `var-<name>:*`                             | Response is present and neither empty nor null                    |
 | `coda-exit-zero:<command>`                 | Explicit command check returns exit status zero                   |
+| `var-<name>:*`                             | Response is present and neither empty nor null                    |
 | `var-<name>:<value>`                       | Guide variable has expected value                                 |
 | `renderer:<renderer>`                      | Rendering context matches (`pathfinder` or `website`)             |
 
