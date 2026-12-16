@@ -107,3 +107,23 @@ func TestLearningInsightsRecorderRowsPreserveUnrelatedHistory(t *testing.T) {
 		})
 	}
 }
+
+func TestLearningInsightsCarriesAssignedByAndAcceptCompletionsFrom(t *testing.T) {
+	from, _ := time.Parse(time.RFC3339, "2026-09-01T00:00:00Z")
+	to := from.AddDate(0, 1, 0)
+	ev := &ObligationEvaluator{Logger: log.New()}
+	set := Assignment{Name: "set", UserID: "user:1", TargetType: "guide", TargetID: "g", TargetSource: "bundled", Lifecycle: "active", AssignedBy: "rule-1", AcceptCompletionsFrom: "2026-07-01T00:00:00Z"}
+	unset := Assignment{Name: "unset", UserID: "user:2", TargetType: "guide", TargetID: "g", TargetSource: "bundled", Lifecycle: "active"}
+	resp := NewLearningInsightsResponse(from, to)
+	ShapeLearningInsights(&resp, nil, []Assignment{set, unset}, from, to, to, true, ev.GuideProgress)
+	got := map[string]LearningInsightsAssignment{}
+	for _, a := range resp.Assignments {
+		got[a.Name] = a
+	}
+	if got["set"].AssignedBy != "rule-1" || got["set"].AcceptCompletionsFrom != "2026-07-01T00:00:00Z" {
+		t.Fatalf("fields not copied: %+v", got["set"])
+	}
+	if got["unset"].AssignedBy != "" || got["unset"].AcceptCompletionsFrom != "" {
+		t.Fatalf("expected empty strings: %+v", got["unset"])
+	}
+}

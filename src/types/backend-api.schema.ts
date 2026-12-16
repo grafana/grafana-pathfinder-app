@@ -423,6 +423,8 @@ export const LearningInsightsAssignmentWireSchema = z.strictObject({
   targetSource: z.string(),
   trackId: z.string(),
   ruleId: z.string(),
+  assignedBy: z.string(),
+  acceptCompletionsFrom: z.string(),
   assignedAt: z.string(),
   dueAt: z.string(),
   status: z.enum(['complete', 'outstanding', 'overdue', 'unknown', 'withdrawn']),

@@ -41,6 +41,8 @@ const fixture = (): LearningInsightsResponse => ({
     targetSource: 'bundled',
     trackId: '',
     ruleId: '',
+    assignedBy: '',
+    acceptCompletionsFrom: '',
     assignedAt: '2026-07-01T00:00:00Z',
     dueAt: '',
     status: 'complete',

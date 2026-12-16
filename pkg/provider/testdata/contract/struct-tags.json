@@ -894,6 +894,20 @@
       "omitempty": false
     },
     {
+      "field": "AssignedBy",
+      "json": "assignedBy",
+      "type": "string",
+      "wire": "string",
+      "omitempty": false
+    },
+    {
+      "field": "AcceptCompletionsFrom",
+      "json": "acceptCompletionsFrom",
+      "type": "string",
+      "wire": "string",
+      "omitempty": false
+    },
+    {
       "field": "AssignedAt",
       "json": "assignedAt",
       "type": "string",

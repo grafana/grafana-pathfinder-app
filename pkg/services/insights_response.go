@@ -26,18 +26,20 @@ type LearningInsightsCompletion struct {
 }
 
 type LearningInsightsAssignment struct {
-	Name         string                 `json:"name"`
-	UserID       string                 `json:"userId"`
-	TargetType   string                 `json:"targetType"`
-	TargetID     string                 `json:"targetId"`
-	TargetSource string                 `json:"targetSource"`
-	TrackID      string                 `json:"trackId"`
-	RuleID       string                 `json:"ruleId"`
-	AssignedAt   string                 `json:"assignedAt"`
-	DueAt        string                 `json:"dueAt"`
-	Status       string                 `json:"status"`
-	Reason       string                 `json:"reason"`
-	Guides       []AssignmentGuideEntry `json:"guides"`
+	Name                  string                 `json:"name"`
+	UserID                string                 `json:"userId"`
+	TargetType            string                 `json:"targetType"`
+	TargetID              string                 `json:"targetId"`
+	TargetSource          string                 `json:"targetSource"`
+	TrackID               string                 `json:"trackId"`
+	RuleID                string                 `json:"ruleId"`
+	AssignedBy            string                 `json:"assignedBy"`
+	AcceptCompletionsFrom string                 `json:"acceptCompletionsFrom"`
+	AssignedAt            string                 `json:"assignedAt"`
+	DueAt                 string                 `json:"dueAt"`
+	Status                string                 `json:"status"`
+	Reason                string                 `json:"reason"`
+	Guides                []AssignmentGuideEntry `json:"guides"`
 }
 
 type LearningInsightsResponse struct {
@@ -120,7 +122,7 @@ func ShapeLearningInsights(resp *LearningInsightsResponse, records []CompletionR
 		if _, exists := people[rec.UserID]; !exists {
 			people[rec.UserID] = LearningInsightsPerson{UserID: rec.UserID}
 		}
-		entry := LearningInsightsAssignment{Name: rec.Name, UserID: rec.UserID, TargetType: rec.TargetType, TargetID: rec.TargetID, TargetSource: rec.TargetSource, TrackID: rec.TrackID, RuleID: rec.RuleID, AssignedAt: rec.AssignedAt, DueAt: rec.DueAt, Status: "unknown", Guides: []AssignmentGuideEntry{}}
+		entry := LearningInsightsAssignment{Name: rec.Name, UserID: rec.UserID, TargetType: rec.TargetType, TargetID: rec.TargetID, TargetSource: rec.TargetSource, TrackID: rec.TrackID, RuleID: rec.RuleID, AssignedBy: rec.AssignedBy, AcceptCompletionsFrom: rec.AcceptCompletionsFrom, AssignedAt: rec.AssignedAt, DueAt: rec.DueAt, Status: "unknown", Guides: []AssignmentGuideEntry{}}
 		switch rec.Lifecycle {
 		case "withdrawn":
 			entry.Status = "withdrawn"
