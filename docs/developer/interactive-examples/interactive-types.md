@@ -5,7 +5,7 @@ This guide explains the supported interactive action types, when to use each, wh
 ## Concepts
 
 - **Show vs Do**: every action runs in two modes. Show highlights the target without changing state; Do performs the action (click, fill, navigate) and marks the step completed.
-- **Targets**: depending on the action, `reftarget` is either a CSS or `grafana:` selector, button text (English UI only, see [button](#button)), a URL/path, or omitted entirely (for `noop`).
+- **Targets**: depending on the action, `reftarget` is either a CSS or `grafana:` selector, button text (English UI only, see [button](#button)), a URL/path, or omitted for `noop` and `popout`.
 
 ## Action types
 
@@ -136,27 +136,16 @@ auto-detection order and the explicit `"attribute:value"` form.
 ### noop
 
 - **Purpose**: informational step with no action. Displays content without interacting with the page.
-- **reftarget**: optional (not required).
-- **Show**: displays the step content as a comment/annotation.
-- **Do**: completes immediately without performing any action.
-- **Use when**: you need an informational step in a `multistep` or `guided` sequence (e.g., to explain what will happen next), or as a placeholder step that the user simply reads.
+- **reftarget**: omit it. The schema tolerates it for existing content, but noop never resolves or highlights a DOM target.
+- **Single action**: the reader shows neither **Show me** nor **Do it**. An eligible, enabled step notifies its parent of completion.
+- **Guided sequence**: the handler waits for the reader to acknowledge the message.
+- **Recommendation**: use this for an intentional pause. For a click, use an action that targets the control.
 
 ```json
 {
   "type": "interactive",
   "action": "noop",
   "content": "The next step will open the configuration panel. Review the current settings before proceeding."
-}
-```
-
-With an optional `reftarget` to highlight an area for reference:
-
-```json
-{
-  "type": "interactive",
-  "action": "noop",
-  "reftarget": "div[data-testid='status-panel']",
-  "content": "Notice the current status indicator before we make changes."
 }
 ```
 

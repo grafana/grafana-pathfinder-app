@@ -31,6 +31,14 @@ Every JSON guide has three required fields:
 | `title`  | string      | ✅       | Display title shown in the UI           |
 | `blocks` | JsonBlock[] | ✅       | Array of content and interactive blocks |
 
+### Compatibility and validation
+
+`schemaVersion` is optional on content. The app's guide parser accepts any string when it is present, so it does not select a separate runtime dialect. Package validation supplies `"1.1.0"` for an omitted manifest value and requires declared manifest and content values to agree. Use `"1.1.0"` in new package examples. The App Platform and Terraform references describe their own resource contracts, so keep their version fields with those examples.
+
+For an interactive step, an unknown requirement such as `visited-dashboards` fails validation. The same token in `objectives` passes the schema but the parser drops it. Use `"objectives": ["on-page:/dashboards"]` to check whether the current pathname contains `/dashboards`.
+
+For translated packages, the builder lists the locales it compiled in `repository.json`. A manifest's `translations` array alone cannot make a locale available. See [Translate a guide](../package-authoring.md#translate-a-guide).
+
 ## Block Types
 
 ### Content Blocks
@@ -203,7 +211,7 @@ A single interactive step with "Show me" and "Do it" buttons.
 | Field             | Type     | Required | Default             | Description                                                        |
 | ----------------- | -------- | -------- | ------------------- | ------------------------------------------------------------------ |
 | `action`          | string   | ✅       | —                   | Action type (see below)                                            |
-| `reftarget`       | string   | ✅\*     | —                   | Selector, or button text (English only) (\*optional for `noop`)    |
+| `reftarget`       | string   | ✅\*     | —                   | Selector or text (\*optional for `noop` and `popout`)              |
 | `content`         | string   | ✅       | —                   | Markdown description shown to user                                 |
 | `targetvalue`     | string   | ❌       | —                   | Value for `formfill` actions (supports regex, see below)           |
 | `targetstate`     | string   | ❌       | —                   | Desired end state for a toggle target (see below)                  |
@@ -681,7 +689,7 @@ Highlights elements and **waits for user** to perform actions.
 | --------------- | ---------- | -------- | ------------------------------------------------------------------------------- |
 | `content`       | string     | ✅       | Description shown to user                                                       |
 | `steps`         | JsonStep[] | ✅       | Sequence of steps for user to perform; excludes `navigate` and `popout` actions |
-| `stepTimeout`   | number     | ❌       | Timeout per step in ms (default: 30000)                                         |
+| `stepTimeout`   | number     | ❌       | Timeout per step in ms (default: 120000)                                        |
 | `completeEarly` | boolean    | ❌       | Persist completion from the final action signal                                 |
 | `requirements`  | string[]   | ❌       | Requirements for the block                                                      |
 | `objectives`    | string[]   | ❌       | Conditions that auto-complete it                                                |
@@ -1309,7 +1317,7 @@ does — see [Actions a guided step accepts](#actions-a-guided-step-accepts).
 | Field             | Type     | Required | Default             | Description                                                                                                                            |
 | ----------------- | -------- | -------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `action`          | string   | ✅       | —                   | Action type: `highlight`, `button`, `formfill`, `navigate`, `hover`, `noop`, `popout`. `guided` blocks exclude `navigate` and `popout` |
-| `reftarget`       | string   | ✅\*     | —                   | Selector, or button text (English only) (\*optional for `noop`)                                                                        |
+| `reftarget`       | string   | ✅\*     | —                   | Selector or text (\*optional for `noop` and `popout`)                                                                                  |
 | `targetvalue`     | string   | ❌       | —                   | Value for `formfill` actions (supports regex patterns)                                                                                 |
 | `requirements`    | string[] | ❌       | —                   | Requirements for this specific step                                                                                                    |
 | `tooltip`         | string   | ❌       | —                   | Tooltip shown during multistep execution                                                                                               |
@@ -1337,9 +1345,11 @@ it only accepts actions that produce a detectable interaction:
 | `navigate`  | ✅          | ❌       |
 | `popout`    | ✅          | ❌       |
 
-`navigate` and `popout` happen without the reader doing anything, so there is no
-interaction for a guided step to wait on. `pathfinder-cli validate` and the block
-editor reject them inside a `guided` block. Use a separate `interactive` block
+The shared step schema accepts `navigate` and `popout`, but `pathfinder-cli validate`
+rejects them inside `guided`. The editor omits them from the guided action picker
+for new steps. The runtime parser still loads legacy steps with these actions.
+The guided handler returns an error for them or skips them if the step is skippable.
+Use a separate `interactive` block
 for the action, or move the step into a `multistep` block, which performs its
 steps automatically.
 

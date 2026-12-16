@@ -310,7 +310,7 @@ The wire format is the standard Kubernetes envelope:
   "spec": {
     "id": "intro-to-loki",
     "title": "Intro to Loki",
-    "schemaVersion": "1.0",
+    "schemaVersion": "1.0.0",
     "status": "draft",
     "blocks": [{ "type": "markdown", "content": "# Welcome\n\nLet's get started." }]
   }
@@ -326,7 +326,7 @@ The wire format is the standard Kubernetes envelope:
 | `metadata.resourceVersion` | on PUT   | Echoed from a prior GET. Required for updates so the server can detect concurrent writes (you'll get 409 on a stale value — re-GET and retry).                                                                                                                     |
 | `spec.id`                  | yes      | Stable identifier for the guide. Persisted alongside the resource name.                                                                                                                                                                                            |
 | `spec.title`               | yes      | Human-readable title shown in the editor library and docs panel.                                                                                                                                                                                                   |
-| `spec.schemaVersion`       | no       | Optional content-format version (e.g. `"1.0"`).                                                                                                                                                                                                                    |
+| `spec.schemaVersion`       | no       | Optional content-format version (e.g. `"1.0.0"`).                                                                                                                                                                                                                  |
 | `spec.status`              | no       | Publication state. Valid values: `"draft"` (visible only in the editor library) and `"published"` (live in the docs panel). Omitted = treated as draft.                                                                                                            |
 | `spec.blocks`              | yes      | Array of content blocks. The full schema is owned by the CUE definition in [grafana-pathfinder-backend/kinds/interactiveguide.cue](https://github.com/grafana/grafana-pathfinder-backend/blob/main/kinds/interactiveguide.cue) — that file is the source of truth. |
 | `spec.manifest`            | no       | Package metadata: grouping, sequencing, dependencies. Absent for content-only guides. See [Manifest](#manifest).                                                                                                                                                   |
@@ -477,7 +477,7 @@ curl -sS -X POST \
   "spec": {
     "id": "intro-to-loki",
     "title": "Intro to Loki",
-    "schemaVersion": "1.0",
+    "schemaVersion": "1.0.0",
     "status": "draft",
     "blocks": [{ "type": "markdown", "content": "# Welcome" }]
   }
@@ -524,7 +524,7 @@ curl -sS -X PUT \
   "spec": {
     "id": "intro-to-loki",
     "title": "Intro to Loki (updated)",
-    "schemaVersion": "1.0",
+    "schemaVersion": "1.0.0",
     "status": "published",
     "blocks": [{ "type": "markdown", "content": "# Welcome v2" }]
   }

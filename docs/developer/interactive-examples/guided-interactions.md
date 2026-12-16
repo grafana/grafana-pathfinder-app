@@ -49,7 +49,7 @@ The `description` field on each step appears as a tooltip/instruction when that 
 ## Supported action types
 
 Guided mode accepts `hover`, `button`, `highlight`, `formfill`, and `noop` steps.
-`navigate` and `popout` are rejected — see
+The CLI rejects `navigate` and `popout` — see
 [Actions a guided step accepts](./json-guide-format.md#actions-a-guided-step-accepts)
 for the full table and the reason. The three most common ones:
 
@@ -111,12 +111,12 @@ Same as button -- waits for the user to click the highlighted element.
 
 ### `stepTimeout`
 
-Controls how long to wait for user action before showing a skip/retry option. Default: 30000 ms (30 seconds).
+Controls how long to wait for user action before showing a skip/retry option. The default is 120000 ms (two minutes).
 
 ```json
 {
   "type": "guided",
-  "content": "Complex interaction with longer timeout",
+  "content": "Hover over the service row within 45 seconds.",
   "stepTimeout": 45000,
   "steps": [{ "action": "hover", "reftarget": "div.service-row" }]
 }
@@ -309,7 +309,7 @@ Guided blocks integrate seamlessly with sections. When a section's "Do section" 
 
 ## Timeout behavior
 
-When a step times out (default 30 seconds):
+When a step times out (default two minutes):
 
 - Progress indicator shows "Timed out"
 - Error message: "Step X timed out. Click 'Skip' to continue or 'Retry' to try again."
@@ -355,7 +355,7 @@ After completing the guided step, the "Resume" button does not appear.
 
 - **Hover**: listens for `mouseenter` + 500 ms dwell time (prevents accidental hovers)
 - **Click**: listens for `click` event with `capture: true` for reliability
-- **Timeout**: configurable per step via `stepTimeout`, defaults to 30000 ms
+- **Timeout**: configurable per step via `stepTimeout`, defaults to 120000 ms
 
 ### No full-page blocking
 
@@ -363,7 +363,7 @@ Unlike automated steps, guided interactions do not block the page. Users can int
 
 ### Limitations
 
-- **Navigate and popout actions**: rejected in a guided block — neither produces an
+- **Navigate and popout actions**: rejected by CLI validation in a guided block — neither produces an
   interaction the block can wait on. `pathfinder-cli validate` and the block editor
   fail the guide; put the action in a sibling `interactive` block, or move the step
   into a `multistep` block.
