@@ -1,7 +1,7 @@
 import type { Faro, LogLevel, Meta, UserActionInternalInterface } from '@grafana/faro-web-sdk';
 import { config } from '@grafana/runtime';
 import packageJson from '../../../package.json';
-import { TELEMETRY_EVENTS, type UserActionOutcome } from './types';
+import type { UserActionOutcome } from './types';
 import {
   buildResourceIgnorePattern,
   filterPathfinderTelemetry,
@@ -16,14 +16,7 @@ import {
   TRACKED_RESOURCE_HOSTNAMES,
 } from './filtering';
 import { buildTelemetryIdentity } from './identity';
-import {
-  getPanelSessionId,
-  getPathfinderSurface,
-  hasReportedPathfinderSurface,
-  isPathfinderOpen,
-  onPathfinderSurfaceChange,
-} from './surface';
-import type { SessionReplayController } from './replay';
+import { getPanelSessionId, getPathfinderSurface, onPathfinderSurfaceChange } from './surface';
 import { stampSessionExperiments } from './session';
 import { registerTelemetryBridge } from './bridge';
 import { normalizeTelemetryUrl } from './url';
@@ -50,13 +43,8 @@ export function guardTelemetry(fn: () => void): void {
   }
 }
 
-export interface InitFaroOptions {
-  sessionReplay?: boolean;
-  sessionReplaySamplingRate?: number;
-}
-
-export function initFaro(options?: InitFaroOptions): Promise<void> {
-  initialization ??= initializeFaroInstance(options).catch((error: unknown) => {
+export function initFaro(): Promise<void> {
+  initialization ??= initializeFaroInstance().catch((error: unknown) => {
     if (!faroInstance) {
       initialization = undefined;
     }
@@ -65,7 +53,7 @@ export function initFaro(options?: InitFaroOptions): Promise<void> {
   return initialization;
 }
 
-async function initializeFaroInstance(options?: InitFaroOptions): Promise<void> {
+async function initializeFaroInstance(): Promise<void> {
   const resolved = resolveFaroEnvironment();
   if (!resolved) {
     return;
@@ -128,10 +116,6 @@ async function initializeFaroInstance(options?: InitFaroOptions): Promise<void> 
   };
   onPathfinderSurfaceChange(stampSurface);
   stampSurface();
-
-  if (options?.sessionReplay) {
-    startSessionReplayOnFirstOpen(faroInstance, options.sessionReplaySamplingRate);
-  }
 }
 
 // The session meta is mirrored to sessionStorage by Faro, so the panel session
@@ -139,109 +123,6 @@ async function initializeFaroInstance(options?: InitFaroOptions): Promise<void> 
 // item's session attributes by stampPanelSessionAttribute.
 export function trackPanelSession(faro: Faro): void {
   faro.metas.add(() => ({ [PANEL_SESSION_META_KEY]: getPanelSessionId() ?? '' }) as Partial<Meta>);
-}
-
-// Grafana core ships its own rrweb recorder behind a private-preview toggle.
-// Two on one page double DOM serialization per mutation and compound rrweb's
-// global CSSStyleSheet.insertRule proxy, which is Emotion's hot path, so core
-// wins automatically rather than by runbook. Belt-and-braces only: a
-// private-preview toggle may never be surfaced to the frontend, in which case
-// this reads undefined and the remote flag is the sole lever.
-export function resolveSessionReplayOptions(enabled: boolean, samplingRate: number): InitFaroOptions {
-  return {
-    sessionReplay: config.featureToggles?.faroSessionReplay !== true && enabled,
-    sessionReplaySamplingRate: samplingRate,
-  };
-}
-
-// A transient chunk fetch failure must not spend the one start trigger, so the
-// latch closes on the resolved activation rather than on the attempt. Bounded
-// because a failure that isn't transient would otherwise re-import on every
-// sidebar toggle for the life of the page.
-const MAX_REPLAY_ACTIVATION_ATTEMPTS = 3;
-const REPLAY_CLOSE_PAUSE_DELAY_MS = 5_000;
-
-function callReplayController(controller: SessionReplayController | null, method: 'pause' | 'resume'): void {
-  guardTelemetry(() => {
-    controller?.[method]?.();
-  });
-}
-
-// The same open that latches passesActivityGate starts the recording, so the
-// first thing rrweb emits is already past the gate — markPathfinderActive in
-// stampSurface is what makes that hold even if the surface closes again before
-// the chunk lands.
-function startSessionReplayOnFirstOpen(faro: Faro, samplingRate?: number): void {
-  let attempts = 0;
-  let activating = false;
-  let started = false;
-  let controller: SessionReplayController | null = null;
-  let pauseTimer: ReturnType<typeof setTimeout> | undefined;
-  let pauseDeadline: number | undefined;
-  const schedulePause = () => {
-    if (controller === null || pauseDeadline === undefined || pauseTimer !== undefined) {
-      return;
-    }
-    const delay = Math.max(0, pauseDeadline - Date.now());
-    if (delay === 0) {
-      if (!isPathfinderOpen()) {
-        callReplayController(controller, 'pause');
-      }
-      return;
-    }
-    pauseTimer = setTimeout(() => {
-      pauseTimer = undefined;
-      if (!isPathfinderOpen()) {
-        callReplayController(controller, 'pause');
-      }
-    }, delay);
-  };
-  const handleSurfaceChange = (surface: ReturnType<typeof getPathfinderSurface>) => {
-    if (surface !== 'closed') {
-      pauseDeadline = undefined;
-      if (pauseTimer !== undefined) {
-        clearTimeout(pauseTimer);
-        pauseTimer = undefined;
-      }
-      callReplayController(controller, 'resume');
-      start();
-      return;
-    }
-    pauseDeadline ??= Date.now() + REPLAY_CLOSE_PAUSE_DELAY_MS;
-    schedulePause();
-  };
-  const start = () => {
-    if (
-      started ||
-      activating ||
-      attempts >= MAX_REPLAY_ACTIVATION_ATTEMPTS ||
-      !hasReportedPathfinderSurface() ||
-      !isPathfinderOpen()
-    ) {
-      return;
-    }
-    activating = true;
-    attempts++;
-    void import('./replay')
-      .then(({ activateSessionReplay }) => activateSessionReplay(faro, samplingRate))
-      .then(({ samplingRate: resolvedRate, controller: replayController }) => {
-        started = true;
-        controller = replayController;
-        handleSurfaceChange(getPathfinderSurface());
-        if (samplingRate !== undefined && resolvedRate !== samplingRate) {
-          pushFaroEvent(TELEMETRY_EVENTS.sessionReplaySamplingFallback, {
-            reason: typeof samplingRate === 'number' ? 'out_of_range' : 'not_a_number',
-          });
-        }
-      })
-      .catch(() => {
-        activating = false;
-        const exhausted = attempts >= MAX_REPLAY_ACTIVATION_ATTEMPTS;
-        pushFaroEvent(TELEMETRY_EVENTS.sessionReplayActivationFailed, { exhausted: String(exhausted) });
-      });
-  };
-  onPathfinderSurfaceChange(handleSurfaceChange);
-  handleSurfaceChange(getPathfinderSurface());
 }
 
 async function stampFaroUser(): Promise<void> {
