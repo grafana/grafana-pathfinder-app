@@ -10,7 +10,9 @@ Use this order as authoring advice. The resolver evaluates the selector you supp
 2. **Use a stable `data-testid`** when no catalog entry fits. Verify uniqueness. IDs that include translated labels or instance data can change.
 3. **Use semantic attributes** such as `href`, `id` or `role` when they identify the control. Scope a common role to a stable parent to avoid matching several controls.
 4. **Match structure with `:has()`** if a descendant distinguishes the target. Test again when the component layout changes.
-5. **Use visible text as a last resort.** A button labelled `Guardar` does not match `Save`. The same risk applies to `aria-label`, `placeholder`, `title`, `:contains()` and `:text()` when the UI translates their values.
+5. **Use visible text only as a last resort in guides without translation sidecars.** A button labelled `Guardar` does not match `Save`. The same risk applies to `aria-label`, `placeholder`, `title`, `:contains()` and `:text()` when the UI translates their values.
+
+When a package ships a [translation sidecar](../../design/I18N.md#71-translation-sidecar-i18nlocalejson), validation rejects plain button text, `:contains()` and `:text()` with `text_dependent_selector`. Use a stable selector instead.
 
 Avoid generated classes and long DOM paths. Even a unique match can disappear when a wrapper or class changes.
 
@@ -190,7 +192,7 @@ These examples use Metrics Drilldown 3.4.0 with a Prometheus data source. Select
 
 ### Buttons by text
 
-For a single-locale guide with no stable selector, a `button` action can use visible text. Exact matches take precedence over partial matches. Identical labels can still select the wrong control. Check the result with every matching button visible.
+Without translation sidecars, a `button` action can use visible text if no stable selector exists. Lookup prefers exact matches to partial matches. **Do it** can click every button in the returned list. For one click, require exactly one match. For example, with four **Save** buttons and one **Save as** button, targeting `Save` clicks all four exact matches and leaves **Save as** untouched.
 
 ```json
 {
@@ -308,7 +310,7 @@ The block editor's **Test selector** button evaluates a selector against the liv
 
 ### `panel:` domain prefix
 
-Targeting Grafana panels by title is fragile because panel DOM identifiers are auto-generated. The `panel:` domain prefix scopes a child selector to the panel whose header test ID contains the authored title. Put the child selector after a literal `>` separator:
+Use `panel:<title> > <child-selector>` to search inside panels. Include both spaces in the literal separator ` > `. The title must match the start of the panel title, including case.
 
 ```json
 {
@@ -319,7 +321,10 @@ Targeting Grafana panels by title is fragile because panel DOM identifiers are a
 }
 ```
 
-The engine resolves this to a `[data-viz-panel-key]:has(...)` selector, then queries `input[data-testid='time-picker']` beneath every matching panel. The title is a case-sensitive substring of Grafana's `Panel header …` test ID, so it is instance-bound and can match more than one panel. Do not write `panel:title child` without `>`: that entire string is treated as the title, and no child selector is applied.
+For a panel titled **HTTP request rate**, `panel:HTTP > input` searches for inputs under every panel whose test ID contains `Panel header HTTP`. The prefix can match multiple panels. Check that the complete selector finds one target.
+
+- `panel:HTTP>input` lacks the spaces, so the engine treats `HTTP>input` as the title.
+- `panel:request rate` and `panel:http` do not match that title.
 
 ## Performance best practices
 

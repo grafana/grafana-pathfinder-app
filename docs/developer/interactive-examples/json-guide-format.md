@@ -249,7 +249,7 @@ A single interactive step with "Show me" and "Do it" buttons.
 | `noop`      | Informational step (no action) | Optional                | —                                      | —             |
 | `popout`    | Dock or undock the docs panel  | —                       | `"floating"` or `"sidebar"` (required) | —             |
 
-**Choosing a `reftarget`:** follow the [selector strategy](./selectors-reference.md#selector-strategy). Text matches use the rendered label. Check for duplicate labels and test the locales you support.
+**Choosing a `reftarget`:** follow the [selector strategy](./selectors-reference.md#selector-strategy). Verify a unique match. Packages with translation sidecars reject plain button text, `:contains()` and `:text()`.
 
 **Open a guide after navigation:** `openGuide` runs only after a `navigate` action
 to an internal Grafana route. Give it a resolvable `bundled:<guide-id>`, supported

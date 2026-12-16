@@ -32,7 +32,7 @@ This guide explains the supported interactive action types, when to use each, wh
 - **reftarget**: a selector (a `grafana:` path or `data-testid` is best) or the button's text (exact match preferred; partial supported but less stable).
 - **Show**: highlights matching buttons.
 - **Do**: clicks matching buttons.
-- **Use when**: the step clicks a button. Prefer a selector. Text lookup compares the rendered label and can match several buttons. See [selector strategy](./selectors-reference.md#selector-strategy) for localized controls.
+- **Use when**: the step clicks a button. Prefer a selector. For a single click, verify a unique match. **Do it** can click every matching button. When a package ships a [translation sidecar](../../design/I18N.md#71-translation-sidecar-i18nlocalejson), validation rejects plain button text, `:contains()` and `:text()` with `text_dependent_selector`. Use a stable selector instead. See [selector strategy](./selectors-reference.md#selector-strategy) for localized controls.
 
 ```json
 {
