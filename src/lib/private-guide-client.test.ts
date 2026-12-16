@@ -58,6 +58,20 @@ describe('signPrivateGuide', () => {
   });
 
   it.each([
+    'private-cdn:guide-a',
+    'bundled:guide-a/content.json',
+    'backend-guide:guide-a',
+    'api:guide-a',
+    'https://grafana.com/docs/grafana/latest/',
+    'https://interactive-learning.grafana.net/packages/guide-a/content.json',
+    'https://interactive-learning-private.grafana-dev.net/internal/packages/guide-a/content.json',
+  ])('rejects a signing response without a signed private CDN URL: %s', async (url) => {
+    fetch.mockReturnValue(of({ data: { url, expiresAt: 2000000055 } }));
+    await expect(signPrivateGuide('guide-a')).rejects.toThrow('Invalid private guide URL');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
     undefined,
     {},
     { url: 'https://evil.example/content.json', expiresAt: 2000000055 },

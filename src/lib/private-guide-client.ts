@@ -1,6 +1,6 @@
 import { firstValueFrom } from 'rxjs';
 import { getBackendSrv } from '@grafana/runtime';
-import { isAllowedContentUrl } from '../security';
+import { isPrivateGuideContentUrl } from '../security';
 import { backendRoute, expectsSdkBackend, recoverSdkBackend } from './backend-routes';
 
 export interface PrivateGuideEntry {
@@ -46,7 +46,7 @@ export async function signPrivateGuide(guide: string): Promise<string> {
   );
   if (
     typeof data?.url !== 'string' ||
-    !isAllowedContentUrl(data.url) ||
+    !isPrivateGuideContentUrl(data.url) ||
     typeof data.expiresAt !== 'number' ||
     !Number.isFinite(data.expiresAt)
   ) {

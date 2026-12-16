@@ -17,6 +17,7 @@ export {
   isGitHubRawUrl,
   isLocalhostUrl,
   isAllowedContentUrl,
+  isPrivateGuideContentUrl,
   isTrustedFinalUrl,
   validateTutorialUrl,
   validateRedirectPath,

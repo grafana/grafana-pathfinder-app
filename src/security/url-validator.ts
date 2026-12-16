@@ -75,7 +75,7 @@ export function isLocalhostUrl(urlString: string): boolean {
   );
 }
 
-function isPrivateGuideContentUrl(urlString: string): boolean {
+export function isPrivateGuideContentUrl(urlString: string): boolean {
   const url = parseUrlSafely(urlString);
   const file = url && parseContentFileUrl(url.pathname);
   if (!file || file.locale || !/^\/internal\/packages\/[a-z0-9][a-z0-9-]{0,127}$/.test(file.base)) {
