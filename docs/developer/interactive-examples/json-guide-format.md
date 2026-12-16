@@ -41,6 +41,13 @@ For translated packages, the builder lists the locales it compiled in `repositor
 
 ## Block Types
 
+### CLI block creation
+
+The CLI’s `add-block` command has no subcommand for `grot-guide` or
+`snippet-ref`. Author those blocks in JSON. You can still run
+`pathfinder-cli validate` on an existing guide containing them. Validation
+checks the supplied JSON separately from block creation.
+
 ### Content Blocks
 
 #### Markdown Block
@@ -689,7 +696,7 @@ Highlights elements and **waits for user** to perform actions.
 | --------------- | ---------- | -------- | ------------------------------------------------------------------------------- |
 | `content`       | string     | ✅       | Description shown to user                                                       |
 | `steps`         | JsonStep[] | ✅       | Sequence of steps for user to perform; excludes `navigate` and `popout` actions |
-| `stepTimeout`   | number     | ❌       | Timeout per step in ms (default: 120000)                                        |
+| `stepTimeout`   | number     | ❌       | Block setting applied to each action (default 120000 ms)                        |
 | `completeEarly` | boolean    | ❌       | Persist completion from the final action signal                                 |
 | `requirements`  | string[]   | ❌       | Requirements for the block                                                      |
 | `objectives`    | string[]   | ❌       | Conditions that auto-complete it                                                |
@@ -1345,10 +1352,13 @@ it only accepts actions that produce a detectable interaction:
 | `navigate`  | ✅          | ❌       |
 | `popout`    | ✅          | ❌       |
 
-The shared step schema accepts `navigate` and `popout`, but `pathfinder-cli validate`
-rejects them inside `guided`. The editor omits them from the guided action picker
-for new steps. The runtime parser still loads legacy steps with these actions.
-The guided handler returns an error for them or skips them if the step is skippable.
+The shared step schema accepts `navigate` and `popout`. Inside a `guided` block,
+shared guide validation rejects them. The CLI and editor lint report an error,
+and the editor blocks GitHub PR preparation. The picker hides both actions
+for new guided steps. You can still import and resave a legacy step to repair it.
+The runtime parser loads it, but the guided handler skips it if skippable
+or reports an error.
+
 Use a separate `interactive` block
 for the action, or move the step into a `multistep` block, which performs its
 steps automatically.

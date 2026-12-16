@@ -111,7 +111,7 @@ Same as button -- waits for the user to click the highlighted element.
 
 ### `stepTimeout`
 
-Controls how long to wait for user action before showing a skip/retry option. The default is 120000 ms (two minutes).
+Set `stepTimeout` on the `guided` block. Each action gets the full interval, which defaults to 120000 ms (two minutes). The parser ignores `stepTimeout` inside an individual entry in `steps`.
 
 ```json
 {
@@ -355,7 +355,7 @@ After completing the guided step, the "Resume" button does not appear.
 
 - **Hover**: listens for `mouseenter` + 500 ms dwell time (prevents accidental hovers)
 - **Click**: listens for `click` event with `capture: true` for reliability
-- **Timeout**: configurable per step via `stepTimeout`, defaults to 120000 ms
+- **Timeout**: each action gets the [timeout configured on the block](#steptimeout)
 
 ### No full-page blocking
 
@@ -363,8 +363,9 @@ Unlike automated steps, guided interactions do not block the page. Users can int
 
 ### Limitations
 
-- **Navigate and popout actions**: rejected by CLI validation in a guided block — neither produces an
-  interaction the block can wait on. `pathfinder-cli validate` and the block editor
-  fail the guide; put the action in a sibling `interactive` block, or move the step
-  into a `multistep` block.
+- **Navigate and popout actions**: the editor hides these choices for new guided steps.
+  You can import and resave an existing step to repair it. Shared validation rejects
+  it in the CLI, editor lint and GitHub PR flow. The runtime loads the step, then
+  skips it if skippable or reports an error. Move it to a separate `interactive`
+  block or an automated `multistep` block.
 - **Nested guided**: guided steps inside guided steps are not supported
