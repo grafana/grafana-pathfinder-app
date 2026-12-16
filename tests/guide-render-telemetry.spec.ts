@@ -57,6 +57,33 @@ async function captureLocalFaro(page: Page) {
 }
 
 test('sends local Faro guide telemetry without session replay across sidebar opens', async ({ page }) => {
+  expect(await countReplayPostsDuringGuide(page)).toBe(0);
+});
+
+test('legacy replay flags at full sampling cannot restart recording', async ({ page }) => {
+  const flags = { enabled: 'pathfinder.session-replay', rate: 'pathfinder.session-replay-sampling-rate' };
+  await page.addInitScript(({ enabled, rate }) => {
+    localStorage.setItem(`grafana.openfeature.${enabled}`, 'true');
+    localStorage.setItem(`grafana.openfeature.${rate}`, '1');
+  }, flags);
+  const replayPosts = await countReplayPostsDuringGuide(page);
+
+  const resolved = await page.evaluate(async ({ enabled, rate }) => {
+    const { System } = window as unknown as {
+      System: { import(name: string): Promise<typeof import('@grafana/runtime')> };
+    };
+    const runtime = await System.import('@grafana/runtime');
+    const provider = runtime.createOpenFeatureLocalStorageProvider();
+    return {
+      enabled: provider.resolveBooleanEvaluation(enabled, false, {}, console).value,
+      rate: provider.resolveNumberEvaluation(rate, 0, {}, console).value,
+    };
+  }, flags);
+  expect(resolved).toEqual({ enabled: true, rate: 1 });
+  expect(replayPosts).toBe(0);
+});
+
+async function countReplayPostsDuringGuide(page: Page) {
   const { payloads, compressedPosts } = await captureLocalFaro(page);
   const batches = () =>
     payloads.filter(({ meta }) => meta.app.name === 'grafana-pathfinder-app' && meta.app.environment === 'local');
@@ -108,8 +135,8 @@ test('sends local Faro guide telemetry without session replay across sidebar ope
     snapshotsAndMutations: recordingEvents.filter((event) => event.name === 'faro.session_recording.event').length,
     lifecycleEvents: recordingEvents.filter((event) => event.name !== 'faro.session_recording.event').length,
   });
-  expect(replayPosts.length).toBe(0);
-});
+  return replayPosts.length;
+}
 
 test('correlates private and CDN failures with committed rendering without leaking private content', async ({
   page,
