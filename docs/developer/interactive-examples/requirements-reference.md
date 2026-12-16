@@ -501,11 +501,11 @@ Objectives declare what a guide step will accomplish. They use the same syntax a
 
 ### Objectives vs requirements
 
-| Aspect        | Requirements               | Objectives                                                         |
-| ------------- | -------------------------- | ------------------------------------------------------------------ |
-| Purpose       | Gate when step CAN execute | Gate WHETHER step NEEDS to execute                                 |
-| When met      | Step becomes enabled       | Step is auto-completed                                             |
-| Empty/missing | Always allowed to execute  | Completes from observed actions, `verify`, Do it, or Mark complete |
+| Aspect        | Requirements               | Objectives                                          |
+| ------------- | -------------------------- | --------------------------------------------------- |
+| Purpose       | Gate when step CAN execute | Gate WHETHER step NEEDS to execute                  |
+| When met      | Step becomes enabled       | Step is auto-completed                              |
+| Empty/missing | Always allowed to execute  | Completes from observed actions, `verify`, or Do it |
 
 ## Validation rules
 

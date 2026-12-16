@@ -107,7 +107,7 @@ Continue when the response contains `available: true`. For `identity-unavailable
 **Do not work out the `(guideSource, guideId)` pair by hand.** It is not simply the manifest's `repository` and `id`: the same guide launched by package path rather than by bare id records a different `guideId`, App Platform guides are forced to `app-platform`, and a milestone is keyed on its own slug and never on the owning path's id. Guess it wrong and you see no delta and report a working system as broken. Read it off the completion the client actually built instead.
 
 1. Take a baseline of the whole collated array, since you do not yet know the pair: `var before = await completionSnapshot();`
-2. In the sidebar, open a guide and complete it — click **Mark complete** at its foot.
+2. In the sidebar, open a guide and complete it — finish every interactive step, or, for a guide with no completable block, scroll to its end.
 3. Read the pair off the queued fact, promptly — the queue removes an item once it is sent:
 
 ```js
@@ -234,7 +234,7 @@ A path has a record of its own, separate from its milestones'. It must appear wh
 
 1. Pick a path with at least three milestones that you have not progressed on this stack.
 2. Take a whole-array baseline: `var before = await completionSnapshot();` — as in step 2, do not derive the path's pair by hand.
-3. Complete every milestone except the last, using **Complete milestone**, then **Continue** to open the next one. The controller overlay retains **Mark complete and continue**.
+3. Complete every milestone except the last by finishing its interactive steps, then **Continue** to open the next one.
 4. Read the array again with `?refresh=1` and diff it against `before`.
 
    **Pass:** the only new or increased entries are the milestones you completed, each keyed on its own slug. **No new entry keyed on the path itself.** A path record before the last milestone is a failure, and the more damaging direction of the two: it reports readers as finished when they are not.

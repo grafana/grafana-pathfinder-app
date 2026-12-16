@@ -127,9 +127,7 @@
     "stepFallbackTitle": "Step {{number}}"
   },
   "markComplete": {
-    "completed": "Completed",
-    "guideButton": "Mark complete",
-    "milestoneButton": "Mark complete and continue"
+    "completed": "Completed"
   },
   "myLearning": {
     "welcome": "Welcome",

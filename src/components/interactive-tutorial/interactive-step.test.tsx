@@ -947,6 +947,38 @@ describe('InteractiveStep: controller mode emits over the channel instead of exe
     expect(transport.post).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'step-command' }));
     warn.mockRestore();
   });
+
+  it.each([false, true])(
+    'completes a popout step on the controller without posting it (completeEarly %s)',
+    async (completeEarly) => {
+      const transport = makeTransport();
+      const stepId = `ctrl-popout-${completeEarly}`;
+      await renderPairedController(
+        transport,
+        <InteractiveStep
+          targetAction="popout"
+          refTarget=""
+          targetValue="floating"
+          stepId={stepId}
+          completeEarly={completeEarly}
+        >
+          Step
+        </InteractiveStep>
+      );
+
+      const button = await screen.findByRole('button', { name: /undock/i });
+      await waitFor(() => expect(button).not.toBeDisabled());
+      fireEvent.click(button);
+
+      await waitFor(() =>
+        expect(screen.getByTestId(testIds.interactive.step(stepId))).toHaveAttribute(
+          'data-test-step-state',
+          'completed'
+        )
+      );
+      expect(transport.post).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'step-command' }));
+    }
+  );
 });
 
 it('gates successful assistance and completeEarly through the observed objective', async () => {

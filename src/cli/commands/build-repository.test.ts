@@ -7,15 +7,15 @@ import { buildRepository } from './build-repository';
 describe('buildRepository prerequisites', () => {
   let root: string;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'pathfinder-repository-'));
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it('serializes prerequisite declarations in repository entries in source order', () => {
+  it('serializes prerequisite declarations in repository entries in source order', async () => {
     const packageDir = path.join(root, 'guide');
     fs.mkdirSync(packageDir);
     fs.writeFileSync(
@@ -31,14 +31,14 @@ describe('buildRepository prerequisites', () => {
       JSON.stringify({ id: 'guide', type: 'guide', prerequisites })
     );
 
-    const result = buildRepository(root);
+    const result = await buildRepository(root);
 
     expect(result.errors).toEqual([]);
     expect(result.repository.guide?.prerequisites).toEqual(prerequisites);
     expect(JSON.parse(JSON.stringify(result.repository)).guide.prerequisites).toEqual(prerequisites);
   });
 
-  it.each([undefined, []])('omits missing or empty prerequisites from the catalog: %s', (prerequisites) => {
+  it.each([undefined, []])('omits missing or empty prerequisites from the catalog: %s', async (prerequisites) => {
     const packageDir = path.join(root, 'guide');
     fs.mkdirSync(packageDir);
     fs.writeFileSync(
@@ -50,7 +50,7 @@ describe('buildRepository prerequisites', () => {
       JSON.stringify({ id: 'guide', type: 'guide', prerequisites })
     );
 
-    const result = buildRepository(root);
+    const result = await buildRepository(root);
 
     expect(result.errors).toEqual([]);
     expect(result.repository.guide?.prerequisites).toBeUndefined();
@@ -79,7 +79,7 @@ describe('buildRepository author inheritance', () => {
     fs.writeFileSync(path.join(packageDir, 'manifest.json'), JSON.stringify(manifest));
   }
 
-  it('gives a nested step without author.name the name of its learning path', () => {
+  it('gives a nested step without author.name the name of its learning path', async () => {
     writePackage('learn', {
       id: 'learn',
       type: 'path',
@@ -89,19 +89,19 @@ describe('buildRepository author inheritance', () => {
     writePackage('learn/step', { id: 'learn-step', type: 'guide', author: { team: 'Step team' } });
     writePackage('learn/intro', { id: 'learn-intro', type: 'guide' });
 
-    const result = buildRepository(root);
+    const result = await buildRepository(root);
 
     expect(result.errors).toEqual([]);
     expect(result.repository['learn-step']?.author).toEqual({ name: 'path-author', team: 'Step team' });
     expect(result.repository['learn-intro']?.author).toEqual({ name: 'path-author', team: 'Path team' });
   });
 
-  it('keeps a step author and leaves packages outside a path unchanged', () => {
+  it('keeps a step author and leaves packages outside a path unchanged', async () => {
     writePackage('learn', { id: 'learn', type: 'path', milestones: [], author: { name: 'path-author' } });
     writePackage('learn/step', { id: 'learn-step', type: 'guide', author: { name: 'step-author' } });
     writePackage('standalone', { id: 'standalone', type: 'guide' });
 
-    const result = buildRepository(root);
+    const result = await buildRepository(root);
 
     expect(result.repository['learn-step']?.author).toEqual({ name: 'step-author' });
     expect(result.repository.standalone?.author).toBeUndefined();

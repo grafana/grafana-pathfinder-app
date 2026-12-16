@@ -6,6 +6,7 @@ import { testIds } from '../../constants/testIds';
 import { reportStepSkipped } from '../../lib/analytics';
 import { InteractiveMultiStep } from './interactive-multi-step';
 import { markStepCompleted } from '../../global-state/completion-store';
+import { validateCrossTabMessage } from '../../types/cross-tab.types';
 import {
   clearHeldCompletionRequests,
   createCoordinatorWrapper,
@@ -106,15 +107,19 @@ jest.mock('../../interactive-engine', () => ({
   NavigationManager: jest.fn(() => ({ clearAllHighlights: mockClearAllHighlights })),
 }));
 
+const mockInteractiveMode = jest.fn();
+const mockControllerChannel = jest.fn();
 jest.mock('../../global-state/interactive-mode-context', () => ({
-  useInteractiveMode: () => 'in-tab',
+  useInteractiveMode: () => mockInteractiveMode(),
 }));
 
 jest.mock('../../global-state/controller-channel', () => ({
-  useControllerChannel: () => null,
+  useControllerChannel: () => mockControllerChannel(),
 }));
 
 beforeEach(() => {
+  mockInteractiveMode.mockReturnValue('in-tab');
+  mockControllerChannel.mockReturnValue(null);
   mockStoredCompleted = false;
   mockCompletionReason = 'none';
   mockExecuteInteractiveAction.mockReset();
@@ -439,5 +444,101 @@ describe('InteractiveMultiStep — under the completion coordinator', () => {
       fireEvent.click(screen.getByTestId(testIds.interactive.checkCompletionButton('managed-gated')));
     });
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('InteractiveMultiStep — controller mode', () => {
+  function makeChannel() {
+    let progress!: (index: number) => void;
+    let finish!: (ok: boolean) => void;
+    const channel = {
+      post: jest.fn(),
+      onStepProgress: jest.fn((_step: string, _run: string, callback: (index: number) => void) => {
+        progress = callback;
+        return jest.fn();
+      }),
+      awaitStepComplete: jest.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            finish = resolve;
+          })
+      ),
+      cancelStepComplete: jest.fn(),
+    };
+    mockControllerChannel.mockReturnValue(channel);
+    return { channel, progress: (index: number) => progress(index), finish: (ok: boolean) => finish(ok) };
+  }
+
+  beforeEach(() => {
+    mockInteractiveMode.mockReturnValue('controller');
+  });
+
+  it('posts only live-tab substeps and maps progress back to the authored list', async () => {
+    const { channel, progress, finish } = makeChannel();
+    render(
+      <InteractiveMultiStep
+        stepId="remote-filtered"
+        internalActions={[
+          { targetAction: 'button', refTarget: '#one' },
+          { targetAction: 'noop', targetComment: 'Read this' },
+          { targetAction: 'popout', targetValue: 'floating' },
+          { targetAction: 'button', refTarget: '#two' },
+        ]}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId(testIds.interactive.doItButton('remote-filtered')));
+
+    await waitFor(() => expect(channel.post).toHaveBeenCalledTimes(1));
+    const [command] = channel.post.mock.calls[0]!;
+    expect(
+      validateCrossTabMessage({ source: 'pathfinder', senderId: 'controller', timestamp: 0, ...command })
+    ).not.toBeNull();
+    expect(command.action.internalActions.map((action: { refTarget?: string }) => action.refTarget)).toEqual([
+      '#one',
+      '#two',
+    ]);
+    act(() => progress(1));
+    expect(screen.getByTestId(testIds.interactive.step('remote-filtered'))).toHaveAttribute(
+      'data-test-substep-index',
+      '3'
+    );
+    await act(async () => finish(true));
+    await waitFor(() =>
+      expect(markStepCompleted).toHaveBeenCalledWith(
+        'remote-filtered',
+        undefined,
+        'manual',
+        expect.any(String),
+        'change'
+      )
+    );
+  });
+
+  it('completes on the controller when every substep is noop or popout', async () => {
+    const { channel } = makeChannel();
+    render(
+      <InteractiveMultiStep
+        stepId="remote-local-only"
+        internalActions={[
+          { targetAction: 'noop', targetComment: 'Read this' },
+          { targetAction: 'popout', targetValue: 'floating' },
+        ]}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId(testIds.interactive.doItButton('remote-local-only')));
+
+    await waitFor(() =>
+      expect(markStepCompleted).toHaveBeenCalledWith(
+        'remote-local-only',
+        undefined,
+        'manual',
+        expect.any(String),
+        'change'
+      )
+    );
+    expect(channel.post).not.toHaveBeenCalled();
+    expect(channel.awaitStepComplete).not.toHaveBeenCalled();
   });
 });
