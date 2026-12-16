@@ -310,7 +310,7 @@ The block editor's **Test selector** button evaluates a selector against the liv
 
 ### `panel:` domain prefix
 
-Use `panel:<title> > <child-selector>` to search inside panels. Include both spaces in the literal separator ` > `. The title must match the start of the panel title, including case.
+Use `panel:<title> > <child-selector>` to search inside panels. Put one space before and one space after `>`. The title must match the start of the panel title, including case.
 
 ```json
 {
