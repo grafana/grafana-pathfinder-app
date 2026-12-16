@@ -4,26 +4,15 @@ How to target DOM elements in interactive guides using the enhanced selector eng
 
 ## Selector strategy
 
-Follow this priority order when choosing selectors:
+Use this order as authoring advice. The resolver evaluates the selector you supply.
 
-1. **`grafana:` selector paths** -- version-aware references to selectors maintained by Grafana core
-2. **`data-testid` attributes** -- stable when no known Grafana selector path exists
-3. **Semantic attributes** -- `href`, `id`, `role` (see the localization warning below before using `aria-*`)
-4. **`:has()` structural matching** -- when you need to match by descendants
-5. **`:contains()` / `:text()` text matching** -- last resort; breaks in every locale but the one you authored in
-6. **CSS class selectors** -- least stable; avoid auto-generated class names
+1. **Prefer a known `grafana:` path.** It selects a catalog entry for the Grafana version. An unknown path stays unresolved. Check the resulting attribute, especially when the path resolves to an ARIA label.
+2. **Use a stable `data-testid`** when no catalog entry fits. Verify uniqueness. IDs that include translated labels or instance data can change.
+3. **Use semantic attributes** such as `href`, `id` or `role` when they identify the control. Scope a common role to a stable parent to avoid matching several controls.
+4. **Match structure with `:has()`** if a descendant distinguishes the target. Test again when the component layout changes.
+5. **Use visible text as a last resort.** A button labelled `Guardar` does not match `Save`. The same risk applies to `aria-label`, `placeholder`, `title`, `:contains()` and `:text()` when the UI translates their values.
 
-> Avoid selecting by auto-generated class names or deep DOM nesting. Use attributes (`data-testid`, `href`, `id`) instead.
-
-> **Text-based targets are locale-bound.** Grafana ships translated, and Pathfinder itself ships in
-> 21 locales. `aria-label`, `placeholder`, `title`, `:contains()` and `:text()` all match against
-> translated strings, so a guide targeting `"Save & test"` simply does not match for a user running
-> Grafana in German. The selector engine flags these anchors `i18n-sensitive` and warns that the
-> "Selector uses translatable text — may break in different locales", but it cannot repair them at
-> match time: matching is a plain string comparison against whatever you authored. Only a
-> `grafana:` path or a `data-testid` survives translation. If the target has no stable anchor, the
-> real fix is upstream in the component (`add-e2e-selectors` in grafana/grafana, or `audit-testids`
-> for a plugin repo).
+Avoid generated classes and long DOM paths. Even a unique match can disappear when a wrapper or class changes.
 
 ### Version-aware `grafana:` selectors
 
@@ -65,7 +54,7 @@ The enhanced selector engine supports complex CSS selectors including `:has()`, 
 
 ### `:contains()` -- text matching
 
-Finds elements containing specific text content (jQuery-style selector).
+Finds elements whose full text content contains the authored text, case-insensitively (jQuery-style selector). Descendant text counts.
 
 ```json
 {
@@ -73,6 +62,19 @@ Finds elements containing specific text content (jQuery-style selector).
   "action": "highlight",
   "reftarget": "div:contains(\"checkoutservice\")",
   "content": "Highlight the checkout service container"
+}
+```
+
+### `:text()` -- exact text matching
+
+Finds elements whose full text content, including descendant text, equals the authored text case-insensitively. Use it when `:contains()` would also match a container or another longer label. It remains locale-bound.
+
+```json
+{
+  "type": "interactive",
+  "action": "button",
+  "reftarget": "button:text(\"Save\")",
+  "content": "Click **Save**"
 }
 ```
 
@@ -150,6 +152,8 @@ Finds the Nth occurrence of an element matching the selector **globally across t
 | `div:nth-of-type(3)` | Element that is the 3rd `div` child of its parent           | You know the position among same-type siblings |
 | `div:nth-match(3)`   | The 3rd `div` matching this selector in the entire document | You want the Nth global occurrence             |
 
+Use positive, one-based positions. `:nth-match(-1)` does not select the last element.
+
 ### Browser compatibility
 
 | Selector                         | Native support                            | Fallback                           |
@@ -191,7 +195,7 @@ Prefer these tested selectors over brittle CSS classes. When you find a new reli
 
 ### Buttons by text
 
-For generic buttons with no stable anchor, use the `button` action with the button's visible text as the `reftarget`. The system matches buttons by text dependably **within a single locale** — but the match is a plain string comparison, so these targets break wherever the UI is translated. Reach for this only when no `grafana:` path or `data-testid` is available, and prefer fixing the component upstream over shipping a text-matched step.
+For a single-locale guide with no stable selector, a `button` action can use visible text. Exact matches take precedence over partial matches. Identical labels can still select the wrong control. Check the result with every matching button visible.
 
 ```json
 {
@@ -309,26 +313,26 @@ The block editor's **Test selector** button evaluates a selector against the liv
 
 ### `panel:` domain prefix
 
-Targeting Grafana panels by title is fragile because panel DOM identifiers are auto-generated. The `panel:` domain prefix scopes the rest of the selector to the panel matching the given title:
+Targeting Grafana panels by title is fragile because panel DOM identifiers are auto-generated. The `panel:` domain prefix scopes a child selector to the panel whose header test ID contains the authored title. Put the child selector after a literal `>` separator:
 
 ```json
 {
   "type": "interactive",
   "action": "highlight",
-  "reftarget": "panel:HTTP request rate input[data-testid='time-picker']",
+  "reftarget": "panel:HTTP request rate > input[data-testid='time-picker']",
   "content": "Open the time picker on the HTTP request rate panel."
 }
 ```
 
-The engine first locates the panel whose title matches `HTTP request rate`, then applies `input[data-testid='time-picker']` within that panel's bounds.
+The engine resolves this to a `[data-viz-panel-key]:has(...)` selector, then queries `input[data-testid='time-picker']` beneath every matching panel. The title is a case-sensitive substring of Grafana's `Panel header …` test ID, so it is instance-bound and can match more than one panel. Do not write `panel:title child` without `>`: that entire string is treated as the title, and no child selector is applied.
 
 ## Performance best practices
 
-1. **Native first** -- the engine always tries the browser's native `querySelector()` before falling back to JavaScript parsing
+1. **Native first** -- the engine always tries the browser's native `querySelectorAll()` before falling back to JavaScript parsing
 2. **Specific base selectors** -- narrow the search scope (e.g., `div[data-testid="panel"]:has(...)` rather than `div:has(...)`)
 3. **Prefer `data-testid`** -- fastest and most stable
 4. **Test in target browsers** -- especially when using `:has()` on older Firefox
-5. **Prefer `:text()` over `:contains()` for short button labels** — eliminates false positives on common words like "New" or "Save"
+5. **Prefer `:text()` over `:contains()` for short button labels** — avoids longer labels like "Save as" but cannot distinguish two "Save" buttons
 6. **Use `panel:` for panel targets** — far more stable than relying on auto-generated panel IDs
 
 ## Troubleshooting

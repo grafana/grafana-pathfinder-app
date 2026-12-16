@@ -5,7 +5,7 @@ This guide explains the supported interactive action types, when to use each, wh
 ## Concepts
 
 - **Show vs Do**: every action runs in two modes. Show highlights the target without changing state; Do performs the action (click, fill, navigate) and marks the step completed.
-- **Targets**: depending on the action, `reftarget` is either a CSS or `grafana:` selector, button text (English UI only, see [button](#button)), a URL/path, or omitted for `noop` and `popout`.
+- **Targets**: depending on the action, `reftarget` is either a CSS or `grafana:` selector, locale-specific button text (see [button](#button)), a URL/path, or omitted for `noop` and `popout`.
 
 ## Action types
 
@@ -32,7 +32,7 @@ This guide explains the supported interactive action types, when to use each, wh
 - **reftarget**: a selector (a `grafana:` path or `data-testid` is best) or the button's text (exact match preferred; partial supported but less stable).
 - **Show**: highlights matching buttons.
 - **Do**: clicks matching buttons.
-- **Use when**: the step clicks a button. Prefer a selector. Button text matches only the English Grafana UI, so it breaks for anyone who runs Grafana in another language, and a guide that ships a translation must not use it ([I18N.md §7.1](../../design/I18N.md#71-translation-sidecar-i18nlocalejson)). Use text only in an English-only guide when the button has no stable selector.
+- **Use when**: the step clicks a button. Prefer a selector. Text lookup compares the rendered label and can match several buttons. See [selector strategy](./selectors-reference.md#selector-strategy) for localized controls.
 
 ```json
 {

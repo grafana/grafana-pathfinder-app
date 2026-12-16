@@ -249,7 +249,7 @@ A single interactive step with "Show me" and "Do it" buttons.
 | `noop`      | Informational step (no action) | Optional                | —                                      | —             |
 | `popout`    | Dock or undock the docs panel  | —                       | `"floating"` or `"sidebar"` (required) | —             |
 
-**Choosing a `reftarget`:** prefer a `grafana:` selector path, then a `data-testid`, then a structural or ARIA `role` selector. Button text, `:contains()` and `:text()` match only the English Grafana UI, so they break for anyone who runs Grafana in another language. They still work in an English-only guide, but a guide that ships a translation must not use them ([I18N.md §7.1](../../design/I18N.md#71-translation-sidecar-i18nlocalejson)). See [selectors-reference.md](./selectors-reference.md#selector-strategy) for the full order.
+**Choosing a `reftarget`:** follow the [selector strategy](./selectors-reference.md#selector-strategy). Text matches use the rendered label. Check for duplicate labels and test the locales you support.
 
 **Open a guide after navigation:** `openGuide` runs only after a `navigate` action
 to an internal Grafana route. Give it a resolvable `bundled:<guide-id>`, supported
