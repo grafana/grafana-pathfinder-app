@@ -339,10 +339,10 @@ straight away rather than waiting for a click that would undo the state.
 
 A top-level `button` or `highlight` step with no `objectives` completes on its
 own when its control is already in the requested state, and is saved with the
-`objectives` reason. Authored `objectives` stay the only completion evidence for
-a step that has them. A control that exposes no readable state never completes a
+`objectives` reason. For a step with `objectives`, the target state alone cannot
+satisfy them. **Skip** can record the step as skipped. A control that exposes no readable state never completes a
 step this way, and neither does a state reached while "Do it" runs, which saves
-as an assisted completion after any `verify`. Steps inside a section still wait
+as an assisted completion subject to the [completion rules](./completion.md). Steps inside a section still wait
 for "Do it". The check needs passive completion (the **Automatic completion**
 setting) and reads the sidebar's own tab, so a paired pop-out still waits for
 "Do it".
@@ -418,15 +418,14 @@ When `doIt` is false:
   "action": "navigate",
   "reftarget": "/d/my-dashboard",
   "content": "Open the dashboard.",
-  "completeEarly": true,
   "verify": "on-page:/d/my-dashboard"
 }
 ```
 
-| Field           | Description                                                                                                                      |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `completeEarly` | Requests completion before the action runs. Objectives still gate it. See [Completion semantics](./completion.md#completeearly). |
-| `verify`        | Post-action verification requirement. The step is only marked complete when this condition is met. Common: `"on-page:/path"`     |
+| Field           | Description                                                                                                                                         |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `completeEarly` | Requests completion before the action runs. Objectives still gate it. See [Completion semantics](./completion.md#completeearly).                    |
+| `verify`        | Gates an ordinary completion request without objectives. An early request or **Skip** bypasses this check. Objectives take precedence when present. |
 
 #### Section Block
 
