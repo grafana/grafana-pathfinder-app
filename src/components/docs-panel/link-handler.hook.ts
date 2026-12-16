@@ -171,6 +171,7 @@ export function useLinkClickHandler({ contentRef, activeTab, theme, model }: Use
         } else {
           logger.warn('No milestone URL found to navigate to');
         }
+        return;
       }
 
       // Handle regular anchor links for Grafana docs and bundled interactives

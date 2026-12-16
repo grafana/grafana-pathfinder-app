@@ -13,7 +13,7 @@ import { useState, useCallback } from 'react';
 /**
  * Modal names managed by this hook.
  */
-export type ModalName = 'newGuideConfirm' | 'import' | 'githubPr' | 'tour' | 'guideDetails';
+export type ModalName = 'newGuideConfirm' | 'import' | 'importMarkdown' | 'githubPr' | 'tour' | 'guideDetails';
 
 /**
  * Return type for useModalManager hook

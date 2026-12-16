@@ -1,7 +1,12 @@
 import type { ParsedElement } from '../types/content.types';
 import { parseHTMLToComponents } from './html-parser';
 import { omitLearnCoverTitle } from './learn-presentation';
-import { LEARN_COVER_URL, LEARN_STEP_URL, readLearnFixture } from '../test-utils/learn-presentation-fixtures';
+import {
+  LEARN_COVER_URL,
+  LEARN_HOME_URL,
+  LEARN_STEP_URL,
+  readLearnFixture,
+} from '../test-utils/learn-presentation-fixtures';
 
 // Fixtures are published Grafana Learn `unstyled.html` files; SOURCES.json in the fixture directory names each URL.
 // The one synthetic input is the custom callout title, because no published page uses one yet.
@@ -20,41 +25,35 @@ function collect(elements: Array<ParsedElement | string>, match: (element: Parse
 
 const callouts = (elements: ParsedElement[]) => collect(elements, (el) => el.props['data-learn-callout'] !== undefined);
 const blockquotes = (elements: ParsedElement[]) => collect(elements, (el) => el.type === 'blockquote');
-const titleOf = (callout: ParsedElement) => {
-  const quote = callout.children[0] as ParsedElement;
-  return (quote.children[0] as ParsedElement).children[0];
-};
+const titleOf = (callout: ParsedElement) => callout.props.title;
 
 describe('Learn callouts', () => {
   it('renders a Caution and a Note from a published step as typed callouts', () => {
     const found = callouts(parse(readLearnFixture('step-caution-and-note.unstyled.html'), LEARN_STEP_URL));
 
+    expect(found.map((callout) => callout.type)).toEqual(['learn-callout', 'learn-callout']);
     expect(found.map((callout) => callout.props['data-learn-callout'])).toEqual(['caution', 'note']);
-    expect(found.map((callout) => callout.props.className)).toEqual([
-      'admonition admonition-caution',
-      'admonition admonition-note',
-    ]);
+    expect(found.map((callout) => callout.props.severity)).toEqual(['warning', 'info']);
     expect(found.map(titleOf)).toEqual(['Caution', 'Note']);
   });
 
   it('keeps the body of a callout, including inline links, and drops the label paragraph', () => {
     const [note] = callouts(parse(readLearnFixture('step-caution-and-note.unstyled.html'), LEARN_STEP_URL)).slice(1);
-    const quote = note!.children[0] as ParsedElement;
-    const body = quote.children.slice(1) as ParsedElement[];
+    const body = note!.children as ParsedElement[];
 
     expect(body).toHaveLength(1);
     expect(collect(body, (el) => el.type === 'a')).toHaveLength(1);
-    expect(JSON.stringify(quote.children)).not.toContain('<strong>');
+    expect(JSON.stringify(note!.children)).not.toContain('<strong>');
   });
 
   it.each([
-    ['step-warning.unstyled.html', 'warning', 'Warning'],
-    ['step-tip.unstyled.html', 'tip', 'Tip'],
-  ])('recognizes the %s label as %s', (fixture, type, title) => {
+    ['step-warning.unstyled.html', 'warning', 'warning', 'Warning'],
+    ['step-tip.unstyled.html', 'tip', 'success', 'Tip'],
+  ])('recognizes the %s label as %s', (fixture, type, severity, title) => {
     const [callout] = callouts(parse(readLearnFixture(fixture), LEARN_STEP_URL));
 
     expect(callout!.props['data-learn-callout']).toBe(type);
-    expect(callout!.props.className).toBe(`admonition admonition-${type}`);
+    expect(callout!.props.severity).toBe(severity);
     expect(titleOf(callout!)).toBe(title);
   });
 
@@ -65,7 +64,7 @@ describe('Learn callouts', () => {
     const [callout] = callouts(parse(html, LEARN_STEP_URL));
 
     expect(callout!.props['data-learn-callout']).toBe('custom');
-    expect(callout!.props.className).toBe('admonition');
+    expect(callout!.props.severity).toBe('info');
     expect(['Before you begin', 'Nota']).toContain(titleOf(callout!));
   });
 
@@ -192,5 +191,63 @@ describe('omitLearnCoverTitle', () => {
     const elements = parse('<p>Only text</p>', LEARN_COVER_URL);
 
     expect(omitLearnCoverTitle(elements, LEARN_COVER_URL)).toEqual(elements);
+  });
+});
+
+describe('Learn home directory', () => {
+  const directoryHtml =
+    '<ol class="learn-directory">' +
+    '<li><a href="https://grafana.com/docs/learning-hub/one/">One</a>' +
+    '<p class="learn-directory-description">First journey.</p><p class="learn-directory-duration">25 min</p></li>' +
+    '<li><a href="https://grafana.com/docs/learning-hub/two/">Two</a></li>' +
+    '</ol>';
+
+  it('turns the appended directory into one item per journey on the Learn home', () => {
+    const [directory] = parse(directoryHtml, LEARN_HOME_URL);
+
+    expect(directory!.type).toBe('learn-directory');
+    expect(directory!.children.map((item) => (item as ParsedElement).type)).toEqual([
+      'learn-directory-item',
+      'learn-directory-item',
+    ]);
+    expect((directory!.children[0] as ParsedElement).props).toEqual({
+      title: 'One',
+      href: 'https://grafana.com/docs/learning-hub/one/',
+      description: 'First journey.',
+      duration: '25 min',
+    });
+    expect((directory!.children[1] as ParsedElement).props).toEqual({
+      title: 'Two',
+      href: 'https://grafana.com/docs/learning-hub/two/',
+      description: undefined,
+      duration: undefined,
+    });
+  });
+
+  it.each([
+    ['another Learn page', LEARN_STEP_URL],
+    ['an ordinary docs page', 'https://grafana.com/docs/grafana/latest/'],
+    ['no page URL', undefined],
+  ])('leaves the same list as plain HTML on %s', (_name, baseUrl) => {
+    const elements = parse(directoryHtml, baseUrl);
+
+    expect(elements[0]!.type).toBe('ol');
+    expect(collect(elements, (el) => el.type === 'learn-directory-item')).toHaveLength(0);
+    expect(collect(elements, (el) => el.type === 'a')).toHaveLength(2);
+  });
+
+  it.each([
+    [
+      'an item with no link',
+      '<ol class="learn-directory"><li><p class="learn-directory-description">No link</p></li></ol>',
+    ],
+    ['a link off the docs hosts', '<ol class="learn-directory"><li><a href="https://example.com/x/">X</a></li></ol>'],
+    ['a javascript: link', '<ol class="learn-directory"><li><a href="javascript:alert(1)">X</a></li></ol>'],
+    ['an empty list', '<ol class="learn-directory"></ol>'],
+  ])('keeps %s as a plain list', (_name, html) => {
+    const elements = parse(html, LEARN_HOME_URL);
+
+    expect(elements[0]!.type).toBe('ol');
+    expect(collect(elements, (el) => el.type === 'learn-directory-item')).toHaveLength(0);
   });
 });

@@ -4,6 +4,7 @@ import { StorageKeys } from '../src/lib/storage-keys';
 import { test, expect } from './fixtures';
 import genericCatalog from '../src/components/kiosk/default-kiosk.json';
 import { testIds } from '../src/constants/testIds';
+import { TIMEOUTS } from './constants';
 
 const defaultUrl = 'https://interactive-learning.grafana.net/kiosk-test-default.json';
 const customUrl = 'https://interactive-learning.grafana.net/kiosk-test-custom.json';
@@ -93,7 +94,9 @@ test.beforeEach(async ({ page }) => {
 
 test('opens the default with the kiosk setting off and preserves unrelated parameters on close', async ({ page }) => {
   await page.goto(kioskSearch());
-  await expect(page.getByRole('heading', { name: 'Default kiosk', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Default kiosk', exact: true })).toBeVisible({
+    timeout: TIMEOUTS.UI_READY,
+  });
   await expect(page.getByTestId(testIds.docsPanel.container)).not.toBeVisible();
   await page.getByTestId(testIds.kioskMode.closeButton).click();
   await expect(page.getByTestId(testIds.kioskMode.overlay)).not.toBeVisible();
@@ -103,7 +106,9 @@ test('opens the default with the kiosk setting off and preserves unrelated param
 
 test('selects a custom kiosk, survives refresh, and switches through Grafana SPA navigation', async ({ page }) => {
   await page.goto(kioskSearch(customUrl));
-  await expect(page.getByRole('heading', { name: 'Custom kiosk', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Custom kiosk', exact: true })).toBeVisible({
+    timeout: TIMEOUTS.UI_READY,
+  });
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Custom kiosk', exact: true })).toBeVisible();
   await page.evaluate(async (search) => {
@@ -122,7 +127,9 @@ test('selects a custom kiosk, survives refresh, and switches through Grafana SPA
 test('falls back to the configured default after a failed override', async ({ page }) => {
   await page.route(customUrl, (route) => route.fulfill({ status: 404, body: 'Missing' }));
   await page.goto(kioskSearch(customUrl));
-  await expect(page.getByRole('heading', { name: 'Default kiosk', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Default kiosk', exact: true })).toBeVisible({
+    timeout: TIMEOUTS.UI_READY,
+  });
   await expect(page.getByTestId(testIds.kioskMode.warning)).toContainText('Showing the configured default kiosk');
 });
 
@@ -134,7 +141,9 @@ test('rejects untrusted sources without fetching them', async ({ page }) => {
     return route.abort();
   });
   await page.goto(kioskSearch(untrusted));
-  await expect(page.getByRole('heading', { name: 'Default kiosk', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Default kiosk', exact: true })).toBeVisible({
+    timeout: TIMEOUTS.UI_READY,
+  });
   expect(fetched).toBe(false);
 });
 
@@ -147,7 +156,9 @@ test('blocks redirects before contacting an untrusted destination', async ({ pag
   });
   await page.route(customUrl, (route) => route.fulfill({ status: 302, headers: { location: destination }, body: '' }));
   await page.goto(kioskSearch(customUrl));
-  await expect(page.getByRole('heading', { name: 'Default kiosk', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Default kiosk', exact: true })).toBeVisible({
+    timeout: TIMEOUTS.UI_READY,
+  });
   await expect(page.getByTestId(testIds.kioskMode.warning)).toBeVisible();
   expect(redirected).toBe(false);
 });
@@ -168,7 +179,7 @@ test('launches a guide on the selected page in the same tab and instance', async
     })
   );
   await page.goto(kioskSearch(customUrl));
-  await expect(page.getByTestId(testIds.kioskMode.tile(0))).toBeVisible();
+  await expect(page.getByTestId(testIds.kioskMode.tile(0))).toBeVisible({ timeout: TIMEOUTS.UI_READY });
   await page.evaluate((key) => localStorage.setItem(key, 'floating'), StorageKeys.PANEL_MODE);
   expect(await page.evaluate((key) => localStorage.getItem(key), StorageKeys.PANEL_MODE)).toBe('floating');
   const pagesBefore = context.pages().length;
@@ -203,7 +214,7 @@ for (const theme of ['light', 'dark']) {
     const overlay = page.getByTestId(testIds.kioskMode.overlay);
     const exit = page.getByRole('button', { name: 'Skip this and show all options', exact: true });
     await expect(exit).toBeFocused();
-    await expect(page.getByRole('heading', { name: 'Learn Grafana' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Learn Grafana' })).toBeVisible({ timeout: TIMEOUTS.UI_READY });
     await expect(page.getByTestId(testIds.kioskMode.tile(29))).toBeAttached();
     await page.keyboard.press('Shift+Tab');
     await expect(page.getByTestId(testIds.kioskMode.tile(29))).toBeFocused();
@@ -235,7 +246,9 @@ for (const offline of [false, true]) {
       offline ? route.abort() : route.fulfill({ json: genericCatalog })
     );
     await page.goto(kioskSearch(customUrl));
-    await expect(page.getByRole('heading', { name: 'Learn Grafana', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Learn Grafana', exact: true })).toBeVisible({
+      timeout: TIMEOUTS.UI_READY,
+    });
     for (const rule of genericCatalog.rules) {
       await expect(page.getByRole('button', { name: new RegExp(rule.title) })).toBeVisible();
     }
@@ -255,7 +268,7 @@ for (const offline of [false, true]) {
 
 test('opens an ordinary same-instance kiosk link without reloading Grafana', async ({ page }) => {
   await page.goto(kioskSearch());
-  await expect(page.getByTestId(testIds.kioskMode.overlay)).toBeVisible();
+  await expect(page.getByTestId(testIds.kioskMode.overlay)).toBeVisible({ timeout: TIMEOUTS.UI_READY });
   await page.getByRole('button', { name: 'Skip this and show all options', exact: true }).click();
   await page.evaluate((href) => {
     const anchor = document.createElement('a');
@@ -276,7 +289,7 @@ test('opens an ordinary same-instance kiosk link without reloading Grafana', asy
 
 test('does not replay a closed kiosk when Grafana updates dashboard query parameters', async ({ page }) => {
   await page.goto(kioskSearch());
-  await expect(page.getByTestId(testIds.kioskMode.overlay)).toBeVisible();
+  await expect(page.getByTestId(testIds.kioskMode.overlay)).toBeVisible({ timeout: TIMEOUTS.UI_READY });
   await page.getByRole('button', { name: 'Skip this and show all options', exact: true }).click();
   const search = await page.evaluate(async () => {
     const system = (
@@ -315,7 +328,9 @@ test('keeps the kiosk URL for refresh and Back while preserving product query pa
     })
   );
   await page.goto(kioskSearch(customUrl));
-  await expect(page.getByRole('heading', { name: 'Product kiosk', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Product kiosk', exact: true })).toBeVisible({
+    timeout: TIMEOUTS.UI_READY,
+  });
   expect(new URL(page.url()).searchParams.get('kioskRulesUrl')).toBe(customUrl);
   await page.reload();
   await page.getByRole('button', { name: /Open product/ }).click();

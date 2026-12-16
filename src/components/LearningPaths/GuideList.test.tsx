@@ -124,27 +124,30 @@ describe('GuideList', () => {
     expect(screen.getByRole('button', { name: 'Later module' })).toHaveAttribute('data-row-state', 'ahead');
   });
 
-  it('makes the journey-start row keyboard-operable: focusable, and Enter/Space dispatch a click', () => {
+  it('renders each journey-start row as a native button, so Enter and Space activate it without custom key handling', () => {
     const withUrl: PathGuide[] = [
       { id: 'a', title: 'Current module', completed: false, isCurrent: true, url: 'bundled:a/content.json' },
     ];
     render(<GuideList guides={withUrl} enableRowLinks />);
 
-    const currentRow = screen.getByText('Current module').closest('div[data-journey-start]') as HTMLElement;
-    expect(currentRow).toHaveAttribute('role', 'button');
-    expect(currentRow).toHaveAttribute('tabIndex', '0');
+    const currentRow = screen.getByText('Current module').closest('[data-journey-start]') as HTMLElement;
+    expect(currentRow.tagName).toBe('BUTTON');
+    expect(currentRow).toHaveAttribute('type', 'button');
+    expect(currentRow).not.toHaveAttribute('role');
+    expect(currentRow).not.toHaveAttribute('tabindex');
 
     const clickSpy = jest.fn();
     currentRow.addEventListener('click', clickSpy);
-
-    fireEvent.keyDown(currentRow, { key: 'Enter' });
+    fireEvent.click(screen.getByText('Current module'));
     expect(clickSpy).toHaveBeenCalledTimes(1);
+  });
 
-    fireEvent.keyDown(currentRow, { key: ' ' });
-    expect(clickSpy).toHaveBeenCalledTimes(2);
+  it('keeps rows that are not links as plain containers, not buttons', () => {
+    const noUrl: PathGuide[] = [{ id: 'a', title: 'Plain module', completed: false, isCurrent: false }];
+    const { container } = render(<GuideList guides={noUrl} enableRowLinks />);
 
-    fireEvent.keyDown(currentRow, { key: 'Tab' });
-    expect(clickSpy).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('button')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-journey-start]')).not.toBeInTheDocument();
   });
 
   it('describes each row link by its description and meta, and forwards only a real guideId as data-milestone-id', () => {

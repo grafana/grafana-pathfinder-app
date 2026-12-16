@@ -209,7 +209,7 @@ export function startSpotlightPopOut(pluginConfig: PathfinderPluginConfig): () =
       }
       markSeenOnMount(popOut);
       requestSpotlightHubFocus();
-      sidebarState.setPendingOpenSource('spotlight_pop_out', 'auto_open');
+      sidebarState.setPendingOpenSource('spotlight_pop_out', 'auto_open', popOut.id);
       return true;
     });
   };

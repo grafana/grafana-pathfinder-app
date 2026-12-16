@@ -15,7 +15,24 @@ import {
   type BackendSaveFlowGuidesInterface,
 } from './useBackendSaveFlow';
 
+import { trackBlockEditorSave } from '../block-editor-analytics';
+
 jest.mock('@grafana/runtime', () => ({ getAppEvents: jest.fn() }));
+const overwritePromptShown = jest.fn();
+const spans: string[] = [];
+jest.mock('../block-editor-analytics', () => ({
+  saveSpanOutcome: jest.fn(),
+  trackBlockEditorSave: jest.fn((_action, _context, work) =>
+    work({
+      request: (phase: string, run: () => Promise<unknown>) => {
+        spans.push(phase);
+        return run();
+      },
+      overwritePromptShown,
+    })
+  ),
+}));
+const trackSave = jest.mocked(trackBlockEditorSave);
 
 const STORAGE_KEY = StorageKeys.BLOCK_EDITOR_BACKEND_TRACKING;
 const publish = jest.fn();
@@ -23,6 +40,9 @@ const publish = jest.fn();
 beforeEach(() => {
   localStorage.clear();
   publish.mockClear();
+  trackSave.mockClear();
+  overwritePromptShown.mockClear();
+  spans.length = 0;
   (getAppEvents as jest.Mock).mockReturnValue({ publish });
 });
 
@@ -540,6 +560,7 @@ describe('recovering a deleted guide', () => {
     expect(backendGuides.readGuide).toHaveBeenCalledTimes(1);
     expect(backendGuides.saveGuide).not.toHaveBeenCalled();
     expect(result.current.canSaveAsNew).toBe(true);
+    await expect(trackSave.mock.results.at(-1)!.value).resolves.toEqual({ outcome: 'guide_deleted' });
   });
 
   it('stops on the first missing read during a save and handles a reclaimed name without overwriting', async () => {
@@ -924,5 +945,149 @@ describe('useBackendSaveFlow — hasUnsyncedChanges', () => {
     rerender();
 
     expect(result.current.hasUnsyncedChanges).toBe(true);
+  });
+});
+
+describe('useBackendSaveFlow — save tracking', () => {
+  const lastResult = () => trackSave.mock.results.at(-1)!.value;
+
+  it('tracks a first draft save with the status and block count at the click', async () => {
+    const editor = { getGuide: () => guide() };
+    const { result } = renderHook(() => useBackendSaveFlow({ editor, backendGuides: makeBackendGuides() }));
+
+    await act(async () => {
+      await result.current.performSaveDraft();
+    });
+
+    expect(trackSave).toHaveBeenCalledWith(
+      'save_draft',
+      { previousStatus: 'not-saved', blockCount: 1 },
+      expect.any(Function)
+    );
+    await expect(lastResult()).resolves.toEqual({ outcome: 'ok' });
+  });
+
+  it('tracks an empty guide as rejected', async () => {
+    const editor = { getGuide: () => guide({ blocks: [] }) };
+    const { result } = renderHook(() => useBackendSaveFlow({ editor, backendGuides: makeBackendGuides() }));
+
+    await act(async () => {
+      await result.current.handlePostToBackend();
+    });
+
+    expect(trackSave).toHaveBeenCalledWith('publish', expect.objectContaining({ blockCount: 0 }), expect.any(Function));
+    await expect(lastResult()).resolves.toEqual({ outcome: 'rejected' });
+  });
+
+  it('tracks a failed save with its HTTP status', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation();
+    const editor = { getGuide: () => guide() };
+    const backendGuides = makeBackendGuides([], {
+      saveGuide: jest.fn().mockRejectedValue({ status: 403, data: { message: 'forbidden' } }),
+    });
+    const { result } = renderHook(() => useBackendSaveFlow({ editor, backendGuides }));
+
+    await act(async () => {
+      await result.current.performSaveDraft();
+    });
+
+    await expect(lastResult()).resolves.toEqual({ outcome: 'error', httpStatus: 403 });
+    errSpy.mockRestore();
+  });
+
+  it('tracks a declined overwrite as cancelled', async () => {
+    const editor = { getGuide: () => guide() };
+    const backendGuides = makeBackendGuides([makeGuideEntry('g1', 'Existing')]);
+    const { result } = renderHook(() => useBackendSaveFlow({ editor, backendGuides }));
+
+    let save!: Promise<void>;
+    await act(async () => {
+      save = result.current.performSaveDraft();
+    });
+    await act(async () => {
+      result.current.closeConfirmModal();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    await save;
+
+    await expect(lastResult()).resolves.toEqual({ outcome: 'cancelled' });
+    expect(backendGuides.saveGuide).not.toHaveBeenCalled();
+  });
+
+  it('tracks an unpublish of a published guide', async () => {
+    const editor = { getGuide: () => guide() };
+    const backendGuides = makeBackendGuides([makeGuideEntry('g1', 'Guide one', 'published')]);
+    const { result } = renderHook(() => useBackendSaveFlow({ editor, backendGuides }));
+    act(() => {
+      result.current.trackLoadedGuide(guide(), 'g1', makeGuideEntry('g1', 'Guide one', 'published'));
+    });
+
+    await act(async () => {
+      await result.current.performUnpublish();
+    });
+
+    expect(trackSave).toHaveBeenCalledWith(
+      'unpublish',
+      { previousStatus: 'published', blockCount: 1 },
+      expect.any(Function)
+    );
+    await expect(lastResult()).resolves.toEqual({ outcome: 'ok' });
+  });
+
+  it('keeps the wait on the overwrite prompt outside both spans', async () => {
+    const editor = { getGuide: () => guide() };
+    const backendGuides = makeBackendGuides([makeGuideEntry('g1', 'Existing')]);
+    const { result } = renderHook(() => useBackendSaveFlow({ editor, backendGuides }));
+
+    let save!: Promise<void>;
+    await act(async () => {
+      save = result.current.performSaveDraft();
+    });
+    expect(spans).toEqual(['save']);
+    expect(overwritePromptShown).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      result.current.confirmModal.onConfirm();
+      await save;
+    });
+
+    expect(spans).toEqual(['save', 'overwrite']);
+    await expect(lastResult()).resolves.toEqual({ outcome: 'ok' });
+  });
+
+  it('settles and frees the editor when reporting an overwrite failure throws', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation();
+    publish.mockImplementation((event: { type: string }) => {
+      if (event.type === 'alert-error') {
+        throw new Error('event bus down');
+      }
+    });
+    const editor = { getGuide: () => guide() };
+    const backendGuides = makeBackendGuides([makeGuideEntry('g1', 'Existing')], {
+      saveGuide: jest.fn().mockRejectedValueOnce(new Error('write failed')).mockResolvedValue(undefined),
+    });
+    const { result } = renderHook(() => useBackendSaveFlow({ editor, backendGuides }));
+
+    let save!: Promise<void>;
+    await act(async () => {
+      save = result.current.performSaveDraft();
+    });
+    await act(async () => {
+      result.current.confirmModal.onConfirm();
+      await expect(save).rejects.toThrow('event bus down');
+    });
+    expect(result.current.isBusy).toBe(false);
+
+    publish.mockReset();
+    await act(async () => {
+      save = result.current.performSaveDraft();
+    });
+    await act(async () => {
+      result.current.confirmModal.onConfirm();
+      await save;
+    });
+    expect(backendGuides.saveGuide).toHaveBeenCalledTimes(2);
+    await expect(lastResult()).resolves.toEqual({ outcome: 'ok' });
+    errSpy.mockRestore();
   });
 });

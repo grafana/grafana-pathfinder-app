@@ -21,6 +21,9 @@ export function getCourseTitle({ metadata }: RawContent, tab?: CourseTabTitle | 
   ) {
     return ownerTitle;
   }
+  if (learningJourney?.title) {
+    return learningJourney.title;
+  }
   const overviewUrl = learningJourney?.baseUrl || trackMemberBaseUrl;
   if (overviewUrl) {
     const knownTitle = findPathByUrl(overviewUrl)?.title ?? (tab?.baseUrl === overviewUrl ? tab.title : undefined);

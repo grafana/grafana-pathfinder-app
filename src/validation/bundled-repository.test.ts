@@ -80,8 +80,8 @@ describe('Bundled repository', () => {
   });
 
   describe('repository.json freshness', () => {
-    it('should match a freshly generated repository', () => {
-      const { repository: freshRepo, errors } = buildRepository(BUNDLED_DIR);
+    it('should match a freshly generated repository', async () => {
+      const { repository: freshRepo, errors } = await buildRepository(BUNDLED_DIR);
       expect(errors).toHaveLength(0);
 
       const committed = JSON.parse(fs.readFileSync(REPOSITORY_PATH, 'utf-8'));

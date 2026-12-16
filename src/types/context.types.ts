@@ -80,6 +80,8 @@ export interface Recommendation {
   placement?: 'suggestion' | 'experiment';
   editorialFeatured?: boolean;
   groupTitle?: string;
+  // Primary path of the spotlight that featured this item; analytics only, never displayed.
+  spotlightPath?: string;
   title: string;
   url: string;
   type?: 'learning-journey' | 'docs-page' | 'interactive' | 'package';

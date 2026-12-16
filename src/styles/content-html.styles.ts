@@ -692,33 +692,6 @@ const getBaseContentStyles = (theme: GrafanaTheme2): CSSObject => ({
     },
   },
 
-  // Grafana Learn home: the ordered journey directory built from the home index.
-  '& ol.learn-directory': {
-    listStyle: 'none',
-    margin: `${theme.spacing(2)} 0`,
-    padding: 0,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: theme.spacing(1.5),
-
-    '& > li': {
-      padding: theme.spacing(1.5, 2),
-      border: `1px solid ${theme.colors.border.weak}`,
-      borderRadius: theme.shape.radius.default,
-      backgroundColor: theme.colors.background.secondary,
-    },
-
-    '& > li > a': {
-      fontWeight: theme.typography.fontWeightMedium,
-    },
-
-    '& .learn-directory-description, & .learn-directory-duration': {
-      margin: `${theme.spacing(0.5)} 0 0`,
-      fontSize: theme.typography.size.sm,
-      color: theme.colors.text.secondary,
-    },
-  },
-
   '& .guide-table-scroll': {
     margin: theme.spacing(2, 0),
     maxWidth: '100%',

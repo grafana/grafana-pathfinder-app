@@ -132,7 +132,9 @@ The guide runner must establish a ready Pathfinder panel before it can load guid
 - **Panel readiness**: the inner panel renders `data-testid="docs-panel-container"` when it is ready for guide content. Once this container is visible, the panel must be able to receive the content-open event below.
 - **Content open**: the panel listens for `pathfinder-auto-open-docs` on `document` with detail `{ url: string; title: string; source?: string }`.
 
-The Grafana-owned Help button and `grafana.navigation.extensionSidebarDocked` storage entry are recovery hints, not Pathfinder-owned contracts. A docs-panel or sidebar refactor must preserve the four Pathfinder signals above, or update the guide runner, contract tests, and this document in the same change.
+The Grafana-owned Help button and `grafana.navigation.extensionSidebarDocked` storage entry are recovery hints, not Pathfinder-owned contracts. A docs-panel or sidebar refactor must preserve the four Pathfinder signals above and the two test attributes below, or update the guide runner, contract tests, and this document in the same change.
+
+The container also carries two test attributes. **`data-test-active-guide`** is the active tab's `baseUrl`; it is empty on every tab that is not a guide (recommendations, browse, devtools, editor). **`data-test-active-tab-id`** is the active tab's id. The panel mounts showing the restored tab and opens a `?doc=` deep link afterwards, so container visibility does not identify the guide on screen. Wait for `data-test-active-guide` to match the linked guide (`waitForActiveGuide` in `tests/helpers/completion.helpers.ts`) before acting on a URL-launched guide. Opening a guide always adds a new tab and tabs survive a reload, so relaunching the guide that is already active matches from the restored tab alone; `launchDoc` therefore also waits for `data-test-active-tab-id` to differ from its value before the navigation. `doc=` leaves the URL before the tab opens, so it cannot serve as that signal.
 
 Pathfinder-owned window globals are declared in `src/types/window-globals.ts`; add new globals there and access them through `window` directly.
 
@@ -293,13 +295,13 @@ Use `storedGuidePercentage` from `tests/helpers/completion.helpers.ts` to assert
 
 The block editor preview keeps completion in memory. A preview without runnable steps may have no progress bar. The choice-driven preview test reads guide percentages from the preview's `pathfinder:progress` events.
 
-The Mark complete footer has a separate interaction-readiness gate:
+The completion footer has a separate readiness gate. There is no Mark complete button, so a guide completes by finishing its steps (or by its end being seen, when it has none); the footer renders the completed indicator and nothing else:
 
 - **`data-test-progress-state`** on `mark-complete-footer` (`testIds.markComplete.footer`): `pending` until the footer has read the guide's stored completion mark, `ready` afterwards.
 
-Until that read resolves the footer has no content key, so a click on `mark-complete-button` is silently dropped by the handler. Wait for `ready` before interacting with Mark complete. The footer no longer renders a percentage.
+Until that read resolves the footer cannot tell a returning completed reader from a first visit, so wait for `ready` before asserting that no completed indicator is shown. `mark-complete-button` no longer renders; assert it is absent rather than waiting for it.
 
-Read the footer's readiness from this attribute rather than inferring it from the control beside it. The control is not always there to read: once the guide is marked, the button is replaced by the completed indicator, so "has the footer hydrated" has no single element to ask. A declarative state attribute holds in both shapes.
+Read the footer's readiness from this attribute rather than inferring it from the control beside it. The footer is empty until the guide completes, so "has the footer hydrated" has no element to ask. A declarative state attribute holds in both shapes.
 
 That is about **selecting** elements, which this contract does by `data-test-*` and testid and not by ARIA attributes. Asserting a control's own disabled state with the framework's matcher is a different thing and is fine — `expect(locator).toBeDisabled()` resolves the standard disabled semantics including `aria-disabled`, which is how Grafana's `Button` expresses it. The suite uses exactly that to assert there is no next milestone at the end of a path.
 

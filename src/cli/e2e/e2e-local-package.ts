@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'path';
 import { isInteractiveBlockType } from '../../types/json-guide-classification';
 import { toLegacyResult, validateGuideFromString } from '../../validation';
 import type { ManifestJson, RepositoryEntry, RepositoryJson } from '../../types/package.types';
-import { buildRepository } from '../commands/build-repository';
+import { indexRepository } from '../commands/build-repository';
 import { bundledRepositoryPath, loadGuideFiles, loadRepositoryIndex, type LoadedGuide } from '../utils/file-loader';
 import { classifyGuideSideEffectsFromString } from './side-effects';
 import { resolveTarget, sameOrigin, type CloudTargetCapabilities } from './e2e-targets';
@@ -256,7 +256,7 @@ export function loadLocalRepositorySource(
   let buildErrors: readonly string[] | undefined;
   let errorsByReference: ReadonlyMap<string, readonly string[]> | undefined;
   if (buildFromCheckout) {
-    const built = buildRepository(repoBaseDir, { exclude: [...LOCAL_CHECKOUT_EXCLUDES] });
+    const built = indexRepository(repoBaseDir, { exclude: [...LOCAL_CHECKOUT_EXCLUDES] });
     repository = built.repository;
     duplicateIds = new Set(built.duplicateIds);
     buildErrors = built.errors;

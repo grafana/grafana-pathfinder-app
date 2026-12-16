@@ -3,6 +3,7 @@ import { testIds } from '../src/constants/testIds';
 import { CROSS_TAB_CHANNEL } from '../src/types/cross-tab.types';
 import type { Page } from '@playwright/test';
 import { waitForGrafanaReady } from './helpers/grafana.helpers';
+import { openReaderActionsMenu } from './helpers/reader-menu.helpers';
 
 /**
  * Real-browser adversarial coverage for the two-tab controller (#1142).
@@ -124,9 +125,8 @@ async function gotoLiveTab(page: Page): Promise<void> {
 }
 
 async function openController(liveTab: Page): Promise<Page> {
-  await liveTab.getByTestId(testIds.docsPanel.milestoneMoreActionsButton).click();
+  await openReaderActionsMenu(liveTab);
   const openButton = liveTab.getByTestId(testIds.docsPanel.openControllerTabButton);
-  await expect(openButton).toBeVisible();
 
   const controllerPromise = liveTab.context().waitForEvent('page');
   await openButton.click();

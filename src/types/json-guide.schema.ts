@@ -707,7 +707,12 @@ export const JsonTerminalConnectBlockSchema = z.object({
   buttonText: z.string().optional().describe('Connect button label'),
   vmTemplate: z.string().optional().describe('VM template to provision'),
   vmApp: z.string().optional().describe('App to launch in the VM'),
-  vmScenario: z.string().optional().describe('Scenario to run in the VM'),
+  vmScenario: z
+    .string()
+    .optional()
+    .describe(
+      'Scenario to prepare in the sandbox. On a stack with SDK sandboxes: grafana/<repository>@<full commit hash>:<directory>, one directory of a Grafana repository at a pinned commit. Otherwise a legacy alloy-scenario name.'
+    ),
   credentials: z
     .array(z.object({ tool: z.literal('gcx') }).strict())
     .optional()
@@ -745,7 +750,12 @@ export const JsonChallengeBlockSchema = z.object({
     .string()
     .optional()
     .describe('VM template to provision (defaults to vm-aws); ignored when mode is standard'),
-  vmScenario: z.string().optional().describe('Scenario for alloy-scenario template'),
+  vmScenario: z
+    .string()
+    .optional()
+    .describe(
+      'Scenario to prepare in the sandbox. On a stack with SDK sandboxes: grafana/<repository>@<full commit hash>:<directory>, one directory of a Grafana repository at a pinned commit. Otherwise a legacy alloy-scenario name.'
+    ),
   vmApp: z.string().optional().describe('App for sample-app template'),
   setupCommands: z
     .array(z.string().min(1, 'Setup command cannot be empty'))

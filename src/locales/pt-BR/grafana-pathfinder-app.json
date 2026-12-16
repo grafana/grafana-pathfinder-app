@@ -63,6 +63,7 @@
     "closeTab": "Fechar {{title}}",
     "closeSidebar": "Fechar painel lateral",
     "copyLinkToGuide": "Copiar link para o guia",
+    "continueInSidebar": "",
     "dock": "Encaixar",
     "documentation": "Documentação",
     "fullScreen": "Tela cheia",
@@ -101,6 +102,14 @@
     "resetGuideErrorMessage": "Não foi possível redefinir o progresso do guia. Tente novamente ou recarregue a página.",
     "resetGuideErrorTitle": "Falha ao redefinir",
     "resetGuideTooltip": "Redefine todas as etapas interativas",
+    "resetStep": "",
+    "restartJourney": "",
+    "restartJourneyBody": "",
+    "restartJourneyCancel": "",
+    "restartJourneyConfirm": "",
+    "restartJourneyErrorMessage": "",
+    "restartJourneyErrorTitle": "",
+    "restartJourneyTitle": "",
     "settings": "Configurações",
     "showMoreTabs_many": "Mostrar {{count}} abas a mais",
     "showMoreTabs_one": "Mostrar {{count}} aba a mais",
@@ -127,9 +136,7 @@
     "stepFallbackTitle": ""
   },
   "markComplete": {
-    "completed": "Concluído",
-    "guideButton": "Marcar como concluído",
-    "milestoneButton": "Marcar como concluído e continuar"
+    "completed": "Concluído"
   },
   "myLearning": {
     "welcome": "Bem-vindo",
@@ -213,6 +220,12 @@
     "track": "Jornada",
     "welcomeBack": "Bem-vindo de volta",
     "welcomeBackName": "Bem-vindo de volta, {{- name}}"
+  },
+  "translationNotice": {
+    "fallbackBody": "",
+    "fallbackTitle": "",
+    "staleTitle": "",
+    "viewInEnglish": ""
   },
   "feedbackButton": {
     "ariaLabel": "Dar feedback sobre este plugin",

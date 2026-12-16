@@ -31,7 +31,7 @@ import { useStepCompletion } from '../../global-state/completion-store';
 import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import { useInteractiveMode } from '../../global-state/interactive-mode-context';
 import { useControllerChannel } from '../../global-state/controller-channel';
-import { toCrossTabInternalAction } from '../../types/cross-tab.types';
+import { toLiveTabSubsteps } from '../../types/cross-tab.types';
 import { getTrackedStepRootAttributes } from './tracked-step-root-attributes';
 import { useReportExecuting } from './hooks/use-report-executing';
 
@@ -659,6 +659,17 @@ export const InteractiveMultiStep = forwardRef<
           });
           return;
         }
+        const posted = toLiveTabSubsteps(internalActions);
+        if (posted.actions.length === 0) {
+          persistCompletion();
+          if (onStepComplete && stepId) {
+            onStepComplete(stepId);
+          }
+          if (onComplete) {
+            onComplete();
+          }
+          return;
+        }
         // §6.4 (entry-only): composites are NOT re-gated at click time the way a
         // simple step is (which calls checker.revalidate() before posting). A
         // requirement round-trip can cost up to ~4s, and a composite would pay
@@ -671,7 +682,7 @@ export const InteractiveMultiStep = forwardRef<
         // Subscribe before posting so the first progress tick the live tab emits
         // can't arrive before we're listening.
         const stopProgress = controllerChannel.onStepProgress(renderedStepId, runId, (index) =>
-          setCurrentActionIndex(index)
+          setCurrentActionIndex(posted.authoredIndex[index] ?? index)
         );
         const completion = controllerChannel.awaitStepComplete(renderedStepId, runId);
         controllerChannel.post({
@@ -682,7 +693,7 @@ export const InteractiveMultiStep = forwardRef<
           action: {
             targetAction: 'multistep',
             refTarget: '',
-            internalActions: internalActions.map(toCrossTabInternalAction),
+            internalActions: posted.actions,
           },
         });
         try {

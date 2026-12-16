@@ -3,6 +3,7 @@
 
 import type { ParsedElement } from '../types/content.types';
 import { classifyDocsUrl, type LearnLocation } from '../lib/docs-url-family';
+import { isGrafanaDocsUrl } from '../security';
 
 export type LearnCalloutType = 'note' | 'tip' | 'warning' | 'caution';
 
@@ -72,8 +73,59 @@ export function detectLearnCallout(blockquote: Element): LearnCallout | null {
   return { label, type: CALLOUT_TYPES[label.toLowerCase()], body };
 }
 
-export function learnCalloutClassName(type: LearnCalloutType | undefined): string {
-  return type ? `admonition admonition-${type}` : 'admonition';
+export type LearnCalloutSeverity = 'info' | 'success' | 'warning';
+
+const CALLOUT_SEVERITY: Readonly<Record<LearnCalloutType, LearnCalloutSeverity>> = {
+  note: 'info',
+  tip: 'success',
+  warning: 'warning',
+  caution: 'warning',
+};
+
+export function learnCalloutSeverity(type: LearnCalloutType | undefined): LearnCalloutSeverity {
+  return type ? CALLOUT_SEVERITY[type] : 'info';
+}
+
+export interface LearnDirectoryEntry {
+  title: string;
+  href: string;
+  description?: string;
+  duration?: string;
+}
+
+const DIRECTORY_DESCRIPTION_CLASS = 'learn-directory-description';
+const DIRECTORY_DURATION_CLASS = 'learn-directory-duration';
+
+function readDirectoryEntry(item: Element): LearnDirectoryEntry | null {
+  const link = Array.from(item.children).find((child) => child.tagName.toLowerCase() === 'a');
+  const href = link?.getAttribute('href') ?? '';
+  const title = (link?.textContent ?? '').trim();
+  if (!link || !title || !isGrafanaDocsUrl(href)) {
+    return null;
+  }
+  const textOf = (className: string) => {
+    const text = (item.querySelector(`.${className}`)?.textContent ?? '').trim();
+    return text || undefined;
+  };
+  return {
+    title,
+    href,
+    description: textOf(DIRECTORY_DESCRIPTION_CLASS),
+    duration: textOf(DIRECTORY_DURATION_CLASS),
+  };
+}
+
+/**
+ * The entries of the journey directory `appendLearnHomeDirectory` adds to the Learn home, or null when the list is
+ * not that directory or any item has no usable link, in which case the list renders as the plain HTML it is.
+ */
+export function detectLearnDirectory(list: Element): LearnDirectoryEntry[] | null {
+  if (list.tagName.toLowerCase() !== 'ol' || !list.classList.contains('learn-directory')) {
+    return null;
+  }
+  const items = Array.from(list.children);
+  const entries = items.map((item) => (item.tagName.toLowerCase() === 'li' ? readDirectoryEntry(item) : null));
+  return entries.length > 0 && entries.every((entry) => entry !== null) ? (entries as LearnDirectoryEntry[]) : null;
 }
 
 export const LEARN_COVER_META_CLASS = 'learn-cover-meta';

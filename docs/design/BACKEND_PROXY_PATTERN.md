@@ -110,6 +110,11 @@ from that runtime configuration. They have no legacy-route or raw-resource CRUD
 fallback. SDK availability requires the SDK registration flags and a concrete
 namespace; the old Cloud aggregation toggle alone is insufficient.
 
+A signed-out session on a Cloud namespace does not probe SDK health.
+The gateway hands anonymous requests to the stack pod, whose aggregator forwards the group to the legacy kind-only registration, which answers every `backend/*` route with 403.
+SDK storage stays authoritative there (`expectsSdkBackend()` remains true), so nothing falls back to plugin JSON.
+Remove the gate in `src/lib/backend-routes.ts` once stack pods forward the group to the multi-tenant router in production.
+
 ### Private CDN routes
 
 Both private routes require SDK caller identity with an exact namespace match.
