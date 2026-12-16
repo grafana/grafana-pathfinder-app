@@ -118,7 +118,7 @@ Remove the gate in `src/lib/backend-routes.ts` once stack pods forward the group
 ### Private CDN routes
 
 Both private routes require SDK caller identity with an exact namespace match.
-Access requires a user principal with a subject, an ID token, and a verified `@grafana.com` email address.
+Access requires a user principal with a subject, an ID or access token, and a verified `@grafana.com` email address.
 This policy proves address control, not current employment.
 The catalogue returns an empty list to authenticated callers outside this email policy.
 The signing route denies them with HTTP 403.
