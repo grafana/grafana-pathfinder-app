@@ -231,7 +231,7 @@ A single interactive step with "Show me" and "Do it" buttons.
 | `validateInput`   | boolean  | ❌       | `false`             | Require input to match `targetvalue` pattern                       |
 | `showMe`          | boolean  | ❌       | `true`              | Show the "Show me" button                                          |
 | `doIt`            | boolean  | ❌       | `true`              | Show the "Do it" button                                            |
-| `completeEarly`   | boolean  | ❌       | `false`             | Mark step complete BEFORE action executes (objectives still gate)  |
+| `completeEarly`   | boolean  | ❌       | `false`             | [Early completion](./completion.md#completeearly)                  |
 | `verify`          | string   | ❌       | —                   | Post-action verification (e.g., `"on-page:/path"`)                 |
 | `openGuide`       | string   | ❌       | —                   | Guide to open after a `navigate` action                            |
 | `lazyRender`      | boolean  | ❌       | `false`             | Enable progressive scroll discovery for virtualized containers     |
@@ -423,10 +423,10 @@ When `doIt` is false:
 }
 ```
 
-| Field           | Description                                                                                                                                           |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `completeEarly` | Marks step as complete immediately when action starts (before completion). Useful for navigation where you want to continue the flow without waiting. |
-| `verify`        | Post-action verification requirement. The step is only marked complete when this condition is met. Common: `"on-page:/path"`                          |
+| Field           | Description                                                                                                                      |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `completeEarly` | Requests completion before the action runs. Objectives still gate it. See [Completion semantics](./completion.md#completeearly). |
+| `verify`        | Post-action verification requirement. The step is only marked complete when this condition is met. Common: `"on-page:/path"`     |
 
 #### Section Block
 
