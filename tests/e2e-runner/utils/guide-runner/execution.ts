@@ -392,23 +392,21 @@ async function executeStepWork(
     }
     const { requirements, fixResult } = await driver.checkRequirements({ page, step, timeout, verbose, artifactsDir });
 
-    if (!requirements.requirementsMet && requirements.status === 'unmet') {
-      // A conditional can settle on its other branch while the runner waits here,
-      // which removes the step. That is the guide withdrawing it, not a failure.
-      if (await isWithdrawn(page, step)) {
-        if (verbose) {
-          console.log(`   ✓ Step ${step.stepId} detached while its requirements were checked`);
-        }
-        return {
-          stepId: step.stepId,
-          status: 'passed',
-          durationMs: Date.now() - startTime,
-          currentUrl: page.url(),
-          consoleErrors,
-          skippable: step.skippable,
-          artifacts: await buildSuccessArtifacts(page, step.stepId, artifactsDir, alwaysScreenshot, preScreenshotPath),
-        };
+    if (requirements.status !== 'met' && (await isWithdrawn(page, step))) {
+      if (verbose) {
+        console.log(`   ✓ Step ${step.stepId} detached while its requirements were checked`);
       }
+      return {
+        stepId: step.stepId,
+        status: 'passed',
+        durationMs: Date.now() - startTime,
+        currentUrl: page.url(),
+        consoleErrors,
+        skippable: step.skippable,
+        artifacts: await buildSuccessArtifacts(page, step.stepId, artifactsDir, alwaysScreenshot, preScreenshotPath),
+      };
+    }
+    if (!requirements.requirementsMet && requirements.status === 'unmet') {
       if (determineUnmetRequirementOutcome(step.skippable && requirements.skippable) === 'skip') {
         try {
           await driver.skip(page, step.stepId);

@@ -352,7 +352,7 @@ const getInteractiveComponentStyles = (theme: GrafanaTheme2) => ({
   },
 
   // Conditionals can hide every item; a section left with nothing to show would be a bare title and a dead button.
-  [`.interactive-section:has(> .interactive-section-body > ol.interactive-section-content):not(:has(> .interactive-section-body > ol.interactive-section-content > ${visibleSectionItem}))`]:
+  [`.interactive-section:has(> .interactive-section-body > ol.interactive-section-content):not(:has(> .interactive-section-body > ol.interactive-section-content > li > ${visibleStepContent}))`]:
     {
       display: 'none',
     },

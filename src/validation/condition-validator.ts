@@ -14,7 +14,9 @@
  */
 
 import {
-  CONDITION_OR,
+  hasMixedConditionScopes,
+  MIXED_SCOPE_MESSAGE,
+  isValidRequirement,
   FixedRequirementType,
   ParameterizedRequirementPrefix,
   conditionAlternatives,
@@ -70,7 +72,7 @@ function validateSingleCondition(condition: string, path: Array<string | number>
     return null; // Empty strings are ignored (filtered out by caller)
   }
 
-  if (isConditionExpression(trimmed)) {
+  if (isConditionExpression(trimmed) && !isValidRequirement(trimmed)) {
     return {
       condition: trimmed,
       message: "Negation ('!') and alternatives ('||') are only supported in a conditional block's conditions",
@@ -232,15 +234,6 @@ function validateArgumentFormat(
   return null;
 }
 
-const GUIDE_SCOPED_PREFIXES = [
-  ParameterizedRequirementPrefix.VARIABLE,
-  ParameterizedRequirementPrefix.SECTION_COMPLETED,
-];
-
-/**
- * Validate the entries of a conditional block's `conditions`, where each entry
- * may negate a requirement or offer alternatives.
- */
 export function validateConditionExpressions(
   conditions: string[] | undefined,
   basePath: Array<string | number>
@@ -260,30 +253,18 @@ export function validateConditionExpressions(
   conditions.forEach((condition, index) => {
     const path = [...basePath, index];
     const alternatives = conditionAlternatives(condition);
-    if (alternatives.length !== condition.split(CONDITION_OR).length) {
-      issues.push({
-        condition,
-        message: `Each side of '${CONDITION_OR}' needs a condition`,
-        code: 'missing_argument',
-        path,
-      });
-    }
     for (const { requirement } of alternatives) {
       const issue = requirement
         ? validateSingleCondition(requirement, path)
-        : { condition, message: "'!' needs a condition to negate", code: 'missing_argument' as const, path };
+        : { condition, message: 'Every alternative needs a condition', code: 'missing_argument' as const, path };
       if (issue) {
         issues.push(issue);
       }
     }
-    // The controller tab answers guide-scoped checks itself and cannot split one token across two tabs.
-    const scoped = alternatives.filter(({ requirement }) =>
-      GUIDE_SCOPED_PREFIXES.some((prefix) => requirement.startsWith(prefix))
-    );
-    if (scoped.length > 0 && scoped.length < alternatives.length) {
+    if (hasMixedConditionScopes(alternatives)) {
       issues.push({
         condition,
-        message: `'var-' and 'section-completed:' cannot share a '${CONDITION_OR}' condition with other requirement types`,
+        message: MIXED_SCOPE_MESSAGE,
         code: 'invalid_format',
         path,
       });

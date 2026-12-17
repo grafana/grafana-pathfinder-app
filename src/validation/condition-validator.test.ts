@@ -15,6 +15,29 @@ import {
 import type { JsonGuide } from '../types/json-guide.types';
 
 describe('Condition Validator', () => {
+  it.each(['coda-exit-zero:test -f /a || test -f /b', 'has-dashboard-named:CPU || is-admin'])(
+    'preserves a literal parameter in every step field: %s',
+    (token) => {
+      expect(
+        validateBlockConditions({
+          id: 'guide',
+          title: 'Guide',
+          blocks: [
+            {
+              type: 'interactive',
+              action: 'button',
+              reftarget: '#go',
+              content: 'Go',
+              requirements: [token],
+              objectives: [token],
+              verify: token,
+            },
+          ],
+        })
+      ).toEqual([]);
+    }
+  );
+
   describe('validateConditionString', () => {
     it('rejects unknown workflow detectors', () => {
       expect(validateConditionString('workflow-ready:unknown', [])).toEqual([

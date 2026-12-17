@@ -29,6 +29,12 @@ describe('condition expressions', () => {
     expect(conditional([token]).success).toBe(false);
   });
 
+  it('rejects alternatives that would read guide answers on the live tab', () => {
+    const result = conditional(['var-ready:true || is-admin']);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toMatch(/separate/i);
+  });
+
   it('names the unknown requirement inside an expression', () => {
     const result = conditional(['is-admin || is-amdin']);
     expect(result.success).toBe(false);

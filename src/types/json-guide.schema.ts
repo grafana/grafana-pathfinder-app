@@ -13,6 +13,8 @@ import type { JsonGuideFieldAlias } from './json-guide-aliases';
 import type { JsonBlock, JsonGuide } from './json-guide.types';
 import {
   conditionAlternatives,
+  hasMixedConditionScopes,
+  MIXED_SCOPE_MESSAGE,
   isValidConditionExpression,
   isValidRequirement,
   unknownRequirementMessage,
@@ -43,33 +45,23 @@ const MAX_DATA_CHECK_QUERY_LENGTH = 2000;
 
 // ============ PRIMITIVE SCHEMAS ============
 
-/**
- * Schema for a single requirement / condition token. Wraps a plain string
- * with a refinement that rejects tokens not recognized by
- * `isValidRequirement` and suggests a fix via `unknownRequirementMessage`.
- *
- * Used wherever the JSON model accepts requirement expressions
- * (`requirements`, `conditions`). The check fires at every Zod parse, which
- * means `validatePackage()`, the CLI's in-flight `validatePackageState`, and
- * any future MCP-layer schema parse all enforce the same vocabulary.
- */
 const RequirementTokenSchema = z.string().superRefine((token, ctx) => {
   if (!isValidRequirement(token)) {
     ctx.addIssue({ code: 'custom', message: unknownRequirementMessage(token) });
   }
 });
 
-/**
- * Schema for one entry of a conditional block's `conditions`. Unlike a
- * requirement token it may negate a requirement (`!on-page:/x`) or offer
- * alternatives (`a || b`), because only a conditional chooses between branches.
- */
 const ConditionExpressionSchema = z.string().superRefine((token, ctx) => {
   if (!isValidConditionExpression(token)) {
-    const unknown = conditionAlternatives(token).find(({ requirement }) => !isValidRequirement(requirement));
+    const alternatives = conditionAlternatives(token);
+    if (hasMixedConditionScopes(alternatives)) {
+      ctx.addIssue({ code: 'custom', message: MIXED_SCOPE_MESSAGE });
+      return;
+    }
+    const unknown = alternatives.find(({ requirement }) => !isValidRequirement(requirement));
     ctx.addIssue({
       code: 'custom',
-      message: unknown ? unknownRequirementMessage(unknown.requirement) : `Empty alternative in condition '${token}'`,
+      message: unknown ? unknownRequirementMessage(unknown.requirement) : `Missing argument in condition '${token}'`,
     });
   }
 });

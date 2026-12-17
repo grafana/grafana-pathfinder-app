@@ -94,14 +94,18 @@ it('preserves comma-containing tokens while removing tab-local conditions', () =
 });
 
 describe('negated and alternative conditions', () => {
-  it('strips a token when any requirement in it is tab-local', () => {
-    expect(stripTabLocalRequirements(['!on-page:/a', 'is-admin || exists-reftarget', 'is-editor'])).toEqual([
-      'is-editor',
+  it('does not strip an ordinary step parameter containing a page check as text', () => {
+    const literal = 'has-dashboard-named:CPU || exists-reftarget';
+    expect(stripTabLocalRequirements([literal])).toEqual([literal]);
+    expect(splitGuideScopedRequirements(['var-name:CPU || is-admin']).guideScoped).toEqual([
+      'var-name:CPU || is-admin',
     ]);
   });
 
   it('keeps a token guide-scoped only when every alternative is', () => {
-    expect(splitGuideScopedRequirements(['!var-done:true', 'var-a:1 || section-completed:intro', 'is-admin'])).toEqual({
+    expect(
+      splitGuideScopedRequirements(['!var-done:true', 'var-a:1 || section-completed:intro', 'is-admin'], 'conditional')
+    ).toEqual({
       guideScoped: ['!var-done:true', 'var-a:1 || section-completed:intro'],
       remaining: ['is-admin'],
     });

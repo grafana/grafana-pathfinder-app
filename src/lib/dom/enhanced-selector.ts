@@ -12,6 +12,7 @@ export interface SelectorResult {
   usedFallback: boolean;
   originalSelector: string;
   effectiveSelector?: string;
+  invalid?: boolean;
 }
 
 /**
@@ -23,45 +24,22 @@ export function querySelectorEnhanced(selector: string): HTMLElement | null {
   return result.elements.length > 0 ? result.elements[0]! : null;
 }
 
-/**
- * Enhanced querySelectorAll that supports complex selectors with fallbacks
- * Main entry point for complex selector support
- */
 export function querySelectorAllEnhanced(selector: string): SelectorResult {
   try {
-    // First, try the native browser implementation
     const nativeResult = tryNativeSelector(selector);
-    if (nativeResult && nativeResult.length > 0) {
+    const extended = [':has(', ':contains(', ':text(', ':nth-match('].some((part) => selector.includes(part));
+    const testId = selector.includes('data-testid') && (selector.includes(' ') || selector.includes('>'));
+    if (nativeResult && (nativeResult.length > 0 || (!extended && !testId))) {
       return {
         elements: Array.from(nativeResult) as HTMLElement[],
         usedFallback: false,
         originalSelector: selector,
       };
     }
-
-    // If native selector worked but found no elements, and it's not a complex selector,
-    // return the empty native result without going to complex parsing
-    if (nativeResult !== null && !isComplexSelector(selector)) {
-      return {
-        elements: [],
-        usedFallback: false,
-        originalSelector: selector,
-      };
-    }
-
-    // If native selector failed (threw error), check if it's just a simple selector with no elements
-    // Don't treat standard CSS selectors as "complex" just because they failed
-    if (nativeResult === null && !isComplexSelector(selector)) {
+    if (nativeResult === null && !extended) {
       logger.warn(`Native selector failed for standard CSS selector: "${selector}"`);
-      return {
-        elements: [],
-        usedFallback: false,
-        originalSelector: selector,
-      };
+      return { invalid: true, elements: [], usedFallback: false, originalSelector: selector };
     }
-
-    // If native fails or it's a complex selector (including data-testid selectors we want to trace),
-    // parse and handle complex selectors
     return handleComplexSelector(selector);
   } catch (error) {
     logger.warn(`Enhanced selector failed for "${selector}"`, { error });
@@ -69,34 +47,15 @@ export function querySelectorAllEnhanced(selector: string): SelectorResult {
       elements: [],
       usedFallback: true,
       originalSelector: selector,
+      invalid: true,
       effectiveSelector: 'ERROR',
     };
   }
 }
 
-/**
- * Check if selector contains complex pseudo-selectors that need special handling
- */
-function isComplexSelector(selector: string): boolean {
-  return (
-    selector.includes(':contains(') ||
-    selector.includes(':has(') ||
-    selector.includes(':text(') ||
-    selector.includes(':nth-match(') ||
-    // Treat data-testid selectors as complex to ensure we can debug/trace hierarchy issues
-    // especially when they involve parent-child relationships
-    (selector.includes('data-testid') && (selector.includes(' ') || selector.includes('>')))
-  );
-}
-
-/**
- * Try native browser querySelector first
- */
 function tryNativeSelector(selector: string): NodeListOf<Element> | null {
   try {
-    // Test if browser supports this selector natively
-    const testResult = document.querySelectorAll(selector);
-    return testResult;
+    return document.querySelectorAll(selector);
   } catch {
     return null;
   }
@@ -143,6 +102,7 @@ function handleComplexSelector(selector: string): SelectorResult {
     elements: [],
     usedFallback: true,
     originalSelector: selector,
+    invalid: true,
     effectiveSelector: 'UNSUPPORTED',
   };
 }
@@ -188,6 +148,7 @@ function handleContainsSelector(selector: string): SelectorResult {
       elements: [],
       usedFallback: true,
       originalSelector: selector,
+      invalid: true,
       effectiveSelector: 'INVALID_CONTAINS_SYNTAX',
     };
   }
@@ -226,6 +187,7 @@ function handleContainsSelector(selector: string): SelectorResult {
       elements: [],
       usedFallback: true,
       originalSelector: selector,
+      invalid: true,
       effectiveSelector: 'ERROR_IN_CONTAINS',
     };
   }
@@ -302,6 +264,7 @@ function handleHasSelector(selector: string): SelectorResult {
       elements: [],
       usedFallback: true,
       originalSelector: selector,
+      invalid: true,
       effectiveSelector: 'INVALID_HAS_SYNTAX',
     };
   }
@@ -464,6 +427,7 @@ function handleHasSelector(selector: string): SelectorResult {
       elements: [],
       usedFallback: true,
       originalSelector: selector,
+      invalid: true,
       effectiveSelector: 'ERROR_IN_HAS',
     };
   }
@@ -481,6 +445,7 @@ function handleTextSelector(selector: string): SelectorResult {
       elements: [],
       usedFallback: true,
       originalSelector: selector,
+      invalid: true,
       effectiveSelector: 'INVALID_TEXT_SYNTAX',
     };
   }
@@ -521,6 +486,7 @@ function handleTextSelector(selector: string): SelectorResult {
       elements: [],
       usedFallback: true,
       originalSelector: selector,
+      invalid: true,
       effectiveSelector: 'ERROR_IN_TEXT',
     };
   }
@@ -760,6 +726,7 @@ function handleNthMatchSelector(selector: string): SelectorResult {
       elements: [],
       usedFallback: true,
       originalSelector: selector,
+      invalid: true,
       effectiveSelector: 'INVALID_NTH_MATCH_SYNTAX',
     };
   }
@@ -775,6 +742,7 @@ function handleNthMatchSelector(selector: string): SelectorResult {
       elements: [],
       usedFallback: true,
       originalSelector: selector,
+      invalid: true,
       effectiveSelector: 'INVALID_NTH_MATCH_INDEX',
     };
   }
@@ -831,6 +799,7 @@ function handleNthMatchSelector(selector: string): SelectorResult {
       elements: [],
       usedFallback: true,
       originalSelector: selector,
+      invalid: true,
       effectiveSelector: 'ERROR_IN_NTH_MATCH',
     };
   }

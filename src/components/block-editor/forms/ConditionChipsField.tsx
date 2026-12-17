@@ -220,7 +220,7 @@ export function ConditionChipsField({
       <div className={styles.chipRow}>
         {tokens.length === 0 && <span className={styles.emptyHint}>{getPlaceholder(mode)}</span>}
         {tokens.map((token) => (
-          <Chip key={token} token={token} label={choiceLabel(token)} onRemove={() => removeChip(token)} />
+          <Chip mode={mode} key={token} token={token} label={choiceLabel(token)} onRemove={() => removeChip(token)} />
         ))}
         {!isAdding && (
           <Button size="sm" variant="secondary" fill="text" type="button" icon="plus" onClick={startAdd}>
@@ -302,15 +302,16 @@ export function ConditionChipsField({
 }
 
 interface ChipProps {
+  mode: ConditionFieldMode;
   token: string;
   label: string;
   onRemove: () => void;
 }
 
-function Chip({ token, label, onRemove }: ChipProps) {
+function Chip({ mode, token, label, onRemove }: ChipProps) {
   const styles = useStyles2(getStyles);
   const isRecoverable = isAutoRecoverableRequirement(token);
-  const isKnown = isValidRequirement(token) || isValidConditionExpression(token);
+  const isKnown = mode === 'conditions' ? isValidConditionExpression(token) : isValidRequirement(token);
   const tooltipBody = !isKnown
     ? `Unknown condition — open "View raw" to edit, or remove this chip.`
     : isRecoverable

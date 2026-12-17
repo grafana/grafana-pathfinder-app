@@ -137,6 +137,9 @@ export function InteractiveConditional({
   const selectedBranchRef = useRef<boolean | null>(null);
   const completedSelection = useCallback((): boolean | null => {
     const evidence = collectGuideCompletionEvidence(resolveOwnerContentKey?.() ?? getContentKey());
+    if (!evidence.length) {
+      return null;
+    }
     const complete = (branch: boolean) =>
       completedParsedBranch(branch ? whenTrueChildren : whenFalseChildren, evidence) ||
       evidence.some(
@@ -144,13 +147,12 @@ export function InteractiveConditional({
           item.kind === 'mark-section-complete' &&
           item.blockId === `section-conditional-${id ?? keyPrefix}-${branch ? 'true' : 'false'}`
       );
-    // A branch the learner has started stays put: their own step often changes the
-    // page so the condition no longer holds, and the remaining steps must not vanish.
     const started = (branch: boolean) => startedParsedBranch(branch ? whenTrueChildren : whenFalseChildren, evidence);
     const selected = selectedBranchRef.current;
-    if (selected !== null) {
-      return complete(selected) || started(selected) ? selected : null;
+    if (selected !== null && (complete(selected) || started(selected))) {
+      return selected;
     }
+    // Navigation can settle before the progress event for the step that caused it.
     if (complete(true)) {
       return true;
     }
@@ -236,7 +238,7 @@ export function InteractiveConditional({
         const requirementData = {
           requirements: requirements,
           targetAction: 'conditional',
-          refTarget: refTarget || 'conditional-block',
+          refTarget: refTarget ?? '',
           targetValue: undefined,
           textContent: description || 'Conditional block',
           tagName: 'div',
@@ -246,7 +248,7 @@ export function InteractiveConditional({
           if (mode !== 'controller') {
             return checkRequirementsFromData(requirementData);
           }
-          const { guideScoped, remaining } = splitGuideScopedRequirements(requirements);
+          const { guideScoped, remaining } = splitGuideScopedRequirements(requirements, 'conditional');
           if (conditionTokens(guideScoped).length) {
             const local = await checkRequirementsFromData({
               ...requirementData,

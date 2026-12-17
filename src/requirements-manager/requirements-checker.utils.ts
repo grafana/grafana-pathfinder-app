@@ -11,10 +11,11 @@
  *
  * Adding a new requirement type means:
  *   1. Implement the check in the right `./checks/*` file (or a new one)
- *   2. Add a case to `routeUnifiedCheck`
+ *   2. Add a case to `CHECK_HANDLERS`
  *   3. Add the requirement string to `isValidRequirement` in `types/requirements.types.ts`
  */
 
+import { validateConditionExpressions } from '../validation/condition-validator';
 import { checkVerdict, combineCheckVerdicts } from '../lib/check-verdict';
 import { conditionTokens, conditionLabel } from '../lib/condition-input';
 import { reftargetExistsCheck, navmenuOpenCheck, formValidCheck } from '../lib/dom';
@@ -25,7 +26,6 @@ import {
   type ConditionInput,
   type CheckVerdict,
   conditionAlternatives,
-  isConditionExpression,
 } from '../types/requirements.types';
 import { INTERACTIVE_CONFIG } from '../constants/interactive-config';
 import { logger } from '../lib/logging';
@@ -115,8 +115,8 @@ const CHECK_HANDLERS: readonly CheckHandler[] = [
     match: (c) => c.startsWith('exists:'),
     // No fix is offered: the fix handlers act on the step's own reftarget, not on this selector.
     run: async (c) => {
-      const { pass, error } = await reftargetExistsCheck(c.slice('exists:'.length).trim(), 'highlight');
-      return { requirement: c, pass, error };
+      const { pass, error, verdict } = await reftargetExistsCheck(c.slice('exists:'.length).trim(), 'highlight');
+      return { requirement: c, pass, error, verdict };
     },
   },
   { id: 'navmenu-open', match: (c) => c === 'navmenu-open', run: () => navmenuOpenCheck() },
@@ -176,42 +176,35 @@ function negateCheck(result: CheckResultError, token: string): CheckResultError 
 }
 
 async function routeConditionExpression(check: string, ctx: CheckContext, mode: CheckMode): Promise<CheckResultError> {
-  const results = await Promise.all(
-    conditionAlternatives(check).map(async ({ negated, requirement }) => {
-      const result = await routeRequirementCheck(requirement, ctx, mode);
-      return negated ? negateCheck(result, `!${requirement}`) : result;
-    })
-  );
+  const [issue] = validateConditionExpressions([check], []);
+  if (issue) {
+    return { requirement: check, pass: false, verdict: 'invalid', error: issue.message };
+  }
+  const results: CheckResultError[] = [];
+  for (const { negated, requirement } of conditionAlternatives(check)) {
+    const result = await routeRequirementCheck(requirement, ctx, mode);
+    const evaluated = negated ? negateCheck(result, `!${requirement}`) : result;
+    if (checkVerdict(evaluated) === 'satisfied') {
+      return { ...evaluated, requirement: check };
+    }
+    results.push(evaluated);
+  }
   if (results.length === 1) {
     return results[0]!;
   }
-  const verdicts = results.map(checkVerdict);
-  const verdict =
-    (['satisfied', 'invalid', 'unavailable'] as const).find((candidate) => verdicts.includes(candidate)) ??
-    'unsatisfied';
   return {
     requirement: check,
-    pass: verdict === 'satisfied',
-    verdict,
-    error:
-      verdict === 'satisfied'
-        ? undefined
-        : results
-            .map((result) => result.error)
-            .filter(Boolean)
-            .join('; '),
+    pass: false,
+    verdict: combineCheckVerdicts(results),
+    error: results
+      .map((result) => result.error)
+      .filter(Boolean)
+      .join('; '),
     context: null,
   };
 }
 
-async function routeUnifiedCheck(check: string, ctx: CheckContext, mode: CheckMode): Promise<CheckResultError> {
-  return isConditionExpression(check)
-    ? routeConditionExpression(check, ctx, mode)
-    : routeRequirementCheck(check, ctx, mode);
-}
-
 async function routeRequirementCheck(check: string, ctx: CheckContext, mode: CheckMode): Promise<CheckResultError> {
-  // Type-safe validation with helpful developer feedback
   if (!isValidRequirement(check) || check.endsWith(':') || check === 'var-') {
     logger.warn(
       `Unknown requirement type: '${check}'. Check the requirement syntax and ensure it's supported. Allowing step to proceed.`
@@ -224,6 +217,13 @@ async function routeRequirementCheck(check: string, ctx: CheckContext, mode: Che
       error: `Warning: Unknown requirement type '${check}' - ${mode === 'pre' ? 'step allowed to proceed' : 'verification refused'}`,
       context: null,
     };
+  }
+
+  if (ctx.targetAction === 'conditional' && check === 'exists-reftarget' && !ctx.refTarget?.trim()) {
+    return { requirement: check, pass: false, verdict: 'invalid', error: 'Missing conditional target' };
+  }
+  if (ctx.targetAction === 'conditional' && check.startsWith('coda-exit-zero:') && !ctx.allowCodaExecution) {
+    return { requirement: check, pass: false, verdict: 'unavailable' };
   }
 
   const handler = CHECK_HANDLERS.find((h) => h.match(check));
@@ -257,7 +257,8 @@ async function runUnifiedChecks(
 ): Promise<RequirementsCheckResult> {
   const checks = conditionTokens(checksString);
 
-  const results = await Promise.all(checks.map((check) => routeUnifiedCheck(check, ctx, mode)));
+  const route = ctx.targetAction === 'conditional' ? routeConditionExpression : routeRequirementCheck;
+  const results = await Promise.all(checks.map((check) => route(check, ctx, mode)));
 
   return {
     requirements: conditionLabel(checksString),
@@ -309,8 +310,7 @@ async function executeChecksWithRetry(
       scrollContainer,
     });
 
-    // If the check passes, return success
-    if (result.pass) {
+    if (result.pass || (targetAction === 'conditional' && result.verdict === 'invalid')) {
       return result;
     }
 

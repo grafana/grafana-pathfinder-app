@@ -518,7 +518,11 @@ Every entry of `conditions` must pass for `whenTrue` to show. Only here, an entr
 - **Negate a requirement** with a leading `!`: `"!exists:[data-testid='checks empty-state']"` passes while the element is absent.
 - **Offer alternatives** with `||`: `"on-page:/explore || on-page:/drilldown"` passes when either does. Each alternative can be negated.
 
-A step's `requirements`, `objectives` and `verify` do not accept `!` or `||`; validation rejects them there. `var-` and `section-completed:` cannot share a `||` entry with other requirement types. A check that could not be answered is not inverted: `!has-dashboard-named:X` does not pass because the dashboard lookup failed.
+In a step’s `requirements`, `objectives` and `verify`, each value remains a single check. For example, `coda-exit-zero:test -f /a || test -f /b` keeps the entire command. In conditional expressions, `has-dashboard-named:` and `coda-exit-zero:` consume the rest of the entry literally. Put these checks last when using alternatives, as in `is-admin || has-dashboard-named:CPU || memory`.
+
+Keep `var-` and `section-completed:` alternatives separate from page and session checks. The reader evaluates guide answers locally, and the paired Grafana tab evaluates page checks. Use separate array entries when both must pass.
+
+Negation only reverses a definite result. A failed lookup cannot satisfy `!has-dashboard-named:X`, and an invalid selector cannot satisfy a negated element check.
 
 To test an element other than the conditional's `reftarget`, or several elements, use `exists:<selector>` in place of `exists-reftarget`. See the [requirements reference](requirements-reference.md#existsselector).
 

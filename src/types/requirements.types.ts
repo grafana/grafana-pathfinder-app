@@ -66,41 +66,65 @@ export const isValidRequirement = (req: string): req is ValidRequirement => {
   return isFixedRequirement(req) || isParameterizedRequirement(req);
 };
 
-/** Separates the alternatives of one condition expression; any passing alternative passes the expression. */
-export const CONDITION_OR = '||';
+const CONDITION_OR = '||';
 const CONDITION_NOT = '!';
+
+export const GUIDE_SCOPED_REQUIREMENT_PREFIXES = [
+  ParameterizedRequirementPrefix.VARIABLE,
+  ParameterizedRequirementPrefix.SECTION_COMPLETED,
+];
+
+export function isGuideScopedRequirement(token: string): boolean {
+  return GUIDE_SCOPED_REQUIREMENT_PREFIXES.some((prefix) => token.startsWith(prefix));
+}
 
 export interface ConditionAlternative {
   negated: boolean;
   requirement: string;
 }
 
-/**
- * Splits one condition token into its alternatives. A plain requirement is a
- * single, un-negated alternative, so every token goes through the same path.
- */
 export function conditionAlternatives(token: string): ConditionAlternative[] {
-  return token
-    .split(CONDITION_OR)
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map((part) =>
-      part.startsWith(CONDITION_NOT)
-        ? { negated: true, requirement: part.slice(CONDITION_NOT.length).trim() }
-        : { negated: false, requirement: part }
-    );
+  const alternatives: ConditionAlternative[] = [];
+  let rest = token.trim();
+  while (true) {
+    const negated = rest.startsWith(CONDITION_NOT);
+    const value = negated ? rest.slice(1).trimStart() : rest;
+    // Commands and dashboard titles can already contain literal pipes, even in published conditions.
+    const literal =
+      value.startsWith(ParameterizedRequirementPrefix.CODA_EXIT_ZERO) ||
+      value.startsWith(ParameterizedRequirementPrefix.HAS_DASHBOARD_NAMED);
+    const end = literal ? -1 : value.indexOf(CONDITION_OR);
+    if (end === -1) {
+      alternatives.push({ negated, requirement: value });
+      return alternatives;
+    }
+    alternatives.push({ negated, requirement: value.slice(0, end).trimEnd() });
+    rest = value.slice(end + CONDITION_OR.length).trimStart();
+  }
 }
 
-/** True for a token that uses negation or alternatives, which only a conditional block's `conditions` accept. */
+export function hasMixedConditionScopes(alternatives: ConditionAlternative[]): boolean {
+  return (
+    alternatives.some(({ requirement }) => isGuideScopedRequirement(requirement)) &&
+    alternatives.some(({ requirement }) => !isGuideScopedRequirement(requirement))
+  );
+}
+
+export const MIXED_SCOPE_MESSAGE =
+  'Keep var- and section-completed: alternatives separate from page and session checks. Use separate conditions for checks that must all pass.';
+
 export const isConditionExpression = (token: string): boolean =>
   token.includes(CONDITION_OR) || token.trim().startsWith(CONDITION_NOT);
 
 export const isValidConditionExpression = (token: string): boolean => {
   const alternatives = conditionAlternatives(token);
   return (
-    alternatives.length > 0 &&
-    alternatives.length === token.split(CONDITION_OR).length &&
-    alternatives.every(({ requirement }) => isValidRequirement(requirement))
+    !hasMixedConditionScopes(alternatives) &&
+    alternatives.every(
+      ({ requirement }) =>
+        isValidRequirement(requirement) &&
+        !Object.values(ParameterizedRequirementPrefix).some((prefix) => requirement === prefix)
+    )
   );
 };
 

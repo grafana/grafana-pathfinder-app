@@ -269,6 +269,25 @@ describe('InteractiveConditional', () => {
     expect(screen.queryByText('No checks')).not.toBeInTheDocument();
   });
 
+  it('restores the started branch when navigation settles before progress arrives', async () => {
+    twoStepBranch();
+    await settleAs(true);
+    await settleAs(false);
+    expect(screen.getByText('No checks')).toBeInTheDocument();
+
+    mockCompletedStepIds.push('open-check');
+    await act(async () => {
+      window.dispatchEvent(
+        new CustomEvent('pathfinder:progress', {
+          detail: { kind: 'step', stepId: 'open-check', completed: true, reason: 'manual' },
+        })
+      );
+      jest.runAllTimers();
+    });
+    expect(screen.getByText('open-labels')).toBeInTheDocument();
+    expect(screen.queryByText('No checks')).not.toBeInTheDocument();
+  });
+
   it('still switches a branch nobody has started', async () => {
     twoStepBranch();
     await settleAs(true);
