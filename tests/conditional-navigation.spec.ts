@@ -129,7 +129,7 @@ test('a quoted selector keeps its literal pipes and still supports an alternativ
     {
       type: 'conditional',
       id: 'quoted',
-      conditions: ["exists:[data-testid='a || b'] || exists:#backup"],
+      conditions: ["exists:[data-testid='a || b'] || exists:button:contains(Don't save) || exists:#backup"],
       whenTrue: [message('Found a matching check')],
       whenFalse: [message('Waiting for a matching check')],
     },

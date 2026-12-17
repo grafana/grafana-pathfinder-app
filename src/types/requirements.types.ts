@@ -94,6 +94,7 @@ const literalValuePrefixes = [
 
 function selectorSeparator(value: string): number {
   let quote = '';
+  let atValueStart = false;
   for (let i = 0; i < value.length; i++) {
     const char = value[i];
     if (char === '\\') {
@@ -102,10 +103,14 @@ function selectorSeparator(value: string): number {
       if (char === quote) {
         quote = '';
       }
-    } else if (char === '"' || char === "'") {
+    } else if (atValueStart && (char === '"' || char === "'")) {
       quote = char;
     } else if (value.startsWith(CONDITION_OR, i)) {
       return i;
+    }
+    // An apostrophe in unquoted :contains(Don't) is part of the text.
+    if (char?.trim()) {
+      atValueStart = char === '(' || char === '=';
     }
   }
   return -1;

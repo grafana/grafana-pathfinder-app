@@ -34,6 +34,18 @@ describe('condition expressions', () => {
     ]);
   });
 
+  it.each([
+    "exists:button:contains(Don't save)",
+    'exists:label:contains(24" monitor)',
+    "exists:button:contains('a || b')",
+    'exists:[title = "a || b"]',
+  ])('keeps text within %s separate from the next alternative', (requirement) => {
+    expect(conditionAlternatives(`${requirement} || exists:#backup`)).toEqual([
+      { negated: false, requirement },
+      { negated: false, requirement: 'exists:#backup' },
+    ]);
+  });
+
   it('still supports alternatives between guide checks', () => {
     expect(conditionAlternatives('var-a:1 || !section-completed:intro')).toEqual([
       { negated: false, requirement: 'var-a:1' },
