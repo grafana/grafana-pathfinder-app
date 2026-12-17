@@ -711,6 +711,22 @@ var appManifestData = app.ManifestData{
 			},
 			Routes: []string{},
 		},
+		"pathfinder-backend:learning-admin": {
+			Title:       "Learning admin",
+			Description: "Create and withdraw assignments",
+			Kinds: []app.ManifestRoleKind{
+				{
+					Kind: "Assignment",
+					Verbs: []string{
+						"get",
+						"list",
+						"create",
+						"update",
+					},
+				},
+			},
+			Routes: []string{},
+		},
 		"pathfinder-backend:reader": {
 			Title:       "Pathfinder Reader",
 			Description: "Read interactive guides",
@@ -751,13 +767,14 @@ var appManifestData = app.ManifestData{
 			"pathfinder-backend:reader",
 			"pathfinder-backend:completion-writer",
 			"pathfinder-backend:settings-reader",
-			"pathfinder-backend:assignment-writer",
+			"pathfinder-backend:assignment-reader",
 		},
 		Editor: []string{
 			"pathfinder-backend:guide-editor",
 		},
 		Admin: []string{
 			"pathfinder-backend:settings-editor",
+			"pathfinder-backend:learning-admin",
 		},
 	},
 }
