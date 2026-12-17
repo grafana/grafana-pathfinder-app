@@ -351,8 +351,8 @@ const getInteractiveComponentStyles = (theme: GrafanaTheme2) => ({
     '&[hidden]': { display: 'none' },
   },
 
-  // Conditionals can hide every item; a section left with nothing to show would be a bare title and a dead button.
-  [`.interactive-section:has(> .interactive-section-body > ol.interactive-section-content):not(:has(> .interactive-section-body > ol.interactive-section-content > li > ${visibleStepContent}))`]:
+  // Newly authored sections have no items yet and must stay visible in preview.
+  [`.interactive-section:has(> .interactive-section-body > ol.interactive-section-content > li):not(:has(> .interactive-section-body > ol.interactive-section-content > li > ${visibleStepContent}))`]:
     {
       display: 'none',
     },

@@ -177,7 +177,7 @@ test.describe('two-tab controller — real-browser adversarial', () => {
     await acceptPairing(page, controller);
     const metrics = reader(controller).getByRole('checkbox', { name: 'Metrics' });
     await expect(metrics).toBeEnabled();
-    await expect(metrics).not.toBeChecked();
+    await expect(metrics).toBeChecked({ checked: false });
     const waiting = reader(controller).getByText('Waiting for metrics', { exact: true });
     const ready = reader(controller).getByText('Ready for metrics', { exact: true });
     await expect(waiting).toBeVisible({ timeout: 15000 });
@@ -191,7 +191,7 @@ test.describe('two-tab controller — real-browser adversarial', () => {
     await expect(ready).toBeVisible({ timeout: 15000 });
     await expect(controller.locator('#alternate-check')).toHaveCount(0);
     await reader(controller).getByText('Metrics', { exact: true }).click();
-    await expect(metrics).not.toBeChecked();
+    await expect(metrics).toBeChecked({ checked: false });
     await expect(waiting).toBeVisible({ timeout: 15000 });
     await reader(controller).getByText('Metrics', { exact: true }).click();
     await expect(metrics).toBeChecked();
@@ -199,7 +199,7 @@ test.describe('two-tab controller — real-browser adversarial', () => {
     await page.locator('#alternate-check').evaluate((element) => element.remove());
     await expect(waiting).toBeVisible({ timeout: 15000 });
     await reader(controller).getByText('Metrics', { exact: true }).click();
-    await expect(metrics).not.toBeChecked();
+    await expect(metrics).toBeChecked({ checked: false });
   });
 
   test('ordinary product links navigate only the paired main tab and keep the reader open', async ({ page }) => {
