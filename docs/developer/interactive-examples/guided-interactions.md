@@ -148,6 +148,8 @@ Individual steps can also be marked skippable:
 
 ### `completeEarly`
 
+Compare [single and guided completion](./completion.md#completeearly).
+
 `completeEarly` changes when a guided block stores completion. It does not skip internal actions or complete before the final action.
 
 - For a final `button` or `highlight` action, click activation stores completion during capture. Activation can match the target or its proximity fallback.
