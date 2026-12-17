@@ -218,6 +218,7 @@ A single interactive step with "Show me" and "Do it" buttons.
 | `doIt`            | boolean  | ❌       | `true`              | Show the "Do it" button                                            |
 | `completeEarly`   | boolean  | ❌       | `false`             | Mark step complete BEFORE action executes (objectives still gate)  |
 | `verify`          | string   | ❌       | —                   | Post-action verification (e.g., `"on-page:/path"`)                 |
+| `openGuide`       | string   | ❌       | —                   | Guide to open after a `navigate` action                            |
 | `lazyRender`      | boolean  | ❌       | `false`             | Enable progressive scroll discovery for virtualized containers     |
 | `scrollContainer` | string   | ❌       | `".scrollbar-view"` | CSS selector for the scroll container when `lazyRender` is enabled |
 
@@ -234,6 +235,23 @@ A single interactive step with "Show me" and "Do it" buttons.
 | `popout`    | Dock or undock the docs panel  | —                       | `"floating"` or `"sidebar"` (required) | —             |
 
 **Choosing a `reftarget`:** prefer a `grafana:` selector path, then a `data-testid`, then a structural or ARIA `role` selector. Button text, `:contains()` and `:text()` match only the English Grafana UI, so they break for anyone who runs Grafana in another language. They still work in an English-only guide, but a guide that ships a translation must not use them ([I18N.md §7.1](../../design/I18N.md#71-translation-sidecar-i18nlocalejson)). See [selectors-reference.md](./selectors-reference.md#selector-strategy) for the full order.
+
+**Open a guide after navigation:** `openGuide` runs only after a `navigate` action
+to an internal Grafana route. Give it a resolvable `bundled:<guide-id>`, supported
+interactive-learning URL, or Grafana Docs URL. Pathfinder navigates first, then
+resolves and emits the guide for the sidebar. An unresolvable value only logs a
+warning and does not prevent the navigation. `openGuide` takes precedence over the
+legacy `doc` query parameter.
+
+```json
+{
+  "type": "interactive",
+  "action": "navigate",
+  "reftarget": "/connections/datasources/new",
+  "openGuide": "bundled:prometheus-grafana-101",
+  "content": "Open the data source setup guide."
+}
+```
 
 **Toggle targets — `targetstate`:**
 
@@ -1345,6 +1363,25 @@ Requirements control when interactive elements are accessible. Common requiremen
 | `renderer:pathfinder`     | Content only for Pathfinder app context               |
 
 See [requirements-reference.md](./requirements-reference.md) for the complete list.
+
+## Author notes
+
+Use `authorNote` for an optional reminder on a block. Guided and multistep
+actions inside a block do not accept this field. Learners do not see the note
+in the reader, but anyone with the JSON can read it.
+
+Saving to the backend and finalizing through the authoring MCP strip notes.
+**Copy JSON**, **Download JSON** and the editor’s GitHub PR flow keep notes
+that are present in the guide. Inspect the JSON and remove any notes before
+sharing or publishing it through those paths.
+
+```json
+{
+  "type": "markdown",
+  "content": "Save your changes.",
+  "authorNote": "Confirm the wording with the product team."
+}
+```
 
 ---
 
