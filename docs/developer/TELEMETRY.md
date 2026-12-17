@@ -302,10 +302,14 @@ Faro initializes only when `resolveFaroEnvironment()` resolves: Grafana Cloud wi
 | Signal                                                                               | Interpretation                                                                                                                                              |
 | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pathfinder_help_button_enrolled`                                                    | RudderStack enrollment. Join by exposure ID. `attention_dismissed_at_enrollment` also appears on the Faro exposure and records prior interaction dismissal. |
-| `pathfinder_help_button_presented`                                                   | First Faro treatment button mount for this exposure. `attention` distinguishes initial attention from a settled presentation.                               |
+| `pathfinder_help_button_presented`                                                   | First Learn button mount for an exposure in this tab. Faro records `attention: true` for the nudge and `false` for a settled button.                        |
 | `pathfinder_help_button_clicked_toolbar` and `pathfinder_help_button_dismissed_hint` | Attributed click and hint dismissal.                                                                                                                        |
 | `pathfinder_onboarding_exploring_auto_open_eligible`                                 | Opportunity in either arm. `opened` indicates scheduling.                                                                                                   |
 | `pathfinder_onboarding_exploring_auto_open_delivered`                                | The receiving panel accepted the guide launch. Check guide render separately.                                                                               |
+
+The SDK caches assignments in `sessionStorage`. Independent tabs can have different exposure IDs even when they share a Faro session ID. The attention marker in `localStorage` is shared across tabs for the same user, stack and experience.
+
+To measure Learn presentations, parse the Faro event’s `experiments` attribute as JSON and count distinct `exposure_id` values for the Learn assignment. To count exposures that showed the nudge, filter to events where the `attention` attribute is `"true"`. A settled presentation in another tab can add an exposure without repeating the nudge. A same-tab reload that restores the assignment should add neither a view nor a presentation.
 
 Keep IDs and variant properties stable. Deduplicate retried telemetry using event and exposure IDs. Check cohort publication time, session continuity and plugin version when investigating membership. Never add cohort lists, hashes, raw flag values or identity fields to custom events.
 

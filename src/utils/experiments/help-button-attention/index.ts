@@ -83,7 +83,6 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   const contextKey = `${config.namespace}:${config.bootData.user.id}`;
   const storageScope = `${previewVariant ? 'preview:' : ''}${contextKey}`;
   const dismissalKey = `${StorageKeys.HELP_BUTTON_ATTENTION_DISMISSED_PREFIX}${storageScope}`;
-  // Only the dismissal is shared with the legacy experiment: its enrollment must not relax this one's preconditions.
   const stateKey = `${StorageKeys.HELP_BUTTON_COHORT_STATE_PREFIX}${storageScope}`;
   const identityKey = getOnboardingIntentContextKey();
   const email = config.bootData.user.email;

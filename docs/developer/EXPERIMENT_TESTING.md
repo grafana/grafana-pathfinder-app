@@ -70,7 +70,20 @@ The nonmember must enroll in the assigned arm; only treatment shows the button. 
 membership response and with unrelated cohort membership. Empty or singular targeting must
 fail closed. Reduced motion must retain the static orange ring without any entrance animation.
 
-Reload before the hint expires. Open a second tab and start another Faro session. Only the first display shows attention. Subsequent eligible treatment sessions show the settled button. Compare `pathfinder_help_button_presented` and its `attention` property with the SDK exposure ID. A prior dismissal and a blocked storage write both suppress the nudge.
+### Check attention across tabs
+
+Open two independent tabs on the same stack as the same user. Match each `pathfinder_help_button_presented` event to its `experiment_viewed` event by exposure ID. Expect one presentation per exposure in each tab and only one `attention: true` across the two tabs. The other tab should show a settled button. A prior dismissal or a blocked storage write suppresses the nudge.
+
+Reload both tabs before the hint expires. Verify both buttons are settled and neither tab reports another view or presentation for its restored exposure. Start a fresh Faro session in one tab and check for a new exposure with a settled presentation.
+
+### Check Learn during a membership refresh
+
+The settled button still requires current eligibility. When the 15-minute membership result expires, Learn can disappear while the next lookup is pending. This prevents a previously eligible user from seeing treatment after joining an excluded cohort. Help remains available.
+
+1. Start with an eligible treatment user and let the hint settle. Hold the next cohort response. Let the membership timer expire while the tab is visible and the Faro session stays active. Check that Learn disappears and Help stays visible.
+2. Return a successful nonmember response. Verify Learn returns settled. In the same SDK assignment, the button should reuse the exposure ID without another view or presentation.
+3. Repeat with an excluded member. Verify Learn stays hidden.
+4. Repeat with a failed lookup. Learn stays hidden through the 30-second cooldown. The cooldown ending alone does not retry the request. Navigate or return to the tab after the cooldown, then confirm a successful nonmember response restores the settled button.
 
 ## Saved exploring auto-open
 
