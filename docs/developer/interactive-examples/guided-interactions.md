@@ -209,6 +209,38 @@ Individual steps can declare their own requirements:
 }
 ```
 
+### Lazy targets
+
+Use `lazyRender: true` when a target is absent until its containing scroll area
+renders it. Set `scrollContainer` to a selector for that area when the default
+`.scrollbar-view` is not the correct container. See the fields for a [guided step](./json-guide-format.md#step-structure) and a
+[single action](./json-guide-format.md#interactive-block-single-action).
+
+Discovery looks for a DOM match first. An element can already exist offscreen.
+If there is no match, discovery scrolls forward in the selected container and retries.
+For a nested list, select the element that actually scrolls. Discovery can miss a
+row above the current position. A missing container prevents progressive scrolling.
+
+The guided block's requirements are checked against its first action's target before
+the interaction starts. Each action can also have its own requirements, checked when the action runs. A section's **Do section** run pauses at a guided block so the reader starts
+and performs the guided interaction. For ordinary interactive steps, that run carries
+`lazyRender` and `scrollContainer` into its checks and retries, but the step registry omits `doIt`. Test both paths before relying on a show-only step.
+
+```json
+{
+  "type": "guided",
+  "content": "Find the virtualized row",
+  "steps": [
+    {
+      "action": "highlight",
+      "reftarget": "button[data-testid='load-more']",
+      "lazyRender": true,
+      "scrollContainer": "#pageContent"
+    }
+  ]
+}
+```
+
 ## Integration with sections
 
 Guided blocks integrate seamlessly with sections. When a section's "Do section" execution reaches a guided block:

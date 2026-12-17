@@ -34,7 +34,7 @@ import { useInteractiveMode } from '../../global-state/interactive-mode-context'
 import { useControllerChannel } from '../../global-state/controller-channel';
 import { getTrackedStepRootAttributes } from './tracked-step-root-attributes';
 import { useReportExecuting } from './hooks/use-report-executing';
-import { toCrossTabInternalAction } from '../../types/cross-tab.types';
+import { isControllerLocalAction, toCrossTabInternalAction } from '../../types/cross-tab.types';
 
 /**
  * Result type for lazy scroll execution wrapper
@@ -662,6 +662,15 @@ export const InteractiveStep = forwardRef<
           return false;
         }
         const completeOnDispatch = phase === 'do' && completeEarly;
+        if (isControllerLocalAction(targetAction)) {
+          // handleDoAction returns before persisting under completeEarly, so persist here.
+          if (completeOnDispatch) {
+            persistCompletion('manual', true);
+            onStepComplete?.(stepId);
+            onComplete?.();
+          }
+          return true;
+        }
         const runId = crypto.randomUUID();
         const completion = completeOnDispatch ? undefined : controllerChannel.awaitStepResult(stepId, runId, 30_000);
         controllerChannel.post({

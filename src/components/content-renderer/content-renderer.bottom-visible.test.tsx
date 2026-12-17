@@ -8,7 +8,6 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import type { RawContent } from '../../types/content.types';
 import { testIds } from '../../constants/testIds';
-import { UserInteraction } from '../../lib/analytics';
 import { resetContentKeyForTests } from '../../global-state/content-key';
 import {
   guideCompletionMarkStorage,
@@ -145,9 +144,6 @@ describe('a docs page', () => {
     expect(recordCompletion).toHaveBeenCalledWith(
       expect.objectContaining({ source: 'objectives', durationMs: expect.any(Number) })
     );
-    expect(
-      reportAppInteraction.mock.calls.filter(([interaction]) => interaction === UserInteraction.MarkCompleteClicked)
-    ).toHaveLength(0);
   });
 
   it('stays incomplete while its end is out of view', async () => {
@@ -158,7 +154,8 @@ describe('a docs page', () => {
 
     expect(guideCompletionMarkStorage.isMarked(URL)).toBe(false);
     expect(recordCompletion).not.toHaveBeenCalled();
-    expect(screen.getByTestId(testIds.markComplete.button)).toBeInTheDocument();
+    expect(screen.queryByTestId(testIds.markComplete.button)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(testIds.markComplete.completed)).not.toBeInTheDocument();
   });
 
   it('latches: a second sighting records nothing more', async () => {

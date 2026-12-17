@@ -1,7 +1,5 @@
-import { css, keyframes } from '@emotion/css';
+import { css } from '@emotion/css';
 import type { GrafanaTheme2 } from '@grafana/data';
-
-const arrive = keyframes({ from: { opacity: 0, transform: 'translateY(6px)' }, to: { opacity: 1, transform: 'none' } });
 
 export const getCompletionPanelStyles = (theme: GrafanaTheme2) => ({
   panel: css({
@@ -13,10 +11,6 @@ export const getCompletionPanelStyles = (theme: GrafanaTheme2) => ({
     paddingTop: theme.spacing(3),
     borderTop: `1px solid ${theme.colors.border.weak}`,
     '&:focus': { outline: `2px solid ${theme.colors.primary.main}`, outlineOffset: 4 },
-  }),
-  celebrating: css({
-    animation: `${arrive} 260ms ease-out`,
-    '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
   }),
   success: css({ display: 'flex', alignItems: 'center', gap: theme.spacing(1.5), minWidth: 0 }),
   check: css({

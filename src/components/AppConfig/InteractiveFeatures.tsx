@@ -184,7 +184,7 @@ const InteractiveFeatures = ({ plugin }: InteractiveFeaturesProps) => {
               </Text>
               <Text variant="body" color="secondary">
                 Open guides mark steps complete when their objectives are already met or readers perform the actions
-                themselves. Turn this off to complete steps only with Show me, Do it, or Mark complete.
+                themselves. Turn this off to complete steps only with Show me or Do it.
               </Text>
             </div>
           </div>

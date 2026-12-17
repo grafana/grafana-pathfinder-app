@@ -153,9 +153,7 @@
     "stepFallbackTitle": "步驟 {{number}}"
   },
   "markComplete": {
-    "completed": "已完成",
-    "guideButton": "標示為完成",
-    "milestoneButton": "標示為完成並繼續"
+    "completed": "已完成"
   },
   "myLearning": {
     "assignedBadge": "已指派",

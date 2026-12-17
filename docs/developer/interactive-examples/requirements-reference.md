@@ -367,6 +367,21 @@ This requirement is evaluated differently by different rendering tools, allowing
 
 Checks if a guide response variable has a specific value. Variables are set by [input blocks](./json-guide-format.md#input-block) and are scoped to the guide that collected them -- an answer given in one guide does not satisfy a `var-` requirement in another.
 
+Syntax: `var-{variableName}:{expectedValue}`
+
+- `var-name:*` passes for every value except a missing, empty, or `null` response.
+  It therefore passes for `0` and `false` when those values can be stored.
+- `var-name:true` and `var-name:false` each accept the corresponding boolean or its
+  string representation.
+- `var-name:includes:<optionId>` checks a selected checkbox option. Other expected
+  values are compared with `String(actualValue)`.
+
+```json
+{
+  "requirements": ["var-datasourceName:*"]
+}
+```
+
 ```json
 {
   "type": "section",
@@ -375,8 +390,6 @@ Checks if a guide response variable has a specific value. Variables are set by [
   "blocks": []
 }
 ```
-
-Syntax: `var-{variableName}:{expectedValue}`
 
 Examples:
 
@@ -396,6 +409,42 @@ Used with conditional blocks:
 ```
 
 See [variable substitution](./json-guide-format.md#variable-substitution) for more details.
+
+## Terminal and challenge checks
+
+### `is-terminal-active`
+
+Passes only while the Coda terminal connection status is `connected`. A disconnected
+or connecting terminal does not pass. If the terminal integration is unavailable, the
+check remains unavailable. Terminal status changes trigger a recheck for steps that
+use this requirement.
+
+```json
+{
+  "type": "terminal",
+  "content": "Print the current directory.",
+  "command": "pwd",
+  "requirements": ["is-terminal-active"]
+}
+```
+
+### `coda-exit-zero:<command>`
+
+Runs a command in the active Coda terminal and passes only when it exits with status
+zero. It is deliberately not executed during background evaluation. It runs when an
+explicit completion or challenge check permits execution. With no active session, a
+failed command, or an unavailable VM, the check does not pass.
+
+Use it as an objective or challenge `successCriteria`, not as a challenge requirement.
+See the [terminal block](./json-guide-format.md#terminal-block) and
+[challenge block](./json-guide-format.md#challenge-block) fields that provide the
+terminal session and explicit check.
+
+```json
+{
+  "objectives": ["coda-exit-zero:test -f /etc/my-service/config.yaml"]
+}
+```
 
 ## Sequential and dependency requirements
 
@@ -501,11 +550,11 @@ Objectives declare what a guide step will accomplish. They use the same syntax a
 
 ### Objectives vs requirements
 
-| Aspect        | Requirements               | Objectives                                                         |
-| ------------- | -------------------------- | ------------------------------------------------------------------ |
-| Purpose       | Gate when step CAN execute | Gate WHETHER step NEEDS to execute                                 |
-| When met      | Step becomes enabled       | Step is auto-completed                                             |
-| Empty/missing | Always allowed to execute  | Completes from observed actions, `verify`, Do it, or Mark complete |
+| Aspect        | Requirements               | Objectives                                          |
+| ------------- | -------------------------- | --------------------------------------------------- |
+| Purpose       | Gate when step CAN execute | Gate WHETHER step NEEDS to execute                  |
+| When met      | Step becomes enabled       | Step is auto-completed                              |
+| Empty/missing | Always allowed to execute  | Completes from observed actions, `verify`, or Do it |
 
 ## Validation rules
 
@@ -539,16 +588,17 @@ The CLI validates condition syntax statically. Invalid conditions produce **warn
 
 ### Fixed requirements (no parameters)
 
-| Requirement        | Purpose                                |
-| ------------------ | -------------------------------------- |
-| `navmenu-open`     | Navigation menu is open and visible    |
-| `exists-reftarget` | Target element exists on the page      |
-| `form-valid`       | Current form passes validation         |
-| `is-logged-in`     | User is authenticated                  |
-| `is-admin`         | User has Grafana admin privileges      |
-| `is-editor`        | User has at least Editor role          |
-| `has-datasources`  | At least one data source is configured |
-| `dashboard-exists` | At least one dashboard exists          |
+| Requirement          | Purpose                                |
+| -------------------- | -------------------------------------- |
+| `navmenu-open`       | Navigation menu is open and visible    |
+| `exists-reftarget`   | Target element exists on the page      |
+| `form-valid`         | Current form passes validation         |
+| `is-logged-in`       | User is authenticated                  |
+| `is-admin`           | User has Grafana admin privileges      |
+| `is-editor`          | User has at least Editor role          |
+| `has-datasources`    | At least one data source is configured |
+| `dashboard-exists`   | At least one dashboard exists          |
+| `is-terminal-active` | Coda terminal is connected             |
 
 ### Parameterized requirements
 
@@ -567,6 +617,8 @@ The CLI validates condition syntax statically. Invalid conditions produce **warn
 | `in-environment:<env>`                     | Running in a specific environment                                 |
 | `min-version:<version>`                    | Grafana version meets minimum requirement                         |
 | `section-completed:<sectionId>`            | Another section has been completed                                |
+| `coda-exit-zero:<command>`                 | Explicit command check returns exit status zero                   |
+| `var-<name>:*`                             | Response is present and neither empty nor null                    |
 | `var-<name>:<value>`                       | Guide variable has expected value                                 |
 | `renderer:<renderer>`                      | Rendering context matches (`pathfinder` or `website`)             |
 

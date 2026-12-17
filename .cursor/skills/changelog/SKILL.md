@@ -1,34 +1,28 @@
 ---
 name: changelog
-description: Draft a CHANGELOG.md entry from merged PRs since the last release tag. Categorizes by conventional-commit prefix (Added / Fixed / Chore / Security / Changed / Removed), rewrites PR titles into sentence-case narrative bullets with PR refs, and commits to the current branch without pushing. Use when preparing a release, or call this skill from `/release-prep`.
+description: Draft a CHANGELOG.md entry from verified PRs in the release candidate, including an open hotfix PR. Categorizes by conventional-commit prefix (Added / Fixed / Chore / Security / Changed / Removed), rewrites PR titles into sentence-case narrative bullets with PR refs, and commits to the current branch without pushing. Use when preparing a release, or call this skill from `/release-prep`.
 ---
 
 # Changelog draft
 
-A focused skill that drafts the next CHANGELOG.md entry from real merged PRs. Replaces a multi-hour manual task with a reviewable diff. The user reviews, edits if needed, and pushes when they're satisfied.
+A focused skill that drafts the next CHANGELOG.md entry from verified PRs in the candidate. Replaces a multi-hour manual task with a reviewable diff. The user reviews, edits if needed, and pushes when they're satisfied.
 
 ## Hard constraints
 
 These constraints are absolute and override any other instructions:
 
-1. **Only edit `CHANGELOG.md`.** Never source, `package.json`, tags, or other docs. Run `git diff --name-only` after edits and abort if anything other than `CHANGELOG.md` is staged.
-2. **Do not invent PR numbers.** Every entry must trace to a real merged PR retrieved via `gh pr list` / `gh pr view`. If a PR cannot be confirmed, omit it.
+1. **Only edit `CHANGELOG.md`.** Never source, `package.json`, tags, or other docs. When nested under `/release-prep`, preserve the caller’s two version files and leave all three files uncommitted.
+2. **Do not invent PR numbers.** Require a verified merged PR except for the open hotfix PR confirmed in Phase 1. Omit unverified references and stop if the hotfix cannot be verified.
 3. **Do not push the commit or open a PR.** Leave the branch as-is so the user can review and push.
 4. **Sentence case in entries.** Per the [Grafana Writers' Toolkit](https://grafana.com/docs/writers-toolkit/write/style-guide/capitalization-punctuation/#capitalization). Capitalize proper nouns: Grafana, Loki, Prometheus, Tempo, Mimir, Alloy, Grafana Cloud, Grafana Enterprise, Grafana Labs.
-5. **Run `npm run prettier` on `CHANGELOG.md` before committing.** Prettier is the canonical formatter; never hand-format tables or wrap manually.
-6. **One commit.** Title: `chore: changelog for v<version>`. No co-author lines unless the user instructs.
+5. **Run `npx prettier --write CHANGELOG.md` before committing.** Prettier is the canonical formatter; never hand-format tables or wrap manually.
+6. **One commit when standalone.** Title: `chore: changelog for v<version>`. No co-author lines unless the user instructs.
 
 ## Workflow
 
 ### Phase 0 — Resolve scope
 
-1. Capture the last release tag:
-
-   ```
-   git tag --sort=-v:refname | head -1
-   ```
-
-   Format is `v<SemVer>` (e.g., `v2.10.0`).
+1. Run `git fetch --tags origin` and stop on failure. Release tags can live outside the fetched branches. From `git ls-remote --tags --refs --sort=-v:refname origin 'refs/tags/v*'`, select the highest published stable `vX.Y.Z` release. Confirm publication for pending or failed tags. For a hotfix, use the specific released tag the fix was branched from. Honor the base supplied by `/release-prep`.
 
 2. Determine the target version:
    - If the user passed `/changelog <version>`, use that.
@@ -36,21 +30,19 @@ These constraints are absolute and override any other instructions:
 
 3. Verify `package.json`'s `version` field. If it matches the target version, proceed. If it doesn't, warn the user but continue — `/release-prep` handles the bump separately.
 
-4. Capture the date of the last tag (used as the lower bound for the PR search):
+4. Capture the release candidate's commit range:
 
    ```
-   git log -1 --format=%cI v<last-version>
+   git log v<last-version>..HEAD --format='%H %s'
    ```
+
+   For a pre-branch estimate use the fetched candidate base SHA supplied by `/release-prep` in place of `HEAD`. This range owns release scope. A tag can point to a release-branch commit that was never merged verbatim into `main`. Merge dates alone can miss changes that landed on `main` before the previous tag but were absent from that release, or include changes absent from this candidate.
 
 ### Phase 1 — Gather PRs
 
-1. List merged PRs since the last tag:
+1. Resolve the PRs associated with commits in `v<last-version>..HEAD` and retrieve their metadata with `gh pr view <number> --json number,title,body,labels,mergedAt,author,url`. Use PR references in commit subjects or GitHub's commit-to-PR lookup; verify the association rather than guessing. Deduplicate PRs. Skip metadata-only release merges. For squash or cherry-pick histories compare the diff with the previous changelog to avoid repeating released changes. A date-based PR search can help discovery but must not define inclusion.
 
-   ```
-   gh pr list --state merged --base main --search "merged:>=<last-tag-date>" \
-     --limit 200 \
-     --json number,title,body,labels,mergedAt,author,url
-   ```
+   **Open hotfix exception.** Before the no-PR exit, run `gh pr view <hotfix-branch> --json number,title,body,labels,author,url,state,baseRefName,headRefName,headRefOid`. Require an open PR from this branch to `main` with `headRefOid` matching `git rev-parse HEAD`. Inspect `git diff v<released-version>...HEAD` to confirm the fix is present. Include the verified fix once under its PR number even if there are no merged PRs. Stop and report a missing or mismatched hotfix PR. Never include unrelated open PRs.
 
 2. **Filter** the result:
    - Drop Renovate / Dependabot dependency bumps unless they are security PRs. Heuristics for security:
@@ -59,9 +51,7 @@ These constraints are absolute and override any other instructions:
    - Drop PRs whose subject is exclusively `chore(deps):` and have no security signal.
    - Keep everything else.
 
-3. For each kept PR, fetch the first ~30 lines of the body via `gh pr view <number> --json body` if the original listing's body is truncated.
-
-4. Maintain a list of records: `{ number, title, body_snippet, labels, prefix, scope }` where `prefix` is the conventional commit prefix (`feat`, `fix`, `refactor`, `chore`, `docs`, `perf`, `test`, etc.) extracted from the title.
+3. Maintain a list of records: `{ number, title, body_snippet, labels, prefix, scope }` where `prefix` is the conventional commit prefix (`feat`, `fix`, `refactor`, `chore`, `docs`, `perf`, `test`, etc.) extracted from the title.
 
 ### Phase 2 — Categorize and draft
 
@@ -159,13 +149,7 @@ These constraints are absolute and override any other instructions:
 
    **Omit empty sub-sections.** A patch-only release with no entries can use the placeholder `_Patch release — version bump only._` instead of empty sections.
 
-4. **Format**: run `npm run prettier`. Confirm only `CHANGELOG.md` was changed:
-
-   ```
-   git diff --name-only
-   ```
-
-   If anything else appears, abort and revert.
+4. **Format** with `npx prettier --write CHANGELOG.md`. Inspect `git status --short`. Stop on unexpected changes and preserve the operator’s work. When called from `/release-prep`, allow only its existing manifest and lockfile edits alongside the changelog. Return the draft and counts to the caller before step 5.
 
 5. **Commit**:
 
@@ -180,14 +164,14 @@ These constraints are absolute and override any other instructions:
 
    ```
    Drafted v<version> entry — N added, M fixed, P chore (Q security, R removed).
-   Review with `git diff HEAD~1` and edit before tagging.
+   Review with `git diff HEAD~1` and finish edits before dev testing.
    ```
 
 ## Reuses
 
 - `gh` CLI for PR data (same pattern as `maintain-docs`).
 - Conventional commit prefix parsing — small regex; no dependency.
-- `npm run prettier` for formatting.
+- `npx prettier --write CHANGELOG.md` for formatting.
 
 ## Integration
 
@@ -196,8 +180,8 @@ These constraints are absolute and override any other instructions:
 
 ## When to exit cleanly without making changes
 
-- No merged PRs since the last tag — exit with "No new PRs since v<last-version>. Nothing to draft."
-- The last tag does not exist (fresh repo, no tags) — exit with "No prior release tag found. Cannot determine scope. Pass a date range explicitly via `--since <date>`."
+- No eligible merged PRs and no verified open hotfix PR in scope — exit with "No new PRs since v<last-version>. Nothing to draft."
+- The last tag does not exist (fresh repo, no tags) — exit with "No prior release tag found. Cannot determine scope. Prepare the first release manually."
 - `CHANGELOG.md` does not exist — exit with "No CHANGELOG.md found. Create one before invoking this skill."
 
 ## Context window management
@@ -205,7 +189,7 @@ These constraints are absolute and override any other instructions:
 This skill is small by design:
 
 - Phase 0: 2-3 short `git` invocations.
-- Phase 1: one `gh pr list` call (the full result) + targeted `gh pr view` for any PR whose body was truncated.
+- Phase 1: resolve PRs from the candidate commit range and fetch their metadata with `gh pr view`.
 - Phase 2: in-memory categorization and drafting from the records.
 - Phase 3: read CHANGELOG.md (typically < 500 lines), insert the new section, write back.
 
@@ -213,7 +197,7 @@ Total context per run: well under 10k tokens for a typical release with 10-25 PR
 
 ## Expected invocation patterns
 
-- **Before tagging**: maintainer runs `/changelog <next-version>` to draft the section, reviews + edits the commit, then tags.
+- **Before tagging**: maintainer runs `/changelog <next-version>` to draft the section, reviews the draft before dev testing and follows the release guide.
 - **Called from `/release-prep`**: as part of the orchestrated pre-release flow.
 - **On-demand audit**: run `/changelog` without a version to see what would land in the next release. The skill prints the category counts and suggested bump without writing — useful for sprint reviews.
 
@@ -223,7 +207,7 @@ Total context per run: well under 10k tokens for a typical release with 10-25 PR
 
 ```
 Drafted v2.11.0 entry — 3 added, 7 fixed, 5 chore.
-Review with `git diff HEAD~1` and edit before tagging.
+Review with `git diff HEAD~1` and finish edits before dev testing.
 ```
 
 ### No PRs since last tag
