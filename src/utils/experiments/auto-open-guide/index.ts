@@ -27,7 +27,7 @@ import { allowsAutoLaunch, canPopOutSidebar as canPopOut } from '../../can-pop-o
 import { findDocPage } from '../../find-doc-page';
 import { readExperimentTarget } from '../runtime/targeting';
 import { getFeatureFlagClient } from '../../openfeature';
-import { attemptAutoOpen, getCurrentPath } from '../../sidebar-auto-open';
+import { getCurrentPath, tryAutoOpenNow } from '../../sidebar-auto-open';
 import { matchesAudience } from '../audience';
 import { createCohortMembershipReader } from '../runtime/cohort-membership';
 import { notifyEnrollment } from '../enrollment-notifier';
@@ -84,6 +84,11 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
     matchesAudience(audience, membership) && matchesAudience(item.audience, membership);
   const eligible = () => current() && hasSavedExploringIntent() && experiences.some(allowed);
   const onPage = (item: AutoOpenGuideExperience) => allowed(item) && matchesExperience(item, getCurrentPath());
+  const visitKey = (matching: AutoOpenGuideExperience[]) => matching.map((item) => item.guide).join('\n');
+  const consumeCurrentVisit = () => {
+    consumed = visitKey(experiences.filter(onPage));
+    writeConsumedVisit(scope, consumed);
+  };
   const canActivate = () =>
     eligible() && document.visibilityState === 'visible' && (!pending || (onPage(pending) && canPopOut()));
 
@@ -173,7 +178,7 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
     if (!opened || !docPage) {
       if (variant === 'control' && claim.commit()) {
         markControlOffer(scope, item.guide);
-        writeConsumedVisit(scope, consumed);
+        consumeCurrentVisit();
       } else {
         claim.cancel();
       }
@@ -182,6 +187,7 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
 
     queued = item;
     const session = experimentSessionId();
+    let requested = false;
     const ownsDock = () => isExtensionSidebarOwnedByPathfinder(pluginJson.id, 'Interactive learning');
     const isEligible = () =>
       !signal.aborted &&
@@ -199,24 +205,24 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
         }
         // Grafana persists the dock before the lazy sidebar component mounts.
         if (ownsDock()) {
-          return true;
+          return requested;
         }
         if (!canPopOut()) {
           return false;
         }
-        attemptAutoOpen(0, () => {
+        requested = tryAutoOpenNow(() => {
           if (!isEligible() || !canPopOut()) {
             return false;
           }
           sidebarState.setPendingOpenSource('auto_open_guide_experiment', 'auto_open');
           return true;
         });
-        return true;
+        return requested;
       },
       delivered: () => {
         queued = undefined;
         claim.commit();
-        writeConsumedVisit(scope, consumed);
+        consumeCurrentVisit();
         sdk.reportAnalytics(deliveredEvent, { experience_index });
       },
       cancelled: () => {
@@ -228,9 +234,8 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
     signal.addEventListener('abort', cancel, { once: true });
   }
 
-  function activate(item: AutoOpenGuideExperience, visit: string) {
+  function activate(item: AutoOpenGuideExperience) {
     cancelOffer();
-    consumed = visit;
     pending = item;
     const controller = new AbortController();
     const { signal } = controller;
@@ -241,11 +246,16 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
         return;
       }
       release = reservePresentation(guideMarker(scope, item.guide), (claim) => {
-        if (!claim?.isCurrent() || !canActivate() || signal.aborted) {
+        if (signal.aborted) {
+          claim?.cancel();
+          return;
+        }
+        if (!claim?.isCurrent() || !canActivate()) {
           claim?.cancel();
           pending = undefined;
           return;
         }
+        consumed = visitKey(experiences.filter(onPage));
         sdk.refreshSession();
         void experiment
           .activate({ signal })
@@ -310,14 +320,14 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
     if (!current() || hasSavedNonExploringIntent() || (membership && !membership.isResolved())) {
       clearEnrollment();
     }
-    if (!eligible() || pending) {
+    if (!eligible() || pending || queued) {
       return;
     }
     if (!enrolled && experiences.some((item) => allowed(item) && hasAutoOpenGuideShown(scope, item.guide))) {
       enroll();
     }
     const matching = experiences.filter(onPage);
-    const visit = matching.map((item) => item.guide).join('\n');
+    const visit = visitKey(matching);
     if (consumed !== undefined && visit !== consumed) {
       consumed = undefined;
       writeConsumedVisit(scope, undefined);
@@ -325,7 +335,7 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
     if (visit && consumed === undefined && canPopOut()) {
       const offer = matching.find((item) => !offered(item.guide));
       if (offer) {
-        activate(offer, visit);
+        activate(offer);
       }
     }
   }

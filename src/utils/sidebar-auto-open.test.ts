@@ -38,7 +38,7 @@ jest.mock('./openfeature', () => ({
 }));
 
 import { kioskState } from '../global-state/kiosk';
-import { setupConfigAutoOpen, attemptAutoOpen } from './sidebar-auto-open';
+import { setupConfigAutoOpen, attemptAutoOpen, tryAutoOpenNow } from './sidebar-auto-open';
 
 const ONBOARDING_PATH = '/a/grafana-setupguide-app/onboarding-flow';
 
@@ -70,6 +70,20 @@ describe('setupConfigAutoOpen', () => {
   it('does not publish a zero-delay auto-open when final eligibility fails', () => {
     attemptAutoOpen(0, () => false);
     expect(mockPublish).not.toHaveBeenCalled();
+  });
+
+  it('only confirms an immediate open when publication succeeds', () => {
+    expect(tryAutoOpenNow(() => false)).toBe(false);
+    window.history.replaceState({}, '', '/?pathfinderKiosk=1');
+    expect(tryAutoOpenNow(() => true)).toBe(false);
+    expect(mockPublish).not.toHaveBeenCalled();
+    window.history.replaceState({}, '', '/');
+    mockPublish.mockImplementationOnce(() => {
+      throw new Error('sidebar unavailable');
+    });
+    expect(tryAutoOpenNow(() => true)).toBe(false);
+    expect(tryAutoOpenNow(() => true)).toBe(true);
+    expect(mockPublish).toHaveBeenCalledTimes(2);
   });
 
   it('opens the sidebar when openPanelOnLaunch is set', () => {
