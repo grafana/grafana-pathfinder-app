@@ -8,8 +8,11 @@ The guide counts `interactive`, `multistep`, `guided`, `quiz`, `terminal`,
 `dataCheckBlocking` is true.
 
 The following action rules cover interactive, multistep and guided blocks.
-For ordinary completion, all authored objectives must pass. If the learner
-uses **Skip** on a skippable step, the coordinator records it as skipped
+For ordinary completion, all executable objectives retained after parsing must
+pass. An unrecognized objective such as `visited-dashboards` is discarded, as
+shown in [Compatibility and validation](json-guide-format.md#compatibility-and-validation).
+If no objective survives parsing, the block follows the no-objectives behavior
+below. If the learner uses **Skip** on a skippable step, the coordinator records it as skipped
 even with unmet objectives or a failing verification check. Skipping an
 individual action inside a guided block is different from skipping the block.
 
@@ -32,11 +35,16 @@ Use requirements to decide when a step can run. Put the durable outcome in
 ## `completeEarly`
 
 Use `completeEarly` on `interactive` or `guided` blocks. The guide parser
-discards this field on `multistep` blocks. A single `interactive` block
-requests completion before its action runs.
+discards this field on `multistep` blocks. With `completeEarly`, an individual
+**Do it** execution for a single `interactive` block requests completion before
+its action runs.
 If that action later fails and the block has no objectives, the early completion
 remains. An early request bypasses `verify`. Objectives still gate it, so an unmet objective
 shows a waiting state instead of marking the block complete.
+
+**Do section** does not pass `completeEarly` to the section step registry. It
+requests completion only after that step succeeds, so a failed section action
+with `completeEarly` receives no credit.
 
 Guided blocks are different. `completeEarly` never skips their internal
 actions. It applies only to the final guided action. A final `button` or
@@ -80,7 +88,8 @@ block. Only the block earns a position in the guide.
 | Objective already satisfied                                                                                          | Completed by observation                           | Credited at that block                                        | Depends on its position                 | `completion-observation-provider.test.tsx`                                                  |
 | Successful ordinary **Do it** without objectives, with no `verify` or a passing check                                | Completed                                          | Credited at that block                                        | 100 at the final completable position   | `interactive-step.test.tsx`, `progress.test.ts`                                             |
 | Failed ordinary **Do it**                                                                                            | Incomplete                                         | Incomplete                                                    | Unchanged                               | `interactive-step.test.tsx`                                                                 |
-| Single `interactive` with `completeEarly`                                                                            | Completion is requested before the action          | Credited, subject to objectives                               | Can reach 100 before the action returns | `interactive-step.test.tsx`                                                                 |
+| Single `interactive` **Do it** with `completeEarly`                                                                  | Completion is requested before the action          | Credited, subject to objectives                               | Can reach 100 before the action returns | `interactive-step.test.tsx`                                                                 |
+| **Do section** with `completeEarly` and a failed action                                                              | No completion request                              | Incomplete                                                    | Unchanged                               | `interactive-section.runner.tripwire.test.tsx`                                              |
 | Guided block with `completeEarly`                                                                                    | Completion is requested only from its final action | Credited after the final-action signal, subject to objectives | Can reach 100 then                      | `interactive-guided.test.tsx`                                                               |
 | Guided action cancelled, timed out, or errors                                                                        | Incomplete                                         | Incomplete                                                    | Unchanged                               | `interactive-guided.test.tsx`                                                               |
 | Final completable block followed by prose                                                                            | Final block completes                              | Guide completes                                               | 100                                     | `progress.test.ts`                                                                          |
