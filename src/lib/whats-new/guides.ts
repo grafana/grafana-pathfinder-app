@@ -1,3 +1,5 @@
+import { CANONICAL_CONTENT_FILE } from '../guide-content-file';
+
 export interface WhatsNewGuide {
   url: string;
   title: string;
@@ -6,7 +8,7 @@ export interface WhatsNewGuide {
 /** Hand-authored, reviewed guides for specific entries, keyed by the entry's feed guid. */
 const WHATS_NEW_GUIDES: Readonly<Record<string, WhatsNewGuide>> = {
   'https://grafana.com/whats-new/2026-12-01-cross-dashboard-variables-are-now-generally-available': {
-    url: 'bundled:whats-new-cross-dashboard-variables',
+    url: `bundled:whats-new-cross-dashboard-variables/${CANONICAL_CONTENT_FILE}`,
     title: 'Create a cross-dashboard variable',
   },
 };

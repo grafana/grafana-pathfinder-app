@@ -540,7 +540,9 @@ After that, two things can change under a translation, and the command never hid
 The seven guides in `src/constants/bundled-tutorials.json` are maintained in
 [grafana/interactive-tutorials](https://github.com/grafana/interactive-tutorials).
 Edit the upstream guide, then use the sync workflow to update the offline copies.
-Editor, demo, and test packages remain maintained in this repository.
+Editor, demo, and test packages remain maintained in this repository, and so do
+guides opened only from a What's New card (`src/lib/whats-new/guides.ts`), which
+have no `index.json` entry.
 
 To reproduce a sync locally, check out an upstream commit without tracked edits,
 run `npm run build:cli`, then run:

@@ -126,6 +126,13 @@ describe('WhatsNewCards', () => {
     expect(eventsOf(UserInteraction.WhatsNewReadClick)).toEqual([
       expect.objectContaining({ entry_id: GUIDED_GUID, content_url: DOCS_URL, area: 'dashboards' }),
     ]);
+    expect(eventsOf(UserInteraction.OpenResourceClick)).toEqual([
+      expect.objectContaining({
+        content_url: DOCS_URL,
+        content_type: 'docs',
+        interaction_location: 'whats_new_card',
+      }),
+    ]);
   });
 
   it('offers Try it only for the entry mapped to a guide, and opens that guide', async () => {
@@ -137,11 +144,14 @@ describe('WhatsNewCards', () => {
     fireEvent.click(tryButtons[0]!);
 
     expect(onOpenDocsPage).toHaveBeenCalledWith(
-      'bundled:whats-new-cross-dashboard-variables',
+      'bundled:whats-new-cross-dashboard-variables/content.json',
       'Create a cross-dashboard variable'
     );
     expect(eventsOf(UserInteraction.WhatsNewTryItClick)).toEqual([
       expect.objectContaining({ entry_id: GUIDED_GUID, has_guide: true }),
+    ]);
+    expect(eventsOf(UserInteraction.OpenResourceClick)).toEqual([
+      expect.objectContaining({ content_type: 'interactive_guide', interaction_location: 'whats_new_card' }),
     ]);
   });
 

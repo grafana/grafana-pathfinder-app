@@ -62,13 +62,6 @@
       "filename": "first-dashboard-cloud/content.json",
       "url": ["/"],
       "targetPlatform": "cloud"
-    },
-    {
-      "id": "whats-new-cross-dashboard-variables",
-      "title": "Create a cross-dashboard variable",
-      "summary": "Create a variable once and reuse it across the dashboards in your organization or in one folder.",
-      "filename": "whats-new-cross-dashboard-variables/content.json",
-      "url": []
     }
   ]
 }

@@ -24,7 +24,7 @@
           "type": "interactive",
           "action": "button",
           "reftarget": "New variable",
-          "requirements": ["on-page:/dashboards/variables", "exists-reftarget"],
+          "requirements": ["on-page:/dashboards/variables", "is-editor", "exists-reftarget"],
           "content": "Select **New variable** to start a cross-dashboard variable."
         },
         {

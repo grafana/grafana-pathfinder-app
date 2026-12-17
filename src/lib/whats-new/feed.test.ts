@@ -1,3 +1,4 @@
+import { logger } from '../logging';
 import { StorageKeys } from '../storage-keys';
 import { WHATS_NEW_FEED_URL, loadWhatsNewEntries, parseWhatsNewFeed, resetWhatsNewFeedForTests } from './feed';
 
@@ -128,11 +129,12 @@ describe('loadWhatsNewEntries', () => {
   });
 
   it.each([
-    ['the network request fails', () => fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))],
-    ['the request is blocked', () => fetchMock.mockRejectedValue(new DOMException('Aborted', 'AbortError'))],
-    ['the server answers with an error', () => fetchMock.mockResolvedValue({ ok: false, status: 503 })],
+    ['the network request fails', 'fetch_error', () => fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))],
+    ['the request times out', 'timeout', () => fetchMock.mockRejectedValue(new DOMException('Aborted', 'AbortError'))],
+    ['the server answers with an error', 'http_status', () => fetchMock.mockResolvedValue({ ok: false, status: 503 })],
     [
       'the body is not JSON',
+      'fetch_error',
       () =>
         fetchMock.mockResolvedValue({
           ok: true,
@@ -142,7 +144,8 @@ describe('loadWhatsNewEntries', () => {
           },
         }),
     ],
-  ])('resolves to no entries when %s, without retrying this page load', async (_label, arrange) => {
+  ])('resolves to no entries when %s, without retrying this page load', async (_label, reason, arrange) => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
     arrange();
 
     await expect(loadWhatsNewEntries(NOW)).resolves.toEqual([]);
@@ -150,5 +153,17 @@ describe('loadWhatsNewEntries', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(sessionStorage.getItem(StorageKeys.WHATS_NEW_FEED_CACHE)).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ reason }));
+    warn.mockRestore();
+  });
+
+  it('warns when the feed parses to no readable entries', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    respondWith([{ unexpected: 'shape' }]);
+
+    await expect(loadWhatsNewEntries(NOW)).resolves.toEqual([]);
+
+    expect(warn).toHaveBeenCalledWith(expect.any(String), { reason: 'schema_mismatch' });
+    warn.mockRestore();
   });
 });

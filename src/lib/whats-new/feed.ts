@@ -125,15 +125,21 @@ async function fetchRecentEntries(now: number): Promise<WhatsNewEntry[]> {
   try {
     const response = await fetch(WHATS_NEW_FEED_URL, { signal: controller.signal, credentials: 'omit' });
     if (!response.ok) {
-      logger.debug('[whats-new] Feed unavailable', { status: response.status });
+      logger.warn('[whats-new] Feed unavailable', { reason: 'http_status', status: response.status });
       return [];
     }
+    const raw: unknown = await response.json();
+    const parsed = parseWhatsNewFeed(raw);
+    if (parsed.length === 0) {
+      logger.warn('[whats-new] Feed had no readable entries', { reason: 'schema_mismatch' });
+    }
     const cutoff = windowStart(now);
-    const entries = parseWhatsNewFeed(await response.json()).filter((entry) => entry.publishedAt >= cutoff);
+    const entries = parsed.filter((entry) => entry.publishedAt >= cutoff);
     writeSessionCache(entries);
     return entries;
   } catch (error) {
-    logger.debug('[whats-new] Feed fetch failed', { error });
+    const reason = error instanceof DOMException && error.name === 'AbortError' ? 'timeout' : 'fetch_error';
+    logger.warn('[whats-new] Feed fetch failed', { reason, error });
     return [];
   } finally {
     clearTimeout(timer);

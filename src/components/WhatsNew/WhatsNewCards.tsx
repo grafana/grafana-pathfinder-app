@@ -5,7 +5,12 @@ import { t } from '@grafana/i18n';
 import { Button, Card, IconButton, useStyles2 } from '@grafana/ui';
 
 import { testIds } from '../../constants/testIds';
-import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
+import {
+  AnalyticsContentType,
+  getContentTypeForAnalytics,
+  reportAppInteraction,
+  UserInteraction,
+} from '../../lib/analytics';
 import type { WhatsNewArea } from '../../lib/whats-new/areas';
 import { selectWhatsNewEntries } from '../../lib/whats-new/eligibility';
 import { loadWhatsNewEntries, type WhatsNewEntry } from '../../lib/whats-new/feed';
@@ -30,6 +35,21 @@ function eventProperties(entry: WhatsNewEntry, area: WhatsNewArea) {
     has_guide: guideForWhatsNewEntry(entry.guid) !== undefined,
     interaction_location: INTERACTION_LOCATION,
   };
+}
+
+function reportLaunch(
+  event: UserInteraction.WhatsNewReadClick | UserInteraction.WhatsNewTryItClick,
+  entry: WhatsNewEntry,
+  area: WhatsNewArea,
+  url: string,
+  contentType: AnalyticsContentType
+) {
+  const properties = { ...eventProperties(entry, area), content_url: url };
+  reportAppInteraction(event, properties);
+  reportAppInteraction(UserInteraction.OpenResourceClick, {
+    ...properties,
+    content_type: getContentTypeForAnalytics(url, contentType),
+  });
 }
 
 interface WhatsNewCardsProps {
@@ -113,10 +133,7 @@ export function WhatsNewCards({ currentPath, onOpenDocsPage }: WhatsNewCardsProp
                     variant="secondary"
                     icon="book-open"
                     onClick={() => {
-                      reportAppInteraction(UserInteraction.WhatsNewReadClick, {
-                        ...eventProperties(entry, area),
-                        content_url: docsUrl,
-                      });
+                      reportLaunch(UserInteraction.WhatsNewReadClick, entry, area, docsUrl, AnalyticsContentType.Docs);
                       onOpenDocsPage(docsUrl, entry.title);
                     }}
                   >
@@ -128,10 +145,13 @@ export function WhatsNewCards({ currentPath, onOpenDocsPage }: WhatsNewCardsProp
                     size="sm"
                     icon="play"
                     onClick={() => {
-                      reportAppInteraction(UserInteraction.WhatsNewTryItClick, {
-                        ...eventProperties(entry, area),
-                        content_url: guide.url,
-                      });
+                      reportLaunch(
+                        UserInteraction.WhatsNewTryItClick,
+                        entry,
+                        area,
+                        guide.url,
+                        AnalyticsContentType.InteractiveGuide
+                      );
                       onOpenDocsPage(guide.url, guide.title);
                     }}
                   >
