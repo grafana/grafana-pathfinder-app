@@ -85,7 +85,7 @@ const { createExperimentDebugger, enrollInteractiveLearningBannerExperiment, sub
   await import('./utils/experiments');
 const { attemptAutoOpen, getAutoOpenFeatureFlag, getCurrentPath, setupConfigAutoOpen } =
   await import('./utils/sidebar-auto-open');
-const { getFeatureFlagValue, getNumberFlagValue } = await import('./utils/openfeature');
+const { getFeatureFlagValue } = await import('./utils/openfeature');
 
 const [
   { readPathfinderStartupPreference, waitForPathfinderPluginConfig },
@@ -107,15 +107,10 @@ void (async () => {
   if (!getFeatureFlagValue('pathfinder.frontend-telemetry', true)) {
     return;
   }
-  const { initFaro, resolveSessionReplayOptions } = await retryChunkImport(() => import('./lib/faro'));
+  const { initFaro } = await retryChunkImport(() => import('./lib/faro'));
   const { stampSessionExperiments } = await retryChunkImport(() => import('./lib/telemetry/session'));
   subscribeToEnrollment(stampSessionExperiments);
-  await initFaro(
-    resolveSessionReplayOptions(
-      getFeatureFlagValue('pathfinder.session-replay', true),
-      getNumberFlagValue('pathfinder.session-replay-sampling-rate', 1)
-    )
-  );
+  await initFaro();
   if (pathfinderEnabled) {
     void retryChunkImport(() => import('./utils/experiments/help-button-attention'))
       .then(async ({ startHelpButtonExperiment }) => {
