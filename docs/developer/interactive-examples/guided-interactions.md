@@ -11,15 +11,15 @@ Guided interactions highlight elements and display instructions, then **wait for
 
 ### Guided vs multistep
 
-| Feature             | Multistep            | Guided                        |
-| ------------------- | -------------------- | ----------------------------- |
-| Execution           | Fully automated      | User performs manually        |
-| Hover support       | Simulated (limited)  | Real hover (works everywhere) |
-| CSS `:hover`        | Cannot trigger       | Triggers naturally            |
-| Learning            | Watch automation     | Learn by doing                |
-| Speed               | Fast                 | User-paced                    |
-| Reliability         | Depends on selectors | Depends on user               |
-| Section integration | Runs in sequence     | Pauses section                |
+| Feature             | Multistep            | Guided                         |
+| ------------------- | -------------------- | ------------------------------ |
+| Execution           | Fully automated      | User performs manually         |
+| Hover support       | Simulated (limited)  | Learner hovers over the target |
+| CSS `:hover`        | Cannot trigger       | Triggers naturally             |
+| Learning            | Watch automation     | Learn by doing                 |
+| Speed               | Fast                 | User-paced                     |
+| Reliability         | Depends on selectors | Depends on user                |
+| Section integration | Runs in sequence     | Pauses section                 |
 
 ## Basic syntax
 
@@ -147,6 +147,8 @@ Individual steps can also be marked skippable:
 ```
 
 ### `completeEarly`
+
+Compare [single and guided completion](./completion.md#completeearly).
 
 `completeEarly` changes when a guided block stores completion. It does not skip internal actions or complete before the final action.
 

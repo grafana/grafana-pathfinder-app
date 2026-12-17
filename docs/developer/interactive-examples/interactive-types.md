@@ -5,7 +5,7 @@ This guide explains the supported interactive action types, when to use each, wh
 ## Concepts
 
 - **Show vs Do**: every action runs in two modes. Show highlights the target without changing state; Do performs the action (click, fill, navigate) and marks the step completed.
-- **Targets**: depending on the action, `reftarget` is either a CSS or `grafana:` selector, button text (English UI only, see [button](#button)), a URL/path, or omitted for `noop` and `popout`.
+- **Targets**: depending on the action, `reftarget` is either a CSS or `grafana:` selector, locale-specific button text (see [button](#button)), a URL/path, or omitted for `noop` and `popout`.
 
 ## Action types
 
@@ -32,7 +32,7 @@ This guide explains the supported interactive action types, when to use each, wh
 - **reftarget**: a selector (a `grafana:` path or `data-testid` is best) or the button's text (exact match preferred; partial supported but less stable).
 - **Show**: highlights matching buttons.
 - **Do**: clicks matching buttons.
-- **Use when**: the step clicks a button. Prefer a selector. Button text matches only the English Grafana UI, so it breaks for anyone who runs Grafana in another language, and a guide that ships a translation must not use it ([I18N.md §7.1](../../design/I18N.md#71-translation-sidecar-i18nlocalejson)). Use text only in an English-only guide when the button has no stable selector.
+- **Use when**: the step clicks a button. Prefer a selector. For a single click, verify a unique match. **Do it** can click every matching button. When a package ships a [translation sidecar](../../design/I18N.md#71-translation-sidecar-i18nlocalejson), validation rejects plain button text, `:contains()` and `:text()` with `text_dependent_selector`. Use a stable selector instead. See [selector strategy](./selectors-reference.md#selector-strategy) for localized controls.
 
 ```json
 {
@@ -121,7 +121,7 @@ auto-detection order and the explicit `"attribute:value"` form.
 - **Purpose**: hover over an element to reveal hover-dependent UI.
 - **reftarget**: CSS selector for the element to hover.
 - **Show**: highlights the element without triggering hover events.
-- **Do**: dispatches `mouseenter`, `mouseover`, `mousemove` events, triggering CSS `:hover` and Tailwind `group-hover:` classes. Maintains hover state for 2 seconds.
+- **Do**: dispatches mouse events and applies styles for supported `group-hover:` classes. Synthetic events do not activate native CSS `:hover`. Use a guided action when the learner must hover.
 - **Use when**: UI elements are hidden behind hover states. Commonly used inside `multistep` or `guided` blocks.
 
 ```json

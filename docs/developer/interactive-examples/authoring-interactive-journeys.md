@@ -25,6 +25,7 @@ The following docs are the primary authoring references:
 | [Selectors reference](./selectors-reference.md)       | How to target DOM elements — selector priority, `grafana:` prefix resolution, pseudo-selectors, and debugging techniques                                                              |
 | [Requirements reference](./requirements-reference.md) | Pre-condition and post-condition system — requirement types, validation flow, `canFix` behavior, and the requirements manager                                                         |
 | [Guided interactions](./guided-interactions.md)       | User-performed action mode — when to use guided blocks, completion detection, cancel/skip behavior, and multi-step guided sequences                                                   |
+| [Completion semantics](./completion.md)               | What completion evidence means, `completeEarly`, guide percentage, trailing content, and authoring checks                                                                             |
 | [Package authoring](../package-authoring.md)          | Package directory model — required `content.json`, optional `manifest.json` and assets, guide/path/journey metadata, dependencies, targeting, templates, and repository indexes       |
 
 ## Related engine docs
