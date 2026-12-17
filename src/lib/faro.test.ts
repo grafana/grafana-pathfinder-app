@@ -681,6 +681,19 @@ describe('initFaro', () => {
     );
   });
 
+  it('clears revoked attribution without losing the session or unrelated fields', async () => {
+    mockGetActiveExperiments.mockReturnValueOnce([{ flag: 'pathfinder.example-experiment', variant: 'control' }]);
+    const faro = freshFaro();
+    await faro.initFaro();
+    await flushMicrotasks();
+    expect(mockSessionMeta?.attributes?.experiments).toContain('control');
+    const session: typeof import('./telemetry/session') = require('./telemetry/session');
+    await session.stampSessionExperiments();
+    expect(mockSessionMeta?.id).toBe('session-1');
+    expect(mockSessionMeta?.attributes?.surface).toBe('closed');
+    expect(mockSessionMeta?.attributes).not.toHaveProperty('experiments');
+  });
+
   it('does not stamp an experiments attribute when no experiments are active', async () => {
     const faro = freshFaro();
     await faro.initFaro();

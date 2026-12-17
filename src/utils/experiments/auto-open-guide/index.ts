@@ -15,6 +15,8 @@ import {
 } from '../../../global-state/onboarding-exploring-intent';
 import { sidebarState } from '../../../global-state/sidebar';
 import { reportAppInteraction, UserInteraction } from '../../../lib/analytics';
+import { isExtensionSidebarInUse, isExtensionSidebarOwnedByPathfinder } from '../../../lib/storage/extension-sidebar';
+import pluginJson from '../../../plugin.json';
 import { logger } from '../../../lib/logging';
 import {
   createPathfinderExperiments,
@@ -37,7 +39,14 @@ import {
   type AutoOpenGuideConfig,
   type AutoOpenGuideExperience,
 } from './config';
-import { guideMarker, historicalScope, hasAutoOpenGuideShown, readConsumedVisit, writeConsumedVisit } from './markers';
+import {
+  guideMarker,
+  markControlOffer,
+  historicalScope,
+  hasAutoOpenGuideShown,
+  readConsumedVisit,
+  writeConsumedVisit,
+} from './markers';
 import { startSavedIntentBridge } from './saved-intent-bridge';
 import { setAutoOpenGuideEnrollment } from './state';
 
@@ -162,7 +171,8 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
     enroll(item);
     sdk.reportAnalytics(eligibleEvent, { experience_index, opened });
     if (!opened || !docPage) {
-      if (variant === 'control' && claim.commit('control')) {
+      if (variant === 'control' && claim.commit()) {
+        markControlOffer(scope, item.guide);
         writeConsumedVisit(scope, consumed);
       } else {
         claim.cancel();
@@ -172,12 +182,26 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
 
     queued = item;
     const session = experimentSessionId();
+    const ownsDock = () => isExtensionSidebarOwnedByPathfinder(pluginJson.id, 'Interactive learning');
     const isEligible = () =>
-      !signal.aborted && session === experimentSessionId() && eligible() && allowsAutoLaunch() && onPage(item);
+      !signal.aborted &&
+      claim.isCurrent() &&
+      session === experimentSessionId() &&
+      eligible() &&
+      allowsAutoLaunch() &&
+      onPage(item) &&
+      (!isExtensionSidebarInUse() || ownsDock());
     const cancel = installAutoLaunchOnMount(docPage, {
       isEligible,
       requestOpen: () => {
-        if (!isEligible() || !canPopOut()) {
+        if (!isEligible()) {
+          return false;
+        }
+        // Grafana persists the dock before the lazy sidebar component mounts.
+        if (ownsDock()) {
+          return true;
+        }
+        if (!canPopOut()) {
           return false;
         }
         attemptAutoOpen(0, () => {
@@ -217,7 +241,7 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
         return;
       }
       release = reservePresentation(guideMarker(scope, item.guide), (claim) => {
-        if (!claim || !canActivate() || signal.aborted) {
+        if (!claim?.isCurrent() || !canActivate() || signal.aborted) {
           claim?.cancel();
           pending = undefined;
           return;
@@ -229,7 +253,7 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
             if (signal.aborted) {
               return;
             }
-            if (state.status === 'active' && state.variant === variant && canActivate()) {
+            if (state.status === 'active' && state.variant === variant && claim.isCurrent() && canActivate()) {
               apply(item, claim, signal);
               return;
             }

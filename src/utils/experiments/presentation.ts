@@ -1,5 +1,6 @@
 export interface Presentation {
-  commit: (value?: 'true' | 'control') => boolean;
+  isCurrent: () => boolean;
+  commit: () => boolean;
   cancel: () => void;
 }
 
@@ -11,19 +12,20 @@ export function reservePresentation(key: string, ready: (claim?: Presentation) =
     if (cancelled) {
       return;
     }
-    let reserved = false;
+    let reservation: string | undefined;
     try {
       const previous = localStorage.getItem(key);
-      const busy = !navigator.locks && Number(previous) > Date.now();
+      const busy = !navigator.locks && Number(previous?.split(':')[0]) > Date.now();
       if (!busy && previous !== 'true' && previous !== 'control') {
         // A browser without Web Locks can recover an abandoned reservation after a minute.
-        localStorage.setItem(key, String(Date.now() + 60_000));
-        reserved = true;
+        const token = `${Date.now() + 60_000}:${crypto.getRandomValues(new Uint32Array(2)).join('-')}`;
+        localStorage.setItem(key, token);
+        reservation = token;
       }
     } catch {
       // Suppress intrusive UI when storage is blocked.
     }
-    if (!reserved) {
+    if (!reservation) {
       ready();
       return;
     }
@@ -31,14 +33,23 @@ export function reservePresentation(key: string, ready: (claim?: Presentation) =
     const done = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const finish = (value?: string) => {
+    const isCurrent = () => {
+      try {
+        return !finished && localStorage.getItem(key) === reservation;
+      } catch {
+        return false;
+      }
+    };
+    const finish = (commit: boolean) => {
       if (finished) {
         return false;
       }
-      finished = true;
       try {
-        if (value) {
-          localStorage.setItem(key, value);
+        if (!isCurrent()) {
+          return false;
+        }
+        if (commit) {
+          localStorage.setItem(key, 'true');
         } else {
           localStorage.removeItem(key);
         }
@@ -46,14 +57,15 @@ export function reservePresentation(key: string, ready: (claim?: Presentation) =
       } catch {
         return false;
       } finally {
+        finished = true;
         release();
       }
     };
     const cancel = () => {
-      finish();
+      finish(false);
     };
     cancelClaim = cancel;
-    ready({ commit: (value = 'true') => finish(value), cancel });
+    ready({ isCurrent, commit: () => finish(true), cancel });
     return done;
   };
   let cancelClaim = () => {};

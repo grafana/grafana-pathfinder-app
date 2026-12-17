@@ -39,11 +39,20 @@ export function writeConsumedVisit(hostname: string, visit: string | undefined):
   }
 }
 
+// Older readers require 'true' for both arms. Keep control out of the debug list.
+export function markControlOffer(scope: string, guide: string): void {
+  try {
+    localStorage.setItem(`${guideMarker(scope, guide)}:arm`, 'control');
+  } catch {
+    // The suppression marker is already durable.
+  }
+}
+
 export function listAutoOpenGuidesShown(hostname: string, contextKey: string): string[] {
   const prefix = markerPrefix(hostname);
   const scopedPrefixes = [ONBOARDING_EXPLORING_EXPERIMENT_ID, HISTORICAL_ID].map((id) => `${prefix}${id}:`);
   const guides = collectKeysByPrefix(localStorage, prefix).flatMap((key) => {
-    if (localStorage.getItem(key) !== 'true') {
+    if (localStorage.getItem(key) !== 'true' || localStorage.getItem(`${key}:arm`) === 'control') {
       return [];
     }
     const scopedPrefix = scopedPrefixes.find((candidate) => key.startsWith(candidate));

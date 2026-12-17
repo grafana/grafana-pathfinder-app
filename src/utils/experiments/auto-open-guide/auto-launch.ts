@@ -42,7 +42,11 @@ export function installAutoLaunchOnMount(docPage: DocPage, request: LaunchReques
   const current = () => !finished && Date.now() < deadline && request.isEligible();
 
   function mount() {
-    if (mounted || !current()) {
+    if (mounted) {
+      return;
+    }
+    if (!current()) {
+      finish(false);
       return;
     }
     mounted = true;
@@ -56,7 +60,11 @@ export function installAutoLaunchOnMount(docPage: DocPage, request: LaunchReques
       source: 'auto_open_guide_experiment',
       delivery: {
         claim: () => {
-          if (claimed || !current()) {
+          if (claimed) {
+            return false;
+          }
+          if (!current()) {
+            finish(false);
             return false;
           }
           claimed = true;

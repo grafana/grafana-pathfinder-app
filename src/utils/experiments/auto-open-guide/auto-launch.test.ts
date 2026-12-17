@@ -96,3 +96,14 @@ it('expires an unmounted request and releases its reservation', () => {
   mount();
   expect(opened).not.toHaveBeenCalled();
 });
+
+it('cancels on an ineligible mount even if the next surface is eligible again', () => {
+  cleanup.push(installAutoLaunchOnMount(page, request));
+  request.isEligible.mockReturnValue(false);
+  mount();
+  expect(request.cancelled).toHaveBeenCalledTimes(1);
+  request.isEligible.mockReturnValue(true);
+  cleanup.push(autoLaunchChannel.subscribe(receive));
+  mount();
+  expect(opened).not.toHaveBeenCalled();
+});

@@ -29,10 +29,21 @@ it('holds the presentation until delivery and releases cancelled requests', () =
   expect(localStorage.getItem(key)).toBe('true');
   expect(reserve().claim).toBeUndefined();
 });
-it('records control separately without a second opportunity', () => {
-  expect(reserve().claim?.commit('control')).toBe(true);
-  expect(localStorage.getItem(key)).toBe('control');
-  expect(reserve().claim).toBeUndefined();
+it.each(['cancel', 'commit'] as const)('ignores a delayed %s from a replaced fallback reservation', (action) => {
+  const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
+  const stale = reserve().claim!;
+  now.mockReturnValue(62000);
+  const next = reserve().claim!;
+  expect(next).toBeDefined();
+  if (action === 'cancel') {
+    expect(next.commit()).toBe(true);
+    stale.cancel();
+    expect(localStorage.getItem(key)).toBe('true');
+  } else {
+    expect(stale.commit()).toBe(false);
+    next.cancel();
+    expect(localStorage.getItem(key)).toBeNull();
+  }
 });
 it('declines the presentation if persistence fails', () => {
   jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {

@@ -19,6 +19,7 @@ let mockSession = 'first';
 const mockListeners = new Set<() => void>();
 let mockTelemetryAvailable = true;
 jest.mock('../../../lib/telemetry/faro-adapter', () => ({
+  getPathfinderSessionId: () => (mockTelemetryAvailable ? mockSession : undefined),
   getPathfinderFaro: () =>
     mockTelemetryAvailable
       ? {

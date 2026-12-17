@@ -1,6 +1,6 @@
 import { createExperiments } from '@grafana-experiments/sdk';
 
-import { getPathfinderFaro } from './faro-adapter';
+import { getPathfinderFaro, getPathfinderSessionId as experimentSessionId } from './faro-adapter';
 
 export function isExperimentTelemetryAvailable(): boolean {
   return getPathfinderFaro() !== null;
@@ -8,16 +8,10 @@ export function isExperimentTelemetryAvailable(): boolean {
 
 export function createPathfinderExperiments(options: Omit<Parameters<typeof createExperiments>[0], 'faro'>) {
   const instance = getPathfinderFaro();
-  return instance ? createExperiments({ ...options, faro: { instance } }) : null;
+  return instance ? createExperiments({ ...options, getSessionId: experimentSessionId, faro: { instance } }) : null;
 }
 
-export function experimentSessionId(): string | undefined {
-  try {
-    return getPathfinderFaro()?.api.getSession()?.id;
-  } catch {
-    return undefined;
-  }
-}
+export { experimentSessionId };
 
 export function watchExperimentSession(onChange: () => void): () => void {
   const faro = getPathfinderFaro();

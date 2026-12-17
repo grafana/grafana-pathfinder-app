@@ -1,5 +1,5 @@
 import { logger } from '../logging';
-import { setFaroSessionAttributes } from './faro-adapter';
+import { getPathfinderFaro, setFaroSessionAttributes } from './faro-adapter';
 
 // Wire schema of the `experiments` session attribute:
 // `{ v, cohorts: [{ flag, variant }] }` — bump on shape changes.
@@ -35,15 +35,12 @@ export function buildSessionExperimentsValue(entries: ExperimentEntryLike[]): st
   return serialized;
 }
 
-// Fire-and-forget, called by initFaro and again on enrollment. Reads cohorts
-// through analytics' late-bound provider rather than utils/experiments, which
-// keeps the experiment modules out of this import cycle; the import must stay
-// dynamic so the OpenFeature SDK behind that provider never lands in this chunk.
+// Keep analytics lazy so the OpenFeature SDK stays out of the telemetry chunk.
 export async function stampSessionExperiments(): Promise<void> {
   try {
     const { getBoundActiveExperiments } = await import('../analytics');
     const value = buildSessionExperimentsValue(getBoundActiveExperiments());
-    if (value !== null) {
+    if (value !== null || getPathfinderFaro()?.api.getSession()?.attributes?.experiments !== undefined) {
       setFaroSessionAttributes({ experiments: value });
     }
   } catch {

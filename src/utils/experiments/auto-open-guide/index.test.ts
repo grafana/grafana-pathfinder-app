@@ -22,6 +22,8 @@ import { getActiveExperiments } from '../active-experiments';
 import { startSavedIntentBridge } from './saved-intent-bridge';
 import { getAutoOpenGuideEnrollment, setAutoOpenGuideEnrollment } from './state';
 import { startAutoOpenGuideExperiment } from './index';
+import { EXTENSION_SIDEBAR_DOCKED_KEY } from '../../../lib/storage/extension-sidebar';
+import { guideMarker, listAutoOpenGuidesShown } from './markers';
 import { getAutoOpenGuideFeatured } from './featured';
 import { resolveTenantSettings } from '../../resolve-tenant-settings';
 
@@ -43,7 +45,10 @@ const mockFaro = {
 let mockPathfinderOpen = false;
 const mockHistoryListeners = new Set<() => void>();
 
-jest.mock('../../../lib/telemetry/faro-adapter', () => ({ getPathfinderFaro: () => mockFaro }));
+jest.mock('../../../lib/telemetry/faro-adapter', () => ({
+  getPathfinderFaro: () => mockFaro,
+  getPathfinderSessionId: () => mockSessionId,
+}));
 jest.mock('../../../lib/telemetry/surface', () => ({ isPathfinderOpen: () => mockPathfinderOpen }));
 jest.mock('../../../lib/analytics', () => ({
   reportAppInteraction: jest.fn(),
@@ -106,6 +111,12 @@ jest.mock('@grafana/runtime', () => ({
   },
 }));
 
+const scopedMarker = (guide: string) =>
+  guideMarker(
+    [window.location.hostname, ONBOARDING_EXPLORING_EXPERIMENT_ID, getOnboardingIntentContextKey()].join(':'),
+    guide
+  );
+
 const EXPERIENCES = [
   { guide: 'bundled:test-explore', pages: ['/explore*'] },
   { guide: 'bundled:test-dashboards', pages: ['/dashboards'] },
@@ -146,11 +157,20 @@ async function navigate(path: string) {
   await settle();
 }
 
+function holdNextLaunch() {
+  jest.mocked(installAutoLaunchOnMount).mockImplementationOnce((_doc, request) => {
+    request.requestOpen();
+    return jest.fn(request.cancelled);
+  });
+}
+
 const exposures = () => mockPushEvent.mock.calls.filter(([name]) => name === 'experiment_viewed');
 
 it.each([ONBOARDING_EXPLORING_EXPERIMENT_FLAG])(
   'replaces a pending launch without letting its callback cancel the next offer for %s',
   async (experimentFlag) => {
+    holdNextLaunch();
+    holdNextLaunch();
     setOnboardingExploringIntent({ status: 'ready', exploring: true, contextKey: getOnboardingIntentContextKey() });
     window.history.replaceState(null, '', '/explore');
     await flag({ variant: 'treatment', experiences: EXPERIENCES }, experimentFlag);
@@ -255,6 +275,32 @@ it('counts control at the same moment without opening anything', async () => {
   );
 });
 
+it.each(['control', 'treatment'])(
+  'keeps the legacy suppression key for %s without listing control as shown',
+  async (variant) => {
+    await start('/explore', { variant, experiences: EXPERIENCES });
+    expect(localStorage.getItem(scopedMarker('bundled:test-explore'))).toBe('true');
+    expect(listAutoOpenGuidesShown(window.location.hostname, getOnboardingIntentContextKey())).toEqual(
+      variant === 'control' ? [] : ['bundled:test-explore']
+    );
+  }
+);
+
+it('waits for its own pending dock and stops retrying when another plugin owns it', async () => {
+  holdNextLaunch();
+  await start('/explore', { variant: 'treatment', experiences: EXPERIENCES });
+  const request = jest.mocked(installAutoLaunchOnMount).mock.calls[0]![1];
+  localStorage.setItem(
+    EXTENSION_SIDEBAR_DOCKED_KEY,
+    JSON.stringify({ pluginId: 'grafana-pathfinder-app', componentTitle: 'Interactive learning' })
+  );
+  expect(request.requestOpen()).toBe(true);
+  expect(attemptAutoOpen).toHaveBeenCalledTimes(1);
+  localStorage.setItem(EXTENSION_SIDEBAR_DOCKED_KEY, 'another-plugin');
+  expect(request.requestOpen()).toBe(false);
+  expect(request.isEligible()).toBe(false);
+});
+
 it('does not enroll anyone off the configured pages', async () => {
   await start('/alerting', { variant: 'treatment', experiences: EXPERIENCES });
 
@@ -331,7 +377,7 @@ it.each(['control', 'treatment'])(
     await navigate('/explore/logs');
 
     expect(offers()).toHaveLength(1);
-    expect(localStorage.getItem(`grafana-pathfinder-auto-open-guide-shown-localhost:bundled:second`)).toBeNull();
+    expect(localStorage.getItem(scopedMarker('bundled:second'))).toBeNull();
   }
 );
 
@@ -433,7 +479,7 @@ it('makes one bounded attempt per visit and warns once when the SDK is unavailab
 
   expect(reportExperimentView).not.toHaveBeenCalled();
   expect(attemptAutoOpen).not.toHaveBeenCalled();
-  expect(localStorage.getItem('grafana-pathfinder-auto-open-guide-shown-localhost:bundled:test-explore')).toBeNull();
+  expect(localStorage.getItem(scopedMarker('bundled:test-explore'))).toBeNull();
   expect(mockGetFeatureFlagClient.mock.calls.length).toBeLessThan(5);
   expect(logger.warn).toHaveBeenCalledTimes(1);
   expect(logger.warn).toHaveBeenCalledWith('[Pathfinder] Auto-open guide experiment unavailable', {
@@ -793,10 +839,7 @@ describe('saved exploring cohort', () => {
   });
 
   it('keeps a committed launch through same-page navigation but cancels it when intent is lost', async () => {
-    jest.mocked(installAutoLaunchOnMount).mockImplementationOnce((_doc, request) => {
-      request.requestOpen();
-      return jest.fn(request.cancelled);
-    });
+    holdNextLaunch();
     saved();
     await startExploring();
     const cancelLaunch = (installAutoLaunchOnMount as jest.Mock).mock.results[0]!.value as jest.Mock;
@@ -812,6 +855,7 @@ describe('saved exploring cohort', () => {
   });
 
   it('rechecks navigation, ownership and identity before the delayed panel open', async () => {
+    holdNextLaunch();
     saved();
     await startExploring();
     const shouldOpen = (attemptAutoOpen as jest.Mock).mock.calls[0]![1] as () => boolean;
@@ -1124,10 +1168,7 @@ it.each(['control', 'treatment'])(
 );
 
 it('does not treat activation as a delivery when startup is cancelled', async () => {
-  jest.mocked(installAutoLaunchOnMount).mockImplementationOnce((_page, request) => {
-    request.requestOpen();
-    return request.cancelled;
-  });
+  holdNextLaunch();
   await start('/explore', { variant: 'treatment', experiences: EXPERIENCES });
   expect(mockCohortFetch).not.toHaveBeenCalled();
   expect(exposures()).toHaveLength(1);
@@ -1197,4 +1238,15 @@ it('rechecks saved intent on a new Faro session and clears stale attribution', a
     mockFaro.metas.removeListener.mockReset();
     mockStopIntentBridge.mockReset();
   }
+});
+
+it('declines a delayed launch after another tab has consumed the reservation', async () => {
+  jest.mocked(installAutoLaunchOnMount).mockImplementationOnce((_page, request) => request.cancelled);
+  await start('/explore', { variant: 'treatment', experiences: EXPERIENCES });
+  const request = jest.mocked(installAutoLaunchOnMount).mock.calls[0]![1];
+  expect(request.isEligible()).toBe(true);
+  localStorage.setItem(scopedMarker('bundled:test-explore'), 'true');
+  expect(request.isEligible()).toBe(false);
+  request.cancelled();
+  expect(localStorage.getItem(scopedMarker('bundled:test-explore'))).toBe('true');
 });

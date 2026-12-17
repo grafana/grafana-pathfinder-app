@@ -50,7 +50,10 @@ const mockFaro = {
   api: { getSession: () => ({ id: mockSessionId }), pushEvent: mockPushEvent, getActiveUserAction: () => undefined },
   metas: { addListener: jest.fn(), removeListener: jest.fn() },
 };
-jest.mock('../../../lib/telemetry/faro-adapter', () => ({ getPathfinderFaro: () => mockFaro }));
+jest.mock('../../../lib/telemetry/faro-adapter', () => ({
+  getPathfinderFaro: () => mockFaro,
+  getPathfinderSessionId: () => mockSessionId,
+}));
 let mockSurfaceOpen = false;
 const mockSurfaceListeners = new Set<() => void>();
 jest.mock('../../../lib/telemetry/surface', () => ({
@@ -270,6 +273,9 @@ it('reuses the SDK exposure after remount without another impression', async () 
   await settle();
   expect(reportExperimentView).toHaveBeenCalledTimes(1);
   expect(learn()?.dataset.attention).toBe('false');
+  const presentations = mockPushEvent.mock.calls.filter(([name]) => name === 'pathfinder_help_button_presented');
+  expect(presentations).toHaveLength(1);
+  expect(presentations[0]![1].attention).toBe('true');
 });
 
 it('opens interactive learning from Learn, attributes it, and keeps the button for the tab', async () => {

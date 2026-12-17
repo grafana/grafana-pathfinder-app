@@ -92,6 +92,7 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   let membership: ReturnType<typeof createCohortMembershipReader> | undefined;
   const attentionKey = `${stateKey}:attention-shown`;
   let audience: Audience | undefined;
+  const presentationKey = `${stateKey}:presented-exposure`;
   let presentedExposure: string | undefined;
   const isEligible = () =>
     identityKey === getOnboardingIntentContextKey() &&
@@ -222,10 +223,19 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
       isEligible,
       attentionKey,
       reportPresentation: (attention, exposureId) => {
-        if (presentedExposure !== exposureId) {
-          presentedExposure = exposureId;
-          sdk.reportAnalytics(HELP_BUTTON_PRESENTED_EVENT, { attention });
+        if (previewVariant || presentedExposure === exposureId) {
+          return;
         }
+        presentedExposure = exposureId;
+        try {
+          if (sessionStorage.getItem(presentationKey) === exposureId) {
+            return;
+          }
+          sessionStorage.setItem(presentationKey, exposureId);
+        } catch {
+          // The in-memory guard still covers remounts on this page.
+        }
+        sdk.reportAnalytics(HELP_BUTTON_PRESENTED_EVENT, { attention });
       },
       subscribeToEligibility: (listener) => {
         listeners.add(listener);
