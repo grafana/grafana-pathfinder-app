@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	sdkplugin "github.com/grafana/grafana-app-sdk/plugin"
 	"github.com/grafana/grafana-pathfinder-app/pkg/generated/manifestdata"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/env"
 	"github.com/stretchr/testify/require"
 	"io"
 	"net/http"
@@ -93,9 +94,9 @@ func TestViewerMutationUsesCallerExchangeAndPreservesUpstreamDenial(t *testing.T
 		_, _ = w.Write([]byte(`{"kind":"Status","reason":"Forbidden","status":"Failure","code":403}`))
 	}))
 	defer upstream.Close()
-	t.Setenv(sdkplugin.EnvVarAPIAccessRouterURL, upstream.URL)
-	t.Setenv(sdkplugin.EnvVarAPIAccessCAPToken, "test-cap")
-	t.Setenv(sdkplugin.EnvVarAPIAccessTokenExchangeURL, exchange.URL)
+	t.Setenv(string(env.APIAccessRouterURL), upstream.URL)
+	t.Setenv(string(env.APIAccessCAPToken), "test-cap")
+	t.Setenv(string(env.APIAccessTokenExchangeURL), exchange.URL)
 	cfg, err := sdkplugin.BuildKubeConfig(*manifestdata.LocalManifest().ManifestData)
 	require.NoError(t, err)
 	application, err := newApp(app.Config{KubeConfig: *cfg}, nil, nil, nil)
