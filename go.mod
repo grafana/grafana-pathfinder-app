@@ -9,7 +9,7 @@ require (
 	github.com/grafana/grafana-app-sdk v0.68.0
 	github.com/grafana/grafana-app-sdk/logging v0.68.0
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3
-	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.2
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.2.0.20261217183136-2d99e73d950d
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/sync v0.25.0
 	k8s.io/apimachinery v0.37.4
