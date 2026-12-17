@@ -1,5 +1,29 @@
 # Changelog
 
+## 3.5.0
+
+### Added
+
+- **Markdown import**: Paste CommonMark text or choose a `.md` file to add Markdown blocks to a guide. The editor warns about content that can lose formatting, and one undo removes all imported blocks. (#2672)
+- **Compiled guide translations**: `pathfinder-cli build-repository` writes a content file for each fully translated and reviewed locale. It lists those locales in the package index. (#2689)
+
+### Fixed
+
+- **Cross-tab guide steps**: Popout steps and applicable no-op steps finish in the tab that controls the guide. They no longer wait for a reply from the other tab. (#2720)
+- **Traditional Chinese translations**: Filled 132 empty `zh-Hant` UI strings that previously showed English text. Existing translations remain unchanged. (#2705)
+- **Consistent Learn components**: Learn uses standard Grafana components for callouts, journey rows, cover buttons, home cards, and completion badges. (#2704)
+
+### Chore
+
+- **Guide authoring reference**: Restored examples for terminal checks, variables, lazy target discovery, navigation between tabs, and editor notes. (#2728)
+- **Release commit history**: The release process tags the exact commit accepted in dev and preserves it on `main` with a merge commit. (#2713)
+- **Assistant PR approvals**: The approval check runs again after a reviewer submits or dismisses a review on an Assistant PR. (#2742)
+
+### Removed
+
+- **Manual guide completion**: Guides and milestones no longer show the **Mark complete** button. Guides complete through their steps or, when there are no completable steps, when the reader reaches the end. Existing completions remain. (#2681)
+- **Plugin session replay**: The plugin no longer records Faro session replays or uses replay feature flags. Ordinary Faro telemetry remains available. (#2725)
+
 ## 3.4.0
 
 ### Added
