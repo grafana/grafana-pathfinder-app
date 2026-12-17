@@ -348,5 +348,28 @@
       "completableBlockCount": 7,
       "finalCompletablePosition": 9
     }
+  },
+  "whats-new-cross-dashboard-variables": {
+    "path": "whats-new-cross-dashboard-variables/",
+    "title": "Create a cross-dashboard variable",
+    "type": "guide",
+    "description": "Create a variable once and reuse it across the dashboards in your organization or in one folder.",
+    "category": "dashboards",
+    "author": {
+      "name": "Interactive Learning",
+      "team": "Grafana Developer Advocacy"
+    },
+    "startingLocation": "/dashboards/variables",
+    "testEnvironment": {
+      "tier": "local",
+      "minVersion": "13.4.0"
+    },
+    "stats": {
+      "version": 2,
+      "blockCount": 5,
+      "sectionCount": 1,
+      "completableBlockCount": 3,
+      "finalCompletablePosition": 4
+    }
   }
 }

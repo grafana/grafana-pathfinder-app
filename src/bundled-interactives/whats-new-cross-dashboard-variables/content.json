@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "whats-new-cross-dashboard-variables",
+  "title": "Create a cross-dashboard variable",
+  "blocks": [
+    {
+      "type": "markdown",
+      "content": "Cross-dashboard variables let you define a variable once and reuse it across dashboards. You can make one available to every dashboard in your organization, or only to the dashboards in one folder.\n\nIn this guide, you open the **Variables** page, start a new variable, and learn how to add it to a dashboard."
+    },
+    {
+      "type": "section",
+      "id": "create-variable",
+      "title": "Create the variable",
+      "blocks": [
+        {
+          "type": "interactive",
+          "action": "navigate",
+          "reftarget": "/dashboards/variables",
+          "requirements": ["min-version:13.4.0"],
+          "content": "Open **Dashboards > Variables**. This page lists every cross-dashboard variable and shows whether it's global or scoped to a folder.",
+          "verify": "on-page:/dashboards/variables"
+        },
+        {
+          "type": "interactive",
+          "action": "button",
+          "reftarget": "New variable",
+          "requirements": ["on-page:/dashboards/variables", "exists-reftarget"],
+          "content": "Select **New variable** to start a cross-dashboard variable."
+        },
+        {
+          "type": "interactive",
+          "action": "noop",
+          "content": "Set **Folder** to **Dashboards** to make the variable available to every dashboard, or pick a folder to limit it to the dashboards in that folder. Then choose a **Variable type**, enter a **Name**, finish the settings for that type, and save the variable."
+        }
+      ]
+    },
+    {
+      "type": "markdown",
+      "content": "## Use it on a dashboard\n\nOpen a dashboard and switch it to **Editing**. Select **Add**, then **Variable**, and choose the **Global or folder variable** type. Only the variables that share the dashboard's scope are listed. Select the variables you want, then save the dashboard.\n\nGlobal variables need the Admin role. Folder variables need edit permission on the folder."
+    }
+  ]
+}

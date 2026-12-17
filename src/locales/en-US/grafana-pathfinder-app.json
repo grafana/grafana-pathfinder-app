@@ -215,6 +215,13 @@
     "staleTitle": "Parts of this translation may be outdated",
     "viewInEnglish": "View in English"
   },
+  "whatsNew": {
+    "dismissLabel": "Dismiss: {{- title}}",
+    "heading": "What's new",
+    "read": "Read",
+    "sectionLabel": "What's new",
+    "tryIt": "Try it"
+  },
   "feedbackButton": {
     "ariaLabel": "Give feedback about this plugin",
     "text": "Give feedback",

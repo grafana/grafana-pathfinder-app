@@ -82,6 +82,10 @@ export const StorageKeys = {
   SUGGESTIONS: 'grafana-pathfinder-app-suggestions',
   // Recommended list scroll position, restored on return from a guide (sessionStorage)
   RECOMMENDATIONS_SCROLL_POSITION: 'grafana-pathfinder-app-recommendations-scroll-position',
+  // Recent What's New feed entries fetched this tab session (sessionStorage)
+  WHATS_NEW_FEED_CACHE: 'grafana-pathfinder-app-whats-new-feed-v1',
+  // Seen and dismissed What's New entries by guid (localStorage, `getUserScope()` suffix)
+  WHATS_NEW_STATE_PREFIX: 'grafana-pathfinder-app-whats-new-state-v1:',
   // Floating panel mode preference (sidebar vs floating)
   PANEL_MODE: 'grafana-pathfinder-app-panel-mode',
   // Per-user guide language: `follow-grafana` or a BCP 47 tag. Grafana user storage only, never localStorage.

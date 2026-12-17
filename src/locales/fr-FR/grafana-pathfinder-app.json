@@ -230,6 +230,13 @@
     "staleTitle": "",
     "viewInEnglish": ""
   },
+  "whatsNew": {
+    "dismissLabel": "",
+    "heading": "",
+    "read": "",
+    "sectionLabel": "",
+    "tryIt": ""
+  },
   "feedbackButton": {
     "ariaLabel": "Donner un avis sur ce plugin",
     "text": "Donner un avis",

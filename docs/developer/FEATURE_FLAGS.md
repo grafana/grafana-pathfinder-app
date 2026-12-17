@@ -317,6 +317,31 @@ Implementation: `src/context-engine/recommend-completions-attachment.ts`.
 
 ---
 
+### `pathfinder.whats-new`
+
+**Type**: Boolean
+
+**Default**: `false`
+
+**Purpose**: Proof of concept that shows recent Grafana What's New entries on the pages they relate to, as cards at the top of the sidebar's recommendations list.
+
+**Behavior**:
+
+- **`true`**: the sidebar fetches the public feed at `https://grafana.com/whats-new/index.json` once per page load, keeps the entries published in the last 45 days in `sessionStorage` for the rest of the tab session, and shows up to three of the newest entries whose tags map to the current page's product area. A failed or blocked fetch shows nothing and is not retried until the next page load. Each card shows the title, the description as plain text, **Read** when the entry's first documentation URL is a grafana.com docs page (it opens in the sidebar like any docs page), **Try it** when a hand-authored guide is mapped to the entry's guid, and a dismiss control. Seen and dismissed entries are kept per user in `localStorage`.
+- **`false`**: the feed is never requested and no cards render.
+
+The area table, with one `optedOut` field per area, is in `src/lib/whats-new/areas.ts`: Dashboards, Alerting, IRM, Kubernetes Monitoring and Frontend Observability. Setting an area's `optedOut` to `true` hides every entry tagged for that area, on every page. The guid-to-guide map is in `src/lib/whats-new/guides.ts`; its one guide, `bundled:whats-new-cross-dashboard-variables`, is left out of Browse and of recommendations, so cards are the only way to reach it.
+
+**Behavior events**: `pathfinder_whats_new_card_shown` (once per entry per page load), `pathfinder_whats_new_read_click`, `pathfinder_whats_new_try_it_click` and `pathfinder_whats_new_card_dismissed`. Each carries `entry_id` (the feed guid), `content_title`, `area`, `has_guide` and `interaction_location: whats_new_card`; the two clicks also carry `content_url`.
+
+For local tests on Grafana 13.3 and later, set `grafana.openfeature.pathfinder.whats-new` to `true` in local storage before loading Grafana (see the local-testing note under `pathfinder.guide-translations`). The flag is read when the recommendations list mounts.
+
+Implementation: `src/lib/whats-new/` and `src/components/WhatsNew/`.
+
+**Tracking key**: `whats_new`
+
+---
+
 ### `pathfinder.achievements`
 
 **Type**: Boolean

@@ -1,0 +1,1 @@
+export { WhatsNewCards } from './WhatsNewCards';
