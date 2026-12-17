@@ -1881,3 +1881,213 @@ it.each(['interactive-tutorials', 'online-cdn'])(
     expect(emitted).toHaveLength(1);
   }
 );
+
+describe('Issue #2715: milestone completion records pathId via findPathByUrl fallback', () => {
+  // Criterion 1: Bundled journey milestone records its resolved parent pathId
+  // Unit-level coverage: demonstrates fallback when findPathByUrl resolves a parent path.
+  // Production bundled guides via fetchBundledInteractive do not attach parent journeyManifest.
+  // Static curated paths (paths.json) lack url field; findPathByUrl cannot resolve them.
+  // This test uses a resolvable bundled: URL as controlled unit fixture.
+  it('records resolved parent pathId for a bundled milestone when no manifest supplies it and findPathByUrl resolves', async () => {
+    getPathsDataMock.mockReturnValue({
+      paths: [
+        {
+          id: 'bundled-path-a',
+          url: 'bundled:linux',
+          badgeId: 'badge-a',
+        },
+      ],
+    });
+
+    await markMilestoneDone(
+      'bundled:linux',
+      'select-platform',
+      'bundled:linux::select-platform',
+      ['bundled:linux::select-platform'],
+      {
+        // No packageManifest - findPathByUrl fallback only
+      }
+    );
+
+    const guideFact = emitted.find((f) => f.kind === 'guide');
+    expect(guideFact).toBeDefined();
+    expect(guideFact!.pathId).toBe('bundled-path-a');
+  });
+
+  // Criterion 2: Docs-page milestone records its resolved parent pathId
+  it('records resolved parent pathId for a docs-page milestone with a resolvable journey base', async () => {
+    getPathsDataMock.mockReturnValue({
+      paths: [{ id: 'docs-path', url: 'https://grafana.com/docs/some-path/', badgeId: 'docs-badge' }],
+    });
+
+    await markMilestoneDone(
+      'https://grafana.com/docs/some-path/',
+      'intro',
+      'https://grafana.com/docs/some-path/intro',
+      ['https://grafana.com/docs/some-path/intro'],
+      {
+        // No packageManifest - findPathByUrl fallback only
+      }
+    );
+
+    const guideFact = emitted.find((f) => f.kind === 'guide');
+    expect(guideFact).toBeDefined();
+    expect(guideFact!.pathId).toBe('docs-path');
+  });
+
+  // Criterion 3: Explicit context.pathId > journey/path manifest > resolved path
+  it('precedes explicit context.pathId over manifest ID over resolved path ID', async () => {
+    getPathsDataMock.mockReturnValue({
+      paths: [{ id: 'resolved-path', url: 'https://ex/path/', badgeId: 'badge' }],
+    });
+
+    await markMilestoneDone('https://ex/path/', 'm1', 'https://ex/path/m1', ['https://ex/path/m1'], {
+      pathId: 'explicit-context',
+      packageManifest: { id: 'manifest-id', type: 'journey' },
+    });
+
+    const guideFact = emitted.find((f) => f.kind === 'guide');
+    expect(guideFact).toBeDefined();
+    expect(guideFact!.pathId).toBe('explicit-context');
+  });
+
+  it('precedes journey manifest ID over resolved path ID', async () => {
+    getPathsDataMock.mockReturnValue({
+      paths: [{ id: 'resolved-path', url: 'https://ex/path/', badgeId: 'badge' }],
+    });
+
+    await markMilestoneDone('https://ex/path/', 'm1', 'https://ex/path/m1', ['https://ex/path/m1'], {
+      packageManifest: { id: 'manifest-id', type: 'journey' },
+    });
+
+    const guideFact = emitted.find((f) => f.kind === 'guide');
+    expect(guideFact).toBeDefined();
+    expect(guideFact!.pathId).toBe('manifest-id');
+  });
+
+  it('precedes path manifest ID over resolved path ID', async () => {
+    getPathsDataMock.mockReturnValue({
+      paths: [{ id: 'resolved-path', url: 'https://ex/path/', badgeId: 'badge' }],
+    });
+
+    await markMilestoneDone('https://ex/path/', 'm1', 'https://ex/path/m1', ['https://ex/path/m1'], {
+      packageManifest: { id: 'manifest-id', type: 'path' },
+    });
+
+    const guideFact = emitted.find((f) => f.kind === 'guide');
+    expect(guideFact).toBeDefined();
+    expect(guideFact!.pathId).toBe('manifest-id');
+  });
+
+  // Criterion 4: Unresolvable journey retains undefined at recorder boundary
+  it('leaves pathId undefined at the recorder boundary when no path resolves', async () => {
+    getPathsDataMock.mockReturnValue({ paths: [] });
+
+    await markMilestoneDone(
+      'https://ex/unresolvable/',
+      'm1',
+      'https://ex/unresolvable/m1',
+      ['https://ex/unresolvable/m1'],
+      {
+        packageManifest: { id: 'guide', type: 'guide' },
+      }
+    );
+
+    const guideFact = emitted.find((f) => f.kind === 'guide');
+    expect(guideFact).toBeDefined();
+    expect(guideFact!.pathId).toBeUndefined();
+  });
+
+  // Criterion 5: Whole-journey completion behavior unchanged
+  // (Covered by existing test in 'whole-journey completion (trigger class D)' describe block)
+  // Criterion 6: Shared milestone slug across two resolvable journeys
+  // The durable identity key is (kind, guideSource, guideId) — pathId is NOT part of the key.
+  // Therefore, two journeys with the same milestone slug and guideSource deduplicate.
+  // The first accepted guide fact carries its resolved parent pathId; the second is deduplicated.
+  // This is a guide completion, not a distinct milestone occurrence per journey.
+  it('deduplicates shared-slug milestone across two resolvable journeys; first pathId retained', async () => {
+    // Register both paths simultaneously
+    getPathsDataMock.mockReturnValue({
+      paths: [
+        { id: 'path-a', url: 'url-a', badgeId: 'badge-a' },
+        { id: 'path-b', url: 'url-b', badgeId: 'badge-b' },
+      ],
+    });
+
+    // Journey A completes milestone 'end' (provide 2 milestones so whole-journey doesn't trigger)
+    await markMilestoneDone('url-a', 'end', 'url-a::end', ['url-a::end', 'url-a::next'], {
+      packageManifest: { id: 'guide', type: 'guide' },
+    });
+
+    const guideFactsA = emitted.filter((f) => f.kind === 'guide');
+    expect(guideFactsA).toHaveLength(1);
+    expect(guideFactsA[0]!.pathId).toBe('path-a');
+    expect(guideFactsA[0]!.guideId).toBe('end');
+    expect(guideFactsA[0]!.guideSource).toBe('bundled');
+
+    // Progress recorded for Journey A's milestone
+    expect(interactiveCompletionSetMock).toHaveBeenCalledWith('url-a::end', 100);
+
+    // Journey B completes SAME SLUG 'end' — NO recorder reset
+    await markMilestoneDone('url-b', 'end', 'url-b::end', ['url-b::end', 'url-b::next'], {
+      packageManifest: { id: 'guide', type: 'guide' },
+    });
+
+    // Progress recorded for Journey B's milestone
+    expect(interactiveCompletionSetMock).toHaveBeenCalledWith('url-b::end', 100);
+
+    // Only ONE guide fact durably accepted (deduplicated)
+    const allGuideFacts = emitted.filter((f) => f.kind === 'guide');
+    expect(allGuideFacts).toHaveLength(1);
+    expect(allGuideFacts[0]!.pathId).toBe('path-a'); // First journey's pathId retained
+    expect(allGuideFacts[0]!.guideId).toBe('end');
+    expect(allGuideFacts[0]!.guideSource).toBe('bundled');
+
+    // No journey fact should be emitted (not all milestones done)
+    const journeyFacts = emitted.filter((f) => f.kind === 'journey');
+    expect(journeyFacts).toHaveLength(0);
+  });
+
+  it('reversed order: B then A retains first journey pathId', async () => {
+    // Fresh recorder state via beforeEach isolation
+    getPathsDataMock.mockReturnValue({
+      paths: [
+        { id: 'path-a', url: 'url-a', badgeId: 'badge-a' },
+        { id: 'path-b', url: 'url-b', badgeId: 'badge-b' },
+      ],
+    });
+
+    // Journey B completes milestone 'end' first
+    await markMilestoneDone('url-b', 'end', 'url-b::end', ['url-b::end', 'url-b::next'], {
+      packageManifest: { id: 'guide', type: 'guide' },
+    });
+
+    // Progress recorded for Journey B's milestone
+    expect(interactiveCompletionSetMock).toHaveBeenCalledWith('url-b::end', 100);
+
+    let guideFacts = emitted.filter((f) => f.kind === 'guide');
+    expect(guideFacts).toHaveLength(1);
+    expect(guideFacts[0]!.pathId).toBe('path-b');
+    expect(guideFacts[0]!.guideId).toBe('end');
+    expect(guideFacts[0]!.guideSource).toBe('bundled');
+
+    // Journey A completes SAME SLUG 'end'
+    await markMilestoneDone('url-a', 'end', 'url-a::end', ['url-a::end', 'url-a::next'], {
+      packageManifest: { id: 'guide', type: 'guide' },
+    });
+
+    // Progress recorded for Journey A's milestone
+    expect(interactiveCompletionSetMock).toHaveBeenCalledWith('url-a::end', 100);
+
+    // Only ONE guide fact durably accepted
+    guideFacts = emitted.filter((f) => f.kind === 'guide');
+    expect(guideFacts).toHaveLength(1);
+    expect(guideFacts[0]!.pathId).toBe('path-b');
+    expect(guideFacts[0]!.guideId).toBe('end');
+    expect(guideFacts[0]!.guideSource).toBe('bundled');
+
+    // No journey fact should be emitted
+    const journeyFacts = emitted.filter((f) => f.kind === 'journey');
+    expect(journeyFacts).toHaveLength(0);
+  });
+});
