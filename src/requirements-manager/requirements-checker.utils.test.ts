@@ -1126,6 +1126,8 @@ describe('literal step parameters', () => {
 });
 
 describe('condition expressions', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   const onPage = (pathname: string) => (locationService.getLocation as jest.Mock).mockReturnValue({ pathname });
   const check = (requirements: string[]) =>
     checkRequirements({ requirements, targetAction: 'conditional', maxRetries: 0 });
@@ -1152,6 +1154,34 @@ describe('condition expressions', () => {
     reftargetExistsCheck.mockImplementationOnce(actual).mockImplementationOnce(actual);
     expect(await check(['!exists:['])).toMatchObject({ pass: false, verdict: 'invalid' });
     expect(await check(['!exists:#missing'])).toMatchObject({ pass: true, verdict: 'satisfied' });
+  });
+
+  it('keeps the missing target fallback without turning an omitted target into a negated match', async () => {
+    expect(await check(['exists-reftarget'])).toMatchObject({ pass: false, verdict: 'unsatisfied' });
+    expect(await check(['!exists-reftarget'])).toMatchObject({ pass: false, verdict: 'invalid' });
+  });
+
+  it.each([
+    ['has-datasource:', 'Prod || Staging'],
+    ['datasource-configured:', 'Prod || Staging'],
+    ['has-plugin:', 'Logs || Metrics'],
+    ['plugin-enabled:', 'Logs || Metrics'],
+    ['var-', 'choice:a||b'],
+    ['var-', 'choice:Prod || Staging'],
+    ['exists:', "[data-testid='a||b']"],
+  ])('passes the literal value %s%s through validation to its handler', async (prefix, value) => {
+    const token = prefix + value;
+    const run = jest
+      .spyOn(
+        CHECK_HANDLERS.find((h) => h.id === prefix)!,
+        'run'
+      )
+      .mockResolvedValueOnce({
+        requirement: token,
+        pass: true,
+      });
+    expect(await check([token])).toMatchObject({ pass: true });
+    expect(run).toHaveBeenCalledWith(token, expect.anything());
   });
 
   it('uses the literal dashboard name inside a conditional', async () => {

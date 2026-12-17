@@ -33,6 +33,8 @@ If the user closes the navigation after a fix, the system re-detects the change 
 
 Verifies the target element specified in `reftarget` exists on the page.
 
+If a conditional omits `reftarget`, a standalone `exists-reftarget` shows `whenFalse` for compatibility with older guides. Negating the check without a target is invalid. Supply a target or use `exists:<selector>`.
+
 ```json
 {
   "type": "interactive",
@@ -56,7 +58,7 @@ Verifies an element matching the given selector exists on the page. Unlike `exis
 }
 ```
 
-A failed `exists:` check offers no automatic fix. In an array entry the selector may contain commas; in the legacy comma-separated string form it may not.
+A failed `exists:` check offers no automatic fix. To use commas in a selector, put the check in an array entry. In conditional expressions, pipes inside a quoted selector value are literal. For example, `exists:[data-testid='a || b'] || exists:#backup` checks two selectors.
 
 ### `form-valid`
 

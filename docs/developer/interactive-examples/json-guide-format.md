@@ -518,7 +518,11 @@ Every entry of `conditions` must pass for `whenTrue` to show. Only here, an entr
 - **Negate a requirement** with a leading `!`: `"!exists:[data-testid='checks empty-state']"` passes while the element is absent.
 - **Offer alternatives** with `||`: `"on-page:/explore || on-page:/drilldown"` passes when either does. Each alternative can be negated.
 
-In a step’s `requirements`, `objectives` and `verify`, each value remains a single check. For example, `coda-exit-zero:test -f /a || test -f /b` keeps the entire command. In conditional expressions, `has-dashboard-named:` and `coda-exit-zero:` consume the rest of the entry literally. Put these checks last when using alternatives, as in `is-admin || has-dashboard-named:CPU || memory`.
+In a step’s `requirements`, `objectives` and `verify`, each value remains a single check. For example, `coda-exit-zero:test -f /a || test -f /b` keeps the entire command.
+
+In a conditional, commands and resource names can contain literal pipes. Put `coda-exit-zero:`, `has-dashboard-named:`, `has-datasource:`, `datasource-configured:`, `has-plugin:` and `plugin-enabled:` last when using alternatives. They consume the rest of the entry literally. For example, `is-admin || has-datasource:Prod || Staging` checks for an admin or a data source named `Prod || Staging`.
+
+For guide answers and section IDs, use spaces around `||` before the next check, as in `var-ready:true || section-completed:intro`. Both `var-choice:a||b` and `var-choice:Prod || Staging` compare a single answer because neither contains a spaced operator followed by a recognized check.
 
 Keep `var-` and `section-completed:` alternatives separate from page and session checks. The reader evaluates guide answers locally, and the paired Grafana tab evaluates page checks. Use separate array entries when both must pass.
 

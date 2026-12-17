@@ -13,6 +13,34 @@ describe('condition expressions', () => {
     expect(conditionAlternatives('is-admin')).toEqual([{ negated: false, requirement: 'is-admin' }]);
   });
 
+  it.each([
+    'has-datasource:Prod || Staging',
+    'datasource-configured:Prod || Staging',
+    'has-plugin:Logs || Metrics',
+    'plugin-enabled:Logs || Metrics',
+    'var-choice:a||b',
+    'var-choice:Prod || Staging',
+    "exists:[data-testid='a||b']",
+  ])('keeps %s as one condition', (token) => {
+    expect(conditionAlternatives(token)).toEqual([{ negated: false, requirement: token }]);
+    expect(conditional([token]).success).toBe(true);
+  });
+
+  it('allows alternatives after a quoted selector containing escaped quotes and pipes', () => {
+    const selector = String.raw`exists:[title="a\" || b"]`;
+    expect(conditionAlternatives(`!${selector} || exists:#other`)).toEqual([
+      { negated: true, requirement: selector },
+      { negated: false, requirement: 'exists:#other' },
+    ]);
+  });
+
+  it('still supports alternatives between guide checks', () => {
+    expect(conditionAlternatives('var-a:1 || !section-completed:intro')).toEqual([
+      { negated: false, requirement: 'var-a:1' },
+      { negated: true, requirement: 'section-completed:intro' },
+    ]);
+  });
+
   it('recognizes only tokens that negate or offer alternatives', () => {
     expect(isConditionExpression('!is-admin')).toBe(true);
     expect(isConditionExpression('is-admin || is-editor')).toBe(true);

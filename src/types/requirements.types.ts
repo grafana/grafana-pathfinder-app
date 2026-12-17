@@ -83,17 +83,60 @@ export interface ConditionAlternative {
   requirement: string;
 }
 
+const literalValuePrefixes = [
+  ParameterizedRequirementPrefix.CODA_EXIT_ZERO,
+  ParameterizedRequirementPrefix.HAS_DASHBOARD_NAMED,
+  ParameterizedRequirementPrefix.HAS_DATASOURCE,
+  ParameterizedRequirementPrefix.DATASOURCE_CONFIGURED,
+  ParameterizedRequirementPrefix.HAS_PLUGIN,
+  ParameterizedRequirementPrefix.PLUGIN_ENABLED,
+];
+
+function selectorSeparator(value: string): number {
+  let quote = '';
+  for (let i = 0; i < value.length; i++) {
+    const char = value[i];
+    if (char === '\\') {
+      i++;
+    } else if (quote) {
+      if (char === quote) {
+        quote = '';
+      }
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (value.startsWith(CONDITION_OR, i)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function alternativeSeparator(value: string): number {
+  if (literalValuePrefixes.some((prefix) => value.startsWith(prefix))) {
+    return -1;
+  }
+  if (value.startsWith(ParameterizedRequirementPrefix.EXISTS)) {
+    return selectorSeparator(value);
+  }
+  if (isGuideScopedRequirement(value)) {
+    // Legacy answers can contain pipes. Only a spaced operator followed by a check starts an alternative.
+    for (const match of value.matchAll(/\s\|\|\s+(?:!\s*)?([^\s|]+)/g)) {
+      if (isValidRequirement(match[1]!)) {
+        return match.index! + 1;
+      }
+    }
+    return -1;
+  }
+  return value.indexOf(CONDITION_OR);
+}
+
 export function conditionAlternatives(token: string): ConditionAlternative[] {
   const alternatives: ConditionAlternative[] = [];
   let rest = token.trim();
   while (true) {
     const negated = rest.startsWith(CONDITION_NOT);
     const value = negated ? rest.slice(1).trimStart() : rest;
-    // Commands and dashboard titles can already contain literal pipes, even in published conditions.
-    const literal =
-      value.startsWith(ParameterizedRequirementPrefix.CODA_EXIT_ZERO) ||
-      value.startsWith(ParameterizedRequirementPrefix.HAS_DASHBOARD_NAMED);
-    const end = literal ? -1 : value.indexOf(CONDITION_OR);
+    const end = alternativeSeparator(value);
     if (end === -1) {
       alternatives.push({ negated, requirement: value });
       return alternatives;

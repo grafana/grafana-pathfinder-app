@@ -354,12 +354,12 @@ export const BLOCK_SUITES: BlockSuite[] = [
       {
         code: 'CONDITIONAL_NO_REFTARGET',
         check: (block) =>
-          !block.reftarget &&
+          !block.reftarget?.trim() &&
           (block.conditions ?? []).some((condition) =>
             conditionAlternatives(condition).some(({ requirement }) => requirement === 'exists-reftarget')
           ),
         steer:
-          "An `exists-reftarget` condition checks the conditional's own `reftarget`, and this one has none, so the condition can never pass. Add the `reftarget` to test, or use `exists:<selector>` in the condition.",
+          'Without a `reftarget`, `exists-reftarget` is false and `!exists-reftarget` is invalid. Add the target or use `exists:<selector>` in the condition.',
       },
       {
         code: 'CONDITIONAL_EMPTY_BRANCHES',

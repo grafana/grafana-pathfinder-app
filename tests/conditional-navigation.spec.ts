@@ -124,6 +124,50 @@ test('all conditions must pass and either independent selector can qualify', asy
   await expect(absent).toBeVisible();
 });
 
+test('a quoted selector keeps its literal pipes and still supports an alternative', async ({ page }) => {
+  await openGuide(page, 'conditional-selector-pipes', [
+    {
+      type: 'conditional',
+      id: 'quoted',
+      conditions: ["exists:[data-testid='a || b'] || exists:#backup"],
+      whenTrue: [message('Found a matching check')],
+      whenFalse: [message('Waiting for a matching check')],
+    },
+  ]);
+  const match = page.getByText('Found a matching check', { exact: true });
+  const waiting = page.getByText('Waiting for a matching check', { exact: true });
+  await expect(waiting).toBeVisible();
+  await page.evaluate(() => {
+    const target = document.createElement('div');
+    target.dataset.testid = 'a || b';
+    document.body.append(target);
+  });
+  await expect(match).toBeVisible();
+  await page.getByTestId('a || b').evaluate((element) => element.remove());
+  await expect(waiting).toBeVisible();
+  await page.evaluate(() => {
+    const target = document.createElement('div');
+    target.id = 'backup';
+    document.body.append(target);
+  });
+  await expect(match).toBeVisible();
+});
+
+test('an omitted conditional target keeps the legacy fallback without satisfying negation', async ({ page }) => {
+  const block = {
+    type: 'conditional',
+    whenTrue: [message('Unexpected match')],
+    whenFalse: [message('Choose a target first')],
+  };
+  await openGuide(page, 'conditional-omitted-target', [
+    { ...block, id: 'positive', conditions: ['exists-reftarget'] },
+    { ...block, id: 'negative', conditions: ['!exists-reftarget'] },
+  ]);
+  await expect(page.getByText('Choose a target first', { exact: true })).toBeVisible();
+  await expect(page.getByText('Unable to check which instructions apply.')).toBeVisible();
+  await expect(page.getByText('Unexpected match', { exact: true })).toHaveCount(0);
+});
+
 test('negating an invalid selector does not show either branch', async ({ page }) => {
   await openGuide(page, 'conditional-invalid', [
     {

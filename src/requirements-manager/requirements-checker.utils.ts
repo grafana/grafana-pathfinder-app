@@ -182,6 +182,16 @@ async function routeConditionExpression(check: string, ctx: CheckContext, mode: 
   }
   const results: CheckResultError[] = [];
   for (const { negated, requirement } of conditionAlternatives(check)) {
+    if (requirement === 'exists-reftarget' && !ctx.refTarget?.trim()) {
+      // Legacy guides fall back to whenFalse. A missing target cannot prove a negated match.
+      results.push({
+        requirement,
+        pass: false,
+        verdict: negated ? 'invalid' : 'unsatisfied',
+        error: 'Missing conditional target',
+      });
+      continue;
+    }
     const result = await routeRequirementCheck(requirement, ctx, mode);
     const evaluated = negated ? negateCheck(result, `!${requirement}`) : result;
     if (checkVerdict(evaluated) === 'satisfied') {
@@ -219,9 +229,6 @@ async function routeRequirementCheck(check: string, ctx: CheckContext, mode: Che
     };
   }
 
-  if (ctx.targetAction === 'conditional' && check === 'exists-reftarget' && !ctx.refTarget?.trim()) {
-    return { requirement: check, pass: false, verdict: 'invalid', error: 'Missing conditional target' };
-  }
   if (ctx.targetAction === 'conditional' && check.startsWith('coda-exit-zero:') && !ctx.allowCodaExecution) {
     return { requirement: check, pass: false, verdict: 'unavailable' };
   }
