@@ -151,12 +151,14 @@ function doIt(controller: Page) {
 
 test.describe('two-tab controller — real-browser adversarial', () => {
   test('conditional uses the reader answer and the live page together', async ({ page }) => {
+    // Guide answers sync across browser contexts for the same Grafana user.
+    const variableName = `signals${Date.now()}`;
     await gotoLiveTab(page, [
       {
         type: 'input',
         id: 'signal',
         inputType: 'checkbox-group',
-        variableName: 'signals',
+        variableName,
         prompt: 'Select a signal',
         choices: [
           { id: 'metrics', text: 'Metrics' },
@@ -166,13 +168,16 @@ test.describe('two-tab controller — real-browser adversarial', () => {
       {
         type: 'conditional',
         id: 'available',
-        conditions: ['var-signals:includes:metrics', 'exists:#live-check || exists:#alternate-check'],
+        conditions: [`var-${variableName}:includes:metrics`, 'exists:#live-check || exists:#alternate-check'],
         whenTrue: [{ type: 'markdown', content: 'Ready for metrics' }],
         whenFalse: [{ type: 'markdown', content: 'Waiting for metrics' }],
       },
     ]);
     const controller = await openController(page);
     await acceptPairing(page, controller);
+    const metrics = reader(controller).getByRole('checkbox', { name: 'Metrics' });
+    await expect(metrics).toBeEnabled();
+    await expect(metrics).not.toBeChecked();
     const waiting = reader(controller).getByText('Waiting for metrics', { exact: true });
     const ready = reader(controller).getByText('Ready for metrics', { exact: true });
     await expect(waiting).toBeVisible({ timeout: 15000 });
@@ -182,14 +187,19 @@ test.describe('two-tab controller — real-browser adversarial', () => {
       document.body.append(marker);
     });
     await reader(controller).getByText('Metrics', { exact: true }).click();
+    await expect(metrics).toBeChecked();
     await expect(ready).toBeVisible({ timeout: 15000 });
     await expect(controller.locator('#alternate-check')).toHaveCount(0);
     await reader(controller).getByText('Metrics', { exact: true }).click();
+    await expect(metrics).not.toBeChecked();
     await expect(waiting).toBeVisible({ timeout: 15000 });
     await reader(controller).getByText('Metrics', { exact: true }).click();
+    await expect(metrics).toBeChecked();
     await expect(ready).toBeVisible({ timeout: 15000 });
     await page.locator('#alternate-check').evaluate((element) => element.remove());
     await expect(waiting).toBeVisible({ timeout: 15000 });
+    await reader(controller).getByText('Metrics', { exact: true }).click();
+    await expect(metrics).not.toBeChecked();
   });
 
   test('ordinary product links navigate only the paired main tab and keep the reader open', async ({ page }) => {
