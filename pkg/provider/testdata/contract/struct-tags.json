@@ -852,6 +852,13 @@
       "omitempty": false
     },
     {
+      "field": "ResourceVersion",
+      "json": "resourceVersion",
+      "type": "string",
+      "wire": "string",
+      "omitempty": false
+    },
+    {
       "field": "UserID",
       "json": "userId",
       "type": "string",

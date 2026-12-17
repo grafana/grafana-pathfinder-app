@@ -417,6 +417,7 @@ export const LearningInsightsCompletionWireSchema = z.strictObject({
 
 export const LearningInsightsAssignmentWireSchema = z.strictObject({
   name: z.string(),
+  resourceVersion: z.string(),
   userId: z.string(),
   targetType: z.string(),
   targetId: z.string(),

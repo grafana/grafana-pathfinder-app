@@ -43,6 +43,7 @@ const fixture = (): LearningInsightsResponse => ({
     ruleId: '',
     assignedBy: '',
     acceptCompletionsFrom: '',
+    resourceVersion: '',
     assignedAt: '2026-07-01T00:00:00Z',
     dueAt: '',
     status: 'complete',

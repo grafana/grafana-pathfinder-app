@@ -27,6 +27,7 @@ type LearningInsightsCompletion struct {
 
 type LearningInsightsAssignment struct {
 	Name                  string                 `json:"name"`
+	ResourceVersion       string                 `json:"resourceVersion"`
 	UserID                string                 `json:"userId"`
 	TargetType            string                 `json:"targetType"`
 	TargetID              string                 `json:"targetId"`
@@ -122,7 +123,7 @@ func ShapeLearningInsights(resp *LearningInsightsResponse, records []CompletionR
 		if _, exists := people[rec.UserID]; !exists {
 			people[rec.UserID] = LearningInsightsPerson{UserID: rec.UserID}
 		}
-		entry := LearningInsightsAssignment{Name: rec.Name, UserID: rec.UserID, TargetType: rec.TargetType, TargetID: rec.TargetID, TargetSource: rec.TargetSource, TrackID: rec.TrackID, RuleID: rec.RuleID, AssignedBy: rec.AssignedBy, AcceptCompletionsFrom: rec.AcceptCompletionsFrom, AssignedAt: rec.AssignedAt, DueAt: rec.DueAt, Status: "unknown", Guides: []AssignmentGuideEntry{}}
+		entry := LearningInsightsAssignment{Name: rec.Name, ResourceVersion: rec.ResourceVersion, UserID: rec.UserID, TargetType: rec.TargetType, TargetID: rec.TargetID, TargetSource: rec.TargetSource, TrackID: rec.TrackID, RuleID: rec.RuleID, AssignedBy: rec.AssignedBy, AcceptCompletionsFrom: rec.AcceptCompletionsFrom, AssignedAt: rec.AssignedAt, DueAt: rec.DueAt, Status: "unknown", Guides: []AssignmentGuideEntry{}}
 		switch rec.Lifecycle {
 		case "withdrawn":
 			entry.Status = "withdrawn"

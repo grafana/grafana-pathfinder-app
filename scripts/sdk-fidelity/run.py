@@ -24,14 +24,14 @@ def compare(left, right, fromfile='frozen baseline'):
         fromfile=fromfile, tofile='SDK', lineterm=''))
 
 
-INSIGHTS_ASSIGNMENT_FIELDS = ('assignedBy', 'acceptCompletionsFrom')
+INSIGHTS_ASSIGNMENT_FIELDS = ('assignedBy', 'acceptCompletionsFrom', 'resourceVersion')
 
 
 def permit_insights_assignment_fields(old, new, where):
-    """Explicit permitted difference: learning-insights assignments gain two string fields.
+    """Explicit permitted difference: learning-insights assignments gain three string fields.
 
-    Each SDK assignment must carry exactly the legacy keys plus assignedBy and
-    acceptCompletionsFrom (strings); only those two keys are then removed.
+    Each SDK assignment must carry exactly the legacy keys plus assignedBy,
+    acceptCompletionsFrom and resourceVersion (strings); only those three keys are then removed.
     """
     if isinstance(old, dict) and isinstance(new, dict):
         if isinstance(old.get('assignments'), list) and isinstance(new.get('assignments'), list) and len(old['assignments']) == len(new['assignments']):
