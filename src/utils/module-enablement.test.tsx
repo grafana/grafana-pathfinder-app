@@ -153,7 +153,7 @@ async function boot(
       hasReportedPathfinderSurface: () => surfaceReported,
       isPathfinderOpen: () => true,
     },
-    './lib/faro': { initFaro: async () => {}, resolveSessionReplayOptions: jest.fn() },
+    './lib/faro': { initFaro: async () => {} },
     './lib/telemetry/facade': effects,
     './lib/telemetry/session': { stampSessionExperiments: jest.fn() },
     './utils/openfeature': {
@@ -162,7 +162,6 @@ async function boot(
         key === 'pathfinder.enabled'
           ? remote
           : (flags[key] ?? (key === 'pathfinder.frontend-telemetry' && surfaceReported !== undefined)),
-      getNumberFlagValue: () => 1,
     },
     './utils/experiments/active-experiments': { getActiveExperiments: jest.fn() },
     './utils/experiments/help-button-attention': effects,
