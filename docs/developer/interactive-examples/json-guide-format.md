@@ -31,7 +31,22 @@ Every JSON guide has three required fields:
 | `title`  | string      | ✅       | Display title shown in the UI           |
 | `blocks` | JsonBlock[] | ✅       | Array of content and interactive blocks |
 
+### Compatibility and validation
+
+`schemaVersion` is optional on content. The app's guide parser accepts any string when it is present, so it does not select a separate runtime dialect. Package validation supplies `"1.1.0"` for an omitted manifest value and requires declared manifest and content values to agree. Use `"1.1.0"` in new package examples. The App Platform and Terraform references describe their own resource contracts, so keep their version fields with those examples.
+
+For an interactive step, an unknown requirement such as `visited-dashboards` fails validation. The same token in `objectives` passes the schema but the parser drops it. Use `"objectives": ["on-page:/dashboards"]` to check whether the current pathname contains `/dashboards`.
+
+For translated packages, the builder lists the locales it compiled in `repository.json`. A manifest's `translations` array alone cannot make a locale available. See [Translate a guide](../package-authoring.md#translate-a-guide).
+
 ## Block Types
+
+### CLI block creation
+
+The CLI’s `add-block` command has no subcommand for `grot-guide` or
+`snippet-ref`. Author those blocks in JSON. You can still run
+`pathfinder-cli validate` on an existing guide containing them. Validation
+checks the supplied JSON separately from block creation.
 
 ### Content Blocks
 
@@ -203,7 +218,7 @@ A single interactive step with "Show me" and "Do it" buttons.
 | Field             | Type     | Required | Default             | Description                                                        |
 | ----------------- | -------- | -------- | ------------------- | ------------------------------------------------------------------ |
 | `action`          | string   | ✅       | —                   | Action type (see below)                                            |
-| `reftarget`       | string   | ✅\*     | —                   | Selector, or button text (English only) (\*optional for `noop`)    |
+| `reftarget`       | string   | ✅\*     | —                   | Selector or text (\*optional for `noop` and `popout`)              |
 | `content`         | string   | ✅       | —                   | Markdown description shown to user                                 |
 | `targetvalue`     | string   | ❌       | —                   | Value for `formfill` actions (supports regex, see below)           |
 | `targetstate`     | string   | ❌       | —                   | Desired end state for a toggle target (see below)                  |
@@ -216,7 +231,7 @@ A single interactive step with "Show me" and "Do it" buttons.
 | `validateInput`   | boolean  | ❌       | `false`             | Require input to match `targetvalue` pattern                       |
 | `showMe`          | boolean  | ❌       | `true`              | Show the "Show me" button                                          |
 | `doIt`            | boolean  | ❌       | `true`              | Show the "Do it" button                                            |
-| `completeEarly`   | boolean  | ❌       | `false`             | Mark step complete BEFORE action executes (objectives still gate)  |
+| `completeEarly`   | boolean  | ❌       | `false`             | [Early completion](./completion.md#completeearly)                  |
 | `verify`          | string   | ❌       | —                   | Post-action verification (e.g., `"on-page:/path"`)                 |
 | `openGuide`       | string   | ❌       | —                   | Guide to open after a `navigate` action                            |
 | `lazyRender`      | boolean  | ❌       | `false`             | Enable progressive scroll discovery for virtualized containers     |
@@ -234,7 +249,7 @@ A single interactive step with "Show me" and "Do it" buttons.
 | `noop`      | Informational step (no action) | Optional                | —                                      | —             |
 | `popout`    | Dock or undock the docs panel  | —                       | `"floating"` or `"sidebar"` (required) | —             |
 
-**Choosing a `reftarget`:** prefer a `grafana:` selector path, then a `data-testid`, then a structural or ARIA `role` selector. Button text, `:contains()` and `:text()` match only the English Grafana UI, so they break for anyone who runs Grafana in another language. They still work in an English-only guide, but a guide that ships a translation must not use them ([I18N.md §7.1](../../design/I18N.md#71-translation-sidecar-i18nlocalejson)). See [selectors-reference.md](./selectors-reference.md#selector-strategy) for the full order.
+**Choosing a `reftarget`:** follow the [selector strategy](./selectors-reference.md#selector-strategy). Verify a unique match. Packages with translation sidecars reject plain button text, `:contains()` and `:text()`.
 
 **Open a guide after navigation:** `openGuide` runs only after a `navigate` action
 to an internal Grafana route. Give it a resolvable `bundled:<guide-id>`, supported
@@ -324,10 +339,10 @@ straight away rather than waiting for a click that would undo the state.
 
 A top-level `button` or `highlight` step with no `objectives` completes on its
 own when its control is already in the requested state, and is saved with the
-`objectives` reason. Authored `objectives` stay the only completion evidence for
-a step that has them. A control that exposes no readable state never completes a
+`objectives` reason. For a step with `objectives`, the target state alone cannot
+satisfy them. **Skip** can record the step as skipped. A control that exposes no readable state never completes a
 step this way, and neither does a state reached while "Do it" runs, which saves
-as an assisted completion after any `verify`. Steps inside a section still wait
+as an assisted completion subject to the [completion rules](./completion.md). Steps inside a section still wait
 for "Do it". The check needs passive completion (the **Automatic completion**
 setting) and reads the sidebar's own tab, so a paired pop-out still waits for
 "Do it".
@@ -403,15 +418,14 @@ When `doIt` is false:
   "action": "navigate",
   "reftarget": "/d/my-dashboard",
   "content": "Open the dashboard.",
-  "completeEarly": true,
   "verify": "on-page:/d/my-dashboard"
 }
 ```
 
-| Field           | Description                                                                                                                                           |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `completeEarly` | Marks step as complete immediately when action starts (before completion). Useful for navigation where you want to continue the flow without waiting. |
-| `verify`        | Post-action verification requirement. The step is only marked complete when this condition is met. Common: `"on-page:/path"`                          |
+| Field           | Description                                                                                                                                         |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `completeEarly` | Requests completion before the action runs. Objectives still gate it. See [Completion semantics](./completion.md#completeearly).                    |
+| `verify`        | Gates an ordinary completion request without objectives. An early request or **Skip** bypasses this check. Objectives take precedence when present. |
 
 #### Section Block
 
@@ -681,7 +695,7 @@ Highlights elements and **waits for user** to perform actions.
 | --------------- | ---------- | -------- | ------------------------------------------------------------------------------- |
 | `content`       | string     | ✅       | Description shown to user                                                       |
 | `steps`         | JsonStep[] | ✅       | Sequence of steps for user to perform; excludes `navigate` and `popout` actions |
-| `stepTimeout`   | number     | ❌       | Timeout per step in ms (default: 30000)                                         |
+| `stepTimeout`   | number     | ❌       | Block setting applied to each action (default 120000 ms)                        |
 | `completeEarly` | boolean    | ❌       | Persist completion from the final action signal                                 |
 | `requirements`  | string[]   | ❌       | Requirements for the block                                                      |
 | `objectives`    | string[]   | ❌       | Conditions that auto-complete it                                                |
@@ -1309,7 +1323,7 @@ does — see [Actions a guided step accepts](#actions-a-guided-step-accepts).
 | Field             | Type     | Required | Default             | Description                                                                                                                            |
 | ----------------- | -------- | -------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `action`          | string   | ✅       | —                   | Action type: `highlight`, `button`, `formfill`, `navigate`, `hover`, `noop`, `popout`. `guided` blocks exclude `navigate` and `popout` |
-| `reftarget`       | string   | ✅\*     | —                   | Selector, or button text (English only) (\*optional for `noop`)                                                                        |
+| `reftarget`       | string   | ✅\*     | —                   | Selector or text (\*optional for `noop` and `popout`)                                                                                  |
 | `targetvalue`     | string   | ❌       | —                   | Value for `formfill` actions (supports regex patterns)                                                                                 |
 | `requirements`    | string[] | ❌       | —                   | Requirements for this specific step                                                                                                    |
 | `tooltip`         | string   | ❌       | —                   | Tooltip shown during multistep execution                                                                                               |
@@ -1337,9 +1351,14 @@ it only accepts actions that produce a detectable interaction:
 | `navigate`  | ✅          | ❌       |
 | `popout`    | ✅          | ❌       |
 
-`navigate` and `popout` happen without the reader doing anything, so there is no
-interaction for a guided step to wait on. `pathfinder-cli validate` and the block
-editor reject them inside a `guided` block. Use a separate `interactive` block
+The shared step schema accepts `navigate` and `popout`. Inside a `guided` block,
+shared guide validation rejects them. The CLI and editor lint report an error,
+and the editor blocks GitHub PR preparation. The picker hides both actions
+for new guided steps. You can still import and resave a legacy step to repair it.
+The runtime parser loads it, but the guided handler skips it if skippable
+or reports an error.
+
+Use a separate `interactive` block
 for the action, or move the step into a `multistep` block, which performs its
 steps automatically.
 

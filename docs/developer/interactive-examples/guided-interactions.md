@@ -11,15 +11,15 @@ Guided interactions highlight elements and display instructions, then **wait for
 
 ### Guided vs multistep
 
-| Feature             | Multistep            | Guided                        |
-| ------------------- | -------------------- | ----------------------------- |
-| Execution           | Fully automated      | User performs manually        |
-| Hover support       | Simulated (limited)  | Real hover (works everywhere) |
-| CSS `:hover`        | Cannot trigger       | Triggers naturally            |
-| Learning            | Watch automation     | Learn by doing                |
-| Speed               | Fast                 | User-paced                    |
-| Reliability         | Depends on selectors | Depends on user               |
-| Section integration | Runs in sequence     | Pauses section                |
+| Feature             | Multistep            | Guided                         |
+| ------------------- | -------------------- | ------------------------------ |
+| Execution           | Fully automated      | User performs manually         |
+| Hover support       | Simulated (limited)  | Learner hovers over the target |
+| CSS `:hover`        | Cannot trigger       | Triggers naturally             |
+| Learning            | Watch automation     | Learn by doing                 |
+| Speed               | Fast                 | User-paced                     |
+| Reliability         | Depends on selectors | Depends on user                |
+| Section integration | Runs in sequence     | Pauses section                 |
 
 ## Basic syntax
 
@@ -49,7 +49,7 @@ The `description` field on each step appears as a tooltip/instruction when that 
 ## Supported action types
 
 Guided mode accepts `hover`, `button`, `highlight`, `formfill`, and `noop` steps.
-`navigate` and `popout` are rejected — see
+The CLI rejects `navigate` and `popout` — see
 [Actions a guided step accepts](./json-guide-format.md#actions-a-guided-step-accepts)
 for the full table and the reason. The three most common ones:
 
@@ -111,12 +111,12 @@ Same as button -- waits for the user to click the highlighted element.
 
 ### `stepTimeout`
 
-Controls how long to wait for user action before showing a skip/retry option. Default: 30000 ms (30 seconds).
+Set `stepTimeout` on the `guided` block. Each action gets the full interval, which defaults to 120000 ms (two minutes). The parser ignores `stepTimeout` inside an individual entry in `steps`.
 
 ```json
 {
   "type": "guided",
-  "content": "Complex interaction with longer timeout",
+  "content": "Hover over the service row within 45 seconds.",
   "stepTimeout": 45000,
   "steps": [{ "action": "hover", "reftarget": "div.service-row" }]
 }
@@ -147,6 +147,8 @@ Individual steps can also be marked skippable:
 ```
 
 ### `completeEarly`
+
+Compare [single and guided completion](./completion.md#completeearly).
 
 `completeEarly` changes when a guided block stores completion. It does not skip internal actions or complete before the final action.
 
@@ -309,7 +311,7 @@ Guided blocks integrate seamlessly with sections. When a section's "Do section" 
 
 ## Timeout behavior
 
-When a step times out (default 30 seconds):
+When a step times out (default two minutes):
 
 - Progress indicator shows "Timed out"
 - Error message: "Step X timed out. Click 'Skip' to continue or 'Retry' to try again."
@@ -355,7 +357,7 @@ After completing the guided step, the "Resume" button does not appear.
 
 - **Hover**: listens for `mouseenter` + 500 ms dwell time (prevents accidental hovers)
 - **Click**: listens for `click` event with `capture: true` for reliability
-- **Timeout**: configurable per step via `stepTimeout`, defaults to 30000 ms
+- **Timeout**: each action gets the [timeout configured on the block](#steptimeout)
 
 ### No full-page blocking
 
@@ -363,8 +365,9 @@ Unlike automated steps, guided interactions do not block the page. Users can int
 
 ### Limitations
 
-- **Navigate and popout actions**: rejected in a guided block — neither produces an
-  interaction the block can wait on. `pathfinder-cli validate` and the block editor
-  fail the guide; put the action in a sibling `interactive` block, or move the step
-  into a `multistep` block.
+- **Navigate and popout actions**: the editor hides these choices for new guided steps.
+  You can import and resave an existing step to repair it. Shared validation rejects
+  it in the CLI, editor lint and GitHub PR flow. The runtime loads the step, then
+  skips it if skippable or reports an error. Move it to a separate `interactive`
+  block or an automated `multistep` block.
 - **Nested guided**: guided steps inside guided steps are not supported

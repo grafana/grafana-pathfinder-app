@@ -4,26 +4,17 @@ How to target DOM elements in interactive guides using the enhanced selector eng
 
 ## Selector strategy
 
-Follow this priority order when choosing selectors:
+Use this order as authoring advice. The resolver evaluates the selector you supply.
 
-1. **`grafana:` selector paths** -- version-aware references to selectors maintained by Grafana core
-2. **`data-testid` attributes** -- stable when no known Grafana selector path exists
-3. **Semantic attributes** -- `href`, `id`, `role` (see the localization warning below before using `aria-*`)
-4. **`:has()` structural matching** -- when you need to match by descendants
-5. **`:contains()` / `:text()` text matching** -- last resort; breaks in every locale but the one you authored in
-6. **CSS class selectors** -- least stable; avoid auto-generated class names
+1. **Prefer a known `grafana:` path.** It selects a catalog entry for the Grafana version. An unknown path stays unresolved. Check the resulting attribute, especially when the path resolves to an ARIA label.
+2. **Use a stable `data-testid`** when no catalog entry fits. Verify uniqueness. IDs that include translated labels or instance data can change.
+3. **Use semantic attributes** such as `href`, `id` or `role` when they identify the control. Scope a common role to a stable parent to avoid matching several controls.
+4. **Match structure with `:has()`** if a descendant distinguishes the target. Test again when the component layout changes.
+5. **Use visible text only as a last resort in guides without translation sidecars.** A button labelled `Guardar` does not match `Save`. The same risk applies to `aria-label`, `placeholder`, `title`, `:contains()` and `:text()` when the UI translates their values.
 
-> Avoid selecting by auto-generated class names or deep DOM nesting. Use attributes (`data-testid`, `href`, `id`) instead.
+When a package ships a [translation sidecar](../../design/I18N.md#71-translation-sidecar-i18nlocalejson), validation rejects plain button text, `:contains()` and `:text()` with `text_dependent_selector`. Use a stable selector instead.
 
-> **Text-based targets are locale-bound.** Grafana ships translated, and Pathfinder itself ships in
-> 21 locales. `aria-label`, `placeholder`, `title`, `:contains()` and `:text()` all match against
-> translated strings, so a guide targeting `"Save & test"` simply does not match for a user running
-> Grafana in German. The selector engine flags these anchors `i18n-sensitive` and warns that the
-> "Selector uses translatable text — may break in different locales", but it cannot repair them at
-> match time: matching is a plain string comparison against whatever you authored. Only a
-> `grafana:` path or a `data-testid` survives translation. If the target has no stable anchor, the
-> real fix is upstream in the component (`add-e2e-selectors` in grafana/grafana, or `audit-testids`
-> for a plugin repo).
+Avoid generated classes and long DOM paths. Even a unique match can disappear when a wrapper or class changes.
 
 ### Version-aware `grafana:` selectors
 
@@ -61,11 +52,11 @@ The recorder ignores clicks inside `[data-pathfinder-content="true"]`, which mar
 
 ## Pseudo-selectors
 
-The enhanced selector engine supports complex CSS selectors including `:has()`, `:contains()`, and the custom `:nth-match()` pseudo-selector, with automatic fallback for older browsers.
+The enhanced selector engine supports complex CSS selectors including `:has()`, `:contains()`, and the custom `:nth-match()` pseudo-selector.
 
 ### `:contains()` -- text matching
 
-Finds elements containing specific text content (jQuery-style selector).
+Finds elements whose full text content contains the authored text, case-insensitively (jQuery-style selector). Descendant text counts.
 
 ```json
 {
@@ -73,6 +64,19 @@ Finds elements containing specific text content (jQuery-style selector).
   "action": "highlight",
   "reftarget": "div:contains(\"checkoutservice\")",
   "content": "Highlight the checkout service container"
+}
+```
+
+### `:text()` -- exact text matching
+
+Finds elements whose full text content, including descendant text, equals the authored text case-insensitively. Use it when `:contains()` would also match a container or another longer label. It remains locale-bound.
+
+```json
+{
+  "type": "interactive",
+  "action": "button",
+  "reftarget": "button:text(\"Save\")",
+  "content": "Click **Save**"
 }
 ```
 
@@ -150,48 +154,45 @@ Finds the Nth occurrence of an element matching the selector **globally across t
 | `div:nth-of-type(3)` | Element that is the 3rd `div` child of its parent           | You know the position among same-type siblings |
 | `div:nth-match(3)`   | The 3rd `div` matching this selector in the entire document | You want the Nth global occurrence             |
 
+Use positive, one-based positions. `:nth-match(-1)` does not select the last element.
+
 ### Browser compatibility
 
-| Selector                         | Native support                            | Fallback                           |
-| -------------------------------- | ----------------------------------------- | ---------------------------------- |
-| `:has()`                         | Chrome 105+, Safari 17.2+, Firefox 140+   | Automatic JS fallback              |
-| `:contains()`                    | Not natively supported (jQuery extension) | Automatic JS fallback              |
-| `:nth-match()`                   | Custom implementation                     | Uses `querySelectorAll` internally |
-| `:nth-child()`, `:nth-of-type()` | All browsers                              | Standard CSS                       |
-
-The selector engine automatically detects browser capabilities and provides JavaScript-based fallbacks when native support is missing.
+The engine tries the browser’s native query first. For complex selectors it can also evaluate supported patterns in JavaScript. Test the full selector in your target browser.
 
 ## Common stable selectors
 
-Prefer these tested selectors over brittle CSS classes. When you find a new reliable selector, add it here.
+These examples use Grafana 13.3.3 in English. Verify a unique match with the intended role, data source and locale.
 
 ### Navigation and core areas
 
-| Component               | Preferred selector                                                | Notes                                                                      |
-| ----------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Nav menu item (by href) | `a[data-testid='data-testid Nav menu item'][href='/connections']` | Replace `href` for Connections, Dashboards, Explore, Alerting, Admin, Home |
-| Navigation container    | `div[data-testid="data-testid navigation mega-menu"]`             | Fallbacks: `ul[aria-label='Navigation']`, `div[data-testid*='navigation']` |
+| Component               | Preferred selector                                                | Notes                                                                  |
+| ----------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Nav menu item (by href) | `a[data-testid='data-testid Nav menu item'][href='/connections']` | Replace `href` for Connections, Dashboards, Explore, Alerting or Admin |
+| Navigation container    | `div[data-testid="data-testid navigation mega-menu"]`             | Check the expanded navigation menu                                     |
 
 ### Editor and panel building
 
-| Component                   | Preferred selector                                                              | Notes                      |
-| --------------------------- | ------------------------------------------------------------------------------- | -------------------------- |
-| Query mode toggle (Code)    | `div[data-testid="QueryEditorModeToggle"] label[for^="option-code-radiogroup"]` | Switch to Code mode        |
-| Visualization picker toggle | `button[data-testid="data-testid toggle-viz-picker"]`                           | Opens visualization picker |
-| Panel title input           | `input[data-testid="data-testid Panel editor option pane field input Title"]`   | Edit panel title           |
+| Component                | Preferred selector                                                            | Notes               |
+| ------------------------ | ----------------------------------------------------------------------------- | ------------------- |
+| Query mode toggle (Code) | `input[data-testid="data-testid radio-button-option code"] + label`           | Switch to Code mode |
+| Visualizations tab       | `button[data-testid="data-testid Tab Visualizations"]`                        | Panel editor        |
+| Panel title input        | `input[data-testid="data-testid Panel editor option pane field input Title"]` | Edit panel title    |
 
 ### Drilldowns (example)
+
+These examples use Metrics Drilldown 3.4.0 with a Prometheus data source. Select a metric before looking for related tabs.
 
 | Component             | Preferred selector                                                                             | Notes                   |
 | --------------------- | ---------------------------------------------------------------------------------------------- | ----------------------- |
 | Metrics drilldown app | `a[data-testid='data-testid Nav menu item'][href='/a/grafana-metricsdrilldown-app/drilldown']` | Opens app entrypoint    |
-| Select metric action  | `button[data-testid="select-action_<metric_name>"]`                                            | Replace `<metric_name>` |
-| Related metrics tab   | `button[data-testid="data-testid Tab Related metrics"]`                                        | Tab toggle              |
-| Related logs tab      | `button[data-testid="data-testid Tab Related logs"]`                                           | Tab toggle              |
+| Select metric action  | `button[data-testid="select-action-<metric_name>"]`                                            | Replace `<metric_name>` |
+| Related metrics tab   | `button[data-testid="metric-action-tab-related"]`                                              | Tab toggle              |
+| Related logs tab      | `button[data-testid="metric-action-tab-logs"]`                                                 | Tab toggle              |
 
 ### Buttons by text
 
-For generic buttons with no stable anchor, use the `button` action with the button's visible text as the `reftarget`. The system matches buttons by text dependably **within a single locale** — but the match is a plain string comparison, so these targets break wherever the UI is translated. Reach for this only when no `grafana:` path or `data-testid` is available, and prefer fixing the component upstream over shipping a text-matched step.
+Without translation sidecars, a `button` action can use visible text if no stable selector exists. Lookup prefers exact matches to partial matches. **Do it** can click every button in the returned list. For one click, require exactly one match. For example, with four **Save** buttons and one **Save as** button, targeting `Save` clicks all four exact matches and leaves **Save as** untouched.
 
 ```json
 {
@@ -208,16 +209,16 @@ For generic buttons with no stable anchor, use the `button` action with the butt
 
 ### Inputs and fields
 
-- Prefer attribute-stable selectors: `input[id='basic-settings-name']`, `input[placeholder='https://feed']`, `textarea.inputarea` (Monaco)
-- ARIA comboboxes: the system detects `role='combobox'` and stages tokens with Enter presses
+- Prefer attribute-stable selectors: `input[id='connection-url']`, `input[placeholder='https://feed']`, `textarea.inputarea` (Monaco)
+- ARIA comboboxes: check the input and its wrapper. For example, the input can have `role='combobox'` with `aria-autocomplete='list'` or `'both'`
 
 ```json
 {
   "type": "interactive",
   "action": "formfill",
-  "reftarget": "input[id='basic-settings-name']",
-  "targetvalue": "My Data Source",
-  "content": "Enter the data source name"
+  "reftarget": "input[id='connection-url']",
+  "targetvalue": "http://prometheus:9090",
+  "content": "Enter the URL for your Prometheus server"
 }
 ```
 
@@ -229,7 +230,7 @@ Some UI elements only appear when hovering over their parent containers (e.g., T
 
 **Show mode** (Show me): highlights the element that will be hovered; does not trigger hover events.
 
-**Do mode** (Do it): dispatches `mouseenter`, `mouseover`, `mousemove` events, triggering CSS `:hover` and Tailwind `group-hover:` classes. Maintains hover state for 2 seconds (configurable). Subsequent actions can then interact with revealed elements.
+**Do mode** (Do it): dispatches mouse events and applies styles for supported `group-hover:` classes. Synthetic events do not activate native CSS `:hover`. Use a guided action when the learner must hover.
 
 ### Hover-then-click with multistep
 
@@ -309,26 +310,29 @@ The block editor's **Test selector** button evaluates a selector against the liv
 
 ### `panel:` domain prefix
 
-Targeting Grafana panels by title is fragile because panel DOM identifiers are auto-generated. The `panel:` domain prefix scopes the rest of the selector to the panel matching the given title:
+Use `panel:<title> > <child-selector>` to search inside panels. Put one space before and one space after `>`. The title must match the start of the panel title, including case.
 
 ```json
 {
   "type": "interactive",
   "action": "highlight",
-  "reftarget": "panel:HTTP request rate input[data-testid='time-picker']",
+  "reftarget": "panel:HTTP request rate > input[data-testid='time-picker']",
   "content": "Open the time picker on the HTTP request rate panel."
 }
 ```
 
-The engine first locates the panel whose title matches `HTTP request rate`, then applies `input[data-testid='time-picker']` within that panel's bounds.
+For a panel titled **HTTP request rate**, `panel:HTTP > input` searches for inputs under every panel whose test ID contains `Panel header HTTP`. The prefix can match multiple panels. Check that the complete selector finds one target.
+
+- `panel:HTTP>input` lacks the spaces, so the engine treats `HTTP>input` as the title.
+- `panel:request rate` and `panel:http` do not match that title.
 
 ## Performance best practices
 
-1. **Native first** -- the engine always tries the browser's native `querySelector()` before falling back to JavaScript parsing
+1. **Native first** -- the engine always tries the browser's native `querySelectorAll()` before falling back to JavaScript parsing
 2. **Specific base selectors** -- narrow the search scope (e.g., `div[data-testid="panel"]:has(...)` rather than `div:has(...)`)
-3. **Prefer `data-testid`** -- fastest and most stable
+3. **Check test IDs** for uniqueness and changes between locales
 4. **Test in target browsers** -- especially when using `:has()` on older Firefox
-5. **Prefer `:text()` over `:contains()` for short button labels** — eliminates false positives on common words like "New" or "Save"
+5. **Prefer `:text()` over `:contains()` for short button labels** — avoids longer labels like "Save as" but cannot distinguish two "Save" buttons
 6. **Use `panel:` for panel targets** — far more stable than relying on auto-generated panel IDs
 
 ## Troubleshooting
@@ -343,4 +347,4 @@ The engine first locates the panel whose title matches `HTTP request rate`, then
 
 - **Invalid syntax** -- the engine handles malformed selectors gracefully and returns empty arrays
 - **Missing elements** -- check requirements to ensure the page state is correct before the step runs
-- **Browser compatibility** -- automatic fallback handles most cases; check the browser console for detailed logging
+- **Browser compatibility** -- test the full query in your target browser
