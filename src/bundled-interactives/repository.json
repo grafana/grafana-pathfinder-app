@@ -364,6 +364,7 @@
       "tier": "local",
       "minVersion": "13.4.0"
     },
+    "minGrafanaVersion": "13.4.0",
     "stats": {
       "version": 2,
       "blockCount": 5,

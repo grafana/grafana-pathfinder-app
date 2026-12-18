@@ -9,6 +9,7 @@
     "team": "Grafana Developer Advocacy"
   },
   "startingLocation": "/dashboards/variables",
+  "minGrafanaVersion": "13.4.0",
   "testEnvironment": {
     "tier": "local",
     "minVersion": "13.4.0"
