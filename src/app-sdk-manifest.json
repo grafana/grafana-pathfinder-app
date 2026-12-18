@@ -2986,6 +2986,18 @@
         ],
         "preferredVersion": "v1alpha1",
         "roles": {
+            "pathfinder-backend:achievement-withdrawer": {
+                "title": "Pathfinder Achievement Withdrawer",
+                "description": "Withdraw awarded achievements",
+                "kinds": [
+                    {
+                        "kind": "AchievementAward",
+                        "verbs": [
+                            "delete"
+                        ]
+                    }
+                ]
+            },
             "pathfinder-backend:achievement-writer": {
                 "title": "Pathfinder Achievement Writer",
                 "description": "Record and read achievements",
@@ -3090,7 +3102,8 @@
                 "pathfinder-backend:guide-editor"
             ],
             "admin": [
-                "pathfinder-backend:settings-editor"
+                "pathfinder-backend:settings-editor",
+                "pathfinder-backend:achievement-withdrawer"
             ]
         }
     }
