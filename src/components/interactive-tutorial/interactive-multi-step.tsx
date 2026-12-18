@@ -145,8 +145,9 @@ async function checkActionRequirements(
       return { outcome: 'met' };
     }
     const errorMessage = result.error.map((e) => e.error || e.requirement).join(', ');
+    const hasRecoverableMiss = result.error.some((e) => !e.pass && e.canFix);
     return {
-      outcome: result.verdict === 'unsatisfied' ? 'unmet' : 'error',
+      outcome: result.verdict === 'unsatisfied' && !hasRecoverableMiss ? 'unmet' : 'error',
       explanation: `Step ${actionIndex + 1} requirements not met: ${errorMessage}`,
     };
   } catch (error) {

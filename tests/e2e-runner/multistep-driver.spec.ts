@@ -12,13 +12,14 @@ const ids = {
   fallback: testIds.interactive.step(fallback),
   run: testIds.interactive.doItButton(fallback),
   error: testIds.interactive.errorMessage(fallback),
+  requirement: testIds.interactive.requirementCheck(fallback),
   skip: testIds.interactive.requirementSkipButton(fallback),
   next: testIds.interactive.step(next),
   nextRun: testIds.interactive.doItButton(next),
 };
 
 type FixtureOptions = {
-  outcome: 'unmet-entry' | 'passed' | 'later-failure';
+  outcome: 'unmet-block' | 'unmet-entry' | 'passed' | 'later-failure';
   skippable?: boolean;
   renderSkip?: boolean;
 };
@@ -39,6 +40,15 @@ async function loadFixture(page: Page, { outcome, skippable = true, renderSkip =
       const get = <T extends HTMLElement>(id: string) => document.querySelector<T>(`[data-testid="${id}"]`)!;
       const root = get(ids.fallback);
       const run = get(ids.run);
+      if (outcome === 'unmet-block') {
+        run.remove();
+        root.dataset.testStepState = 'requirements-unmet';
+        const explanation = document.createElement('div');
+        explanation.dataset.testid = ids.requirement;
+        explanation.textContent = 'Open the dashboard first';
+        root.append(explanation);
+        return;
+      }
       const nextRun = get<HTMLButtonElement>(ids.nextRun);
       const complete = () => {
         root.dataset.testStepState = 'completed';
@@ -121,6 +131,17 @@ test('does not skip a skippable multistep with unmet requirements after the firs
     error: expect.stringContaining('Add target absent'),
   });
   await expect(page.getByTestId(ids.skip)).toBeVisible();
+});
+
+test('reports unmet block requirements when the multistep has no Skip control', async ({ page }) => {
+  const [step] = await loadFixture(page, { outcome: 'unmet-block' });
+  const result = await executeStep(page, step!, {});
+
+  expect(result).toMatchObject({
+    status: 'failed',
+    skippable: true,
+    error: 'Requirements not met: Open the dashboard first',
+  });
 });
 
 test('does not report a skip when an optional multistep has no Run control', async ({ page }) => {

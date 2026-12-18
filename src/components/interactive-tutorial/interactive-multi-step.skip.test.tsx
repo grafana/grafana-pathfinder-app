@@ -17,9 +17,14 @@ function NextStep() {
   return <button disabled={!completed}>{reason === 'skipped' ? 'Continue after skip' : 'Continue'}</button>;
 }
 
-function renderFallback(refTarget = '#absent-target') {
+function renderFallback({ refTarget = '#absent-target', collapsedOptions = false } = {}) {
   renderWithCoordinator(
     <>
+      {collapsedOptions && (
+        <button data-testid="data-testid Options group Panel options toggle" aria-expanded={false}>
+          Panel options
+        </button>
+      )}
       <InteractiveMultiStep
         stepId={stepId}
         skippable
@@ -58,8 +63,18 @@ test.each(['idle', 'unmet first action'])('the real Skip control records skipped
   expect(screen.getByTestId(testIds.interactive.step(stepId))).toHaveAttribute('data-test-step-state', 'completed');
 });
 
+test('a recoverable first target miss does not signal an automatic skip', async () => {
+  renderFallback({ collapsedOptions: true });
+  fireEvent.click(await screen.findByTestId(testIds.interactive.doItButton(stepId)));
+
+  const error = await screen.findByTestId(testIds.interactive.errorMessage(stepId), {}, { timeout: 5000 });
+  expect(error).toHaveTextContent('Element not found - may be inside a collapsed options panel');
+  expect(error).not.toHaveAttribute('data-test-error-reason');
+  expect(screen.getByTestId(testIds.interactive.requirementSkipButton(stepId))).toBeEnabled();
+});
+
 test('a malformed first selector is an error, not a confirmed unmet requirement', async () => {
-  renderFallback('#save[');
+  renderFallback({ refTarget: '#save[' });
   fireEvent.click(await screen.findByTestId(testIds.interactive.doItButton(stepId)));
 
   const error = await screen.findByTestId(testIds.interactive.errorMessage(stepId), {}, { timeout: 5000 });

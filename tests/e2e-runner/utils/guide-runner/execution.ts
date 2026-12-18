@@ -388,7 +388,8 @@ async function executeStepWork(
     const { requirements, fixResult } = await driver.checkRequirements({ page, step, timeout, verbose, artifactsDir });
 
     if (!requirements.requirementsMet && requirements.status === 'unmet') {
-      if (determineUnmetRequirementOutcome(step.skippable && requirements.skippable) === 'skip') {
+      const canSkipBeforeRun = step.stepKind !== 'multistep' || requirements.hasSkipButton;
+      if (determineUnmetRequirementOutcome(step.skippable && requirements.skippable && canSkipBeforeRun) === 'skip') {
         try {
           await driver.skip(page, step.stepId);
         } catch (syncError) {
