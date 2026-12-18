@@ -7,6 +7,7 @@ import {
   resolveBundledGuideCompletionIdentity,
   resolveStandaloneGuideCompletionIdentity,
 } from '../../../completion-records';
+import { clearLearnJourneyRecord } from '../../../docs-retrieval';
 import { evictContentCache } from '../../../global-state/completion-store';
 import { StorageEvents } from '../../../lib/event-names';
 import { getMilestoneSlug } from '../../../lib/learning-journey-url';
@@ -15,7 +16,6 @@ import {
   guideCompletionMarkStorage,
   interactiveCompletionStorage,
   interactiveStepStorage,
-  learnJourneyRecordStorage,
   listPrTestContentKeys,
   milestoneCompletionStorage,
 } from '../../../lib/user-storage';
@@ -65,7 +65,7 @@ async function clearLearnJourneyRecordOfStep(identity?: ResetGuideProgressIdenti
   }
   const step = resolveLearnStepCompletionIdentity(identity.milestoneUrl);
   if (step && resolveLearnJourneyCompletionIdentity(identity.journeyBaseUrl)?.guideId === step.pathId) {
-    await learnJourneyRecordStorage.clear(identity.journeyBaseUrl.replace(/\/+$/, ''));
+    await clearLearnJourneyRecord(identity.journeyBaseUrl);
   }
 }
 

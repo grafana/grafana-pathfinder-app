@@ -178,7 +178,7 @@ describe('step heading focus', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it('falls back to a level-two heading, and does nothing for a step with none', () => {
+  it('falls back to a level-two heading, then to the reader itself, so focus never lands on the page body', () => {
     const withH2 = document.createElement('div');
     withH2.innerHTML = '<h2>Only this</h2>';
     document.body.appendChild(withH2);
@@ -192,7 +192,19 @@ describe('step heading focus', () => {
     (document.activeElement as HTMLElement).blur();
     requestStepHeadingFocus({ tabId: 'tab', url: STEP });
     focusRequestedStepHeading({ current: bare }, STEP, 'tab');
-    expect(document.activeElement).toBe(document.body);
+    expect(document.activeElement).toBe(bare);
+    expect(bare).toHaveAttribute('tabindex', '-1');
     expect(() => focusRequestedStepHeading({ current: null }, STEP, 'tab')).not.toThrow();
+  });
+
+  it('focuses the cover title rather than an h2 that happens to come before it', () => {
+    const cover = document.createElement('div');
+    cover.innerHTML = '<h2>Skip to contents</h2><h1>Learn to monitor with Grafana</h1><h2>Contents</h2>';
+    document.body.appendChild(cover);
+
+    requestStepHeadingFocus({ tabId: 'tab', url: STEP });
+    focusRequestedStepHeading({ current: cover }, STEP, 'tab');
+
+    expect(document.activeElement).toBe(cover.querySelector('h1'));
   });
 });

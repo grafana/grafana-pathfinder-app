@@ -5,6 +5,7 @@ import { recordContentFetchFallback } from '../../lib/telemetry';
 import { getFeatureFlagValue } from '../../utils/openfeature';
 import {
   LEARN_FAILURE_TTL_MS,
+  JOURNEY_TITLE_WAIT_MS,
   LEARN_JOURNEY_TTL_MS,
   cleanLearnDocumentTitle,
   learnJourneyMetadata,
@@ -439,6 +440,55 @@ describe('resolveLearnJourneyTitle', () => {
 
     jest.setSystemTime(Date.now() + 2);
     await expect(resolveLearnJourneyTitle(DATA_SOURCES)).resolves.toBe('Introduction to data sources');
+  });
+
+  describe('with a directory that never answers', () => {
+    const HOME_INDEX = `${ROOT}/index.json`;
+    let timeouts: number[];
+    let timeoutSignals: AbortController[];
+
+    beforeEach(() => {
+      timeouts = [];
+      timeoutSignals = [];
+      jest.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
+        const controller = new AbortController();
+        timeouts.push(ms);
+        timeoutSignals.push(controller);
+        return controller.signal;
+      });
+      const served = createLearnFetch();
+      fetchMock = jest.fn((url: string, init?: RequestInit) =>
+        url === HOME_INDEX
+          ? new Promise((_resolve, reject) => {
+              init?.signal?.addEventListener('abort', () => reject(new Error('timed out')));
+            })
+          : served(url)
+      );
+      global.fetch = fetchMock as unknown as typeof fetch;
+    });
+
+    it('gives the directory three seconds, then answers undefined and keeps the miss for thirty', async () => {
+      const title = resolveLearnJourneyTitle(DATA_SOURCES);
+      await Promise.resolve();
+      expect(timeouts).toEqual([3000]);
+
+      timeoutSignals[0]!.abort();
+      await expect(title).resolves.toBeUndefined();
+
+      await expect(resolveLearnJourneyTitle(ASSISTANT)).resolves.toBeUndefined();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens a step without the title instead of holding the load for the directory', async () => {
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+      const planned = planLearnJourney(`${DATA_SOURCES}/`);
+      await jest.advanceTimersByTimeAsync(JOURNEY_TITLE_WAIT_MS);
+
+      const plan = await planned;
+      expect(plan?.journey.milestones.length).toBeGreaterThan(0);
+      expect(plan?.journeyTitle).toBeUndefined();
+      expect(fetchMock.mock.calls.filter(([url]) => url === HOME_INDEX)).toHaveLength(1);
+    });
   });
 
   it('refuses a directory that redirects off the trusted hosts', async () => {

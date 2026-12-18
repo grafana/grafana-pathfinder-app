@@ -45,6 +45,7 @@ jest.mock('../global-state/completion-store', () => ({
 
 import {
   interactiveCompletionStorage,
+  interactiveStepStorage,
   journeyCompletionStorage,
   learnJourneyRecordStorage,
   learningProgressStorage,
@@ -60,6 +61,7 @@ import {
 } from './learning-journey-helpers';
 import { resetGuideProgress } from '../components/docs-panel/hooks/resetGuideProgress';
 import { listCompletedLearnJourneys, restartLearnJourney } from './learn-journey-progress';
+import { backfillLearnJourneyRecord } from './learn-journey-record';
 import { config } from '@grafana/runtime';
 import { onCompletionRecorded, __resetRecorderForTests, type CompletionFact } from '../completion-records';
 import type { ContentMetadata, Milestone } from '../types/content.types';
@@ -505,6 +507,150 @@ describe('Grafana Learn journey local record and restart', () => {
       expect(journeyFacts()).toHaveLength(1);
       await expect(listCompletedLearnJourneys()).resolves.toEqual([{ id: CLOUD.slug, url: CLOUD.baseUrl }]);
     });
+  });
+
+  describe('a journey finished before its marker existed', () => {
+    const input = (j: Journey, extra: { hasUnavailableMilestones?: boolean } = {}) => ({
+      journeyBaseUrl: j.baseUrl,
+      stepUrls: stepUrls(j),
+      source: 'objectives' as const,
+      ...extra,
+    });
+
+    async function finishWithoutMarker(j: Journey): Promise<void> {
+      for (const url of stepUrls(j)) {
+        await interactiveCompletionStorage.set(sanitizeContentKey(url), 100);
+      }
+    }
+
+    it('lists the journey and records it once, however often the cover loads', async () => {
+      await finishWithoutMarker(CLOUD);
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([]);
+
+      await backfillLearnJourneyRecord(input(CLOUD));
+      await backfillLearnJourneyRecord(input(CLOUD));
+      await flush();
+
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([{ id: CLOUD.slug, url: CLOUD.baseUrl }]);
+      expect(journeyFacts()).toHaveLength(1);
+    });
+
+    it('restores only the marker when the journey record was already accepted', async () => {
+      await completeJourney(CLOUD);
+      await learnJourneyRecordStorage.clearAll();
+
+      await backfillLearnJourneyRecord(input(CLOUD));
+      await flush();
+
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([{ id: CLOUD.slug, url: CLOUD.baseUrl }]);
+      expect(journeyFacts()).toHaveLength(1);
+    });
+
+    it('leaves a partial tree, an unfinished journey and a page that is not a Learn journey alone', async () => {
+      await finishWithoutMarker(CLOUD);
+      await backfillLearnJourneyRecord(input(CLOUD, { hasUnavailableMilestones: true }));
+
+      await interactiveCompletionStorage.set(sanitizeContentKey(stepUrls(ASSISTANT)[0]!), 100);
+      await backfillLearnJourneyRecord(input(ASSISTANT));
+
+      await finishWithoutMarker(ASSISTANT);
+      await backfillLearnJourneyRecord({ ...input(ASSISTANT), journeyBaseUrl: 'https://grafana.com/docs/other/' });
+      await flush();
+
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([]);
+      expect(journeyFacts()).toEqual([]);
+    });
+
+    it('writes no marker while nobody accepts the record, and writes it on a later load', async () => {
+      await finishWithoutMarker(CLOUD);
+      unsubscribe();
+      unsubscribe = onCompletionRecorded(() => false);
+      await backfillLearnJourneyRecord(input(CLOUD));
+      await flush();
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([]);
+
+      unsubscribe();
+      unsubscribe = onCompletionRecorded((fact) => {
+        emitted.push(fact);
+        return true;
+      });
+      await backfillLearnJourneyRecord(input(CLOUD));
+      await flush();
+
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([{ id: CLOUD.slug, url: CLOUD.baseUrl }]);
+    });
+  });
+
+  describe('restarting while a journey record is still buffered', () => {
+    it('does not replay the record or write the marker once a listener arms during the restart', async () => {
+      const runtimeConfig = config as { bootData?: unknown };
+      runtimeConfig.bootData = { user: { id: 7, orgId: 1 } };
+      try {
+        unsubscribe();
+        await completeJourney(CLOUD);
+
+        const restarting = restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD));
+        unsubscribe = onCompletionRecorded((fact) => {
+          emitted.push(fact);
+          return true;
+        });
+        await restarting;
+        await flush();
+
+        expect(journeyFacts()).toEqual([]);
+        await expect(listCompletedLearnJourneys()).resolves.toEqual([]);
+      } finally {
+        delete runtimeConfig.bootData;
+      }
+    });
+  });
+
+  describe('the marker key', () => {
+    it('is cleared by a restart whichever spelling it was stored under', async () => {
+      await completeJourney(CLOUD);
+      await learnJourneyRecordStorage.set(`${CLOUD.baseUrl}/`, 100);
+
+      await restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD));
+
+      await expect(learnJourneyRecordStorage.getAll()).resolves.toEqual({});
+    });
+
+    it('lists a journey once when two spellings of its marker exist', async () => {
+      await learnJourneyRecordStorage.set(CLOUD.baseUrl, 100);
+      await learnJourneyRecordStorage.set(`${CLOUD.baseUrl}/`, 100);
+
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([{ id: CLOUD.slug, url: CLOUD.baseUrl }]);
+    });
+  });
+
+  describe('a restart that fails part way', () => {
+    it('has already unlisted the journey, announces what it cleared and can run again', async () => {
+      await completeJourney(CLOUD);
+      const failing = jest.spyOn(interactiveStepStorage, 'clearAllForContent').mockRejectedValueOnce(new Error('disk'));
+      const cleared = jest.fn();
+      window.addEventListener('interactive-progress-cleared', cleared);
+
+      await expect(restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD))).rejects.toThrow('disk');
+
+      window.removeEventListener('interactive-progress-cleared', cleared);
+      failing.mockRestore();
+      await expect(listCompletedLearnJourneys()).resolves.toEqual([]);
+      expect(cleared).toHaveBeenCalled();
+
+      await restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD));
+      expect(percentages(CLOUD)).toEqual([0, 0]);
+    });
+  });
+
+  it('clears the progress a step wrote when it was read from its fetched page URL', async () => {
+    for (let index = 0; index < CLOUD.stepPaths.length; index++) {
+      await completeStep(CLOUD, index, { currentUrl: `${stepUrl(CLOUD.stepPaths[index]!)}unstyled.html` });
+    }
+    expect(percentages(CLOUD)).toEqual([100, 100]);
+
+    await restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD));
+
+    expect(percentages(CLOUD)).toEqual([0, 0]);
   });
 
   describe('what finishing announces', () => {

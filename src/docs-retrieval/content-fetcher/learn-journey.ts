@@ -288,14 +288,17 @@ export function resolveLearnJourney(baseUrl: string, context?: GuideLoadContext)
 
 // The title only names the journey in the breadcrumb, so a stalled directory must not hold the step load.
 const JOURNEY_TITLE_FETCH_TIMEOUT = 3000;
+// How long a step load waits for the title before opening without it; the directory request keeps running and caches.
+export const JOURNEY_TITLE_WAIT_MS = 400;
 
 /** The Learn home sits one level above its journeys and lists each journey's own title. */
 function learnHomeUrl(journeyBaseUrl: string): string {
   return withoutTrailingSlash(journeyBaseUrl).replace(/\/[^/]+$/, '');
 }
 
-async function loadJourneyTitles(homeUrl: string, context: GuideLoadContext | undefined) {
-  const index = await fetchIndex(homeUrl, context, JOURNEY_TITLE_FETCH_TIMEOUT);
+// The request is shared by every journey under the home, so it carries no caller's load context: a load that ends early must not own or fail it.
+async function loadJourneyTitles(homeUrl: string) {
+  const index = await fetchIndex(homeUrl, undefined, JOURNEY_TITLE_FETCH_TIMEOUT);
   if (!index) {
     return null;
   }
@@ -305,16 +308,13 @@ async function loadJourneyTitles(homeUrl: string, context: GuideLoadContext | un
 }
 
 /** A journey's own title from the Learn home directory, or `undefined` when it is unavailable or lacks the journey. */
-export async function resolveLearnJourneyTitle(
-  journeyBaseUrl: string,
-  context?: GuideLoadContext
-): Promise<string | undefined> {
+export async function resolveLearnJourneyTitle(journeyBaseUrl: string): Promise<string | undefined> {
   const homeUrl = learnHomeUrl(journeyBaseUrl);
   const now = Date.now();
   let entry = titleCache.get(homeUrl);
   if (!entry || entry.expiresAt <= now) {
     const created: TitleCacheEntry = { expiresAt: Number.POSITIVE_INFINITY, promise: Promise.resolve(null) };
-    created.promise = loadJourneyTitles(homeUrl, context)
+    created.promise = loadJourneyTitles(homeUrl)
       .catch((error): null => {
         logger.warn('Learn journey directory request failed', { error });
         return null;
@@ -327,6 +327,14 @@ export async function resolveLearnJourneyTitle(
     entry = created;
   }
   return (await entry.promise)?.get(withoutTrailingSlash(journeyBaseUrl).toLowerCase());
+}
+
+function titleWithin(title: Promise<string | undefined>, ms: number): Promise<string | undefined> {
+  let timer: number | undefined;
+  const expired = new Promise<undefined>((resolve) => {
+    timer = window.setTimeout(resolve, ms);
+  });
+  return Promise.race([title, expired]).finally(() => clearTimeout(timer));
 }
 
 function locate(journey: LearnJourney, url: string, location: LearnLocation): LearnJourneyPlan | undefined {
@@ -364,7 +372,7 @@ export async function planLearnJourney(url: string, context?: GuideLoadContext):
   }
   const [journey, journeyTitle] = await Promise.all([
     resolveLearnJourney(location.journeyBaseUrl, context),
-    resolveLearnJourneyTitle(location.journeyBaseUrl, context),
+    titleWithin(resolveLearnJourneyTitle(location.journeyBaseUrl), JOURNEY_TITLE_WAIT_MS),
   ]);
   if (!journey) {
     logger.warn('Learn journey unavailable; opening it as a single document');

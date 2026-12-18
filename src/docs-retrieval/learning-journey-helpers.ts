@@ -17,13 +17,12 @@ import {
 } from '../types/content.types';
 import {
   journeyCompletionStorage,
-  learnJourneyRecordStorage,
   milestoneCompletionStorage,
   interactiveCompletionStorage,
 } from '../lib/user-storage';
 import { sanitizeContentKey } from '../global-state/content-key';
 import { resolvePathMemberPercentages, type PathMember } from '../global-state/path-member-join';
-import { announceGuideProgressChanged, dispatchProgress } from '../global-state/progress-events';
+import { dispatchProgress } from '../global-state/progress-events';
 import { meanOfMemberPercentages } from '../lib/guide-stats';
 import { awardBadge, markGuideCompleted, findPathByUrl } from '../lib/guide-completion-bridge';
 import {
@@ -43,6 +42,7 @@ import {
   type RegisteredGuideIdentity,
   type PathAnalyticsIdentity,
 } from '../completion-records';
+import { recordLearnJourneyIfComplete } from './learn-journey-record';
 import { escapeHtml, sanitizeHtmlUrl } from '../security/html-sanitizer';
 
 import { getMilestoneSlug } from '../lib/learning-journey-url';
@@ -1125,29 +1125,7 @@ async function completeLearnMilestone(
   if (!journey || !expectedMilestoneUrls || expectedMilestoneUrls.length === 0) {
     return;
   }
-  const completions = await interactiveCompletionStorage.getAll();
-  const allStepsDone = expectedMilestoneUrls.every(
-    (url) => (completions[resolveMilestoneContentKey(url, expectedMilestoneUrls)] ?? 0) >= 100
-  );
-  if (!allStepsDone) {
-    return;
-  }
-  recordJourneyCompletion(
-    {
-      kind: 'journey',
-      ...journey,
-      sourceConfirmed: true,
-      guideTitle: journey.guideId,
-      guideCategory: 'learning-journey',
-      pathId: journey.guideId,
-      completionPercent: 100,
-      source,
-      completedAt: new Date().toISOString(),
-    },
-    () => {
-      void learnJourneyRecordStorage.set(journeyBaseUrl.replace(/\/+$/, ''), 100).then(announceGuideProgressChanged);
-    }
-  );
+  await recordLearnJourneyIfComplete({ journeyBaseUrl, stepUrls: expectedMilestoneUrls, source });
 }
 
 export async function markMilestoneDone(
