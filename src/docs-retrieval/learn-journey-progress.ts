@@ -20,6 +20,7 @@ import {
   type LearnJourneyRestartInput,
 } from './learn-journey-restart-guard';
 import { clearLearnJourneyRecord, learnJourneyRecordKey, withLearnJourneyReset } from './learn-journey-record';
+import { trackLearnJourneyRestart } from './learn-journey-restart-pending';
 
 export interface CompletedLearnJourney {
   /** The journey slug, which is also its durable completion identity. */
@@ -61,7 +62,7 @@ export async function restartLearnJourney(
     throw new LearnJourneyRestartBlockedError(blocker);
   }
   const baseUrl = journeyBaseUrl.replace(/\/+$/, '');
-  return withLearnJourneyReset(baseUrl, () => clearJourney(baseUrl, stepUrls));
+  return trackLearnJourneyRestart(baseUrl, () => withLearnJourneyReset(baseUrl, () => clearJourney(baseUrl, stepUrls)));
 }
 
 async function clearJourney(baseUrl: string, stepUrls: readonly string[]): Promise<void> {
@@ -78,14 +79,27 @@ async function clearJourney(baseUrl: string, stepUrls: readonly string[]): Promi
     invalidateEmittedCompletion(journey.guideSource, journey.guideId);
   }
 
+  const stepsFailed = new Set<string>();
   let thrown: unknown;
   try {
     await clearLearnJourneyRecord(baseUrl);
-    await Promise.all(contentKeys.map((key) => interactiveStepStorage.clearAllForContent(key)));
+    // Each clear verifies its own removal and rejects early, so wait for every one before reading back.
+    const stepClears = await Promise.allSettled(
+      contentKeys.map((key) => interactiveStepStorage.clearAllForContent(key))
+    );
+    stepClears.forEach(({ status }, index) => {
+      if (status === 'rejected') {
+        stepsFailed.add(contentKeys[index]!);
+      }
+    });
+    const stepFailure = stepClears.find((result) => result.status === 'rejected');
+    if (stepFailure?.status === 'rejected') {
+      throw stepFailure.reason;
+    }
     await interactiveCompletionStorage.clearMany(contentKeys);
     await guideCompletionMarkStorage.clearMany(contentKeys);
     // The legacy slug store would otherwise backfill the progress just cleared.
-    await milestoneCompletionStorage.clear(baseUrl);
+    await milestoneCompletionStorage.clear(baseUrl, [...stepUrls]);
     await journeyCompletionStorage.clear(baseUrl);
   } catch (error) {
     thrown = error;
@@ -93,7 +107,7 @@ async function clearJourney(baseUrl: string, stepUrls: readonly string[]): Promi
 
   const completions = await interactiveCompletionStorage.getAll();
   const cleared = contentKeys.filter(
-    (key) => (completions[key] ?? 0) <= 0 && !guideCompletionMarkStorage.isMarked(key)
+    (key) => !stepsFailed.has(key) && (completions[key] ?? 0) <= 0 && !guideCompletionMarkStorage.isMarked(key)
   );
   const journeyCleared = (await journeyCompletionStorage.get(baseUrl)) <= 0;
   const legacyCleared = milestoneCompletionStorage.getCompletedSync(baseUrl, [...stepUrls]).size === 0;

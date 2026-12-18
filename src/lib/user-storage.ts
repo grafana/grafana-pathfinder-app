@@ -917,14 +917,15 @@ export const milestoneCompletionStorage = {
     }
   },
 
-  async clear(journeyBaseUrl: string): Promise<void> {
+  async clear(journeyBaseUrl: string, milestoneUrls: string[] = []): Promise<void> {
     return serializeMilestoneMutation(async () => {
       try {
         const storage = createUserStorage();
         const data = (await storage.getItem<Record<string, string[]>>(StorageKeys.MILESTONE_COMPLETION)) || {};
         const canonicalKey = getLearningJourneyBaseUrl(journeyBaseUrl);
+        const exactKeys = new Set(milestoneUrls.map((key) => key.replace(/\/+$/, '')));
         for (const storedKey of Object.keys(data)) {
-          if (getLearningJourneyBaseUrl(storedKey) === canonicalKey) {
+          if (getLearningJourneyBaseUrl(storedKey) === canonicalKey || exactKeys.has(storedKey.replace(/\/+$/, ''))) {
             delete data[storedKey];
           }
         }

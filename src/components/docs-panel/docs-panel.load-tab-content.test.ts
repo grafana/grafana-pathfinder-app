@@ -60,7 +60,6 @@ jest.mock('../../docs-retrieval', () => ({
   getJourneyProgress: jest.fn(),
   journeyProgressFromMilestones: jest.fn(() => 0),
   setJourneyCompletionPercentage: jest.fn(),
-  backfillLearnJourneyRecord: jest.fn(async () => undefined),
   getMilestoneSlug: jest.fn(),
   markMilestoneDone: jest.fn(),
   isLastMilestone: jest.fn(),
@@ -243,7 +242,6 @@ import { loadDocsTabContentResult, shouldUseDocsLoader } from './utils';
 import {
   getJourneyProgress,
   setJourneyCompletionPercentage,
-  backfillLearnJourneyRecord,
   getNextMilestoneUrlFromContent,
   getPreviousMilestoneUrlFromContent,
   getNextMilestoneIdFromContent,
@@ -1042,53 +1040,6 @@ describe('CombinedLearningJourneyPanel.loadTab — learning-journey completion s
       expect.objectContaining({ guideTitle: 'Journey' }),
       { attemptEligible: false }
     );
-  });
-
-  it.each([
-    ['whole', false, 1],
-    ['partial', true, 0],
-  ])('back-fills the journey record from a %s Learn tree only when it is whole', async (_name, partial, calls) => {
-    (shouldUseDocsLoader as jest.Mock).mockReturnValue(false);
-    (getJourneyProgress as jest.Mock).mockReturnValue(100);
-    const baseUrl = 'https://grafana.com/docs/learning-hub/intro-to-data-sources';
-    const milestones = [
-      { title: 'One', url: `${baseUrl}/00-overview/01-what-is/`, number: 1, isActive: false },
-      { title: 'Two', url: `${baseUrl}/00-overview/02-why/`, number: 2, isActive: false },
-    ];
-    mockFetchContent.mockResolvedValue({
-      content: {
-        content: '<p>cover</p>',
-        metadata: {
-          title: 'Intro to data sources',
-          learningJourney: {
-            baseUrl,
-            currentMilestone: 0,
-            totalMilestones: 2,
-            milestones,
-            ...(partial && { hasUnavailableMilestones: true }),
-          },
-        },
-        type: 'learning-journey',
-        url: baseUrl,
-        lastFetched: '2026-07-28T00:00:00.000Z',
-      },
-    });
-    const panel = new CombinedLearningJourneyPanel();
-    panel.setState({
-      tabs: [{ ...makeTab('journey-tab'), type: 'learning-journey' as const, title: 'Journey', baseUrl }],
-      activeTabId: 'journey-tab',
-    });
-
-    await panel.loadTab('journey-tab', baseUrl);
-
-    expect(backfillLearnJourneyRecord).toHaveBeenCalledTimes(calls);
-    if (calls) {
-      expect(backfillLearnJourneyRecord).toHaveBeenCalledWith({
-        journeyBaseUrl: baseUrl,
-        stepUrls: milestones.map(({ url }) => url),
-        source: 'objectives',
-      });
-    }
   });
 
   it('leaves the stored journey percentage untouched when a Learn section failed to resolve', async () => {

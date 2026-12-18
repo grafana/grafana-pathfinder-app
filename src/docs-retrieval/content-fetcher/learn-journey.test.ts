@@ -469,7 +469,9 @@ describe('resolveLearnJourneyTitle', () => {
       global.fetch = fetchMock as unknown as typeof fetch;
     });
 
-    it('gives the directory three seconds, then answers undefined and keeps the miss for thirty', async () => {
+    it('gives the directory three seconds, then answers undefined and asks again only after thirty', async () => {
+      const start = Date.now();
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(start);
       const title = resolveLearnJourneyTitle(DATA_SOURCES);
       await Promise.resolve();
       expect(timeouts).toEqual([3000]);
@@ -477,8 +479,16 @@ describe('resolveLearnJourneyTitle', () => {
       timeoutSignals[0]!.abort();
       await expect(title).resolves.toBeUndefined();
 
+      clock.mockReturnValue(start + 29_000);
       await expect(resolveLearnJourneyTitle(ASSISTANT)).resolves.toBeUndefined();
       expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      clock.mockReturnValue(start + 31_000);
+      const retry = resolveLearnJourneyTitle(ASSISTANT);
+      await Promise.resolve();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      timeoutSignals[1]!.abort();
+      await expect(retry).resolves.toBeUndefined();
     });
 
     it('opens a step without the title, then lets the late directory answer serve the next step', async () => {

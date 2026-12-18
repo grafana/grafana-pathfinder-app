@@ -83,7 +83,14 @@ jest.mock('../../../docs-retrieval', () => ({
     .resolveActiveMilestoneToolbarContext,
   getMilestoneSlug: jest.requireActual('../../../lib/learning-journey-url').getMilestoneSlug,
   markMilestoneDone: (...args: unknown[]) => markMilestoneDoneMock(...args),
-  restartLearnJourney: (...args: unknown[]) => restartLearnJourneyMock(...args),
+  restartLearnJourney: (url: string, ...args: unknown[]) =>
+    jest
+      .requireActual('../../../docs-retrieval/learn-journey-restart-pending')
+      .trackLearnJourneyRestart(url, () => restartLearnJourneyMock(url, ...args)),
+  isLearnJourneyRestarting: jest.requireActual('../../../docs-retrieval/learn-journey-restart-pending')
+    .isLearnJourneyRestarting,
+  subscribeLearnJourneyRestarting: jest.requireActual('../../../docs-retrieval/learn-journey-restart-pending')
+    .subscribeLearnJourneyRestarting,
   learnJourneyRestartBlocker: jest.requireActual('../../../docs-retrieval/learn-journey-restart-guard')
     .learnJourneyRestartBlocker,
   LearnJourneyRestartBlockedError: jest.requireActual('../../../docs-retrieval/learn-journey-restart-guard')
@@ -652,6 +659,23 @@ describe('LearningJourneyMilestoneToolbar', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
       await waitFor(() => expect(restartLearnJourneyMock).toHaveBeenCalledTimes(1));
 
+      expect(screen.queryByTestId(testIds.docsPanel.restartJourneyButton)).not.toBeInTheDocument();
+
+      finish();
+      await waitFor(() => expect(screen.getByTestId(testIds.docsPanel.restartJourneyButton)).toBeInTheDocument());
+    });
+
+    it('offers no restart on the menu a panel-mode change mounts while a full-screen restart still runs', async () => {
+      withProgress([100, 0, 0]);
+      let finish: () => void = () => {};
+      restartLearnJourneyMock.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+      const fullScreen = render(<FullScreenRestartJourneyButton activeTab={makeLearnTab(0)} />);
+      fireEvent.click(screen.getByTestId(testIds.docsPanel.restartJourneyButton));
+      fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+      await waitFor(() => expect(restartLearnJourneyMock).toHaveBeenCalledTimes(1));
+
+      fullScreen.unmount();
+      renderToolbar({ activeTab: makeLearnTab(0), actionsOnly: true });
       expect(screen.queryByTestId(testIds.docsPanel.restartJourneyButton)).not.toBeInTheDocument();
 
       finish();

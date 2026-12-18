@@ -267,7 +267,6 @@ export function LearningJourneyMilestoneToolbar({
               hasUnavailableMilestones={activeMilestoneContext.hasUnavailableMilestones}
               tabType={activeTab.type}
               onClose={() => setConfirmingRestart(false)}
-              onBusyChange={restart.setRestarting}
             />
           )}
         </>

@@ -78,7 +78,6 @@ import {
   fetchPackageInfoFromUrl,
   isPackageContentUrl,
   resolvePackageMilestones,
-  backfillLearnJourneyRecord,
 } from '../../docs-retrieval';
 import { learnMilestoneUrl } from '../../utils/learn-journey-mode';
 import { createCompositeResolver, createPublicCatalogResolver } from '../../package-engine';
@@ -729,15 +728,6 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
             },
             { attemptEligible: false }
           );
-          const learnJourney = updatedTab.content.metadata.learningJourney;
-          if (learnJourney?.milestones) {
-            // A journey finished before its marker existed is listed under Completed once its tree loads whole.
-            void backfillLearnJourneyRecord({
-              journeyBaseUrl: learnJourney.baseUrl,
-              stepUrls: learnJourney.milestones.map((milestone) => milestone.url),
-              source: 'objectives',
-            });
-          }
         }
         if (this.state.activeTabId !== tabId) {
           pauseGuideLoad(loadContext);

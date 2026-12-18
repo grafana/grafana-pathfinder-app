@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getAppEvents } from '@grafana/runtime';
 import { ConfirmModal, IconButton } from '@grafana/ui';
 import { t } from '@grafana/i18n';
@@ -6,10 +6,12 @@ import { t } from '@grafana/i18n';
 import { usePathLessonProgress } from '../../LearningPaths/PathLessonProgressBar';
 import { resolveLearnJourneyCompletionIdentity } from '../../../completion-records';
 import {
+  isLearnJourneyRestarting,
   LearnJourneyRestartBlockedError,
   learnJourneyRestartBlocker,
   resolveActiveMilestoneToolbarContext,
   restartLearnJourney,
+  subscribeLearnJourneyRestarting,
 } from '../../../docs-retrieval';
 import {
   reportAppInteraction,
@@ -47,8 +49,6 @@ interface RestartLearnJourneyModalProps {
   hasUnavailableMilestones?: boolean;
   tabType: LearningJourneyTab['type'];
   onClose: () => void;
-  /** Tells the host a restart is running, so it can show a busy state until it settles. */
-  onBusyChange?: (busy: boolean) => void;
   /** Runs after a restart succeeded. */
   onRestarted?: () => void;
 }
@@ -59,12 +59,10 @@ export function RestartLearnJourneyModal({
   hasUnavailableMilestones,
   tabType,
   onClose,
-  onBusyChange,
   onRestarted,
 }: RestartLearnJourneyModalProps) {
   const handleRestart = async () => {
     onClose();
-    onBusyChange?.(true);
     try {
       await restartLearnJourney(baseUrl, stepUrls, { hasUnavailableMilestones });
       reportAppInteraction(UserInteraction.ResetProgressClick, {
@@ -90,8 +88,6 @@ export function RestartLearnJourneyModal({
           t('docsPanel.restartJourneyErrorMessage', "Couldn't restart the journey. Try again."),
         ],
       });
-    } finally {
-      onBusyChange?.(false);
     }
   };
 
@@ -114,7 +110,7 @@ export function RestartLearnJourneyModal({
 type RestartContext = NonNullable<ReturnType<typeof resolveActiveMilestoneToolbarContext>>;
 
 /**
- * What every Restart journey surface shares: whether the cover offers it, a pending interlock so a second
+ * What every Restart journey surface shares: whether the cover offers it, a pending interlock, shared across panel modes, so a second
  * restart cannot start while one runs, and one `reset_progress_failed` report when a journey with progress
  * has the option withheld because its tree cannot be cleared safely.
  */
@@ -123,7 +119,10 @@ export function useLearnJourneyRestart(
   progress: ReturnType<typeof usePathLessonProgress>,
   tabType: LearningJourneyTab['type']
 ) {
-  const [restarting, setRestarting] = useState(false);
+  const baseUrl = context?.baseUrl;
+  const restarting = useSyncExternalStore(subscribeLearnJourneyRestarting, () =>
+    baseUrl ? isLearnJourneyRestarting(baseUrl) : false
+  );
   const stepUrls = context ? context.milestones.map(({ url }) => url) : [];
   const blocker = context
     ? learnJourneyRestartBlocker({ stepUrls, hasUnavailableMilestones: context.hasUnavailableMilestones })
@@ -133,7 +132,6 @@ export function useLearnJourneyRestart(
     context.currentMilestone === 0 &&
     resolveLearnJourneyCompletionIdentity(context.baseUrl) !== undefined &&
     progress.percentages.some(({ percent }) => (percent ?? 0) > 0);
-  const baseUrl = context?.baseUrl;
 
   useEffect(() => {
     if (eligible && blocker && baseUrl) {
@@ -141,7 +139,7 @@ export function useLearnJourneyRestart(
     }
   }, [eligible, blocker, baseUrl, tabType]);
 
-  return { stepUrls, restarting, setRestarting, canRestart: eligible && blocker === null };
+  return { stepUrls, restarting, canRestart: eligible && blocker === null };
 }
 
 /** The full-screen cover has no actions menu, so it offers Restart journey as a header button. */
@@ -154,7 +152,7 @@ export function FullScreenRestartJourneyButton({ activeTab }: { activeTab: Learn
     activeTab.content &&
     resolveActiveMilestoneToolbarContext(activeTab.content, activeTab.activeTrackId, activeTab.activeTrackMilestones);
   const progress = usePathLessonProgress(context || null);
-  const { stepUrls, restarting, setRestarting, canRestart } = useLearnJourneyRestart(context, progress, activeTab.type);
+  const { stepUrls, restarting, canRestart } = useLearnJourneyRestart(context, progress, activeTab.type);
 
   // Focus follows the cover that started the restart; once the reader has moved on, it stays where the reader put it.
   const coverRef = useRef({ tabId: activeTab.id, baseUrl: context ? context.baseUrl : '', atCover: false });
@@ -224,7 +222,6 @@ export function FullScreenRestartJourneyButton({ activeTab }: { activeTab: Learn
           hasUnavailableMilestones={context.hasUnavailableMilestones}
           tabType={activeTab.type}
           onClose={() => setConfirming(false)}
-          onBusyChange={setRestarting}
           onRestarted={focusStartingCover}
         />
       )}

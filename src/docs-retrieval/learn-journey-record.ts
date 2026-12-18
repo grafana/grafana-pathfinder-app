@@ -3,7 +3,6 @@ import type { CompletionSource } from '../completion-records/types';
 import { sanitizeContentKey } from '../global-state/content-key';
 import { announceGuideProgressChanged } from '../global-state/progress-events';
 import { classifyDocsUrl } from '../lib/docs-url-family';
-import { logger } from '../lib/logging';
 import { interactiveCompletionStorage, learnJourneyRecordStorage } from '../lib/user-storage';
 
 /** The one spelling of a journey URL that the marker is written under. */
@@ -47,12 +46,6 @@ function completionWorkStaysValid(key: string): () => boolean {
 function recordedKeys(recorded: Record<string, number>, journeyUrl: string): string[] {
   const target = learnJourneyRecordKey(journeyUrl);
   return Object.keys(recorded).filter((key) => learnJourneyRecordKey(key) === target);
-}
-
-/** Whether a marker exists under any spelling of the journey URL. */
-export async function hasLearnJourneyRecord(journeyUrl: string): Promise<boolean> {
-  const recorded = await learnJourneyRecordStorage.getAll();
-  return recordedKeys(recorded, journeyUrl).some((key) => (recorded[key] ?? 0) >= 100);
 }
 
 /** Removes the marker under every spelling a stored key may have, and throws when one survives the write. */
@@ -102,31 +95,9 @@ export async function recordLearnJourneyIfComplete(input: LearnJourneyRecordInpu
       completedAt: new Date().toISOString(),
     },
     () => {
-      if (stillValid()) {
-        void learnJourneyRecordStorage.set(key, 100).then(announceGuideProgressChanged);
-      }
-    }
+      void learnJourneyRecordStorage.set(key, 100).then(announceGuideProgressChanged);
+    },
+    stillValid
   );
   return true;
-}
-
-/**
- * Heals a journey finished before its marker existed: a full tree with every
- * step done and no marker. A partial tree, a missing identity or a journey that
- * already has its marker is left alone, and a record nobody accepts writes no
- * marker, so a later load tries again.
- */
-export async function backfillLearnJourneyRecord(
-  input: LearnJourneyRecordInput & { hasUnavailableMilestones?: boolean }
-): Promise<void> {
-  if (input.hasUnavailableMilestones) {
-    return;
-  }
-  try {
-    if (!(await hasLearnJourneyRecord(input.journeyBaseUrl))) {
-      await recordLearnJourneyIfComplete(input);
-    }
-  } catch (error) {
-    logger.warn('Failed to back-fill a Learn journey record', { error });
-  }
 }

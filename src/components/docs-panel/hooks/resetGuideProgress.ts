@@ -59,6 +59,10 @@ function fallbackGuideIdFromContentKey(contentKey: string): string {
   return normalizeGuideId(contentKey.replace(/^(bundled|backend-guide):/, ''));
 }
 
+function legacyStepKeys(contentKey: string, identity?: ResetGuideProgressIdentity): string[] {
+  return identity?.milestoneUrl ? [contentKey, identity.milestoneUrl] : [contentKey];
+}
+
 async function clearLearnJourneyRecordOfStep(identity?: ResetGuideProgressIdentity): Promise<void> {
   if (!identity?.journeyBaseUrl || !identity.milestoneUrl) {
     return;
@@ -84,13 +88,23 @@ async function clearGuideProgress(contentKey: string, identity?: ResetGuideProgr
   await interactiveCompletionStorage.clear(contentKey);
   await guideCompletionMarkStorage.clear(contentKey);
   if (!isPrTestUrl(contentKey) && identity?.milestoneSlug && identity.journeyBaseUrl) {
-    await milestoneCompletionStorage.removeCompleted(identity.journeyBaseUrl, identity.milestoneSlug, [contentKey]);
+    await milestoneCompletionStorage.removeCompleted(
+      identity.journeyBaseUrl,
+      identity.milestoneSlug,
+      legacyStepKeys(contentKey, identity)
+    );
   }
   await clearLearnJourneyRecordOfStep(identity);
   if (
     identity?.milestoneUrl &&
     resolveLearnStepCompletionIdentity(identity.milestoneUrl) &&
-    ((await interactiveCompletionStorage.get(contentKey)) > 0 || guideCompletionMarkStorage.isMarked(contentKey))
+    ((await interactiveCompletionStorage.get(contentKey)) > 0 ||
+      guideCompletionMarkStorage.isMarked(contentKey) ||
+      (identity.journeyBaseUrl !== undefined &&
+        identity.milestoneSlug !== undefined &&
+        milestoneCompletionStorage
+          .getCompletedSync(identity.journeyBaseUrl, legacyStepKeys(contentKey, identity))
+          .has(identity.milestoneSlug)))
   ) {
     throw new Error('The step progress could not be cleared');
   }
