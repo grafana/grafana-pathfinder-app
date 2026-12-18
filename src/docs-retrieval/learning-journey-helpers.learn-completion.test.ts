@@ -44,6 +44,7 @@ jest.mock('../global-state/completion-store', () => ({
 }));
 
 import {
+  guideCompletionMarkStorage,
   interactiveCompletionStorage,
   interactiveStepStorage,
   journeyCompletionStorage,
@@ -680,6 +681,20 @@ describe('Grafana Learn journey local record and restart', () => {
 
       expect(percentages(CLOUD)).toEqual([100, 100]);
       silent.mockRestore();
+      await restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD));
+      expect(percentages(CLOUD)).toEqual([0, 0]);
+    });
+
+    it('keeps step percentages, so Restart is still offered, when a step mark survives its clear', async () => {
+      await completeJourney(CLOUD);
+      const silent = jest.spyOn(guideCompletionMarkStorage, 'clearMany').mockResolvedValue(undefined);
+      jest.spyOn(guideCompletionMarkStorage, 'isMarked').mockReturnValue(true);
+
+      await expect(restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD))).rejects.toThrow('could not be cleared');
+
+      expect(percentages(CLOUD)).toEqual([100, 100]);
+      silent.mockRestore();
+      jest.restoreAllMocks();
       await restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD));
       expect(percentages(CLOUD)).toEqual([0, 0]);
     });

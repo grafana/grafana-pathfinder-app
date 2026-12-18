@@ -95,6 +95,11 @@ async function clearJourney(baseUrl: string, stepUrls: readonly string[]): Promi
       throw new Error('Some progress of the journey could not be cleared');
     }
     aggregateCleared = true;
+    // A surviving mark reads as 100%, so it is verified before the step percentages that expose Restart go.
+    await guideCompletionMarkStorage.clearMany(contentKeys);
+    if (contentKeys.some((key) => guideCompletionMarkStorage.isMarked(key))) {
+      throw new Error('Some progress of the journey could not be cleared');
+    }
     // Each clear verifies its own removal and rejects early, so wait for every one before reading back.
     const stepClears = await Promise.allSettled(
       contentKeys.map((key) => interactiveStepStorage.clearAllForContent(key))
@@ -109,7 +114,6 @@ async function clearJourney(baseUrl: string, stepUrls: readonly string[]): Promi
       throw stepFailure.reason;
     }
     await interactiveCompletionStorage.clearMany(contentKeys);
-    await guideCompletionMarkStorage.clearMany(contentKeys);
   } catch (error) {
     thrown = error;
   }
