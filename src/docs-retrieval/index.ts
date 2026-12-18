@@ -17,7 +17,7 @@ export { omitLearnCoverTitle } from './learn-presentation';
 // Learn journey titles and local progress, for My learning and the journey cover.
 export { resolveLearnJourneyTitle } from './content-fetcher/learn-journey';
 export { listCompletedLearnJourneys, restartLearnJourney } from './learn-journey-progress';
-export { backfillLearnJourneyRecord, clearLearnJourneyRecord, learnJourneyRecordKey } from './learn-journey-record';
+export { backfillLearnJourneyRecord, clearLearnJourneyRecord, withLearnJourneyReset } from './learn-journey-record';
 export type { CompletedLearnJourney } from './learn-journey-progress';
 export { LearnJourneyRestartBlockedError, learnJourneyRestartBlocker } from './learn-journey-restart-guard';
 

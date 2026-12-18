@@ -14,11 +14,7 @@ import {
   tabTypeToContentType,
   AnalyticsLinkType,
 } from '../../../lib/analytics';
-import {
-  learnJourneyRestartBlocker,
-  percentagesToProgress,
-  resolveActiveMilestoneToolbarContext,
-} from '../../../docs-retrieval';
+import { percentagesToProgress, resolveActiveMilestoneToolbarContext } from '../../../docs-retrieval';
 import { resolveLearnJourneyCompletionIdentity } from '../../../completion-records';
 import { getMilestoneStyles } from '../../../styles/docs-panel.styles';
 import { testIds } from '../../../constants/testIds';
@@ -29,7 +25,7 @@ import { usePathfinderPluginConfig } from '../../../hooks';
 import { parseUrlSafely } from '../../../security';
 import { pickControllerTabOpenAction } from '../utils/controller-tab-open-action';
 import { ReaderActionsMenu } from './ReaderActionsMenu';
-import { RestartLearnJourneyModal } from './RestartLearnJourney';
+import { RestartLearnJourneyModal, useLearnJourneyRestart } from './RestartLearnJourney';
 
 export type MilestoneToolbarSurface = 'sidebar' | 'fullscreen' | 'floating';
 
@@ -91,6 +87,7 @@ export function LearningJourneyMilestoneToolbar({
       : null;
   const progress = usePathLessonProgress(activeMilestoneContext);
   const [confirmingRestart, setConfirmingRestart] = useState(false);
+  const restart = useLearnJourneyRestart(activeMilestoneContext, progress, activeTab.type);
 
   if (!activeMilestoneContext) {
     return null;
@@ -200,13 +197,7 @@ export function LearningJourneyMilestoneToolbar({
   const openController = !isLearnJourney && pluginConfig.enableTwoTabController && createControllerUrl;
   const openExternal = !isLearnJourney && externalUrl ? handleOpen : undefined;
   const isLesson = activeMilestoneContext.currentMilestone !== 0;
-  const hasJourneyProgress = progress.percentages.some(({ percent }) => (percent ?? 0) > 0);
-  const canRestart =
-    learnJourneyRestartBlocker({
-      stepUrls: activeMilestoneContext.milestones.map(({ url }) => url),
-      hasUnavailableMilestones: activeMilestoneContext.hasUnavailableMilestones,
-    }) === null;
-  const showRestart = isLearnJourney && !isLesson && hasJourneyProgress && canRestart;
+  const showRestart = isLearnJourney && restart.canRestart;
   const showPanelModeActions = surface !== 'floating';
   const showMenu =
     showPanelModeActions || (actionsOnly && Boolean(openExternal || openController || showReset || showRestart));
@@ -265,7 +256,7 @@ export function LearningJourneyMilestoneToolbar({
               }
               onReset={showReset ? handleReset : undefined}
               resetLabel={isLearnJourney && isLesson ? t('docsPanel.resetStep', 'Reset step') : undefined}
-              onRestart={showRestart ? () => setConfirmingRestart(true) : undefined}
+              onRestart={showRestart && !restart.restarting ? () => setConfirmingRestart(true) : undefined}
               fullScreenDockLabel={isLearnJourney ? t('docsPanel.continueInSidebar', 'Continue in sidebar') : undefined}
             />
           )}
@@ -276,6 +267,7 @@ export function LearningJourneyMilestoneToolbar({
               hasUnavailableMilestones={activeMilestoneContext.hasUnavailableMilestones}
               tabType={activeTab.type}
               onClose={() => setConfirmingRestart(false)}
+              onBusyChange={restart.setRestarting}
             />
           )}
         </>

@@ -111,17 +111,19 @@ export function RestartLearnJourneyModal({
   );
 }
 
-/** The full-screen cover has no actions menu, so it offers Restart journey as a header button. */
-export function FullScreenRestartJourneyButton({ activeTab }: { activeTab: LearningJourneyTab }) {
-  const [confirming, setConfirming] = useState(false);
-  const [restarting, setRestarting] = useState(false);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const readerRef = useRef<HTMLElement | null>(null);
-  const context =
-    activeTab.content &&
-    resolveActiveMilestoneToolbarContext(activeTab.content, activeTab.activeTrackId, activeTab.activeTrackMilestones);
-  const progress = usePathLessonProgress(context || null);
+type RestartContext = NonNullable<ReturnType<typeof resolveActiveMilestoneToolbarContext>>;
 
+/**
+ * What every Restart journey surface shares: whether the cover offers it, a pending interlock so a second
+ * restart cannot start while one runs, and one `reset_progress_failed` report when a journey with progress
+ * has the option withheld because its tree cannot be cleared safely.
+ */
+export function useLearnJourneyRestart(
+  context: RestartContext | null | undefined,
+  progress: ReturnType<typeof usePathLessonProgress>,
+  tabType: LearningJourneyTab['type']
+) {
+  const [restarting, setRestarting] = useState(false);
   const stepUrls = context ? context.milestones.map(({ url }) => url) : [];
   const blocker = context
     ? learnJourneyRestartBlocker({ stepUrls, hasUnavailableMilestones: context.hasUnavailableMilestones })
@@ -132,7 +134,6 @@ export function FullScreenRestartJourneyButton({ activeTab }: { activeTab: Learn
     resolveLearnJourneyCompletionIdentity(context.baseUrl) !== undefined &&
     progress.percentages.some(({ percent }) => (percent ?? 0) > 0);
   const baseUrl = context?.baseUrl;
-  const tabType = activeTab.type;
 
   useEffect(() => {
     if (eligible && blocker && baseUrl) {
@@ -140,7 +141,59 @@ export function FullScreenRestartJourneyButton({ activeTab }: { activeTab: Learn
     }
   }, [eligible, blocker, baseUrl, tabType]);
 
-  if (!context || (!restarting && (!eligible || blocker !== null))) {
+  return { stepUrls, restarting, setRestarting, canRestart: eligible && blocker === null };
+}
+
+/** The full-screen cover has no actions menu, so it offers Restart journey as a header button. */
+export function FullScreenRestartJourneyButton({ activeTab }: { activeTab: LearningJourneyTab }) {
+  const [confirming, setConfirming] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const readerRef = useRef<HTMLElement | null>(null);
+  const initiatedRef = useRef<{ tabId: string; baseUrl: string } | null>(null);
+  const context =
+    activeTab.content &&
+    resolveActiveMilestoneToolbarContext(activeTab.content, activeTab.activeTrackId, activeTab.activeTrackMilestones);
+  const progress = usePathLessonProgress(context || null);
+  const { stepUrls, restarting, setRestarting, canRestart } = useLearnJourneyRestart(context, progress, activeTab.type);
+
+  // Focus follows the cover that started the restart; once the reader has moved on, it stays where the reader put it.
+  const coverRef = useRef({ tabId: activeTab.id, baseUrl: context ? context.baseUrl : '', atCover: false });
+  const coverTabId = activeTab.id;
+  const coverBaseUrl = context ? context.baseUrl : '';
+  const atCover = context?.currentMilestone === 0;
+  useEffect(() => {
+    coverRef.current = { tabId: coverTabId, baseUrl: coverBaseUrl, atCover };
+  }, [coverTabId, coverBaseUrl, atCover]);
+
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const focusStartingCover = () => {
+    const initiated = initiatedRef.current;
+    const cover = coverRef.current;
+    const reader = readerRef.current;
+    const active = document.activeElement;
+    const focusMoved = active !== null && active !== document.body;
+    if (
+      !mountedRef.current ||
+      !initiated ||
+      !reader?.isConnected ||
+      focusMoved ||
+      !cover.atCover ||
+      cover.tabId !== initiated.tabId ||
+      cover.baseUrl !== initiated.baseUrl
+    ) {
+      return;
+    }
+    focusReaderHeading(reader);
+  };
+
+  if (!context || (!restarting && !canRestart)) {
     return null;
   }
 
@@ -155,11 +208,11 @@ export function FullScreenRestartJourneyButton({ activeTab }: { activeTab: Learn
         aria-busy={restarting}
         disabled={restarting}
         onClick={() => {
-          // The button unmounts once progress reads zero, so the reader that takes focus is found beforehand.
           readerRef.current =
             buttonRef.current
               ?.closest('[data-pathfinder-content]')
               ?.querySelector<HTMLElement>('[data-milestone-scroll-container]') ?? null;
+          initiatedRef.current = { tabId: activeTab.id, baseUrl: context.baseUrl };
           setConfirming(true);
         }}
         data-testid={testIds.docsPanel.restartJourneyButton}
@@ -172,7 +225,7 @@ export function FullScreenRestartJourneyButton({ activeTab }: { activeTab: Learn
           tabType={activeTab.type}
           onClose={() => setConfirming(false)}
           onBusyChange={setRestarting}
-          onRestarted={() => focusReaderHeading(readerRef.current)}
+          onRestarted={focusStartingCover}
         />
       )}
     </>

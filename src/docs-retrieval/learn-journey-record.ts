@@ -6,17 +6,62 @@ import { classifyDocsUrl } from '../lib/docs-url-family';
 import { logger } from '../lib/logging';
 import { interactiveCompletionStorage, learnJourneyRecordStorage } from '../lib/user-storage';
 
-/** The one spelling of a journey URL that the marker is written, read and cleared under. */
+/** The one spelling of a journey URL that the marker is written under. */
 export function learnJourneyRecordKey(journeyUrl: string): string {
   const base = classifyDocsUrl(journeyUrl).learn?.journeyBaseUrl;
   return (base ?? journeyUrl).replace(/\/+$/, '');
 }
 
-/** Removes the marker under every spelling a stored key may have, so no stale entry survives a spelling mismatch. */
-export async function clearLearnJourneyRecord(journeyUrl: string): Promise<void> {
+// A reset must beat any completion work that started before it finished: a read held across a reset or a
+// recorder callback that fires late would otherwise record the journey again from evidence the reset erased.
+const resetsInFlight = new Map<string, number>();
+const resetGenerations = new Map<string, number>();
+
+function bumpResetGeneration(key: string): void {
+  resetGenerations.set(key, (resetGenerations.get(key) ?? 0) + 1);
+}
+
+/** Runs a reset of a journey's progress or marker; completion work that overlaps it is dropped. */
+export async function withLearnJourneyReset<T>(journeyUrl: string, reset: () => Promise<T>): Promise<T> {
+  const key = learnJourneyRecordKey(journeyUrl);
+  bumpResetGeneration(key);
+  resetsInFlight.set(key, (resetsInFlight.get(key) ?? 0) + 1);
+  try {
+    return await reset();
+  } finally {
+    bumpResetGeneration(key);
+    const remaining = (resetsInFlight.get(key) ?? 1) - 1;
+    if (remaining > 0) {
+      resetsInFlight.set(key, remaining);
+    } else {
+      resetsInFlight.delete(key);
+    }
+  }
+}
+
+function completionWorkStaysValid(key: string): () => boolean {
+  const generation = resetGenerations.get(key) ?? 0;
+  return () => !resetsInFlight.has(key) && (resetGenerations.get(key) ?? 0) === generation;
+}
+
+function recordedKeys(recorded: Record<string, number>, journeyUrl: string): string[] {
   const target = learnJourneyRecordKey(journeyUrl);
-  const stored = Object.keys(await learnJourneyRecordStorage.getAll());
-  await learnJourneyRecordStorage.clearMany([target, ...stored.filter((key) => learnJourneyRecordKey(key) === target)]);
+  return Object.keys(recorded).filter((key) => learnJourneyRecordKey(key) === target);
+}
+
+/** Whether a marker exists under any spelling of the journey URL. */
+export async function hasLearnJourneyRecord(journeyUrl: string): Promise<boolean> {
+  const recorded = await learnJourneyRecordStorage.getAll();
+  return recordedKeys(recorded, journeyUrl).some((key) => (recorded[key] ?? 0) >= 100);
+}
+
+/** Removes the marker under every spelling a stored key may have, and throws when one survives the write. */
+export async function clearLearnJourneyRecord(journeyUrl: string): Promise<void> {
+  const keys = recordedKeys(await learnJourneyRecordStorage.getAll(), journeyUrl);
+  await learnJourneyRecordStorage.clearMany([learnJourneyRecordKey(journeyUrl), ...keys]);
+  if (recordedKeys(await learnJourneyRecordStorage.getAll(), journeyUrl).length > 0) {
+    throw new Error('The journey marker could not be cleared');
+  }
 }
 
 export interface LearnJourneyRecordInput {
@@ -30,16 +75,18 @@ export interface LearnJourneyRecordInput {
  * Records the journey as complete when the whole tree shows every step at 100,
  * and writes the My learning marker only once the recorder accepts the record.
  * Idempotent: an identity already recorded is accepted again and only restores
- * the marker. Returns whether the journey was recognised as complete.
+ * the marker. Work that overlaps a reset of the journey is dropped.
  */
 export async function recordLearnJourneyIfComplete(input: LearnJourneyRecordInput): Promise<boolean> {
   const { journeyBaseUrl, stepUrls, source } = input;
   const journey = resolveLearnJourneyCompletionIdentity(journeyBaseUrl);
-  if (!journey || stepUrls.length === 0) {
+  const key = learnJourneyRecordKey(journeyBaseUrl);
+  if (!journey || stepUrls.length === 0 || resetsInFlight.has(key)) {
     return false;
   }
+  const stillValid = completionWorkStaysValid(key);
   const completions = await interactiveCompletionStorage.getAll();
-  if (!stepUrls.every((url) => (completions[sanitizeContentKey(url)] ?? 0) >= 100)) {
+  if (!stillValid() || !stepUrls.every((url) => (completions[sanitizeContentKey(url)] ?? 0) >= 100)) {
     return false;
   }
   recordJourneyCompletion(
@@ -55,7 +102,9 @@ export async function recordLearnJourneyIfComplete(input: LearnJourneyRecordInpu
       completedAt: new Date().toISOString(),
     },
     () => {
-      void learnJourneyRecordStorage.set(learnJourneyRecordKey(journeyBaseUrl), 100).then(announceGuideProgressChanged);
+      if (stillValid()) {
+        void learnJourneyRecordStorage.set(key, 100).then(announceGuideProgressChanged);
+      }
     }
   );
   return true;
@@ -74,7 +123,7 @@ export async function backfillLearnJourneyRecord(
     return;
   }
   try {
-    if ((await learnJourneyRecordStorage.get(learnJourneyRecordKey(input.journeyBaseUrl))) < 100) {
+    if (!(await hasLearnJourneyRecord(input.journeyBaseUrl))) {
       await recordLearnJourneyIfComplete(input);
     }
   } catch (error) {

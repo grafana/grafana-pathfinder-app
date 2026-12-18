@@ -446,6 +446,7 @@ describe('resolveLearnJourneyTitle', () => {
     const HOME_INDEX = `${ROOT}/index.json`;
     let timeouts: number[];
     let timeoutSignals: AbortController[];
+    let answerDirectory: () => void;
 
     beforeEach(() => {
       timeouts = [];
@@ -459,7 +460,8 @@ describe('resolveLearnJourneyTitle', () => {
       const served = createLearnFetch();
       fetchMock = jest.fn((url: string, init?: RequestInit) =>
         url === HOME_INDEX
-          ? new Promise((_resolve, reject) => {
+          ? new Promise((resolve, reject) => {
+              answerDirectory = () => resolve(served(url));
               init?.signal?.addEventListener('abort', () => reject(new Error('timed out')));
             })
           : served(url)
@@ -479,14 +481,22 @@ describe('resolveLearnJourneyTitle', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    it('opens a step without the title instead of holding the load for the directory', async () => {
+    it('opens a step without the title, then lets the late directory answer serve the next step', async () => {
       jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
-      const planned = planLearnJourney(`${DATA_SOURCES}/`);
+      const step = `${DATA_SOURCES}/01-data-source-tour/07-prometheus/`;
+      const planned = planLearnJourney(step);
       await jest.advanceTimersByTimeAsync(JOURNEY_TITLE_WAIT_MS);
 
       const plan = await planned;
-      expect(plan?.journey.milestones.length).toBeGreaterThan(0);
+      expect(plan?.currentMilestone).toBeGreaterThan(0);
+      expect(plan?.fetchUrl).toBe(step);
       expect(plan?.journeyTitle).toBeUndefined();
+
+      answerDirectory();
+      await jest.advanceTimersByTimeAsync(0);
+      const next = await planLearnJourney(`${DATA_SOURCES}/01-data-source-tour/06-data-source-tour/`);
+
+      expect(next?.journeyTitle).toBe('Introduction to data sources');
       expect(fetchMock.mock.calls.filter(([url]) => url === HOME_INDEX)).toHaveLength(1);
     });
   });

@@ -19,7 +19,7 @@ import {
   LearnJourneyRestartBlockedError,
   type LearnJourneyRestartInput,
 } from './learn-journey-restart-guard';
-import { clearLearnJourneyRecord, learnJourneyRecordKey } from './learn-journey-record';
+import { clearLearnJourneyRecord, learnJourneyRecordKey, withLearnJourneyReset } from './learn-journey-record';
 
 export interface CompletedLearnJourney {
   /** The journey slug, which is also its durable completion identity. */
@@ -46,8 +46,10 @@ export async function listCompletedLearnJourneys(): Promise<CompletedLearnJourne
 /**
  * Clears a journey's local progress and lifts its completion guards; records already sent stay.
  * The guards go first, so a record still waiting in the recorder's startup buffer cannot write
- * the marker after it is cleared. The marker goes before the step progress, so a failure part
- * way leaves a journey that is not listed as completed and that Restart can run again.
+ * the marker after it is cleared, and completion work that overlaps the restart is dropped. The
+ * marker goes before the step progress, so a failure part way leaves a journey that is not listed
+ * as completed and that Restart can run again. The stores swallow their own write errors, so every
+ * clear is read back and the restart fails unless the progress is really gone.
  */
 export async function restartLearnJourney(
   journeyBaseUrl: string,
@@ -58,8 +60,12 @@ export async function restartLearnJourney(
   if (blocker) {
     throw new LearnJourneyRestartBlockedError(blocker);
   }
-  const contentKeys = stepUrls.map((url) => sanitizeContentKey(url));
   const baseUrl = journeyBaseUrl.replace(/\/+$/, '');
+  return withLearnJourneyReset(baseUrl, () => clearJourney(baseUrl, stepUrls));
+}
+
+async function clearJourney(baseUrl: string, stepUrls: readonly string[]): Promise<void> {
+  const contentKeys = stepUrls.map((url) => sanitizeContentKey(url));
   const journey = resolveLearnJourneyCompletionIdentity(baseUrl);
 
   for (const url of stepUrls) {
@@ -72,6 +78,7 @@ export async function restartLearnJourney(
     invalidateEmittedCompletion(journey.guideSource, journey.guideId);
   }
 
+  let thrown: unknown;
   try {
     await clearLearnJourneyRecord(baseUrl);
     await Promise.all(contentKeys.map((key) => interactiveStepStorage.clearAllForContent(key)));
@@ -80,13 +87,28 @@ export async function restartLearnJourney(
     // The legacy slug store would otherwise backfill the progress just cleared.
     await milestoneCompletionStorage.clear(baseUrl);
     await journeyCompletionStorage.clear(baseUrl);
-  } finally {
-    contentKeys.forEach((key) => evictContentCache(key));
-    // One event per key that was cleared. A '*' would reset the in-memory completion state of every mounted reader.
-    for (const contentKey of [...contentKeys, baseUrl]) {
-      window.dispatchEvent(
-        new CustomEvent(StorageEvents.InteractiveProgressCleared, { detail: { contentKey, pathId: journey?.guideId } })
-      );
-    }
+  } catch (error) {
+    thrown = error;
+  }
+
+  const completions = await interactiveCompletionStorage.getAll();
+  const cleared = contentKeys.filter(
+    (key) => (completions[key] ?? 0) <= 0 && !guideCompletionMarkStorage.isMarked(key)
+  );
+  const journeyCleared = (await journeyCompletionStorage.get(baseUrl)) <= 0;
+  const legacyCleared = milestoneCompletionStorage.getCompletedSync(baseUrl, [...stepUrls]).size === 0;
+  cleared.forEach((key) => evictContentCache(key));
+  // One event per verified key. A '*' would reset the in-memory completion state of every mounted reader.
+  for (const contentKey of [...cleared, ...(journeyCleared ? [baseUrl] : [])]) {
+    window.dispatchEvent(
+      new CustomEvent(StorageEvents.InteractiveProgressCleared, { detail: { contentKey, pathId: journey?.guideId } })
+    );
+  }
+
+  if (thrown !== undefined) {
+    throw thrown;
+  }
+  if (cleared.length !== contentKeys.length || !journeyCleared || !legacyCleared) {
+    throw new Error('Some progress of the journey could not be cleared');
   }
 }

@@ -7,7 +7,7 @@ import {
   resolveBundledGuideCompletionIdentity,
   resolveStandaloneGuideCompletionIdentity,
 } from '../../../completion-records';
-import { clearLearnJourneyRecord } from '../../../docs-retrieval';
+import { clearLearnJourneyRecord, withLearnJourneyReset } from '../../../docs-retrieval';
 import { evictContentCache } from '../../../global-state/completion-store';
 import { StorageEvents } from '../../../lib/event-names';
 import { getMilestoneSlug } from '../../../lib/learning-journey-url';
@@ -70,6 +70,16 @@ async function clearLearnJourneyRecordOfStep(identity?: ResetGuideProgressIdenti
 }
 
 export async function resetGuideProgress(contentKey: string, identity?: ResetGuideProgressIdentity): Promise<void> {
+  const learnJourneyUrl =
+    identity?.milestoneUrl && resolveLearnStepCompletionIdentity(identity.milestoneUrl) && identity.journeyBaseUrl;
+  if (learnJourneyUrl) {
+    await withLearnJourneyReset(learnJourneyUrl, () => clearGuideProgress(contentKey, identity));
+    return;
+  }
+  await clearGuideProgress(contentKey, identity);
+}
+
+async function clearGuideProgress(contentKey: string, identity?: ResetGuideProgressIdentity): Promise<void> {
   await interactiveStepStorage.clearAllForContent(contentKey);
   await interactiveCompletionStorage.clear(contentKey);
   await guideCompletionMarkStorage.clear(contentKey);
@@ -77,6 +87,13 @@ export async function resetGuideProgress(contentKey: string, identity?: ResetGui
     await milestoneCompletionStorage.removeCompleted(identity.journeyBaseUrl, identity.milestoneSlug, [contentKey]);
   }
   await clearLearnJourneyRecordOfStep(identity);
+  if (
+    identity?.milestoneUrl &&
+    resolveLearnStepCompletionIdentity(identity.milestoneUrl) &&
+    ((await interactiveCompletionStorage.get(contentKey)) > 0 || guideCompletionMarkStorage.isMarked(contentKey))
+  ) {
+    throw new Error('The step progress could not be cleared');
+  }
   // Storage removal does not invalidate mounted completion-store subscribers.
   evictContentCache(contentKey);
   // A PR-tester guide has no real identity guard to lift.
