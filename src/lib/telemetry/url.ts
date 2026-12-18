@@ -1,4 +1,5 @@
 import { opaqueGuideReference } from '../guide-diagnostics';
+import { privateGuideIdFromReference } from '../private-guide-reference';
 const MAX_TELEMETRY_URL_LENGTH = 200;
 
 // Internal content identifiers, not fetchable URLs — safe and useful as-is.
@@ -18,12 +19,21 @@ export function normalizeTelemetryUrl(url: string): string {
   ) {
     return `private-guide:${opaqueGuideReference(url)}`;
   }
+  if (privateGuideIdFromReference(url) !== undefined) {
+    return `private-guide:${opaqueGuideReference(url)}`;
+  }
   if (INTERNAL_CONTENT_SCHEMES.some((scheme) => url.startsWith(scheme))) {
     return url.slice(0, MAX_TELEMETRY_URL_LENGTH);
   }
   try {
-    const { hostname, pathname } = new URL(url, window.location.origin);
-    return `${hostname}${pathname}`.slice(0, MAX_TELEMETRY_URL_LENGTH);
+    const parsed = new URL(url, window.location.origin);
+    if (parsed.protocol === 'private-cdn:') {
+      return 'invalid-url';
+    }
+    if (parsed.pathname.startsWith('/internal/packages/')) {
+      return `private-guide:${opaqueGuideReference(parsed.origin + parsed.pathname)}`;
+    }
+    return `${parsed.hostname}${parsed.pathname}`.slice(0, MAX_TELEMETRY_URL_LENGTH);
   } catch {
     return 'invalid-url';
   }

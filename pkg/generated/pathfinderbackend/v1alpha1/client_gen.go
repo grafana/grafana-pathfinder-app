@@ -406,3 +406,45 @@ func (c *CustomRouteClient) ReplaceBackendSettings(ctx context.Context, namespac
 	}
 	return &cast, nil
 }
+
+type GetBackendPrivateGuideCatalogueRequest struct {
+	Headers http.Header
+}
+
+func (c *CustomRouteClient) GetBackendPrivateGuideCatalogue(ctx context.Context, namespace string, request GetBackendPrivateGuideCatalogueRequest) (*GetBackendPrivateGuideCatalogueResponse, error) {
+	resp, err := c.NamespacedRequest(ctx, namespace, resource.CustomRouteRequestOptions{
+		Path:    "/backend/private-guide-catalogue",
+		Verb:    "GET",
+		Headers: request.Headers,
+	})
+	if err != nil {
+		return nil, err
+	}
+	cast := GetBackendPrivateGuideCatalogueResponse{}
+	err = json.Unmarshal(resp, &cast)
+	if err != nil {
+		return nil, fmt.Errorf("unable to unmarshal response bytes into GetBackendPrivateGuideCatalogueResponse: %w", err)
+	}
+	return &cast, nil
+}
+
+type CreateBackendPrivateGuideSignRequest struct {
+	Headers http.Header
+}
+
+func (c *CustomRouteClient) CreateBackendPrivateGuideSign(ctx context.Context, namespace string, request CreateBackendPrivateGuideSignRequest) (*CreateBackendPrivateGuideSignResponse, error) {
+	resp, err := c.NamespacedRequest(ctx, namespace, resource.CustomRouteRequestOptions{
+		Path:    "/backend/private-guide-sign",
+		Verb:    "POST",
+		Headers: request.Headers,
+	})
+	if err != nil {
+		return nil, err
+	}
+	cast := CreateBackendPrivateGuideSignResponse{}
+	err = json.Unmarshal(resp, &cast)
+	if err != nil {
+		return nil, fmt.Errorf("unable to unmarshal response bytes into CreateBackendPrivateGuideSignResponse: %w", err)
+	}
+	return &cast, nil
+}
