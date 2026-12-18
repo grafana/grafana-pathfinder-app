@@ -12,6 +12,7 @@ import { PLACEHOLDER_URL } from '../utils';
 import { testIds } from '../../../constants/testIds';
 import type { BlockFormProps, JsonBlock } from '../types';
 import type { JsonImageBlock } from '../../../types/json-guide.types';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 /**
  * Type guard for image blocks
@@ -35,6 +36,10 @@ function getImageUrlError(value: string): string | undefined {
     return 'Enter an absolute http or https image URL';
   }
 }
+
+const IMAGE_OWNED_FIELDS = ['type', 'src', 'alt', 'width', 'height'] as const satisfies ReadonlyArray<
+  keyof JsonImageBlock
+>;
 
 /**
  * Image block form component
@@ -73,6 +78,7 @@ export function ImageBlockForm({
       }
 
       const block: JsonImageBlock = {
+        ...carryOverUnownedFields(initial, IMAGE_OWNED_FIELDS),
         type: 'image',
         src: trimmedSrc,
         ...(alt.trim() && { alt: alt.trim() }),
@@ -81,7 +87,7 @@ export function ImageBlockForm({
       };
       onSubmit(block);
     },
-    [trimmedSrc, imageFieldError, alt, width, height, onSubmit]
+    [initial, trimmedSrc, imageFieldError, alt, width, height, onSubmit]
   );
 
   const isValid = trimmedSrc.length > 0 && !imageFieldError;

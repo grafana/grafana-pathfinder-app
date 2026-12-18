@@ -14,6 +14,7 @@ import { TypeSwitchDropdown } from './TypeSwitchDropdown';
 import { testIds } from '../../../constants/testIds';
 import type { BlockFormProps, JsonBlock } from '../types';
 import type { JsonCodeBlockBlock } from '../../../types/json-guide.types';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 function isCodeBlockBlock(block: JsonBlock): block is JsonCodeBlockBlock {
   return block.type === 'code-block';
@@ -43,6 +44,17 @@ const getCodeBlockFormStyles = () => ({
     lineHeight: '1.4',
   }),
 });
+
+const CODE_BLOCK_OWNED_FIELDS = [
+  'type',
+  'code',
+  'reftarget',
+  'language',
+  'content',
+  'requirements',
+  'skippable',
+  'hint',
+] as const satisfies ReadonlyArray<keyof JsonCodeBlockBlock>;
 
 export function CodeBlockForm({
   initialData,
@@ -82,6 +94,7 @@ export function CodeBlockForm({
         .filter(Boolean);
 
       const block: JsonCodeBlockBlock = {
+        ...carryOverUnownedFields(initial, CODE_BLOCK_OWNED_FIELDS),
         type: 'code-block',
         code: code.trim(),
         reftarget: reftarget.trim(),
@@ -94,7 +107,7 @@ export function CodeBlockForm({
 
       onSubmit(block as JsonBlock);
     },
-    [code, language, reftarget, content, requirements, skippable, hint, onSubmit]
+    [initial, code, language, reftarget, content, requirements, skippable, hint, onSubmit]
   );
 
   const isValid = code.trim().length > 0 && reftarget.trim().length > 0;

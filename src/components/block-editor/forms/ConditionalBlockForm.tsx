@@ -26,6 +26,7 @@ import type {
   ConditionalDisplayMode,
   ConditionalSectionConfig,
 } from '../../../types/json-guide.types';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 /** Options for display mode radio buttons */
 const DISPLAY_MODE_OPTIONS = [
@@ -91,6 +92,18 @@ const getBranchConfigStyles = (theme: GrafanaTheme2) => ({
     border-left: 3px solid ${theme.colors.warning.main};
   `,
 });
+
+const CONDITIONAL_OWNED_FIELDS = [
+  'type',
+  'conditions',
+  'whenTrue',
+  'whenFalse',
+  'description',
+  'display',
+  'reftarget',
+  'whenTrueSectionConfig',
+  'whenFalseSectionConfig',
+] as const satisfies ReadonlyArray<keyof JsonConditionalBlock>;
 
 /**
  * Conditional block form component
@@ -171,6 +184,7 @@ export function ConditionalBlockForm({
     const conditionsArray = parseArray(conditions);
 
     const block: JsonConditionalBlock = {
+      ...carryOverUnownedFields(initial, CONDITIONAL_OWNED_FIELDS),
       type: 'conditional',
       conditions: conditionsArray,
       whenTrue: whenTrueBlocks,
@@ -200,6 +214,7 @@ export function ConditionalBlockForm({
 
     return block;
   }, [
+    initial,
     conditions,
     description,
     displayMode,
