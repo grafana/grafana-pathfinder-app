@@ -96,6 +96,13 @@ describe('parseWhatsNewFeed', () => {
     ]);
   });
 
+  it('keeps an entry that has no tags or docs links key at all', () => {
+    const { tags: _tags, documentation_urls: _links, ...entry } = rawEntry();
+    const [parsed] = parseWhatsNewFeed([entry], 'oss');
+    expect(parsed).toMatchObject({ guid: entry.guid, tags: [] });
+    expect(parsed?.docsUrl).toBeUndefined();
+  });
+
   it('skips internal, malformed and undated entries and keeps the rest', () => {
     const feed = [
       rawEntry({ internal_only: true }),

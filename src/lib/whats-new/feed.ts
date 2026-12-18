@@ -25,14 +25,17 @@ export interface WhatsNewEntry {
 
 /** Keeps the valid elements of an optional list, so one malformed element does not drop its entry. */
 function lenientList<T extends z.ZodType>(element: T) {
-  return z.unknown().transform((value): Array<z.output<T>> =>
-    Array.isArray(value)
-      ? value.flatMap((item) => {
-          const parsed = element.safeParse(item);
-          return parsed.success ? [parsed.data] : [];
-        })
-      : []
-  );
+  return z
+    .unknown()
+    .optional()
+    .transform((value): Array<z.output<T>> =>
+      Array.isArray(value)
+        ? value.flatMap((item) => {
+            const parsed = element.safeParse(item);
+            return parsed.success ? [parsed.data] : [];
+          })
+        : []
+    );
 }
 
 const RawEntrySchema = z.object({
