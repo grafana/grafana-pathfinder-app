@@ -23,13 +23,25 @@ export interface WhatsNewEntry {
   docsUrl?: string;
 }
 
+/** Keeps the valid elements of an optional list, so one malformed element does not drop its entry. */
+function lenientList<T extends z.ZodType>(element: T) {
+  return z.unknown().transform((value): Array<z.output<T>> =>
+    Array.isArray(value)
+      ? value.flatMap((item) => {
+          const parsed = element.safeParse(item);
+          return parsed.success ? [parsed.data] : [];
+        })
+      : []
+  );
+}
+
 const RawEntrySchema = z.object({
   guid: z.string().min(1),
   title: z.string().min(1),
   description: z.string().nullish(),
   release_date: z.string(),
-  tags: z.array(z.string()).nullish(),
-  documentation_urls: z.array(z.object({ url: z.string() })).nullish(),
+  tags: lenientList(z.string()),
+  documentation_urls: lenientList(z.object({ url: z.string() })),
   internal_only: z.boolean().nullish(),
 });
 
@@ -92,13 +104,16 @@ function toEntry(raw: unknown, platform: GrafanaPlatform): WhatsNewEntry | undef
   if (Number.isNaN(publishedAt)) {
     return undefined;
   }
-  const docsUrl = pickDocsUrl(documentation_urls?.map((link) => link.url) ?? [], platform);
+  const docsUrl = pickDocsUrl(
+    documentation_urls.map((link) => link.url),
+    platform
+  );
   return {
     guid,
     title: collapseWhitespace(title),
     description: description ? htmlToPlainText(description) : '',
     publishedAt,
-    tags: tags ?? [],
+    tags,
     ...(docsUrl && { docsUrl }),
   };
 }

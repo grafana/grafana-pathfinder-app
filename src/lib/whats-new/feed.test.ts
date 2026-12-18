@@ -71,6 +71,31 @@ describe('parseWhatsNewFeed', () => {
     expect(parseWhatsNewFeed([rawEntry({ documentation_urls })], 'oss')[0]?.docsUrl).toBe(OSS_DOCS);
   });
 
+  it('keeps an entry whose docs links include null and malformed elements, dropping only those elements', () => {
+    const documentation_urls = [
+      { text: 'OSS documentation', url: null },
+      { text: null, url: OSS_DOCS },
+      { text: 'Cloud documentation', url: null },
+      { text: null, url: CLOUD_DOCS },
+      null,
+      'not a link',
+    ];
+    expect(parseWhatsNewFeed([rawEntry({ documentation_urls })], 'cloud')[0]?.docsUrl).toBe(CLOUD_DOCS);
+    expect(parseWhatsNewFeed([rawEntry({ documentation_urls })], 'oss')[0]?.docsUrl).toBe(OSS_DOCS);
+  });
+
+  it('keeps an entry whose optional lists hold bad elements or are not lists', () => {
+    const [entry] = parseWhatsNewFeed(
+      [rawEntry({ tags: [null, 'Alerting', 7], documentation_urls: [{ url: null }] })],
+      'oss'
+    );
+    expect(entry).toMatchObject({ guid: 'https://grafana.com/whats-new/2026-12-04-example', tags: ['Alerting'] });
+    expect(entry?.docsUrl).toBeUndefined();
+    expect(parseWhatsNewFeed([rawEntry({ tags: 'Alerting', documentation_urls: {} })], 'oss')).toMatchObject([
+      { tags: [] },
+    ]);
+  });
+
   it('skips internal, malformed and undated entries and keeps the rest', () => {
     const feed = [
       rawEntry({ internal_only: true }),
