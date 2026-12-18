@@ -74,7 +74,7 @@ describe('fetchContent with Learn journey mode on', () => {
     expect(content?.metadata.title).toBe('Prometheus');
   });
 
-  it('adds no bottom Previous/Next bar to a lesson, which keeps its header arrows and Continue card', async () => {
+  it('adds no generated bottom Previous/Next bar HTML to a lesson', async () => {
     const { content } = await fetchContent(`${STEP}/`);
 
     expect(content?.content).toContain('Body of');

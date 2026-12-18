@@ -144,9 +144,6 @@ export interface LearningJourneyMetadata {
   /** Journey summary from first few paragraphs */
   summary?: string;
 
-  /** Set only on a Grafana Learn journey, whose lessons already show header arrows and a Continue card. */
-  isLearn?: true;
-
   /** Grafana Learn only: the journey's own title, which a step page does not carry. */
   title?: string;
 
