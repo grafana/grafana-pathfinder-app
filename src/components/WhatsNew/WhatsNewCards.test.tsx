@@ -139,7 +139,9 @@ describe('WhatsNewCards', () => {
     expect(readButtons).toHaveLength(1);
     fireEvent.click(readButtons[0]!);
 
-    expect(onOpenDocsPage).toHaveBeenCalledWith(DOCS_URL, 'Cross-dashboard variables');
+    expect(onOpenDocsPage).toHaveBeenCalledWith(DOCS_URL, 'Cross-dashboard variables', {
+      launchSource: 'whats_new_card',
+    });
     expect(eventsOf(UserInteraction.WhatsNewReadClick)).toEqual([
       expect.objectContaining({ entry_id: GUIDED_GUID, content_url: DOCS_URL, area: 'dashboards' }),
     ]);
@@ -162,7 +164,8 @@ describe('WhatsNewCards', () => {
 
     expect(onOpenDocsPage).toHaveBeenCalledWith(
       'bundled:whats-new-cross-dashboard-variables/content.json',
-      'Create a cross-dashboard variable'
+      'Create a cross-dashboard variable',
+      { launchSource: 'whats_new_card' }
     );
     expect(eventsOf(UserInteraction.WhatsNewTryItClick)).toEqual([
       expect.objectContaining({ entry_id: GUIDED_GUID, has_guide: true }),

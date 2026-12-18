@@ -16,9 +16,12 @@ import { selectWhatsNewEntries } from '../../lib/whats-new/eligibility';
 import { loadWhatsNewEntries, type WhatsNewEntry } from '../../lib/whats-new/feed';
 import { guideForWhatsNewEntry } from '../../lib/whats-new/guides';
 import { dismissedGuids, dismissWhatsNewEntry, markWhatsNewSeen, readWhatsNewState } from '../../lib/whats-new/state';
+import type { LaunchSource } from '../../recovery';
+import type { PackageOpenInfo } from '../../types/content-panel.types';
 import { isWhatsNewEnabled } from '../../utils/whats-new-enablement';
 
 const INTERACTION_LOCATION = 'whats_new_card';
+const LAUNCH_SOURCE: LaunchSource = 'whats_new_card';
 
 // The context panel remounts on every tab switch; count each entry once per page load.
 const reportedImpressions = new Set<string>();
@@ -54,7 +57,7 @@ function reportLaunch(
 
 interface WhatsNewCardsProps {
   currentPath: string;
-  onOpenDocsPage: (url: string, title: string) => void;
+  onOpenDocsPage: (url: string, title: string, packageInfo?: PackageOpenInfo) => void;
 }
 
 export function WhatsNewCards({ currentPath, onOpenDocsPage }: WhatsNewCardsProps) {
@@ -134,7 +137,7 @@ export function WhatsNewCards({ currentPath, onOpenDocsPage }: WhatsNewCardsProp
                     icon="book-open"
                     onClick={() => {
                       reportLaunch(UserInteraction.WhatsNewReadClick, entry, area, docsUrl, AnalyticsContentType.Docs);
-                      onOpenDocsPage(docsUrl, entry.title);
+                      onOpenDocsPage(docsUrl, entry.title, { launchSource: LAUNCH_SOURCE });
                     }}
                   >
                     {t('whatsNew.read', 'Read')}
@@ -152,7 +155,7 @@ export function WhatsNewCards({ currentPath, onOpenDocsPage }: WhatsNewCardsProp
                         guide.url,
                         AnalyticsContentType.InteractiveGuide
                       );
-                      onOpenDocsPage(guide.url, guide.title);
+                      onOpenDocsPage(guide.url, guide.title, { launchSource: LAUNCH_SOURCE });
                     }}
                   >
                     {t('whatsNew.tryIt', 'Try it')}
