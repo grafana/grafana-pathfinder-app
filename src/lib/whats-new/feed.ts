@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { isGrafanaDocsUrl } from '../../security';
 import { logger } from '../logging';
+import { currentPlatform, type GrafanaPlatform } from '../platform';
 import { StorageKeys } from '../storage-keys';
 
 export const WHATS_NEW_FEED_URL = 'https://grafana.com/whats-new/index.json';
@@ -10,6 +11,7 @@ export const WHATS_NEW_WINDOW_DAYS = 45;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 15_000;
 const MAX_DESCRIPTION_LENGTH = 280;
+const CLOUD_DOCS_PATH = '/docs/grafana-cloud/';
 
 export interface WhatsNewEntry {
   guid: string;
@@ -17,7 +19,7 @@ export interface WhatsNewEntry {
   description: string;
   publishedAt: number;
   tags: string[];
-  /** The entry's first documentation URL, present only when Pathfinder already trusts it as a docs page. */
+  /** The entry's documentation URL for this stack's edition, present only when Pathfinder already trusts it as a docs page. */
   docsUrl?: string;
 }
 
@@ -66,7 +68,21 @@ export function htmlToPlainText(html: string): string {
   return truncate(collapseWhitespace(parsed.body.textContent ?? ''));
 }
 
-function toEntry(raw: unknown): WhatsNewEntry | undefined {
+function docsEdition(url: string): GrafanaPlatform {
+  return new URL(url).pathname.startsWith(CLOUD_DOCS_PATH) ? 'cloud' : 'oss';
+}
+
+/** The first trusted link for this edition, else the entry's first link when trusted. */
+export function pickDocsUrl(urls: readonly string[], platform: GrafanaPlatform): string | undefined {
+  const match = urls.find((url) => isGrafanaDocsUrl(url) && docsEdition(url) === platform);
+  if (match) {
+    return match;
+  }
+  const first = urls[0];
+  return first && isGrafanaDocsUrl(first) ? first : undefined;
+}
+
+function toEntry(raw: unknown, platform: GrafanaPlatform): WhatsNewEntry | undefined {
   const parsed = RawEntrySchema.safeParse(raw);
   if (!parsed.success || parsed.data.internal_only === true) {
     return undefined;
@@ -76,22 +92,22 @@ function toEntry(raw: unknown): WhatsNewEntry | undefined {
   if (Number.isNaN(publishedAt)) {
     return undefined;
   }
-  const firstDocsUrl = documentation_urls?.[0]?.url;
+  const docsUrl = pickDocsUrl(documentation_urls?.map((link) => link.url) ?? [], platform);
   return {
     guid,
     title: collapseWhitespace(title),
     description: description ? htmlToPlainText(description) : '',
     publishedAt,
     tags: tags ?? [],
-    ...(firstDocsUrl && isGrafanaDocsUrl(firstDocsUrl) && { docsUrl: firstDocsUrl }),
+    ...(docsUrl && { docsUrl }),
   };
 }
 
-export function parseWhatsNewFeed(raw: unknown): WhatsNewEntry[] {
+export function parseWhatsNewFeed(raw: unknown, platform: GrafanaPlatform): WhatsNewEntry[] {
   if (!Array.isArray(raw)) {
     return [];
   }
-  return raw.flatMap((item) => toEntry(item) ?? []);
+  return raw.flatMap((item) => toEntry(item, platform) ?? []);
 }
 
 function readSessionCache(): WhatsNewEntry[] | undefined {
@@ -129,7 +145,7 @@ async function fetchRecentEntries(now: number): Promise<WhatsNewEntry[]> {
       return [];
     }
     const raw: unknown = await response.json();
-    const parsed = parseWhatsNewFeed(raw);
+    const parsed = parseWhatsNewFeed(raw, currentPlatform());
     if (parsed.length === 0) {
       logger.warn('[whats-new] Feed had no readable entries', { reason: 'schema_mismatch' });
     }

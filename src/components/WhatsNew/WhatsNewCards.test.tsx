@@ -97,6 +97,23 @@ describe('WhatsNewCards', () => {
     expect(screen.queryByText('Title alerting')).not.toBeInTheDocument();
   });
 
+  it('adds a fourth card for the newest guided entry when none of the three newest has a guide', async () => {
+    serveFeed([
+      feedEntry('https://grafana.com/whats-new/first', 1),
+      feedEntry('https://grafana.com/whats-new/second', 2),
+      feedEntry('https://grafana.com/whats-new/third', 3),
+      feedEntry('https://grafana.com/whats-new/fourth', 4),
+      feedEntry(GUIDED_GUID, 5, { title: 'Cross-dashboard variables' }),
+    ]);
+    renderCards();
+
+    const cards = await screen.findAllByTestId(testIds.contextPanel.whatsNewCard);
+    expect(cards).toHaveLength(4);
+    expect(cards[3]).toHaveTextContent('Cross-dashboard variables');
+    expect(screen.queryByText('Title fourth')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /try it/i })).toHaveLength(1);
+  });
+
   it('renders nothing on a page outside every mapped area', async () => {
     serveFeed();
     renderCards('/explore');

@@ -1,6 +1,15 @@
 import { logger } from '../logging';
 import { StorageKeys } from '../storage-keys';
-import { WHATS_NEW_FEED_URL, loadWhatsNewEntries, parseWhatsNewFeed, resetWhatsNewFeedForTests } from './feed';
+import {
+  WHATS_NEW_FEED_URL,
+  loadWhatsNewEntries,
+  parseWhatsNewFeed,
+  pickDocsUrl,
+  resetWhatsNewFeedForTests,
+} from './feed';
+
+const CLOUD_DOCS = 'https://grafana.com/docs/grafana-cloud/visualizations/example/';
+const OSS_DOCS = 'https://grafana.com/docs/grafana/latest/visualizations/example/';
 
 const NOW = Date.parse('2026-12-17T12:00:00Z');
 
@@ -19,7 +28,7 @@ function rawEntry(overrides: Record<string, unknown> = {}) {
 
 describe('parseWhatsNewFeed', () => {
   it('turns a feed entry into a card entry with plain-text description', () => {
-    expect(parseWhatsNewFeed([rawEntry()])).toEqual([
+    expect(parseWhatsNewFeed([rawEntry()], 'oss')).toEqual([
       {
         guid: 'https://grafana.com/whats-new/2026-12-04-example',
         title: 'Example entry',
@@ -32,14 +41,15 @@ describe('parseWhatsNewFeed', () => {
   });
 
   it('never keeps markup from the description', () => {
-    const [parsed] = parseWhatsNewFeed([
-      rawEntry({ description: '<img src=x onerror="alert(1)"><script>x()</script>Hi' }),
-    ]);
+    const [parsed] = parseWhatsNewFeed(
+      [rawEntry({ description: '<img src=x onerror="alert(1)"><script>x()</script>Hi' })],
+      'oss'
+    );
     expect(parsed?.description).toBe('Hi');
   });
 
   it('shortens long descriptions at a word boundary', () => {
-    const [parsed] = parseWhatsNewFeed([rawEntry({ description: `<p>${'word '.repeat(100)}</p>` })]);
+    const [parsed] = parseWhatsNewFeed([rawEntry({ description: `<p>${'word '.repeat(100)}</p>` })], 'oss');
     expect(parsed?.description.length).toBeLessThanOrEqual(281);
     expect(parsed?.description.endsWith('word\u2026')).toBe(true);
   });
@@ -50,16 +60,15 @@ describe('parseWhatsNewFeed', () => {
     ['a non-docs grafana.com URL', [{ url: 'https://grafana.com/blog/x/' }]],
     ['an http docs URL', [{ url: 'http://grafana.com/docs/x/' }]],
   ])('omits the docs URL when the entry has %s', (_label, documentation_urls) => {
-    const [parsed] = parseWhatsNewFeed([rawEntry({ documentation_urls })]);
+    const [parsed] = parseWhatsNewFeed([rawEntry({ documentation_urls })], 'oss');
     expect(parsed).toBeDefined();
     expect(parsed?.docsUrl).toBeUndefined();
   });
 
-  it('only considers the first documentation URL', () => {
-    const [parsed] = parseWhatsNewFeed([
-      rawEntry({ documentation_urls: [{ url: 'https://example.com/' }, { url: 'https://grafana.com/docs/x/' }] }),
-    ]);
-    expect(parsed?.docsUrl).toBeUndefined();
+  it("opens the docs for the stack's edition", () => {
+    const documentation_urls = [{ url: CLOUD_DOCS }, { url: OSS_DOCS }];
+    expect(parseWhatsNewFeed([rawEntry({ documentation_urls })], 'cloud')[0]?.docsUrl).toBe(CLOUD_DOCS);
+    expect(parseWhatsNewFeed([rawEntry({ documentation_urls })], 'oss')[0]?.docsUrl).toBe(OSS_DOCS);
   });
 
   it('skips internal, malformed and undated entries and keeps the rest', () => {
@@ -71,14 +80,39 @@ describe('parseWhatsNewFeed', () => {
       'not an object',
       rawEntry({ guid: 'kept', tags: null, description: null, documentation_urls: null }),
     ];
-    expect(parseWhatsNewFeed(feed).map(({ guid, tags, description }) => ({ guid, tags, description }))).toEqual([
+    expect(parseWhatsNewFeed(feed, 'oss').map(({ guid, tags, description }) => ({ guid, tags, description }))).toEqual([
       { guid: 'kept', tags: [], description: '' },
     ]);
   });
 
   it('returns no entries for a payload that is not a list', () => {
-    expect(parseWhatsNewFeed({ entries: [rawEntry()] })).toEqual([]);
-    expect(parseWhatsNewFeed(null)).toEqual([]);
+    expect(parseWhatsNewFeed({ entries: [rawEntry()] }, 'oss')).toEqual([]);
+    expect(parseWhatsNewFeed(null, 'oss')).toEqual([]);
+  });
+});
+
+describe('pickDocsUrl', () => {
+  it.each([
+    ['cloud', [OSS_DOCS, CLOUD_DOCS], CLOUD_DOCS],
+    ['oss', [CLOUD_DOCS, OSS_DOCS], OSS_DOCS],
+    ['cloud', [OSS_DOCS], OSS_DOCS],
+    ['oss', [CLOUD_DOCS], CLOUD_DOCS],
+    [
+      'oss',
+      ['https://grafana.com/docs/loki/latest/example/', CLOUD_DOCS],
+      'https://grafana.com/docs/loki/latest/example/',
+    ],
+  ] as const)('on %s picks the matching link from %j, else the first', (platform, urls, expected) => {
+    expect(pickDocsUrl(urls, platform)).toBe(expected);
+  });
+
+  it('never picks an untrusted link, even one that looks like the matching edition', () => {
+    expect(pickDocsUrl([OSS_DOCS, 'https://example.com/docs/grafana-cloud/x/'], 'cloud')).toBe(OSS_DOCS);
+  });
+
+  it('falls back to the first link only when it is trusted', () => {
+    expect(pickDocsUrl(['https://example.com/docs/x/', CLOUD_DOCS], 'oss')).toBeUndefined();
+    expect(pickDocsUrl([], 'cloud')).toBeUndefined();
   });
 });
 

@@ -96,4 +96,46 @@ describe('selectWhatsNewEntries', () => {
     const entries = [entry('dash', 1), entry('both', 2, ['Alerting', 'Dashboards and visualizations'])];
     expect(guids(entries, '/dashboards', [], areas)).toEqual(['dash']);
   });
+
+  describe('the extra card for an entry with a guide', () => {
+    const guided = (...withGuide: string[]) => {
+      const set = new Set(withGuide);
+      return (guid: string) => set.has(guid);
+    };
+    const pick = (entries: WhatsNewEntry[], hasGuide: (guid: string) => boolean, dismissed: string[] = []) =>
+      selectWhatsNewEntries({
+        entries,
+        path: '/dashboards',
+        now: NOW,
+        dismissed: new Set(dismissed),
+        hasGuide,
+      })?.entries.map(({ guid }) => guid);
+    const five = [entry('a', 1), entry('b', 2), entry('c', 3), entry('d', 4), entry('e', 5)];
+
+    it('adds the newest older entry with a guide when none of the three newest has one', () => {
+      expect(pick(five, guided('d', 'e'))).toEqual(['a', 'b', 'c', 'd']);
+    });
+
+    it('shows just the three newest when one of them already has a guide', () => {
+      expect(pick(five, guided('b', 'e'))).toEqual(['a', 'b', 'c']);
+    });
+
+    it('shows just the three newest when no eligible entry has a guide', () => {
+      expect(pick(five, guided())).toEqual(['a', 'b', 'c']);
+    });
+
+    it('never adds a guided entry that is dismissed, outside the window or for another area', () => {
+      const entries = [
+        ...five.slice(0, 3),
+        entry('dismissed', 4),
+        entry('old', WHATS_NEW_WINDOW_DAYS + 1),
+        entry('alerting', 4, ['Alerting']),
+      ];
+      expect(pick(entries, guided('dismissed', 'old', 'alerting'), ['dismissed'])).toEqual(['a', 'b', 'c']);
+    });
+
+    it('shows the guided entry among fewer than three when it is recent enough', () => {
+      expect(pick([entry('a', 1), entry('g', 2)], guided('g'))).toEqual(['a', 'g']);
+    });
+  });
 });
