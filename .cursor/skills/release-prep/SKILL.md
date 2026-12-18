@@ -167,7 +167,7 @@ When the `changelog` skill is invoked from `release-prep`, override its Phase 3 
    git push -u origin <release-branch>
    Open a PR against main or update the existing hotfix PR. Get review and passing checks.
    Start the PR description with "Release PR — wait for production acceptance,
-   then select Create a merge commit. Do not squash or rebase."
+   then use npm run release:merge -- <PR-number>. Do not squash or rebase."
    Dispatch Plugins - CD from <release-branch> with environment=dev and docs-only=false.
    Comment on the release PR with the run URL, full SHA from <version>+<sha>,
    served versions, check results and dev acceptance results.
@@ -179,10 +179,11 @@ When the `changelog` skill is invoked from `release-prep`, override its Phase 3 
 
    Dispatch Plugins - CD once from the tag with environment=prod and docs-only=false.
    The release owner handles routine canary and production approvals.
-   After production acceptance, merge the source PR with:
-     gh pr merge <number> --merge --match-head-commit <reviewed-head-sha>
-   In GitHub, confirm the button says Create a merge commit before clicking.
-   Verify tag ancestry using RELEASE_PROCESS.md step 6.
+   After production acceptance and GitHub release publication, have the owner run:
+     npm run release:merge -- <PR-number> --dry-run
+   Check the printed tag and reviewed head, then run:
+     npm run release:merge -- <PR-number>
+   Confirm tag ancestry verification succeeds. See RELEASE_PROCESS.md step 6 for recovery.
    ```
 
    PR CI normally runs on `refs/pull/N/merge`. It tests integration with `main`. Record the local `npm run check` and build results for the candidate separately. The branch can move during dispatch. Confirm the reviewed head, validated candidate and SHA in the served dev build suffix agree. Stop on mismatch and repeat validation and dev testing for any new SHA. Never use a later branch tip or merge SHA as a substitute.
@@ -276,7 +277,7 @@ Candidate SHA: 0123456789abcdef0123456789abcdef01234567
 git push -u origin release/v2.11.0
 Open a PR against main and obtain review and passing checks.
 Start the PR description with "Release PR — wait for production acceptance,
-then select Create a merge commit. Do not squash or rebase."
+then use npm run release:merge -- <PR-number>. Do not squash or rebase."
 Dispatch Plugins - CD from release/v2.11.0 with environment=dev and docs-only=false.
 Comment on the PR with the run URL, full SHA from 2.11.0+<sha>, served versions,
 check results and dev acceptance results. Verify the SHA and tag availability
@@ -287,6 +288,9 @@ using RELEASE_PROCESS.md step 3 before running:
 
 Dispatch Plugins - CD once from v2.11.0 with environment=prod and docs-only=false.
 The release owner handles routine canary and production approvals.
-After production acceptance, select Create a merge commit even if GitHub
-defaults to Squash and merge. Verify tag ancestry using RELEASE_PROCESS.md step 6.
+After production acceptance and GitHub release publication, use the source PR
+number (2753 in this example). Check the printed tag and reviewed head between runs.
+  npm run release:merge -- 2753 --dry-run
+  npm run release:merge -- 2753
+Confirm tag ancestry verification succeeds. See RELEASE_PROCESS.md step 6 for recovery.
 ```
