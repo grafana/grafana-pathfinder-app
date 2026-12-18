@@ -574,7 +574,7 @@ describe('Grafana Learn journey local record and restart', () => {
       clears.stop();
       failing.mockRestore();
       await expect(listCompletedLearnJourneys()).resolves.toEqual([]);
-      expect(clears.keys).toEqual([]);
+      expect(clears.keys).toEqual([CLOUD.baseUrl]);
 
       await restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD));
       expect(percentages(CLOUD)).toEqual([0, 0]);
@@ -640,6 +640,48 @@ describe('Grafana Learn journey local record and restart', () => {
           milestoneUrl: url,
         })
       ).rejects.toThrow('could not be cleared');
+    });
+
+    it('announces nothing when the marker clear fails before any other clear ran', async () => {
+      await completeJourney(CLOUD);
+      jest.spyOn(learnJourneyRecordStorage, 'clearMany').mockResolvedValue(undefined);
+      const clears = listenForClears();
+
+      await expect(restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD))).rejects.toThrow('marker could not be cleared');
+
+      clears.stop();
+      expect(clears.keys).toEqual([]);
+      expect(percentages(CLOUD)).toEqual([100, 100]);
+    });
+
+    it('announces no step and keeps the steps, so Restart can run again, while the journey aggregate survives', async () => {
+      await completeJourney(CLOUD);
+      const url = stepUrls(CLOUD)[0]!;
+      localStorage.setItem('grafana-pathfinder-app-milestone-completion', JSON.stringify({ [url]: ['02-sign-up'] }));
+      const silent = jest.spyOn(milestoneCompletionStorage, 'clear').mockResolvedValue(undefined);
+      const clears = listenForClears();
+
+      await expect(restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD))).rejects.toThrow('could not be cleared');
+
+      clears.stop();
+      expect(clears.keys).toEqual([]);
+      expect(percentages(CLOUD)).toEqual([100, 100]);
+
+      silent.mockRestore();
+      await restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD));
+      expect(percentages(CLOUD)).toEqual([0, 0]);
+    });
+
+    it('keeps step progress, which is what offers Restart, when the final journey percentage clear fails', async () => {
+      await completeJourney(CLOUD);
+      const silent = jest.spyOn(journeyCompletionStorage, 'clear').mockResolvedValue(undefined);
+
+      await expect(restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD))).rejects.toThrow('could not be cleared');
+
+      expect(percentages(CLOUD)).toEqual([100, 100]);
+      silent.mockRestore();
+      await restartLearnJourney(CLOUD.baseUrl, stepUrls(CLOUD));
+      expect(percentages(CLOUD)).toEqual([0, 0]);
     });
 
     it('fails a step reset that leaves the journey marker behind', async () => {

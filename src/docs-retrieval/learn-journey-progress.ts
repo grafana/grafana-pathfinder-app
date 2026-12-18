@@ -79,17 +79,29 @@ async function clearJourney(baseUrl: string, stepUrls: readonly string[]): Promi
     invalidateEmittedCompletion(journey.guideSource, journey.guideId);
   }
 
-  const stepsFailed = new Set<string>();
+  const objectiveCleared = new Set<string>();
+  let aggregateCleared = false;
   let thrown: unknown;
   try {
     await clearLearnJourneyRecord(baseUrl);
+    // The journey's aggregate goes before the step percentages that expose Restart, and is verified first,
+    // so a failure here leaves the action in place for a retry.
+    await milestoneCompletionStorage.clear(baseUrl, [...stepUrls]);
+    await journeyCompletionStorage.clear(baseUrl);
+    if (
+      (await journeyCompletionStorage.get(baseUrl)) > 0 ||
+      milestoneCompletionStorage.getCompletedSync(baseUrl, [...stepUrls]).size > 0
+    ) {
+      throw new Error('Some progress of the journey could not be cleared');
+    }
+    aggregateCleared = true;
     // Each clear verifies its own removal and rejects early, so wait for every one before reading back.
     const stepClears = await Promise.allSettled(
       contentKeys.map((key) => interactiveStepStorage.clearAllForContent(key))
     );
     stepClears.forEach(({ status }, index) => {
-      if (status === 'rejected') {
-        stepsFailed.add(contentKeys[index]!);
+      if (status === 'fulfilled') {
+        objectiveCleared.add(contentKeys[index]!);
       }
     });
     const stepFailure = stepClears.find((result) => result.status === 'rejected');
@@ -98,19 +110,15 @@ async function clearJourney(baseUrl: string, stepUrls: readonly string[]): Promi
     }
     await interactiveCompletionStorage.clearMany(contentKeys);
     await guideCompletionMarkStorage.clearMany(contentKeys);
-    // The legacy slug store would otherwise backfill the progress just cleared.
-    await milestoneCompletionStorage.clear(baseUrl, [...stepUrls]);
-    await journeyCompletionStorage.clear(baseUrl);
   } catch (error) {
     thrown = error;
   }
 
   const completions = await interactiveCompletionStorage.getAll();
   const cleared = contentKeys.filter(
-    (key) => !stepsFailed.has(key) && (completions[key] ?? 0) <= 0 && !guideCompletionMarkStorage.isMarked(key)
+    (key) => objectiveCleared.has(key) && (completions[key] ?? 0) <= 0 && !guideCompletionMarkStorage.isMarked(key)
   );
-  const journeyCleared = (await journeyCompletionStorage.get(baseUrl)) <= 0;
-  const legacyCleared = milestoneCompletionStorage.getCompletedSync(baseUrl, [...stepUrls]).size === 0;
+  const journeyCleared = aggregateCleared && (await journeyCompletionStorage.get(baseUrl)) <= 0;
   cleared.forEach((key) => evictContentCache(key));
   // One event per verified key. A '*' would reset the in-memory completion state of every mounted reader.
   for (const contentKey of [...cleared, ...(journeyCleared ? [baseUrl] : [])]) {
@@ -122,7 +130,7 @@ async function clearJourney(baseUrl: string, stepUrls: readonly string[]): Promi
   if (thrown !== undefined) {
     throw thrown;
   }
-  if (cleared.length !== contentKeys.length || !journeyCleared || !legacyCleared) {
+  if (cleared.length !== contentKeys.length || !journeyCleared) {
     throw new Error('Some progress of the journey could not be cleared');
   }
 }
