@@ -182,7 +182,7 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
     return [...local, ...online];
   }, [paths, onlinePaths, isPathCompleted, assignmentByTargetId]);
 
-  const learnJourneysEnabled = useBooleanFlag(LEARN_JOURNEY_MODE_FLAG, false);
+  const learnJourneysEnabled = useBooleanFlag(LEARN_JOURNEY_MODE_FLAG, true);
   const completedLearnJourneys = useCompletedLearnJourneys(learnJourneysEnabled);
 
   const excludeIdentities = useMemo(

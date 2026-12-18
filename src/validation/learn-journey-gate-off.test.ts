@@ -1,10 +1,12 @@
 /**
- * Issue #2512: with `pathfinder.learn-journey-mode` at its default (off), every
- * Learn journey, section and step URL keeps today's flat-document behavior.
- * OpenFeature runs unmocked with no provider, so every reader sees the
- * registered default. Expected values are the literal results from before the
- * flag existed.
+ * Issue #2512: with `pathfinder.learn-journey-mode` turned off, every Learn
+ * journey, section and step URL keeps the flat-document behavior from before
+ * the flag existed. The flag defaults to on, so this suite turns it off
+ * explicitly with an in-memory provider that holds only this flag; every other
+ * flag keeps its registered default. Expected values are the literal results
+ * from before the flag existed.
  */
+import { OpenFeature, TypedInMemoryProvider } from '@openfeature/web-sdk';
 import { fireEvent, renderHook } from '@testing-library/react';
 
 import { useLinkClickHandler } from '../components/docs-panel/link-handler.hook';
@@ -14,6 +16,7 @@ import { resetLearnJourneyCache } from '../docs-retrieval/content-fetcher/learn-
 import { createLearnFetch } from '../test-utils/learn-index-fetch';
 import { getLearnUrlPlaceholderTitle } from '../utils/doc-page-title';
 import { findDocPage } from '../utils/find-doc-page';
+import { OPENFEATURE_DOMAIN } from '../utils/openfeature';
 
 jest.mock('../lib/analytics', () => ({
   ...jest.requireActual('../lib/analytics'),
@@ -32,6 +35,23 @@ const LEARN_URLS = [
 
 let fetchMock: jest.Mock;
 
+beforeAll(async () => {
+  await OpenFeature.setProviderAndWait(
+    OPENFEATURE_DOMAIN,
+    new TypedInMemoryProvider({
+      'pathfinder.learn-journey-mode': {
+        defaultVariant: 'off',
+        variants: { on: true, off: false },
+        disabled: false,
+      },
+    })
+  );
+});
+
+afterAll(async () => {
+  await OpenFeature.clearProviders();
+});
+
 beforeEach(() => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -46,7 +66,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-describe.each(LEARN_URLS)('a Learn $name URL with the flag at its default', ({ url, docsTitle }) => {
+describe.each(LEARN_URLS)('a Learn $name URL with the flag off', ({ url, docsTitle }) => {
   it('does not route as a learning journey', () => {
     expect(isLearningJourneyUrl(url)).toBe(false);
   });
