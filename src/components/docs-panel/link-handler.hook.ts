@@ -661,7 +661,7 @@ export function useLinkClickHandler({ contentRef, activeTab, theme, model }: Use
     return undefined;
   }, [contentRef, theme, activeTab, model]);
 
-  // Bottom-nav buttons always render (appendBottomNavigationToContent) — real
+  // Whenever the legacy bottom nav is emitted (appendBottomNavigationToContent) both buttons render — real
   // disabled state is decided here, live, against the track-aware model.
   useLayoutEffect(() => {
     const contentElement = contentRef.current;
