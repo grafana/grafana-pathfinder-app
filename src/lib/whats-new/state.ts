@@ -24,20 +24,28 @@ function emptyState(): WhatsNewState {
   return { seen: {}, dismissed: {} };
 }
 
-export function readWhatsNewState(): WhatsNewState {
-  const key = storageKey();
+function readStoredState(key: string): WhatsNewState | undefined {
   try {
     const stored = localStorage.getItem(key);
-    if (stored) {
-      const parsed = StateSchema.safeParse(JSON.parse(stored));
-      if (parsed.success) {
-        return parsed.data;
-      }
+    if (!stored) {
+      return undefined;
     }
+    const parsed = StateSchema.safeParse(JSON.parse(stored));
+    return parsed.success ? parsed.data : undefined;
   } catch {
-    // Fall through to the in-memory copy.
+    return undefined;
   }
-  return sessionFallback.get(key) ?? emptyState();
+}
+
+/** The in-memory copy may hold records whose localStorage write was refused, so it is merged over the stored state. */
+export function readWhatsNewState(): WhatsNewState {
+  const key = storageKey();
+  const stored = readStoredState(key) ?? emptyState();
+  const memory = sessionFallback.get(key) ?? emptyState();
+  return {
+    seen: { ...memory.seen, ...stored.seen },
+    dismissed: { ...stored.dismissed, ...memory.dismissed },
+  };
 }
 
 /** A guid is recorded no earlier than its entry's publish date, so a record older than the window can no longer matter. */

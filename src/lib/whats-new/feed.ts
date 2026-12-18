@@ -148,6 +148,7 @@ async function fetchRecentEntries(now: number): Promise<WhatsNewEntry[]> {
     const parsed = parseWhatsNewFeed(raw, currentPlatform());
     if (parsed.length === 0) {
       logger.warn('[whats-new] Feed had no readable entries', { reason: 'schema_mismatch' });
+      return [];
     }
     const cutoff = windowStart(now);
     const entries = parsed.filter((entry) => entry.publishedAt >= cutoff);

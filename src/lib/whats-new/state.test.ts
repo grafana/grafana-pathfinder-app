@@ -61,6 +61,22 @@ describe('What\u2019s New state', () => {
     expect(readWhatsNewState()).toEqual({ seen: {}, dismissed: {} });
   });
 
+  it('keeps a later dismissal for the page load when localStorage refuses it after an earlier write', () => {
+    dismissWhatsNewEntry('a', NOW);
+    const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError');
+    });
+    try {
+      dismissWhatsNewEntry('b', NOW);
+    } finally {
+      setItem.mockRestore();
+    }
+
+    expect(dismissedGuids(readWhatsNewState())).toEqual(new Set(['a', 'b']));
+    const stored = JSON.parse(localStorage.getItem(StorageKeys.WHATS_NEW_STATE_PREFIX + getUserScope())!);
+    expect(Object.keys(stored.dismissed)).toEqual(['a']);
+  });
+
   it('keeps a dismissal for the page load when localStorage refuses the write', () => {
     const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('Quota exceeded', 'QuotaExceededError');

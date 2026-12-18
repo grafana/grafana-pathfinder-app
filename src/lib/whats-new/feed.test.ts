@@ -191,13 +191,31 @@ describe('loadWhatsNewEntries', () => {
     warn.mockRestore();
   });
 
-  it('warns when the feed parses to no readable entries', async () => {
+  it.each([
+    ['every entry is unreadable', [{ unexpected: 'shape' }]],
+    ['the payload is not a list', { entries: [] }],
+  ])('warns and fetches again after a reload when %s', async (_label, body) => {
     const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    respondWith([{ unexpected: 'shape' }]);
+    respondWith(body);
 
     await expect(loadWhatsNewEntries(NOW)).resolves.toEqual([]);
-
     expect(warn).toHaveBeenCalledWith(expect.any(String), { reason: 'schema_mismatch' });
+    expect(sessionStorage.getItem(StorageKeys.WHATS_NEW_FEED_CACHE)).toBeNull();
+
+    respondWith([rawEntry()]);
+    resetWhatsNewFeedForTests();
+    expect(await loadWhatsNewEntries(NOW)).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     warn.mockRestore();
+  });
+
+  it('caches a readable feed with no recent entries, so a reload does not fetch again', async () => {
+    respondWith([rawEntry({ release_date: '2025-01-01T00:00:00Z' })]);
+
+    await expect(loadWhatsNewEntries(NOW)).resolves.toEqual([]);
+    resetWhatsNewFeedForTests();
+    await expect(loadWhatsNewEntries(NOW)).resolves.toEqual([]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
