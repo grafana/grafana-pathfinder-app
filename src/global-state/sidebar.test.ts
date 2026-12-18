@@ -82,19 +82,42 @@ describe('closeSidebar', () => {
     expect(sidebarState.getIsSidebarMounted()).toBe(false);
   });
 
-  it('leaves the incoming surface and its session alone during a handoff', () => {
-    reportPathfinderSurface('sidebar');
-    const sessionId = getPanelSessionId();
-    mockGetMode.mockReturnValue('floating');
-    reportPathfinderSurface('floating');
-    sidebarState.setIsSidebarMounted(true);
+  it.each([
+    ['floating', 'floating_handoff'],
+    ['fullscreen', 'fullscreen_handoff'],
+  ] as const)(
+    'names the move and leaves the incoming surface and its session alone during a handoff to %s',
+    (mode, source) => {
+      reportPathfinderSurface('sidebar');
+      const sessionId = getPanelSessionId();
+      mockGetMode.mockReturnValue(mode);
+      reportPathfinderSurface(mode);
+      sidebarState.setIsSidebarMounted(true);
 
-    sidebarState.closeSidebar();
+      sidebarState.closeSidebar();
 
-    expect(getPathfinderSurface()).toBe('floating');
-    expect(getPanelSessionId()).toBe(sessionId);
-    expect(sidebarState.getIsSidebarMounted()).toBe(true);
-  });
+      expect(mockReportAppInteraction).toHaveBeenCalledWith('docs_panel_interaction', { action: 'close', source });
+      expect(getPathfinderSurface()).toBe(mode);
+      expect(getPanelSessionId()).toBe(sessionId);
+      expect(sidebarState.getIsSidebarMounted()).toBe(true);
+    }
+  );
+
+  it.each(['floating', 'fullscreen'] as const)(
+    'keeps sidebar_toggle when the sidebar itself is closed while %s is the stored mode',
+    (mode) => {
+      mockGetMode.mockReturnValue(mode);
+      reportPathfinderSurface('sidebar');
+
+      sidebarState.closeSidebar();
+
+      expect(mockReportAppInteraction).toHaveBeenCalledWith('docs_panel_interaction', {
+        action: 'close',
+        source: 'sidebar_toggle',
+      });
+      expect(getPathfinderSurface()).toBe('closed');
+    }
+  );
 });
 
 describe('pending open source', () => {
