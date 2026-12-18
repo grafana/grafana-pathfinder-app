@@ -6,7 +6,7 @@ import React, { useState, useCallback, forwardRef, useImperativeHandle, useEffec
 import { Button, Icon } from '@grafana/ui';
 import { getAppEvents } from '@grafana/runtime';
 
-import { useInteractiveElements } from '../../interactive-engine';
+import { useInteractiveElements, type InteractiveRequirementsCheck } from '../../interactive-engine';
 import { useStepChecker, validateInteractiveRequirements } from '../../requirements-manager';
 import {
   reportAppInteraction,
@@ -111,20 +111,16 @@ export function deriveMultiStepUiState(input: MultiStepUiStateInput): StepStateV
   return input.isEnabled ? STEP_STATES.IDLE : STEP_STATES.REQUIREMENTS_UNMET;
 }
 
-/**
- * Just-in-time requirements checker for individual actions within a multi-step
- * Uses the interactive hook's checkRequirementsFromData to handle both pure and DOM-dependent checks
- */
+type ActionRequirementResult = { outcome: 'met' } | { outcome: 'unmet' | 'error'; explanation: string };
+type ExecutionError = { message: string; reason?: 'entry-requirements-unmet' };
+
 async function checkActionRequirements(
   action: InternalAction,
   actionIndex: number,
-  checkRequirementsFromData: (data: InteractiveRequirementsData) => Promise<any>
-): Promise<{ pass: boolean; explanation?: string }> {
-  if (!action.requirements) {
-    return { pass: true };
-  }
+  checkRequirementsFromData: (data: InteractiveRequirementsData) => Promise<InteractiveRequirementsCheck>
+): Promise<ActionRequirementResult> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
-    // Create data structure compatible with checkRequirementsFromData
     const actionData = {
       requirements: action.requirements,
       targetAction: action.targetAction,
@@ -136,9 +132,8 @@ async function checkActionRequirements(
       tagName: 'span',
     };
 
-    // Check requirements with timeout
     const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(
+      timeout = setTimeout(
         () => reject(new Error('Requirements check timeout')),
         INTERACTIVE_CONFIG.delays.requirements.checkTimeout
       );
@@ -147,25 +142,23 @@ async function checkActionRequirements(
     const result = await Promise.race([checkRequirementsFromData(actionData), timeoutPromise]);
 
     if (result.pass) {
-      return { pass: true };
-    } else {
-      // Generate user-friendly explanation
-      const errorMessage = result.error?.map((e: any) => e.error || e.requirement).join(', ');
-      const explanation = `Step ${actionIndex + 1} requirements not met: ${errorMessage}`;
-
-      return {
-        pass: false,
-        explanation: explanation,
-      };
+      return { outcome: 'met' };
     }
+    const errorMessage = result.error.map((e) => e.error || e.requirement).join(', ');
+    return {
+      outcome: result.verdict === 'unsatisfied' ? 'unmet' : 'error',
+      explanation: `Step ${actionIndex + 1} requirements not met: ${errorMessage}`,
+    };
   } catch (error) {
     logger.error(`Requirements check failed for action ${actionIndex + 1}`, { error });
     return {
-      pass: false,
+      outcome: 'error',
       explanation: `Step ${actionIndex + 1} requirements check failed: ${
         error instanceof Error ? error.message : 'Unknown error'
       }`,
     };
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -260,7 +253,7 @@ export const InteractiveMultiStep = forwardRef<
     }, [isStandalone, renderedStepId, resetStep, sectionId]);
     const [currentActionIndex, setCurrentActionIndex] = useState(-1);
     const [failedStepIndex, setFailedStepIndex] = useState(-1); // Track which step failed for error display
-    const [executionError, setExecutionError] = useState<string | null>(null);
+    const [executionError, setExecutionError] = useState<ExecutionError | null>(null);
 
     // Use ref for cancellation to avoid closure issues
     const isCancelledRef = React.useRef(false);
@@ -448,7 +441,7 @@ export const InteractiveMultiStep = forwardRef<
               if (!isInteractiveActionType(action.targetAction)) {
                 logger.error(`Unknown multi-step action: ${action.targetAction}`);
                 setFailedStepIndex(i);
-                setExecutionError(`Unsupported action "${action.targetAction}".`);
+                setExecutionError({ message: `Unsupported action "${action.targetAction}".` });
                 return false;
               }
               const targetAction = action.targetAction;
@@ -466,12 +459,15 @@ export const InteractiveMultiStep = forwardRef<
                 }
                 const requirementsResult = await checkActionRequirements(action, i, checkRequirementsFromData);
                 controller.signal.throwIfAborted();
-                if (!requirementsResult.pass) {
+                if (requirementsResult.outcome !== 'met') {
                   logger.error(`Multi-step ${stepId}: Internal action ${i + 1} requirements failed`, {
                     explanation: requirementsResult.explanation,
                   });
                   setFailedStepIndex(i);
-                  setExecutionError(requirementsResult.explanation || 'Action requirements not met');
+                  setExecutionError({
+                    message: requirementsResult.explanation,
+                    reason: i === 0 && requirementsResult.outcome === 'unmet' ? 'entry-requirements-unmet' : undefined,
+                  });
                   return false;
                 }
               }
@@ -490,7 +486,7 @@ export const InteractiveMultiStep = forwardRef<
                 if (showOutcome === 'error') {
                   if (!controller.signal.aborted) {
                     setFailedStepIndex(i);
-                    setExecutionError(`Step ${i + 1} could not be shown.`);
+                    setExecutionError({ message: `Step ${i + 1} could not be shown.` });
                   }
                   return false;
                 }
@@ -518,7 +514,7 @@ export const InteractiveMultiStep = forwardRef<
                 }
                 if (doOutcome === 'error') {
                   setFailedStepIndex(i);
-                  setExecutionError(`Step ${i + 1} did not complete successfully.`);
+                  setExecutionError({ message: `Step ${i + 1} did not complete successfully.` });
                   return false;
                 }
 
@@ -545,7 +541,7 @@ export const InteractiveMultiStep = forwardRef<
                 logger.error(`Multi-step ${stepId}: Internal action ${i + 1} execution failed`, { error: actionError });
                 const errorMessage = actionError instanceof Error ? actionError.message : 'Action execution failed';
                 setFailedStepIndex(i);
-                setExecutionError(`Step ${i + 1} failed: ${errorMessage}`);
+                setExecutionError({ message: `Step ${i + 1} failed: ${errorMessage}` });
                 return false;
               }
             }
@@ -578,7 +574,7 @@ export const InteractiveMultiStep = forwardRef<
             }
             logger.error(`Multi-step execution failed: ${stepId}`, { error });
             const errorMessage = error instanceof Error ? error.message : 'Multi-step execution failed';
-            setExecutionError(errorMessage);
+            setExecutionError({ message: errorMessage });
             return false;
           } finally {
             // Stop blocking overlay if we started it (not nested in section)
@@ -813,7 +809,7 @@ export const InteractiveMultiStep = forwardRef<
         return 'Multi-step execution in progress...';
       }
       if (executionError) {
-        return `Execution failed: ${executionError}`;
+        return `Execution failed: ${executionError.message}`;
       }
       if (!checker.isEnabled && !isCompletedWithObjectives) {
         return 'Requirements not met for multi-step execution';
@@ -833,6 +829,7 @@ export const InteractiveMultiStep = forwardRef<
         data-step-id={stepId || renderedStepId}
         data-testid={testIds.interactive.step(renderedStepId)}
         data-test-step-state={uiState}
+        data-test-skippable={skippable}
         data-test-substep-index={isExecuting ? currentActionIndex : undefined}
         data-test-substep-total={internalActions.length}
         data-test-requirements-state={
@@ -973,14 +970,18 @@ export const InteractiveMultiStep = forwardRef<
             ERROR STATE
         ═══════════════════════════════════════════════════════════════════ */}
         {uiState === STEP_STATES.ERROR && executionError && (
-          <div className="interactive-guided-error" data-testid={testIds.interactive.errorMessage(renderedStepId)}>
+          <div
+            className="interactive-guided-error"
+            data-testid={testIds.interactive.errorMessage(renderedStepId)}
+            data-test-error-reason={executionError.reason}
+          >
             <div className="interactive-guided-error-box">
               <span className="interactive-notice-icon" aria-hidden="true">
                 <Icon name="exclamation-triangle" size="md" />
               </span>
               <div className="interactive-guided-error-content">
                 <span className="interactive-guided-error-title">Step {failedStepIndex + 1} failed</span>
-                <span className="interactive-guided-error-detail">{executionError}</span>
+                <span className="interactive-guided-error-detail">{executionError.message}</span>
               </div>
             </div>
             <div className="interactive-guided-error-actions">
@@ -1003,7 +1004,7 @@ export const InteractiveMultiStep = forwardRef<
               </Button>
               {aiFixEnabled &&
                 failedStepIndex >= 0 &&
-                /Element not found|requirements not met/i.test(executionError) && (
+                /Element not found|requirements not met/i.test(executionError.message) && (
                   <AiFixButton
                     testId={testIds.interactive.requirementAiFixButton(renderedStepId)}
                     detail={{

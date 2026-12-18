@@ -21,10 +21,10 @@ export interface StepDriverExecutionContext {
   artifactsDir?: string;
 }
 
-export interface StepDriverExecutionResult {
-  outcome: 'completed' | 'no-control';
-  completedViaObjectives?: boolean;
-}
+export type StepDriverExecutionResult =
+  | { outcome: 'completed'; completedViaObjectives?: boolean }
+  | { outcome: 'no-control' }
+  | { outcome: 'skipped-unmet-requirements' };
 
 export interface StepDriver {
   kind: StepTypeKind;

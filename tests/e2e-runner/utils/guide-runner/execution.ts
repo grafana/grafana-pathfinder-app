@@ -461,6 +461,9 @@ async function executeStepWork(
     }
 
     const execution = await driver.execute({ page, step, timeout, verbose, artifactsDir });
+    if (execution.outcome === 'skipped-unmet-requirements') {
+      return createSkippedResult(step, page, startTime, consoleErrors, 'requirements_unmet');
+    }
     if (execution.outcome === 'no-control') {
       if (step.skippable) {
         return createSkippedResult(step, page, startTime, consoleErrors, 'no_do_it_button');
