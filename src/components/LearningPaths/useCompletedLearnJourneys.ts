@@ -1,7 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { listCompletedLearnJourneys, resolveLearnJourneyTitle } from '../../docs-retrieval';
-import { getGuideProgressRevision, subscribeGuideProgressRevision } from '../../global-state/progress-events';
+import {
+  announceGuideProgressChanged,
+  getGuideProgressRevision,
+  subscribeGuideProgressRevision,
+} from '../../global-state/progress-events';
+import { StorageKeys } from '../../lib/storage-keys';
 import { formatSlug } from '../../utils/doc-page-title';
 
 export interface CompletedLearnJourneyEntry {
@@ -20,6 +25,20 @@ export function useCompletedLearnJourneys(enabled = true): CompletedLearnJourney
     getGuideProgressRevision
   );
   const [journeys, setJourneys] = useState<CompletedLearnJourneyEntry[]>([]);
+
+  // Another tab finishing or restarting a journey changes the marker without any in-page event.
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === StorageKeys.LEARN_JOURNEY_RECORDED) {
+        announceGuideProgressChanged();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [enabled]);
 
   useEffect(() => {
     if (!enabled) {

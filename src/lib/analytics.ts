@@ -93,6 +93,7 @@ export enum UserInteraction {
   StepAutoCompleted = 'step_auto_completed',
   StepSkipped = 'step_skipped',
   ResetProgressClick = 'reset_progress_click',
+  ResetProgressFailed = 'reset_progress_failed',
 
   // Global Link Interception
   GlobalDocsLinkIntercepted = 'global_docs_link_intercepted',

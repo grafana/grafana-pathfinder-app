@@ -18,3 +18,13 @@ export function learnJourneyRestartBlocker({
   }
   return stepUrls.some((url) => sanitizeContentKey(url) !== url) ? 'lossy-step-key' : null;
 }
+
+export class LearnJourneyRestartBlockedError extends Error {
+  readonly blocker: LearnJourneyRestartBlocker;
+
+  constructor(blocker: LearnJourneyRestartBlocker) {
+    super(`Cannot restart this journey: ${blocker}`);
+    this.name = 'LearnJourneyRestartBlockedError';
+    this.blocker = blocker;
+  }
+}

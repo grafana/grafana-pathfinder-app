@@ -34,6 +34,7 @@ interface PendingCompletion {
   fact: CompletionFact;
   attemptEligible: boolean;
   onAccepted?: () => void;
+  isCurrent?: () => boolean;
 }
 const pending = new Map<string, PendingCompletion>();
 const MAX_PENDING_COMPLETIONS = 100;
@@ -129,8 +130,12 @@ export function recordGuideCompletion(fact: GuideCompletionFact, options: Record
  * that has no single home in the codebase today. Fired when the final milestone
  * crosses the all-milestones-complete threshold. Same exactly-once guarantee.
  */
-export function recordJourneyCompletion(fact: JourneyCompletionFact, onAccepted?: () => void): void {
-  record(fact, false, onAccepted);
+export function recordJourneyCompletion(
+  fact: JourneyCompletionFact,
+  onAccepted?: () => void,
+  isCurrent?: () => boolean
+): void {
+  record(fact, false, onAccepted, isCurrent);
 }
 
 // WRITE the canonical (normalized) key, but READ every legacy spelling too:
@@ -150,20 +155,35 @@ export function hasEmittedGuideCompletion(guideSource: string, guideId: string):
   return isEmitted('guide', guideSource, guideId);
 }
 
-function record(fact: CompletionFact, attemptEligible: boolean, onAccepted?: () => void): void {
+function record(
+  fact: CompletionFact,
+  attemptEligible: boolean,
+  onAccepted?: () => void,
+  isCurrent?: () => boolean
+): void {
   const owner = currentCompletionQueueOwnerKey();
   withAttemptLock(() => {
     if (owner === currentCompletionQueueOwnerKey()) {
-      recordLocked(fact, attemptEligible, onAccepted);
+      recordLocked(fact, attemptEligible, onAccepted, isCurrent);
     }
   });
 }
 
-function recordLocked(fact: CompletionFact, attemptEligible: boolean, onAccepted?: () => void): void {
+function recordLocked(
+  fact: CompletionFact,
+  attemptEligible: boolean,
+  onAccepted?: () => void,
+  isCurrent?: () => boolean
+): void {
   try {
     const owner = synchronizePendingOwner();
     const variants = bundledGuideIdReadVariants(fact.guideId);
     const key = dedupeKey(fact.kind, fact.guideSource, variants[0]);
+    // Checked under the lock, before anything is reported or emitted: a completion that waited here across a reset is stale.
+    if (isCurrent && !isCurrent()) {
+      pending.delete(key);
+      return;
+    }
     if (isEmitted(fact.kind, fact.guideSource, fact.guideId)) {
       pending.delete(key);
       emitted.add(key);
@@ -183,7 +203,7 @@ function recordLocked(fact: CompletionFact, attemptEligible: boolean, onAccepted
         return;
       }
       if (!pending.has(key)) {
-        pending.set(key, { fact: { ...fact }, attemptEligible, onAccepted });
+        pending.set(key, { fact: { ...fact }, attemptEligible, onAccepted, isCurrent });
       }
       return;
     }
@@ -212,8 +232,8 @@ function recordLocked(fact: CompletionFact, attemptEligible: boolean, onAccepted
 export function onCompletionRecorded(listener: CompletionListener): () => void {
   synchronizePendingOwner();
   listeners.add(listener);
-  for (const { fact, attemptEligible, onAccepted } of [...pending.values()]) {
-    record(fact, attemptEligible, onAccepted);
+  for (const { fact, attemptEligible, onAccepted, isCurrent } of [...pending.values()]) {
+    record(fact, attemptEligible, onAccepted, isCurrent);
   }
   return () => {
     listeners.delete(listener);
