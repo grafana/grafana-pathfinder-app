@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.6.0
+
+### Added
+
+- **Private guides for verified email users**: The app backend can authorize listed private guides for users with verified `@grafana.com` addresses and return short-lived signed content URLs. Private CDN configuration and access still need dev acceptance before rollout. (#2678)
+
+### Fixed
+
+- **Journey milestone attribution**: Milestone completion records use the resolved parent path ID when the completion context and manifest do not provide one. (#2739)
+- **Assignments table hover**: Assignment rows use Grafana's standard table hover color for more readable text in light and dark themes. (#2751)
+
+### Chore
+
+- **Guide authoring reference**: Clarified where schema validation, CLI and editor checks, and guide execution differ, including guided timeouts and prerequisites. (#2729)
+
 ## 3.5.0
 
 ### Added
