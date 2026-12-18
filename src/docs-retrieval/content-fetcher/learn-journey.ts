@@ -394,6 +394,7 @@ export function learnJourneyMetadata(plan: LearnJourneyPlan, summary: string): L
     totalMilestones: journey.milestones.length,
     milestones: journey.milestones,
     baseUrl: journey.baseUrl,
+    isLearn: true,
     summary,
     ...(plan.journeyTitle && { title: plan.journeyTitle }),
     ...(journey.hasUnavailableMilestones && { hasUnavailableMilestones: true }),

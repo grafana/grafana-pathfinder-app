@@ -74,6 +74,13 @@ describe('fetchContent with Learn journey mode on', () => {
     expect(content?.metadata.title).toBe('Prometheus');
   });
 
+  it('adds no bottom Previous/Next bar to a lesson, which keeps its header arrows and Continue card', async () => {
+    const { content } = await fetchContent(`${STEP}/`);
+
+    expect(content?.content).toContain('Body of');
+    expect(content?.content).not.toContain('journey-bottom-navigation');
+  });
+
   it('opens a step URL typed without the trailing slash at the same milestone', async () => {
     const { content } = await fetchContent(STEP);
 

@@ -280,6 +280,11 @@ describe('generateJourneyContentWithExtras — locked-milestone handling', () =>
     expect(generateJourneyContentWithExtras('', metadata, true)).not.toContain('journey-bottom-navigation');
   });
 
+  it('omits the bottom nav on a Grafana Learn lesson, which keeps its header arrows and Continue card', () => {
+    const metadata = { ...ljMetadata(2, [milestone(1), milestone(2), milestone(3)]), isLearn: true as const };
+    expect(generateJourneyContentWithExtras('<p>lesson</p>', metadata)).not.toContain('journey-bottom-navigation');
+  });
+
   it('still renders the bottom nav on a real milestone', () => {
     const html = generateJourneyContentWithExtras('', ljMetadata(1, [milestone(1), milestone(2), milestone(3)]));
     expect(html).toContain('journey-bottom-navigation');
