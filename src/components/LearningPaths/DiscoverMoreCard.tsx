@@ -48,7 +48,7 @@ export function DiscoverMoreCard({
       topic={catalogTopic(entry ?? { id: item.id, title: item.title })}
       kind={entry?.format ?? 'path'}
       description={item.description}
-      organization={entry?.source === 'organization'}
+      organization={entry?.source === 'organization' || entry?.source === 'private-cdn'}
       effort={effort}
       progress={progress?.get(item.key ?? '')?.percent}
       onLaunch={() => onStart(item)}

@@ -7,6 +7,7 @@ import { getManifestMemberIds, getManifestTracks, type RepositoryJson } from '..
 import type { CatalogFilters, CatalogPackage, EligibleCatalogEntry } from '../types/package-catalog.types';
 import type { LearningPath, GuideMetadataEntry } from '../types/learning-paths.types';
 import type { CustomGuideRepositoryEntry } from './custom-guide-repository-client';
+import type { PrivateGuideEntry } from './private-guide-client';
 import { buildPackageFileUrl, type PackageRecommendationsResponse } from './package-recommendations-client';
 import { GUIDE_STATS_VERSION } from './guide-stats/summary';
 
@@ -212,6 +213,17 @@ export function organizationCatalog(entries: CustomGuideRepositoryEntry[]): Cata
   });
 }
 
+export function privateGuideCatalog(entries: PrivateGuideEntry[]): CatalogPackage[] {
+  return entries.map((entry) => ({
+    key: `private-cdn:${entry.id}`,
+    id: entry.id,
+    title: entry.title,
+    format: 'guide',
+    source: 'private-cdn',
+    url: `private-cdn:${entry.id}`,
+  }));
+}
+
 export function curatedCatalog(paths: LearningPath[]): CatalogPackage[] {
   return paths
     .filter((path) => !path.isPrivate)
@@ -266,7 +278,9 @@ export function filterCatalog(items: CatalogPackage[], filters: CatalogFilters):
       const haystack = [item.title, item.description, item.category].filter(Boolean).join(' ').toLocaleLowerCase();
       return (
         (filters.format === 'all' || item.format === filters.format) &&
-        (filters.source === 'all' || item.source === filters.source) &&
+        (filters.source === 'all' ||
+          item.source === filters.source ||
+          (filters.source === 'organization' && item.source === 'private-cdn')) &&
         (filters.category === 'all' || (item.category || 'uncategorized') === filters.category) &&
         tokens.every((token) => haystack.includes(token))
       );

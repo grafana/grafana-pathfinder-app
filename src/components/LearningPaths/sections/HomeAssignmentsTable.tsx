@@ -225,7 +225,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
       },
       '& td': { padding: theme.spacing(0.75, 2), borderBottom: `1px solid ${theme.colors.border.weak}` },
       '& tbody tr': { cursor: 'pointer' },
-      '& tbody tr:hover': { background: theme.colors.action.hover },
       '& tbody tr:has(button[aria-current="true"])': { background: theme.colors.action.selected },
       '& tbody tr:last-child td': { borderBottom: 0 },
       '& th:nth-child(1)': { width: '34%' },

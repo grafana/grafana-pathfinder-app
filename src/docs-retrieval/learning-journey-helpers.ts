@@ -1185,7 +1185,8 @@ export async function markMilestoneDone(
       ((context?.packageManifest?.type === 'journey' || context?.packageManifest?.type === 'path') &&
       typeof context.packageManifest.id === 'string'
         ? context.packageManifest.id
-        : undefined),
+        : undefined) ??
+      findPathByUrl(journeyBaseUrl)?.id,
     completionPercent: 100,
     source: context?.source ?? 'objectives',
     ...(context?.guideStats && { guideStats: context.guideStats }),
