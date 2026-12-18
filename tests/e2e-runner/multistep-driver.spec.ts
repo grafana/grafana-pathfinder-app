@@ -123,6 +123,19 @@ test('does not skip a skippable multistep with unmet requirements after the firs
   await expect(page.getByTestId(ids.skip)).toBeVisible();
 });
 
+test('does not report a skip when an optional multistep has no Run control', async ({ page }) => {
+  const [step] = await loadFixture(page, { outcome: 'unmet-entry' });
+  await page.getByTestId(ids.run).evaluate((button) => button.remove());
+
+  const result = await executeStep(page, step!, {});
+
+  expect(result).toMatchObject({
+    status: 'failed',
+    skippable: true,
+    error: expect.stringContaining('No executable Do it or Show me control'),
+  });
+});
+
 test('does not report a skip when the runner cannot sync it', async ({ page }) => {
   const [step] = await loadFixture(page, { outcome: 'unmet-entry', renderSkip: false });
   const result = await executeStep(page, step!, {});

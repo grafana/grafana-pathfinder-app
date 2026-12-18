@@ -465,10 +465,10 @@ async function executeStepWork(
       return createSkippedResult(step, page, startTime, consoleErrors, 'requirements_unmet');
     }
     if (execution.outcome === 'no-control') {
-      if (step.skippable) {
+      if (step.skippable && step.stepKind !== 'multistep') {
         return createSkippedResult(step, page, startTime, consoleErrors, 'no_do_it_button');
       }
-      throw new Error(`No executable Do it or Show me control appeared for mandatory step ${step.stepId}`);
+      throw new Error(`No executable Do it or Show me control appeared for step ${step.stepId}`);
     }
 
     if (verbose && execution.completedViaObjectives) {

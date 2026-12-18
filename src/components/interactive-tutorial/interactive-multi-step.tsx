@@ -309,6 +309,7 @@ export const InteractiveMultiStep = forwardRef<
       requirements,
       objectives: observation.managed ? undefined : objectives,
       hints,
+      skippable,
       stepId: stepId || renderedStepId,
       isEligibleForChecking: isEligibleForChecking && !isCompleted,
       refTarget: firstActionRefTarget,
