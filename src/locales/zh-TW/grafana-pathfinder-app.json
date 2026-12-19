@@ -239,6 +239,13 @@
     "staleTitle": "此翻譯的部分內容可能已過時",
     "viewInEnglish": "以英文檢視"
   },
+  "whatsNew": {
+    "dismissLabel": "",
+    "heading": "",
+    "read": "",
+    "sectionLabel": "",
+    "tryIt": ""
+  },
   "appConfig": {
     "beta": "Beta",
     "pathfinderEnabled": "Enable interactive learning",

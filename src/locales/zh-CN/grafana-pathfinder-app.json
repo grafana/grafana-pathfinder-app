@@ -158,6 +158,13 @@
     "staleTitle": "",
     "viewInEnglish": ""
   },
+  "whatsNew": {
+    "dismissLabel": "",
+    "heading": "",
+    "read": "",
+    "sectionLabel": "",
+    "tryIt": ""
+  },
   "appConfig": {
     "beta": "Beta",
     "pathfinderEnabled": "Enable interactive learning",
