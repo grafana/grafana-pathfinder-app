@@ -12,7 +12,7 @@ describe('TAB_LOCAL_REQUIREMENTS drift guard (F-1063-2)', () => {
   // tab instead of stripped. Update both together; this test is the reminder.
   it('contains exactly the known DOM/URL/navigation-probing requirements', () => {
     expect([...TAB_LOCAL_REQUIREMENTS].sort()).toEqual(
-      ['exists-reftarget', 'form-valid', 'navmenu-open', 'on-page', 'workflow-ready'].sort()
+      ['exists', 'exists-reftarget', 'form-valid', 'navmenu-open', 'on-page', 'workflow-ready'].sort()
     );
   });
 
@@ -91,4 +91,23 @@ it('preserves comma-containing tokens while removing tab-local conditions', () =
   expect(stripTabLocalRequirements(['on-page:/explore', 'has-dashboard-named:CPU, memory'])).toEqual([
     'has-dashboard-named:CPU, memory',
   ]);
+});
+
+describe('negated and alternative conditions', () => {
+  it('does not strip an ordinary step parameter containing a page check as text', () => {
+    const literal = 'has-dashboard-named:CPU || exists-reftarget';
+    expect(stripTabLocalRequirements([literal])).toEqual([literal]);
+    expect(splitGuideScopedRequirements(['var-name:CPU || is-admin']).guideScoped).toEqual([
+      'var-name:CPU || is-admin',
+    ]);
+  });
+
+  it('keeps a token guide-scoped only when every alternative is', () => {
+    expect(
+      splitGuideScopedRequirements(['!var-done:true', 'var-a:1 || section-completed:intro', 'is-admin'], 'conditional')
+    ).toEqual({
+      guideScoped: ['!var-done:true', 'var-a:1 || section-completed:intro'],
+      remaining: ['is-admin'],
+    });
+  });
 });

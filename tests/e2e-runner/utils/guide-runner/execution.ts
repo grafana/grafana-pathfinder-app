@@ -99,6 +99,11 @@ export function determineUnmetRequirementOutcome(skippable: boolean): 'skip' | '
 
 type LateCompletionOutcome = 'completed' | 'detached' | 'not-complete';
 
+async function isWithdrawn(page: Page, step: TestableStep): Promise<boolean> {
+  const driver = getStepDriver(step.stepKind);
+  return driver.detachmentCompletes && (await driver.root(page, step.stepId).count()) === 0;
+}
+
 async function checkLateCompletionOrDetachment(
   page: Page,
   step: TestableStep,
@@ -387,6 +392,20 @@ async function executeStepWork(
     }
     const { requirements, fixResult } = await driver.checkRequirements({ page, step, timeout, verbose, artifactsDir });
 
+    if (requirements.status !== 'met' && (await isWithdrawn(page, step))) {
+      if (verbose) {
+        console.log(`   ✓ Step ${step.stepId} detached while its requirements were checked`);
+      }
+      return {
+        stepId: step.stepId,
+        status: 'passed',
+        durationMs: Date.now() - startTime,
+        currentUrl: page.url(),
+        consoleErrors,
+        skippable: step.skippable,
+        artifacts: await buildSuccessArtifacts(page, step.stepId, artifactsDir, alwaysScreenshot, preScreenshotPath),
+      };
+    }
     if (!requirements.requirementsMet && requirements.status === 'unmet') {
       if (determineUnmetRequirementOutcome(step.skippable && requirements.skippable) === 'skip') {
         try {

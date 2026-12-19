@@ -13,7 +13,15 @@
  * @coupling Uses types from src/types/requirements.types.ts
  */
 
-import { FixedRequirementType, ParameterizedRequirementPrefix } from '../types/requirements.types';
+import {
+  hasMixedConditionScopes,
+  MIXED_SCOPE_MESSAGE,
+  isValidRequirement,
+  FixedRequirementType,
+  ParameterizedRequirementPrefix,
+  conditionAlternatives,
+  isConditionExpression,
+} from '../types/requirements.types';
 import type { JsonGuide, JsonBlock, JsonStep } from '../types/json-guide.types';
 import { CLOUD_TOKEN_OBJECTIVE } from '../lib/workflow-objectives';
 import { assertExhaustive } from '../lib/assert-exhaustive';
@@ -33,7 +41,13 @@ export interface ConditionIssue {
   /** Human-readable error message */
   message: string;
   /** Machine-readable error code for categorization */
-  code: 'unknown_type' | 'missing_argument' | 'unexpected_argument' | 'invalid_format' | 'too_many_components';
+  code:
+    | 'unknown_type'
+    | 'missing_argument'
+    | 'unexpected_argument'
+    | 'invalid_format'
+    | 'too_many_components'
+    | 'expression_not_allowed';
   /** JSON path to the condition (e.g., ['blocks', 2, 'requirements', 0]) */
   path: Array<string | number>;
 }
@@ -56,6 +70,15 @@ function validateSingleCondition(condition: string, path: Array<string | number>
 
   if (!trimmed) {
     return null; // Empty strings are ignored (filtered out by caller)
+  }
+
+  if (isConditionExpression(trimmed) && !isValidRequirement(trimmed)) {
+    return {
+      condition: trimmed,
+      message: "Negation ('!') and alternatives ('||') are only supported in a conditional block's conditions",
+      code: 'expression_not_allowed',
+      path,
+    };
   }
 
   // Check if it's a valid fixed requirement type
@@ -201,6 +224,7 @@ function validateArgumentFormat(
     case ParameterizedRequirementPrefix.IN_ENVIRONMENT:
     case ParameterizedRequirementPrefix.SECTION_COMPLETED:
     case ParameterizedRequirementPrefix.CODA_EXIT_ZERO:
+    case ParameterizedRequirementPrefix.EXISTS:
       break;
 
     default:
@@ -208,6 +232,45 @@ function validateArgumentFormat(
   }
 
   return null;
+}
+
+export function validateConditionExpressions(
+  conditions: string[] | undefined,
+  basePath: Array<string | number>
+): ConditionIssue[] {
+  if (!conditions || conditions.length === 0) {
+    return [];
+  }
+  const issues: ConditionIssue[] = [];
+  if (conditions.length > MAX_CONDITION_COMPONENTS) {
+    issues.push({
+      condition: conditions.join(','),
+      message: `Condition has ${conditions.length} components, maximum is ${MAX_CONDITION_COMPONENTS}`,
+      code: 'too_many_components',
+      path: basePath,
+    });
+  }
+  conditions.forEach((condition, index) => {
+    const path = [...basePath, index];
+    const alternatives = conditionAlternatives(condition);
+    for (const { requirement } of alternatives) {
+      const issue = requirement
+        ? validateSingleCondition(requirement, path)
+        : { condition, message: 'Every alternative needs a condition', code: 'missing_argument' as const, path };
+      if (issue) {
+        issues.push(issue);
+      }
+    }
+    if (hasMixedConditionScopes(alternatives)) {
+      issues.push({
+        condition,
+        message: MIXED_SCOPE_MESSAGE,
+        code: 'invalid_format',
+        path,
+      });
+    }
+  });
+  return issues;
 }
 
 /**
@@ -352,7 +415,7 @@ export function validateBlockConditions(guide: JsonGuide): ConditionIssue[] {
     if (block.type === 'conditional') {
       // Validate the conditions array itself
       if ('conditions' in block && Array.isArray(block.conditions)) {
-        issues.push(...validateConditions(block.conditions, [...path, 'conditions']));
+        issues.push(...validateConditionExpressions(block.conditions, [...path, 'conditions']));
       }
 
       // Recurse into whenTrue branch

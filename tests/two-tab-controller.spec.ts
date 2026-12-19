@@ -73,7 +73,7 @@ async function readCapturedStepCommand(page: Page): Promise<Record<string, unkno
   });
 }
 
-async function routeGuide(page: Page): Promise<void> {
+async function routeGuide(page: Page, additionalBlocks: unknown[] = []): Promise<void> {
   const context = page.context();
   await context.route(GUIDE_URL.replace('content.json', 'manifest.json'), (route) =>
     route.fulfill({ json: { id: 'two-tab-adversarial-test', type: 'guide', repository: 'interactive-tutorials' } })
@@ -84,6 +84,7 @@ async function routeGuide(page: Page): Promise<void> {
         id: 'two-tab-adversarial-test',
         title: 'Two-tab adversarial',
         blocks: [
+          ...additionalBlocks,
           {
             type: 'markdown',
             content: '[Browse dashboards](/dashboards?query=two-tab-link) [Browse Explore](/explore)',
@@ -117,8 +118,8 @@ async function routeGuide(page: Page): Promise<void> {
   );
 }
 
-async function gotoLiveTab(page: Page): Promise<void> {
-  await routeGuide(page);
+async function gotoLiveTab(page: Page, additionalBlocks?: unknown[]): Promise<void> {
+  await routeGuide(page, additionalBlocks);
   await page.goto(`/dashboards?doc=${encodeURIComponent(GUIDE_URL)}`);
   await expect(page.getByTestId(testIds.docsPanel.container)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId(testIds.interactive.step(NAVIGATE_STEP))).toBeVisible();
@@ -149,6 +150,58 @@ function doIt(controller: Page) {
 }
 
 test.describe('two-tab controller — real-browser adversarial', () => {
+  test('conditional uses the reader answer and the live page together', async ({ page }) => {
+    // Guide answers sync across browser contexts for the same Grafana user.
+    const variableName = `signals${Date.now()}`;
+    await gotoLiveTab(page, [
+      {
+        type: 'input',
+        id: 'signal',
+        inputType: 'checkbox-group',
+        variableName,
+        prompt: 'Select a signal',
+        choices: [
+          { id: 'metrics', text: 'Metrics' },
+          { id: 'logs', text: 'Logs' },
+        ],
+      },
+      {
+        type: 'conditional',
+        id: 'available',
+        conditions: [`var-${variableName}:includes:metrics`, 'exists:#live-check || exists:#alternate-check'],
+        whenTrue: [{ type: 'markdown', content: 'Ready for metrics' }],
+        whenFalse: [{ type: 'markdown', content: 'Waiting for metrics' }],
+      },
+    ]);
+    const controller = await openController(page);
+    await acceptPairing(page, controller);
+    const metrics = reader(controller).getByRole('checkbox', { name: 'Metrics' });
+    await expect(metrics).toBeEnabled();
+    await expect(metrics).toBeChecked({ checked: false });
+    const waiting = reader(controller).getByText('Waiting for metrics', { exact: true });
+    const ready = reader(controller).getByText('Ready for metrics', { exact: true });
+    await expect(waiting).toBeVisible({ timeout: 15000 });
+    await page.evaluate(() => {
+      const marker = document.createElement('div');
+      marker.id = 'alternate-check';
+      document.body.append(marker);
+    });
+    await reader(controller).getByText('Metrics', { exact: true }).click();
+    await expect(metrics).toBeChecked();
+    await expect(ready).toBeVisible({ timeout: 15000 });
+    await expect(controller.locator('#alternate-check')).toHaveCount(0);
+    await reader(controller).getByText('Metrics', { exact: true }).click();
+    await expect(metrics).toBeChecked({ checked: false });
+    await expect(waiting).toBeVisible({ timeout: 15000 });
+    await reader(controller).getByText('Metrics', { exact: true }).click();
+    await expect(metrics).toBeChecked();
+    await expect(ready).toBeVisible({ timeout: 15000 });
+    await page.locator('#alternate-check').evaluate((element) => element.remove());
+    await expect(waiting).toBeVisible({ timeout: 15000 });
+    await reader(controller).getByText('Metrics', { exact: true }).click();
+    await expect(metrics).toBeChecked({ checked: false });
+  });
+
   test('ordinary product links navigate only the paired main tab and keep the reader open', async ({ page }) => {
     await gotoLiveTab(page);
     const controller = await openController(page);

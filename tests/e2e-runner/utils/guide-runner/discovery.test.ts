@@ -157,6 +157,26 @@ describe('discoverStepsFromDOM', () => {
 });
 
 describe('withExecutedCoverage', () => {
+  it('reads skippability from the root, so a step with no Skip control yet is still skippable', async () => {
+    const guided = (stepId: string, declared: string | null) =>
+      root({
+        'data-test-step-kind': 'guided',
+        'data-test-step-id': stepId,
+        'data-test-substep-total': '1',
+        'data-test-skippable': declared,
+      });
+
+    const result = await discoverStepsFromDOM(
+      pageWithRoots([guided('declared', 'true'), guided('mandatory', 'false'), guided('older-plugin', null)])
+    );
+
+    expect(result.steps.map(({ stepId, skippable }) => [stepId, skippable])).toEqual([
+      ['declared', true],
+      ['mandatory', false],
+      ['older-plugin', false],
+    ]);
+  });
+
   it('counts reached supported steps without changing unsupported coverage', () => {
     const coverage = withExecutedCoverage(
       {

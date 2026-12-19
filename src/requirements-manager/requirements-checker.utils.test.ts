@@ -1069,6 +1069,7 @@ describe('CHECK_HANDLERS routing parity', () => {
     ['coda-exit-zero:echo hi', 'coda-exit-zero:'],
     ['var-policyAccepted:true', 'var-'],
     ['renderer:pathfinder', 'renderer:'],
+    ["exists:[data-testid='empty']", 'exists:'],
   ];
 
   it.each(ROUTING)('routes %s to handler %s', (token, expectedId) => {
@@ -1096,6 +1097,159 @@ describe('condition array execution', () => {
     expect(grafanaApi.fetchDashboardsByName).toHaveBeenCalledWith('CPU, memory', { throwOnError: true });
     expect(result.error).toHaveLength(1);
     expect(result.pass).toBe(true);
+  });
+});
+
+describe('literal step parameters', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each([
+    ['requirements', checkRequirements, true],
+    ['objectives', checkPostconditions, true],
+    ['verify', checkPostconditions, false],
+  ] as const)('keeps the full command and dashboard name in %s', async (_, check, array) => {
+    const command = 'coda-exit-zero:test -f /a || test -f /b';
+    const title = 'CPU || is-admin';
+    const execute = jest
+      .spyOn(
+        CHECK_HANDLERS.find((h) => h.id === 'coda-exit-zero:')!,
+        'run'
+      )
+      .mockResolvedValue({ requirement: command, pass: true });
+    const lookup = jest.mocked(grafanaApi.fetchDashboardsByName).mockResolvedValue([{ title }] as never);
+    const run = (token: string) => check({ requirements: array ? [token] : token, maxRetries: 0 });
+    await run(command);
+    await run('has-dashboard-named:' + title);
+    expect(execute).toHaveBeenCalledWith(command, expect.objectContaining({ allowCodaExecution: false }));
+    expect(lookup).toHaveBeenCalledWith(title, { throwOnError: true });
+  });
+});
+
+describe('condition expressions', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  const onPage = (pathname: string) => (locationService.getLocation as jest.Mock).mockReturnValue({ pathname });
+  const check = (requirements: string[]) =>
+    checkRequirements({ requirements, targetAction: 'conditional', maxRetries: 0 });
+
+  it.each([
+    'is-admin ||',
+    '!exists:',
+    '!exists-reftarget',
+    '!on-page:broken',
+    '!min-version:bad',
+    '!bogus',
+    'var-a:true || is-admin',
+  ])('refuses malformed input %s', async (token) => {
+    expect(await check([token])).toMatchObject({ pass: false, verdict: 'invalid' });
+  });
+
+  it('does not invert a disabled command', async () => {
+    expect(await check(['!coda-exit-zero:test -f /a'])).toMatchObject({ pass: false, verdict: 'unavailable' });
+  });
+
+  it('distinguishes invalid and missing selectors under negation', async () => {
+    const { reftargetExistsCheck } = jest.requireMock('../lib/dom');
+    const actual = jest.requireActual('../lib/dom').reftargetExistsCheck;
+    reftargetExistsCheck.mockImplementationOnce(actual).mockImplementationOnce(actual);
+    expect(await check(['!exists:['])).toMatchObject({ pass: false, verdict: 'invalid' });
+    expect(await check(['!exists:#missing'])).toMatchObject({ pass: true, verdict: 'satisfied' });
+  });
+
+  it('keeps the missing target fallback without turning an omitted target into a negated match', async () => {
+    expect(await check(['exists-reftarget'])).toMatchObject({ pass: false, verdict: 'unsatisfied' });
+    expect(await check(['!exists-reftarget'])).toMatchObject({ pass: false, verdict: 'invalid' });
+  });
+
+  it.each([
+    ['has-datasource:', 'Prod || Staging'],
+    ['datasource-configured:', 'Prod || Staging'],
+    ['has-plugin:', 'Logs || Metrics'],
+    ['plugin-enabled:', 'Logs || Metrics'],
+    ['var-', 'choice:a||b'],
+    ['var-', 'choice:Prod || Staging'],
+    ['exists:', "[data-testid='a||b']"],
+  ])('passes the literal value %s%s through validation to its handler', async (prefix, value) => {
+    const token = prefix + value;
+    const run = jest
+      .spyOn(
+        CHECK_HANDLERS.find((h) => h.id === prefix)!,
+        'run'
+      )
+      .mockResolvedValueOnce({
+        requirement: token,
+        pass: true,
+      });
+    expect(await check([token])).toMatchObject({ pass: true });
+    expect(run).toHaveBeenCalledWith(token, expect.anything());
+  });
+
+  it('uses the literal dashboard name inside a conditional', async () => {
+    const title = 'CPU || is-admin';
+    jest.mocked(grafanaApi.fetchDashboardsByName).mockResolvedValueOnce([{ title }] as never);
+    expect(await check(['has-dashboard-named:' + title])).toMatchObject({ pass: true });
+    expect(grafanaApi.fetchDashboardsByName).toHaveBeenLastCalledWith(title, { throwOnError: true });
+  });
+
+  it('inverts a settled check with a leading !', async () => {
+    onPage('/dashboards');
+    expect(await check(['!on-page:/explore'])).toMatchObject({ pass: true, verdict: 'satisfied' });
+    expect(await check(['!on-page:/dashboards'])).toMatchObject({ pass: false, verdict: 'unsatisfied' });
+  });
+
+  it('does not run unnecessary lookups after a match', async () => {
+    onPage('/dashboards');
+    jest.mocked(grafanaApi.fetchDashboardsByName).mockClear();
+    expect(await check(['on-page:/dashboards || has-dashboard-named:Example'])).toMatchObject({ pass: true });
+    expect(grafanaApi.fetchDashboardsByName).not.toHaveBeenCalled();
+  });
+
+  it('passes when any alternative passes', async () => {
+    onPage('/dashboards');
+    expect(await check(['on-page:/explore || on-page:/dashboards'])).toMatchObject({
+      pass: true,
+      verdict: 'satisfied',
+    });
+    expect(await check(['on-page:/explore || !on-page:/dashboards'])).toMatchObject({
+      pass: false,
+      verdict: 'unsatisfied',
+    });
+  });
+
+  it('still requires every entry of the array', async () => {
+    onPage('/dashboards');
+    expect(await check(['on-page:/dashboards', '!on-page:/dashboards'])).toMatchObject({ pass: false });
+  });
+
+  it('does not invert a check that could not be answered', async () => {
+    jest.mocked(grafanaApi.fetchDashboardsByName).mockRejectedValueOnce(new Error('Offline'));
+    expect(await check(['!has-dashboard-named:Example'])).toMatchObject({ pass: false, verdict: 'unavailable' });
+  });
+
+  it('does not invert an unknown requirement into a pass or a fail', async () => {
+    expect(
+      await checkPostconditions({
+        targetAction: 'conditional',
+        requirements: ['!has-dashbord-named:Example'],
+        maxRetries: 0,
+      })
+    ).toMatchObject({
+      pass: false,
+      verdict: 'invalid',
+    });
+  });
+
+  it('checks exists: against its own selector and offers no fix', async () => {
+    const { reftargetExistsCheck } = jest.requireMock('../lib/dom');
+    reftargetExistsCheck.mockResolvedValueOnce({ requirement: 'exists-reftarget', pass: false, canFix: true });
+    const result = await checkRequirements({
+      requirements: ["exists:[data-testid='empty']"],
+      refTarget: '#step-target',
+      maxRetries: 0,
+    });
+    expect(reftargetExistsCheck).toHaveBeenCalledWith("[data-testid='empty']", 'highlight');
+    expect(result).toMatchObject({ pass: false, verdict: 'unsatisfied' });
+    expect(result.error?.[0]).not.toHaveProperty('canFix');
   });
 });
 

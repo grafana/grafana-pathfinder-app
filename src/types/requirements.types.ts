@@ -43,6 +43,8 @@ export enum ParameterizedRequirementPrefix {
   RENDERER = 'renderer:',
   /** Coda VM exec check — passes when the command exits 0 against the user's active challenge VM */
   CODA_EXIT_ZERO = 'coda-exit-zero:',
+  /** An element matching the given selector is on the page, independent of the block's own reftarget */
+  EXISTS = 'exists:',
 }
 
 // Helper type for parameterized requirements
@@ -62,6 +64,116 @@ export const isParameterizedRequirement = (req: string): req is ParameterizedReq
 
 export const isValidRequirement = (req: string): req is ValidRequirement => {
   return isFixedRequirement(req) || isParameterizedRequirement(req);
+};
+
+const CONDITION_OR = '||';
+const CONDITION_NOT = '!';
+
+export const GUIDE_SCOPED_REQUIREMENT_PREFIXES = [
+  ParameterizedRequirementPrefix.VARIABLE,
+  ParameterizedRequirementPrefix.SECTION_COMPLETED,
+];
+
+export function isGuideScopedRequirement(token: string): boolean {
+  return GUIDE_SCOPED_REQUIREMENT_PREFIXES.some((prefix) => token.startsWith(prefix));
+}
+
+export interface ConditionAlternative {
+  negated: boolean;
+  requirement: string;
+}
+
+const literalValuePrefixes = [
+  ParameterizedRequirementPrefix.CODA_EXIT_ZERO,
+  ParameterizedRequirementPrefix.HAS_DASHBOARD_NAMED,
+  ParameterizedRequirementPrefix.HAS_DATASOURCE,
+  ParameterizedRequirementPrefix.DATASOURCE_CONFIGURED,
+  ParameterizedRequirementPrefix.HAS_PLUGIN,
+  ParameterizedRequirementPrefix.PLUGIN_ENABLED,
+];
+
+function selectorSeparator(value: string): number {
+  let quote = '';
+  let atValueStart = false;
+  for (let i = 0; i < value.length; i++) {
+    const char = value[i];
+    if (char === '\\') {
+      i++;
+    } else if (quote) {
+      if (char === quote) {
+        quote = '';
+      }
+    } else if (atValueStart && (char === '"' || char === "'")) {
+      quote = char;
+    } else if (value.startsWith(CONDITION_OR, i)) {
+      return i;
+    }
+    // An apostrophe in unquoted :contains(Don't) is part of the text.
+    if (char?.trim()) {
+      atValueStart = char === '(' || char === '=';
+    }
+  }
+  return -1;
+}
+
+function alternativeSeparator(value: string): number {
+  if (literalValuePrefixes.some((prefix) => value.startsWith(prefix))) {
+    return -1;
+  }
+  if (value.startsWith(ParameterizedRequirementPrefix.EXISTS)) {
+    return selectorSeparator(value);
+  }
+  if (isGuideScopedRequirement(value)) {
+    // Legacy answers can contain pipes. Only a spaced operator followed by a check starts an alternative.
+    for (const match of value.matchAll(/\s\|\|\s+(?:!\s*)?([^\s|]+)/g)) {
+      if (isValidRequirement(match[1]!)) {
+        return match.index! + 1;
+      }
+    }
+    return -1;
+  }
+  return value.indexOf(CONDITION_OR);
+}
+
+export function conditionAlternatives(token: string): ConditionAlternative[] {
+  const alternatives: ConditionAlternative[] = [];
+  let rest = token.trim();
+  while (true) {
+    const negated = rest.startsWith(CONDITION_NOT);
+    const value = negated ? rest.slice(1).trimStart() : rest;
+    const end = alternativeSeparator(value);
+    if (end === -1) {
+      alternatives.push({ negated, requirement: value });
+      return alternatives;
+    }
+    alternatives.push({ negated, requirement: value.slice(0, end).trimEnd() });
+    rest = value.slice(end + CONDITION_OR.length).trimStart();
+  }
+}
+
+export function hasMixedConditionScopes(alternatives: ConditionAlternative[]): boolean {
+  return (
+    alternatives.some(({ requirement }) => isGuideScopedRequirement(requirement)) &&
+    alternatives.some(({ requirement }) => !isGuideScopedRequirement(requirement))
+  );
+}
+
+export const MIXED_SCOPE_MESSAGE =
+  'Keep var- and section-completed: alternatives separate from page and session checks. Use separate conditions for checks that must all pass.';
+
+export const isConditionExpression = (token: string): boolean =>
+  token.includes(CONDITION_OR) || token.trim().startsWith(CONDITION_NOT);
+
+export const isValidConditionExpression = (token: string): boolean => {
+  const alternatives = conditionAlternatives(token);
+  return (
+    !hasMixedConditionScopes(alternatives) &&
+    alternatives.every(
+      ({ requirement }) =>
+        isValidRequirement(requirement) &&
+        !Object.values(ParameterizedRequirementPrefix).some((prefix) => requirement === prefix)
+    )
+  );
 };
 
 export const LIVE_PAGE_REQUIREMENTS = [
@@ -132,6 +244,7 @@ export const PARAMETERIZED_REQUIREMENT_EXAMPLES: ReadonlyArray<{ prefix: string;
   { prefix: 'var-', example: 'var-policyAccepted:true' },
   { prefix: 'renderer:', example: 'renderer:pathfinder' },
   { prefix: 'coda-exit-zero:', example: 'coda-exit-zero:test -f /etc/myapp.conf' },
+  { prefix: 'exists:', example: "exists:[data-testid='checks empty-state']" },
 ]);
 
 /**
@@ -176,6 +289,7 @@ export const REQUIREMENT_DESCRIPTIONS: Readonly<Record<string, string>> = Object
   'renderer:': 'Renderer context matches (e.g. renderer:pathfinder)',
   'coda-exit-zero:':
     "A command exits 0 against the user's active challenge VM (e.g. coda-exit-zero:curl -sf localhost:9090/-/healthy)",
+  'exists:': "An element matching the selector is on the page (e.g. exists:[data-testid='checks empty-state'])",
 });
 
 /** One requirement token as an authoring surface publishes it. */
