@@ -315,6 +315,17 @@ describe('reftargetExistsCheck', () => {
     });
   });
 
+  it.each(['#save[', 'button:has(', 'div:text(', 'div:nth-match('])(
+    'reports malformed selector %s as invalid rather than missing',
+    async (selector) => {
+      await expect(reftargetExistsCheck(selector, 'highlight')).resolves.toMatchObject({
+        pass: false,
+        verdict: 'invalid',
+        error: `Invalid target selector: ${selector}`,
+      });
+    }
+  );
+
   it('should handle partial button text matches', async () => {
     const button = document.createElement('button');
     button.textContent = 'Click me now';
