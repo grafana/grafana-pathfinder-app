@@ -1055,9 +1055,10 @@ describe('CombinedLearningJourneyPanel — implied-0th-step alignment', () => {
       ['whats_new_card', 'whats_new_card'],
       [undefined, undefined],
     ])(
-      'a context panel launch with packageInfo.launchSource=%s gets alignment launch source %s',
+      'a context panel docs launch with packageInfo.launchSource=%s opens a docs tab with alignment launch source %s',
       async (launchSource, expected) => {
-        mockLoadDocsTabContentResult.mockResolvedValue(makeContentResult({ startingLocation: '/connections' }));
+        const docsPage = makeContentResult({ startingLocation: '/connections' });
+        mockLoadDocsTabContentResult.mockResolvedValue({ content: { ...docsPage.content, type: 'single-doc' } });
         mockContextPanelCallbacks.length = 0;
         const panel = new CombinedLearningJourneyPanel();
         const openFromContextPanel = mockContextPanelCallbacks[0]![1] as (
@@ -1075,11 +1076,19 @@ describe('CombinedLearningJourneyPanel — implied-0th-step alignment', () => {
 
         const tabs = (panel as any).state.tabs as Array<{
           baseUrl: string;
+          type: string;
+          packageInfo?: unknown;
           pendingAlignment?: { launchSource: string };
         }>;
         const tab = tabs.find((t) => t.baseUrl === 'https://grafana.com/docs/grafana/latest/example/');
         expect(tab).toBeDefined();
         expect(tab?.pendingAlignment?.launchSource).toBe(expected);
+        expect(tab?.type).toBe('docs');
+        expect(tab?.packageInfo).toBeUndefined();
+        expect(mockLoadDocsTabContentResult).toHaveBeenCalledWith(
+          'https://grafana.com/docs/grafana/latest/example/',
+          expect.objectContaining({ packageInfo: undefined })
+        );
       }
     );
   });
