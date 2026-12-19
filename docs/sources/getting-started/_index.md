@@ -104,7 +104,7 @@ Open guides remain in tabs so you can switch between them. Closing the sidebar d
 
 Guide controls offer different layouts:
 
-- **Pop out** moves the guide into a draggable, resizable panel on the same page. Use **Dock** to return it to the sidebar.
+- **Pop out** moves the guide into a draggable, resizable panel on the same page. Use **Dock** to return it to the sidebar. If a Grafana drawer, such as **Save dashboard**, opens over the docked guide, the guide pops out on its own and docks again when the drawer closes.
 - **Full screen** gives the guide more room. Use the back control to return to your previous view.
 - **Open in interactive window**, if enabled by your administrator, opens a separate browser tab and requires pairing with the original Grafana tab.
 

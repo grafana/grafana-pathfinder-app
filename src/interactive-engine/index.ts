@@ -67,7 +67,15 @@ export type {
 } from './auto-completion';
 
 // Modal detection + watcher (companion mode)
-export { detectModalActive, getVisibleModalRects, startModalWatch, stopModalWatch } from './modal-watcher';
+export {
+  detectModalActive,
+  getVisibleModalRects,
+  isCoveredByDrawer,
+  rectsOverlap,
+  startModalWatch,
+  stopModalWatch,
+  type RectLike,
+} from './modal-watcher';
 
 export {
   matchesFormfillState,

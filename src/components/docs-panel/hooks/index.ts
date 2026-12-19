@@ -18,6 +18,7 @@ export { useAutoOpenListener } from './useAutoOpenListener';
 export { useAssistantPathfinderListener } from './useAssistantPathfinderListener';
 export { useCatalogBrowserListener } from './useCatalogBrowserListener';
 export { usePopOutHandoff } from './usePopOutHandoff';
+export { useDrawerDodge } from './useDrawerDodge';
 export { useFullScreenHandoff } from './useFullScreenHandoff';
 export { useTabRestoration } from './useTabRestoration';
 export { useRecommendationsScrollPosition } from './useRecommendationsScrollPosition';

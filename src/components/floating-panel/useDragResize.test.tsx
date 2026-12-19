@@ -53,3 +53,16 @@ it('keeps a bottom-right resize inside the remaining viewport and persists the b
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
   }
 });
+
+it('moves the panel for a dodge without persisting the temporary position', () => {
+  jest.spyOn(panelModeManager, 'getPanelGeometry').mockReturnValue({ x: 300, y: 200, width: 400, height: 400 });
+  const persist = jest.spyOn(panelModeManager, 'setPanelGeometry').mockImplementation(() => {});
+  try {
+    const { result } = renderHook(() => useDragResize());
+    act(() => result.current.setPosition(10, 20));
+    expect(result.current.geometry).toEqual({ x: 10, y: 20, width: 400, height: 400 });
+    expect(persist).not.toHaveBeenCalled();
+  } finally {
+    jest.restoreAllMocks();
+  }
+});
