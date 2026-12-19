@@ -13,12 +13,16 @@
   "provides": ["prometheus-configured"],
   "targeting": {
     "match": {
-      "and": [
+      "or": [
         {
-          "urlPrefix": "/connections"
-        },
-        {
-          "targetPlatform": "oss"
+          "and": [
+            {
+              "urlPrefix": "/connections"
+            },
+            {
+              "targetPlatform": "oss"
+            }
+          ]
         }
       ]
     }
@@ -29,9 +33,9 @@
   },
   "stats": {
     "version": 2,
-    "blockCount": 33,
+    "blockCount": 34,
     "sectionCount": 3,
-    "completableBlockCount": 27,
-    "finalCompletablePosition": 32
+    "completableBlockCount": 28,
+    "finalCompletablePosition": 33
   }
 }
