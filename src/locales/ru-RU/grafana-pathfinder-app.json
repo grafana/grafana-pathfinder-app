@@ -166,10 +166,6 @@
       "toggleViewMode": "Переключить режим просмотра"
     }
   },
-  "interactiveLearningBanner": {
-    "body": "",
-    "title": ""
-  },
   "learnJourney": {
     "diagramSource": "",
     "sectionFallbackTitle": "",

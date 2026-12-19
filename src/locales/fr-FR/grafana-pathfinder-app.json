@@ -129,10 +129,6 @@
     "body": "Ce guide est prévu pour Grafana {{required}} ou une version ultérieure ; cette instance utilise la version {{current}}. Certaines étapes peuvent ne pas correspondre à ce que vous voyez.",
     "title": "Ce guide nécessite une version plus récente de Grafana"
   },
-  "interactiveLearningBanner": {
-    "body": "Les guides interactifs vous accompagnent pas à pas dans Grafana. Le bouton « Show me » met en évidence l’élément à utiliser, et « Do it » effectue l’étape à votre place.",
-    "title": "Apprendre par la pratique"
-  },
   "learnJourney": {
     "diagramSource": "",
     "sectionFallbackTitle": "",

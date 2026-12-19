@@ -31,7 +31,6 @@ import { GuideReaderToolbar } from './GuideReaderToolbar';
 import { PathLessonProgressBar, usePathLessonProgress } from '../../LearningPaths/PathLessonProgressBar';
 import { GuideLanguageSlot, TranslationNoticeSlot } from '../../guide-language';
 import { readTranslationAnnotation } from '../../guide-language/translation-annotation';
-import { InteractiveLearningBanner } from '../../InteractiveLearningBanner';
 import { AlignmentPendingContext } from '../../../global-state/alignment-pending-context';
 import { SkeletonLoader } from '../../SkeletonLoader';
 import { MyLearningErrorBoundary } from './MyLearningErrorBoundary';
@@ -469,7 +468,6 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
                           }}
                         />
                       )}
-                      <InteractiveLearningBanner placement="guide" />
                     </div>
 
                     <ContentRenderer

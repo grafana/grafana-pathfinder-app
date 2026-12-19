@@ -1,20 +1,11 @@
 import type { ResolvedPathfinderConfig } from '../constants';
 
-interface ExposureMarker {
-  key: string;
-  flag: string;
-  variant: string;
-}
-
 interface PathfinderExperimentDebugger {
   loadedAt: string;
-  bannerVariant: () => string;
   autoOpenGuide: () => { variant: string; shown: string[] };
   clearAutoOpenGuideMarkers: () => { cleared: number };
   clearSpotlightPopOutMarkers: () => { cleared: number };
   flags: string[];
-  showExposures: () => ExposureMarker[];
-  clearExposures: () => { cleared: number };
 }
 export interface PathfinderE2EControlV1 {
   readonly version: 1;

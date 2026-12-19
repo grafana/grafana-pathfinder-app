@@ -81,8 +81,7 @@ try {
 
 // Experiments + config-driven auto-open (dynamic imports keep zod/user-storage
 // out of module.js).
-const { createExperimentDebugger, enrollInteractiveLearningBannerExperiment, subscribeToEnrollment } =
-  await import('./utils/experiments');
+const { createExperimentDebugger, subscribeToEnrollment } = await import('./utils/experiments');
 const { attemptAutoOpen, getAutoOpenFeatureFlag, getCurrentPath, setupConfigAutoOpen } =
   await import('./utils/sidebar-auto-open');
 const { getFeatureFlagValue } = await import('./utils/openfeature');
@@ -405,10 +404,6 @@ if (pathfinderEnabled) {
         // The docked sidebar opens via Grafana's extension bus, not setMode —
         // this mount is the only reliable "sidebar is active" signal.
         reportPathfinderSurface('sidebar');
-
-        // Enrollment is deliberately here and not at boot: reading the flag emits the
-        // exposure event, so this seam is what makes it mean "first sidebar open".
-        enrollInteractiveLearningBannerExperiment();
 
         const { source, action, spotlightPath } = sidebarState.consumePendingOpenSource();
 

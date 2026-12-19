@@ -148,10 +148,6 @@
       "toggleViewMode": "Weergavemodus wisselen"
     }
   },
-  "interactiveLearningBanner": {
-    "body": "",
-    "title": ""
-  },
   "learnJourney": {
     "diagramSource": "",
     "sectionFallbackTitle": "",

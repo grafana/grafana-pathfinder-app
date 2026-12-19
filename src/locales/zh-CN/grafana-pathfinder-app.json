@@ -119,10 +119,6 @@
       "toggleViewMode": "切换视图模式"
     }
   },
-  "interactiveLearningBanner": {
-    "body": "",
-    "title": ""
-  },
   "learnJourney": {
     "diagramSource": "",
     "sectionFallbackTitle": "",

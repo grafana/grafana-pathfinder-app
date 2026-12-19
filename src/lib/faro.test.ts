@@ -9,14 +9,15 @@
  */
 import type { TransportItem, APIEvent } from '@grafana/faro-web-sdk';
 import pluginJson from '../plugin.json';
-import { HELP_BUTTON_EXPERIMENT_ID, HELP_BUTTON_CLICK_EVENT } from '../constants/help-button-experiment';
 import {
-  AUTO_OPEN_GUIDE_ELIGIBLE_EVENT,
-  AUTO_OPEN_GUIDE_EXPERIMENT_ID,
-  COHORT_AUTO_OPEN_EXPERIMENT_ID,
-  COHORT_AUTO_OPEN_ELIGIBLE_EVENT,
+  HELP_BUTTON_EXPERIMENT_ID,
+  HELP_BUTTON_CLICK_EVENT,
+  HELP_BUTTON_PRESENTED_EVENT,
+} from '../constants/help-button-experiment';
+import {
   ONBOARDING_EXPLORING_EXPERIMENT_ID,
   ONBOARDING_EXPLORING_ELIGIBLE_EVENT,
+  ONBOARDING_EXPLORING_DELIVERED_EVENT,
 } from '../constants/auto-open-guide-experiment';
 
 jest.mock('../../package.json', () => ({ name: 'grafana-pathfinder-app', version: '9.9.9-test' }));
@@ -680,6 +681,19 @@ describe('initFaro', () => {
     );
   });
 
+  it('clears revoked attribution without losing the session or unrelated fields', async () => {
+    mockGetActiveExperiments.mockReturnValueOnce([{ flag: 'pathfinder.example-experiment', variant: 'control' }]);
+    const faro = freshFaro();
+    await faro.initFaro();
+    await flushMicrotasks();
+    expect(mockSessionMeta?.attributes?.experiments).toContain('control');
+    const session: typeof import('./telemetry/session') = require('./telemetry/session');
+    await session.stampSessionExperiments();
+    expect(mockSessionMeta?.id).toBe('session-1');
+    expect(mockSessionMeta?.attributes?.surface).toBe('closed');
+    expect(mockSessionMeta?.attributes).not.toHaveProperty('experiments');
+  });
+
   it('does not stamp an experiments attribute when no experiments are active', async () => {
     const faro = freshFaro();
     await faro.initFaro();
@@ -1232,6 +1246,16 @@ describe('setFaroSessionAttributes', () => {
 });
 
 describe('passesActivityGate', () => {
+  it.each([HELP_BUTTON_PRESENTED_EVENT, ONBOARDING_EXPLORING_DELIVERED_EVENT])(
+    'allows %s without latching activity',
+    (name) => {
+      const faro = freshFaro();
+      const delivery = eventItem();
+      (delivery.payload as any).name = name;
+      expect(faro.passesActivityGate(delivery)).toBe(true);
+      expect(faro.passesActivityGate(eventItem())).toBe(false);
+    }
+  );
   it('keeps help-button exposure and click events without admitting other closed-surface telemetry', () => {
     const faro = freshFaro();
     const exposure = eventItem();
@@ -1244,15 +1268,6 @@ describe('passesActivityGate', () => {
     expect(faro.passesActivityGate(exposure)).toBe(true);
     expect(faro.passesActivityGate(eventItem())).toBe(false);
   });
-  it('keeps auto-open guide exposure and eligibility events so control arms are measured', () => {
-    const faro = freshFaro();
-    const exposure = eventItem();
-    (exposure.payload as any).name = 'experiment_viewed';
-    (exposure.payload as any).attributes = { experiment_id: AUTO_OPEN_GUIDE_EXPERIMENT_ID };
-    expect(faro.passesActivityGate(exposure)).toBe(true);
-    (exposure.payload as any).name = AUTO_OPEN_GUIDE_ELIGIBLE_EVENT;
-    expect(faro.passesActivityGate(exposure)).toBe(true);
-  });
   it('keeps saved-exploring exposure and eligibility events without opening the activity gate', () => {
     const faro = freshFaro();
     const exposure = eventItem();
@@ -1260,16 +1275,6 @@ describe('passesActivityGate', () => {
     (exposure.payload as any).attributes = { experiment_id: ONBOARDING_EXPLORING_EXPERIMENT_ID };
     expect(faro.passesActivityGate(exposure)).toBe(true);
     (exposure.payload as any).name = ONBOARDING_EXPLORING_ELIGIBLE_EVENT;
-    expect(faro.passesActivityGate(exposure)).toBe(true);
-    expect(faro.passesActivityGate(eventItem())).toBe(false);
-  });
-  it('keeps cohort child exposure and eligibility events without opening the activity gate', () => {
-    const faro = freshFaro();
-    const exposure = eventItem();
-    (exposure.payload as any).name = 'experiment_viewed';
-    (exposure.payload as any).attributes = { experiment_id: COHORT_AUTO_OPEN_EXPERIMENT_ID };
-    expect(faro.passesActivityGate(exposure)).toBe(true);
-    (exposure.payload as any).name = COHORT_AUTO_OPEN_ELIGIBLE_EVENT;
     expect(faro.passesActivityGate(exposure)).toBe(true);
     expect(faro.passesActivityGate(eventItem())).toBe(false);
   });

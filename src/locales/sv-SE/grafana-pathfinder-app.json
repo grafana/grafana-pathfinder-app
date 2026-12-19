@@ -148,10 +148,6 @@
       "toggleViewMode": "Växla visningsläge"
     }
   },
-  "interactiveLearningBanner": {
-    "body": "",
-    "title": ""
-  },
   "learnJourney": {
     "diagramSource": "",
     "sectionFallbackTitle": "",

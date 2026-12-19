@@ -166,10 +166,6 @@
       "toggleViewMode": "Přepnout režim zobrazení"
     }
   },
-  "interactiveLearningBanner": {
-    "body": "",
-    "title": ""
-  },
   "learnJourney": {
     "diagramSource": "",
     "sectionFallbackTitle": "",

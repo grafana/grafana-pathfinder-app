@@ -46,7 +46,6 @@ jest.mock('../../utils/usePublishedGuides', () => ({
   usePublishedGuides: () => ({ guides: [], paths: [], orphanGuides: [], isLoading: false, hasLoaded: true }),
 }));
 jest.mock('./hooks', () => ({ useRecommendationsScrollPosition: () => jest.fn() }));
-jest.mock('../InteractiveLearningBanner', () => ({ InteractiveLearningBanner: () => null }));
 jest.mock('../EnableRecommenderBanner', () => ({ EnableRecommenderBanner: () => null }));
 jest.mock('../HelpFooter', () => ({ HelpFooter: () => null }));
 

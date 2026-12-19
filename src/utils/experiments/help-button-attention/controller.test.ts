@@ -100,8 +100,11 @@ function setup(
       remove: () => element.remove(),
     };
   });
+  localStorage.removeItem('test-attention');
   stop = observeHelpButton({
     experiment,
+    attentionKey: 'test-attention',
+    reportPresentation: jest.fn(),
     isEligible: () => eligible,
     subscribeToEligibility: (listener) => {
       eligibilityChanged = listener;

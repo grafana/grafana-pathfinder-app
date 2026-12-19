@@ -10,7 +10,6 @@ import { useBooleanFlagValue, useStringFlagValue, useNumberFlagValue } from '@op
 import { OFREPWebProvider } from '@openfeature/ofrep-web-provider';
 import { config, createOpenFeatureLocalStorageProvider, createOpenFeatureOFREPWebProvider } from '@grafana/runtime';
 
-import { TrackingHook } from './openfeature-tracking';
 import { logger } from '../lib/logging';
 import { EXPERIMENT_VARIANTS, type ExperimentConfig } from '../types/openfeature.types';
 
@@ -27,7 +26,7 @@ export type { ExperimentConfig };
  * @param valueType - The type of the feature flag value
  * @param values - The possible values for the feature flag
  * @param defaultValue - The default value for the feature flag
- * @param trackingKey - If provided, the feature flag value will be tracked using the given key
+ * @param trackingKey - Optional registry metadata. Experiment exposure belongs to the SDK.
  */
 type FeatureFlag =
   | { valueType: 'boolean'; values: readonly boolean[]; defaultValue: boolean; trackingKey?: string }
@@ -64,11 +63,6 @@ const pathfinderFeatureFlags = {
     values: [true, false],
     defaultValue: false,
     trackingKey: 'learning_insights',
-  },
-  'pathfinder.help-button-nudge-experiment': {
-    valueType: 'object',
-    values: ['excluded', 'control', 'treatment'].map((variant) => ({ variant })),
-    defaultValue: { variant: 'excluded' },
   },
   'pathfinder.cohort-help-button-nudge-experiment': {
     valueType: 'object',
@@ -117,39 +111,10 @@ const pathfinderFeatureFlags = {
     defaultValue: false,
     trackingKey: 'auto_open_sidebar',
   },
-  'pathfinder.cohort-auto-open-experiment': {
-    valueType: 'object',
-    values: EXPERIMENT_VARIANTS.map((variant) => ({ variant })),
-    defaultValue: { variant: 'excluded' },
-  },
-  /** Saved-exploring cohort; a separate flag keeps older clients from bypassing its eligibility gate. */
   'pathfinder.onboarding-exploring-auto-open-experiment': {
     valueType: 'object',
     values: EXPERIMENT_VARIANTS.map((variant) => ({ variant })),
     defaultValue: { variant: 'excluded' },
-  },
-  /** Legacy page-targeted cohort: treatment opens a guide; control and excluded leave the panel closed. */
-  'pathfinder.auto-open-guide-experiment': {
-    valueType: 'object',
-    values: EXPERIMENT_VARIANTS.map((variant) => ({ variant })),
-    defaultValue: { variant: 'excluded' },
-  },
-  /**
-   * Interactive-learning banner A/B experiment
-   * - "excluded": Not in experiment, no banner
-   * - "control": In experiment, no banner (variant A)
-   * - "treatment": In experiment, explanatory banner at the top of the context
-   *   page (variant B)
-   *
-   * Read lazily at the sidebar-mount seam rather than at boot. Everything else
-   * about it lives in
-   * `src/utils/experiments/interactive-learning-banner.ts`.
-   */
-  'pathfinder.interactive-learning-banner-experiment': {
-    valueType: 'object',
-    values: EXPERIMENT_VARIANTS.map((variant) => ({ variant })),
-    defaultValue: { variant: 'excluded' },
-    trackingKey: 'interactive_learning_banner_experiment',
   },
   /**
    * Enables the Coda sandbox terminal on its own, without the dev-mode
@@ -297,9 +262,6 @@ export const featureFlagTrackingKeys = Object.fromEntries(
   }, [])
 );
 
-/**
- * Export the flag definitions for use by TrackingHook
- */
 export { pathfinderFeatureFlags };
 
 // ============================================================================
@@ -326,7 +288,6 @@ export const OPENFEATURE_DOMAIN = 'grafana-pathfinder-app';
  *
  * Call this once at plugin initialization (in module.tsx) before React components mount.
  * Uses setProviderAndWait to ensure flags are ready before evaluation.
- * Adds TrackingHook once to track all flag evaluations to analytics.
  *
  * @returns Promise that resolves when provider is ready
  *
@@ -370,10 +331,6 @@ export async function initializeOpenFeature(): Promise<void> {
       }
     );
   }
-
-  // Add TrackingHook at API level (not client level) so it applies to ALL clients
-  // This is necessary because OpenFeature.getClient() may return different instances
-  OpenFeature.addHooks(new TrackingHook());
 }
 
 // ============================================================================
@@ -418,8 +375,6 @@ export const getFeatureFlagClient = () => {
  *
  * This is the primary async function for evaluating flags with guaranteed
  * client readiness. It waits for the provider to be ready before evaluation.
- * TrackingHook is added once during initializeOpenFeature(), so all evaluations
- * (including this one) are automatically tracked.
  *
  * @param flagName - The name of the feature flag to evaluate
  * @returns The value of the feature flag
@@ -463,16 +418,11 @@ export async function evaluateFeatureFlag<T extends FeatureFlagName>(flagName: T
 // ============================================================================
 // BACKWARDS COMPATIBLE SYNC FUNCTIONS
 // ============================================================================
-// Note: All sync functions below are automatically tracked by the TrackingHook
-// that was added during initializeOpenFeature(). The hook fires for ALL
-// flag evaluations on the client, including sync getBooleanValue, etc.
-
 /**
  * Synchronously get a boolean feature flag value (for non-React code)
  *
  * Note: With async initialization, the provider should be ready by the time
  * this is called. Returns the default value on error.
- * Automatically tracked by TrackingHook if the flag has a trackingKey defined.
  *
  * @param flagName - The feature flag name
  * @param defaultValue - Default value if flag evaluation fails
@@ -500,8 +450,6 @@ export const getFeatureFlagValue = (flagName: string, defaultValue: boolean): bo
  * @param defaultValue - Default value if flag evaluation fails
  * @returns The evaluated flag value or default
  *
- * @example
- * const variant = getStringFlagValue('pathfinder.experiment-variant', 'a');
  */
 export const getStringFlagValue = (flagName: string, defaultValue: string): string => {
   try {
@@ -517,8 +465,6 @@ const VALID_VARIANTS: ReadonlySet<string> = new Set(EXPERIMENT_VARIANTS);
 
 export type ExperimentRejectionSource = 'remote';
 
-// Once per source per flag per page load: getActiveExperiments re-reads these flags
-// on every reportAppInteraction, so an unguarded warn would flood the console and Faro.
 const warnedRejectionSources = new Set<string>();
 
 /**

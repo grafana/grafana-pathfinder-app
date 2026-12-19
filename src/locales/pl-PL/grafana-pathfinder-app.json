@@ -166,10 +166,6 @@
       "toggleViewMode": "Przełącz tryb widoku"
     }
   },
-  "interactiveLearningBanner": {
-    "body": "",
-    "title": ""
-  },
   "learnJourney": {
     "diagramSource": "",
     "sectionFallbackTitle": "",

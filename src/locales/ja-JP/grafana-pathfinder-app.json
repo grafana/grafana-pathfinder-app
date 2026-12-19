@@ -143,10 +143,6 @@
       "toggleViewMode": "表示モードを切り替え"
     }
   },
-  "interactiveLearningBanner": {
-    "body": "",
-    "title": ""
-  },
   "learnJourney": {
     "diagramSource": "",
     "sectionFallbackTitle": "",

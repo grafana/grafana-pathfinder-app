@@ -103,10 +103,6 @@ jest.mock('../guide-language', () => ({
   ),
 }));
 
-jest.mock('../InteractiveLearningBanner', () => ({
-  InteractiveLearningBanner: () => null,
-}));
-
 jest.mock('../../global-state/completion-store', () => ({
   peekGuidePercentage: () => 0,
   subscribeProgress: () => () => undefined,

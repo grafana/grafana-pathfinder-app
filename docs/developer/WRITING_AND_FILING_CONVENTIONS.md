@@ -14,7 +14,7 @@ Fill out `.github/ISSUE_TEMPLATE/structured-issue.yml`, especially User impact /
 
 ## A/B experiments
 
-Use `/create-experiment`. Only object-valued flags carrying a `variant` field emit exposure events; a boolean experiment flag silently produces no readout.
+Use `/create-experiment`. Register an object flag and activate the SDK at the eligible opportunity. Obtain explicit developer approval for each departure from the skill defaults.
 
 ## `npx` examples
 

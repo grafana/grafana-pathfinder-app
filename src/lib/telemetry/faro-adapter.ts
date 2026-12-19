@@ -174,19 +174,35 @@ export function stringifyAttributes(attributes: Record<string, unknown>): Record
   return result;
 }
 
-// Merges onto the existing session attributes rather than replacing them —
-// setSession() itself replaces the whole meta, so the current session
-// (including its id) must be read back first or the SDK would rotate it.
+// Faro synchronously removes the old session meta before adding its replacement.
+let updatingSessionId: string | undefined;
+
+export function getPathfinderSessionId(): string | undefined {
+  try {
+    return updatingSessionId ?? faroInstance?.api.getSession()?.id;
+  } catch {
+    return undefined;
+  }
+}
+
 export function setFaroSessionAttributes(attributes: Record<string, unknown>): void {
   guardTelemetry(() => {
     if (!faroInstance) {
       return;
     }
     const session = faroInstance.api.getSession();
-    faroInstance.api.setSession({
-      ...session,
-      attributes: { ...session?.attributes, ...stringifyAttributes(attributes) },
-    });
+    const next = { ...session?.attributes, ...stringifyAttributes(attributes) };
+    for (const [key, value] of Object.entries(attributes)) {
+      if (value === null) {
+        delete next[key];
+      }
+    }
+    updatingSessionId = session?.id;
+    try {
+      faroInstance.api.setSession({ ...session, attributes: next });
+    } finally {
+      updatingSessionId = undefined;
+    }
   });
 }
 

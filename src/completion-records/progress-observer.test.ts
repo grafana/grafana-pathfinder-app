@@ -2,7 +2,6 @@ jest.mock('../lib/analytics', () => ({
   ...jest.requireActual('../lib/analytics'),
   reportAppInteraction: jest.fn(),
 }));
-// No requireActual: the openfeature/openfeature-tracking import cycle breaks it inside a factory.
 jest.mock('../utils/openfeature', () => ({
   getFeatureFlagValue: jest.fn(() => true),
 }));

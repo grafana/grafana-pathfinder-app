@@ -58,7 +58,6 @@ jest.mock('../../utils/usePublishedGuides', () => ({
   usePublishedGuides: () => mockUsePublishedGuides(),
 }));
 jest.mock('./hooks', () => ({ useRecommendationsScrollPosition: () => jest.fn() }));
-jest.mock('../InteractiveLearningBanner', () => ({ InteractiveLearningBanner: () => null }));
 jest.mock('../EnableRecommenderBanner', () => ({
   EnableRecommenderBanner: () => <div data-testid="enable-recommender-banner" />,
 }));

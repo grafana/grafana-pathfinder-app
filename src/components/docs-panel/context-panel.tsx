@@ -3,7 +3,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } 
 import { SceneComponentProps, SceneObjectBase } from '@grafana/scenes';
 import { useStyles2 } from '@grafana/ui';
 import { EnableRecommenderBanner } from '../EnableRecommenderBanner';
-import { InteractiveLearningBanner } from '../InteractiveLearningBanner';
 import { hasUsedGuideAction, subscribeGuideAction } from '../../lib/guide-action-history';
 import { HelpFooter } from '../HelpFooter';
 import {
@@ -604,9 +603,6 @@ function ContextPanelRenderer({ model }: SceneComponentProps<ContextPanel>) {
     <div className={styles.container} data-testid={testIds.contextPanel.container}>
       <div className={styles.content} ref={scrollContainerRef} data-testid={testIds.contextPanel.scrollContainer}>
         <div className={styles.contextSections}>
-          {/* Treatment arm of the interactive-learning banner experiment; renders null otherwise */}
-          <InteractiveLearningBanner />
-
           <SidebarHub
             userName={getFirstName(config.bootData?.user)}
             {...hubGuides}
