@@ -24,6 +24,33 @@ def compare(left, right, fromfile='frozen baseline'):
         fromfile=fromfile, tofile='SDK', lineterm=''))
 
 
+INSIGHTS_ASSIGNMENT_FIELDS = ('assignedBy', 'acceptCompletionsFrom', 'resourceVersion')
+
+
+def permit_insights_assignment_fields(old, new, where):
+    """Explicit permitted difference: learning-insights assignments gain three string fields.
+
+    Each SDK assignment must carry exactly the legacy keys plus assignedBy,
+    acceptCompletionsFrom and resourceVersion (strings); only those three keys are then removed.
+    """
+    if isinstance(old, dict) and isinstance(new, dict):
+        if isinstance(old.get('assignments'), list) and isinstance(new.get('assignments'), list) and len(old['assignments']) == len(new['assignments']):
+            for before, after in zip(old['assignments'], new['assignments']):
+                if any(key in before for key in INSIGHTS_ASSIGNMENT_FIELDS):
+                    raise RuntimeError(where + ': legacy assignment already carries a permitted new field')
+                if set(after) != set(before) | set(INSIGHTS_ASSIGNMENT_FIELDS):
+                    raise RuntimeError(where + ': SDK assignment keys differ from legacy beyond ' + ', '.join(INSIGHTS_ASSIGNMENT_FIELDS))
+                for key in INSIGHTS_ASSIGNMENT_FIELDS:
+                    if not isinstance(after[key], str):
+                        raise RuntimeError(where + ': ' + key + ' is not a string')
+                    del after[key]
+        for key in old.keys() & new.keys():
+            permit_insights_assignment_fields(old[key], new[key], where)
+    elif isinstance(old, list) and isinstance(new, list):
+        for before, after in zip(old, new):
+            permit_insights_assignment_fields(before, after, where)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--record-baseline', action='store_true')
@@ -118,6 +145,9 @@ def main():
             for captures in goldens:
                 del captures[name]
         print('Three synthetic recommendation schema fixtures excluded from historical comparisons.', flush=True)
+        for name in goldens[0]:
+            if name.startswith('learning-insights.'):
+                permit_insights_assignment_fields(goldens[0][name], goldens[1][name], name)
         if len(goldens[0]) != 13 or compare(goldens[0], goldens[1]):
             raise RuntimeError('historical value goldens differ: ' + '\n'.join(compare(goldens[0], goldens[1])))
         subprocess.run(['go', 'test', './pkg/provider', '-run', '^TestInsightsWithoutIdentityRejectsBeforeResourceReads$', '-count=1'], cwd=target, env=env, check=True)
@@ -151,6 +181,10 @@ def main():
                 if old['cacheControl'] != '' or new['cacheControl'] != 'no-store':
                     raise RuntimeError('unexpected populated assignment cache-control difference')
                 old['cacheControl'] = 'no-store'
+        permit_insights_assignment_fields(transcripts[0]['history']['reports'], transcripts[1]['history']['reports'], 'history/reports')
+        for name, old in transcripts[0]['assignmentHistory'].items():
+            if name.endswith('insights=true'):
+                permit_insights_assignment_fields(old, transcripts[1]['assignmentHistory'][name], 'assignmentHistory/' + name)
         diff = compare(*transcripts)
         # Mutate only the temporary SDK copy: the harness must catch a broken
         # monotonic-progress comparison in production code, not just a JSON edit.
