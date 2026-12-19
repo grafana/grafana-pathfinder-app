@@ -13,12 +13,16 @@
   "provides": ["first-dashboard-created-cloud"],
   "targeting": {
     "match": {
-      "and": [
+      "or": [
         {
-          "urlPrefix": "/"
-        },
-        {
-          "targetPlatform": "cloud"
+          "and": [
+            {
+              "urlRegex": "^/$"
+            },
+            {
+              "targetPlatform": "cloud"
+            }
+          ]
         }
       ]
     }
@@ -29,9 +33,9 @@
   },
   "stats": {
     "version": 2,
-    "blockCount": 25,
+    "blockCount": 24,
     "sectionCount": 3,
-    "completableBlockCount": 19,
-    "finalCompletablePosition": 23
+    "completableBlockCount": 18,
+    "finalCompletablePosition": 22
   }
 }

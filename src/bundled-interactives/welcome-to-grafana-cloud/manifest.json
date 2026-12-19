@@ -12,12 +12,16 @@
   "provides": ["grafana-tour-cloud"],
   "targeting": {
     "match": {
-      "and": [
+      "or": [
         {
-          "urlPrefix": "/"
-        },
-        {
-          "targetPlatform": "cloud"
+          "and": [
+            {
+              "urlRegex": "^/$"
+            },
+            {
+              "targetPlatform": "cloud"
+            }
+          ]
         }
       ]
     }
