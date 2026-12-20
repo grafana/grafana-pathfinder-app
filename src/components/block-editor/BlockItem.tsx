@@ -328,13 +328,16 @@ export function BlockItem({
         />
       </div>
 
-      {/* Collapse toggle for sections/conditionals */}
+      {/* Collapse toggle for sections/conditionals. It sits outside the actions
+          wrapper, and IconButton drops a bubble-phase onKeyDown when it renders
+          a tooltip, so the drag keys are stopped in the capture phase. */}
       {isCollapsible && (
         <IconButton
           name="angle-down"
           size="md"
           className={`${styles.collapseButton} ${isCollapsed ? styles.collapseButtonRotated : ''}`}
           onClick={handleToggleCollapse}
+          onKeyDownCapture={stopRowDragKeys}
           tooltip={isCollapsed ? `Expand (${childCount} ${childCount === 1 ? 'block' : 'blocks'})` : 'Collapse'}
           aria-expanded={!isCollapsed}
           aria-label={isCollapsed ? 'Expand' : 'Collapse'}
