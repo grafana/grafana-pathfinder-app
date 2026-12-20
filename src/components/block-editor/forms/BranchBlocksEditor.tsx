@@ -75,6 +75,16 @@ const FORM_OWNED_INTERACTIVE_FIELDS = [
 const FORM_OWNED_MARKDOWN_FIELDS = ['type', 'content'] as const satisfies ReadonlyArray<keyof JsonMarkdownBlock>;
 const FORM_OWNED_IMAGE_FIELDS = ['type', 'src', 'alt'] as const satisfies ReadonlyArray<keyof JsonImageBlock>;
 const FORM_OWNED_VIDEO_FIELDS = ['type', 'src'] as const satisfies ReadonlyArray<keyof JsonVideoBlock>;
+/**
+ * Settings that describe one particular image or video. The inline form shows
+ * only the URL, so they are carried over while the URL is unchanged and dropped
+ * when it changes: a YouTube `provider` or the old image's size would be wrong
+ * for the new media.
+ */
+const IMAGE_FIELDS_TIED_TO_SRC = ['width', 'height'] as const satisfies ReadonlyArray<keyof JsonImageBlock>;
+const VIDEO_FIELDS_TIED_TO_SRC = ['provider', 'title', 'start', 'end'] as const satisfies ReadonlyArray<
+  keyof JsonVideoBlock
+>;
 const FORM_OWNED_INPUT_FIELDS = ['type', 'prompt', 'variableName'] as const satisfies ReadonlyArray<
   keyof JsonInputBlock
 >;
@@ -503,19 +513,31 @@ export function BranchBlocksEditor({
             ...(reqArray.length > 0 && { requirements: reqArray }),
           };
         }
-        case 'image':
+        case 'image': {
+          const previous = existing && isImageBlock(existing) ? existing : null;
+          const owned =
+            previous && previous.src !== formSrc
+              ? [...FORM_OWNED_IMAGE_FIELDS, ...IMAGE_FIELDS_TIED_TO_SRC]
+              : FORM_OWNED_IMAGE_FIELDS;
           return {
-            ...carryOverUnownedFields(existing && isImageBlock(existing) ? existing : null, FORM_OWNED_IMAGE_FIELDS),
+            ...carryOverUnownedFields(previous, owned),
             type: 'image',
             src: formSrc,
             ...(formAlt && { alt: formAlt }),
           };
-        case 'video':
+        }
+        case 'video': {
+          const previous = existing && isVideoBlock(existing) ? existing : null;
+          const owned =
+            previous && previous.src !== formSrc
+              ? [...FORM_OWNED_VIDEO_FIELDS, ...VIDEO_FIELDS_TIED_TO_SRC]
+              : FORM_OWNED_VIDEO_FIELDS;
           return {
-            ...carryOverUnownedFields(existing && isVideoBlock(existing) ? existing : null, FORM_OWNED_VIDEO_FIELDS),
+            ...carryOverUnownedFields(previous, owned),
             type: 'video',
             src: formSrc,
           };
+        }
         case 'input':
           return {
             inputType: 'text',

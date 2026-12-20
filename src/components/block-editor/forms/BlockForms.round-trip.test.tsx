@@ -380,4 +380,56 @@ describe('the conditional branch inline editor keeps the fields it does not show
 
     expect(onChange).toHaveBeenCalledWith([block]);
   });
+
+  // The inline media forms show only the URL. Settings that belong to the old
+  // media (a YouTube provider, an image's size) must not follow a new URL.
+  function editSrc(block: JsonBlock, label: string, src: string) {
+    const onChange = jest.fn();
+    render(<BranchBlocksEditor label="When conditions pass" variant="success" blocks={[block]} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit block' }));
+    fireEvent.change(screen.getByPlaceholderText(label), { target: { value: src } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    return onChange.mock.calls[0][0][0];
+  }
+
+  it.each(['https://vimeo.com/123', 'https://example.com/demo.mp4'])(
+    'video: a new URL (%s) drops the old provider, title, start and end',
+    (src) => {
+      const video: JsonBlock = {
+        type: 'video',
+        id: 'demo',
+        src: 'https://www.youtube.com/embed/abc',
+        provider: 'youtube',
+        title: 'Demo',
+        start: 5,
+        end: 30,
+        authorNote,
+      };
+      expect(editSrc(video, 'https://youtube.com/watch?v=...', src)).toEqual({
+        type: 'video',
+        id: 'demo',
+        src,
+        authorNote,
+      });
+    }
+  );
+
+  it('image: a new URL drops the old width and height but keeps the alt text', () => {
+    const image: JsonBlock = {
+      type: 'image',
+      id: 'diagram',
+      src: 'https://example.com/old.png',
+      alt: 'Architecture',
+      width: 640,
+      height: 480,
+      authorNote,
+    };
+    expect(editSrc(image, 'https://example.com/image.png', 'https://example.com/new.png')).toEqual({
+      type: 'image',
+      id: 'diagram',
+      src: 'https://example.com/new.png',
+      alt: 'Architecture',
+      authorNote,
+    });
+  });
 });
