@@ -69,10 +69,9 @@ The Context Engine monitors user activity in Grafana by tracking location change
 
 - `getContextData()` - Collects full Grafana context (path, datasources, dashboard info, tags, platform)
 - `fetchRecommendations(contextData, pluginConfig)` - Fetches recommendations with three-tier fallback
-- `fetchDataSources()` - Fetches all configured datasources via `/api/datasources`
-- `fetchPlugins()` - Fetches all installed plugins via `/api/plugins` (used by requirements manager for `has-plugin:` checks)
-- `fetchDashboardsByName(name)` - Searches dashboards by title via `/api/search` (used by requirements manager for `has-dashboard-named:` and `dashboard-exists` checks)
 - `getLastRecommenderError()` - Returns last external recommender error state (type, timestamp, message) for debugging
+
+Grafana API reads are not methods on this service. `fetchDataSources()`, `fetchPlugins()`, and `fetchDashboardsByName()` live in `src/lib/grafana-api.ts`, which owns their caching and error handling. `getContextData()` imports `fetchDataSources()` from there, and the requirement checks for `has-plugin:`, `has-dashboard-named:`, and `dashboard-exists` import the other two through `src/requirements-manager/checks/grafana-api.ts`.
 
 The EchoSrv subscription, inferred datasource/visualization values, and change-listener subscription API used to live as static methods on `ContextService`. They were extracted into `context-event-bus.ts` (see below) and are now imported directly by consumers.
 
