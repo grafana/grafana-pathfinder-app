@@ -58,6 +58,7 @@ import {
 } from '../../../types/json-guide.types';
 import { getBlockPreview } from '../utils';
 import { carryOverUnownedFields } from './carry-over-fields';
+import { isVimeoDomain, isYouTubeDomain } from '../../../security';
 
 /** Fields this form rebuilds on save; everything else is carried over. */
 const FORM_OWNED_INTERACTIVE_FIELDS = [
@@ -79,12 +80,28 @@ const FORM_OWNED_VIDEO_FIELDS = ['type', 'src'] as const satisfies ReadonlyArray
  * Settings that describe one particular image or video. The inline form shows
  * only the URL, so they are carried over while the URL is unchanged and dropped
  * when it changes: a YouTube `provider` or the old image's size would be wrong
- * for the new media.
+ * for the new media. A new video URL gets the provider its own host names, since
+ * playback needs it for a youtube-nocookie.com address. Surrounding whitespace is
+ * not a new URL.
  */
 const IMAGE_FIELDS_TIED_TO_SRC = ['width', 'height'] as const satisfies ReadonlyArray<keyof JsonImageBlock>;
 const VIDEO_FIELDS_TIED_TO_SRC = ['provider', 'title', 'start', 'end'] as const satisfies ReadonlyArray<
   keyof JsonVideoBlock
 >;
+function srcChanged(previous: { src: string } | null, src: string): boolean {
+  return previous !== null && previous.src.trim() !== src.trim();
+}
+
+function providerOf(src: string): JsonVideoBlock['provider'] {
+  if (isYouTubeDomain(src.trim())) {
+    return 'youtube';
+  }
+  if (isVimeoDomain(src.trim())) {
+    return 'vimeo';
+  }
+  return undefined;
+}
+
 const FORM_OWNED_INPUT_FIELDS = ['type', 'prompt', 'variableName'] as const satisfies ReadonlyArray<
   keyof JsonInputBlock
 >;
@@ -515,10 +532,9 @@ export function BranchBlocksEditor({
         }
         case 'image': {
           const previous = existing && isImageBlock(existing) ? existing : null;
-          const owned =
-            previous && previous.src !== formSrc
-              ? [...FORM_OWNED_IMAGE_FIELDS, ...IMAGE_FIELDS_TIED_TO_SRC]
-              : FORM_OWNED_IMAGE_FIELDS;
+          const owned = srcChanged(previous, formSrc)
+            ? [...FORM_OWNED_IMAGE_FIELDS, ...IMAGE_FIELDS_TIED_TO_SRC]
+            : FORM_OWNED_IMAGE_FIELDS;
           return {
             ...carryOverUnownedFields(previous, owned),
             type: 'image',
@@ -528,14 +544,14 @@ export function BranchBlocksEditor({
         }
         case 'video': {
           const previous = existing && isVideoBlock(existing) ? existing : null;
-          const owned =
-            previous && previous.src !== formSrc
-              ? [...FORM_OWNED_VIDEO_FIELDS, ...VIDEO_FIELDS_TIED_TO_SRC]
-              : FORM_OWNED_VIDEO_FIELDS;
+          const changed = srcChanged(previous, formSrc);
+          const owned = changed ? [...FORM_OWNED_VIDEO_FIELDS, ...VIDEO_FIELDS_TIED_TO_SRC] : FORM_OWNED_VIDEO_FIELDS;
+          const provider = changed ? providerOf(formSrc) : undefined;
           return {
             ...carryOverUnownedFields(previous, owned),
             type: 'video',
             src: formSrc,
+            ...(provider && { provider }),
           };
         }
         case 'input':

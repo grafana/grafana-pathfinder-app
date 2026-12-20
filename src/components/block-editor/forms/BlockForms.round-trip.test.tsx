@@ -392,9 +392,13 @@ describe('the conditional branch inline editor keeps the fields it does not show
     return onChange.mock.calls[0][0][0];
   }
 
-  it.each(['https://vimeo.com/123', 'https://example.com/demo.mp4'])(
-    'video: a new URL (%s) drops the old provider, title, start and end',
-    (src) => {
+  it.each([
+    ['https://vimeo.com/123', 'vimeo'],
+    ['https://www.youtube-nocookie.com/embed/abc', 'youtube'],
+    ['https://example.com/demo.mp4', undefined],
+  ] as const)(
+    'video: a new URL (%s) drops the old title, start and end and takes the provider its host names',
+    (src, provider) => {
       const video: JsonBlock = {
         type: 'video',
         id: 'demo',
@@ -409,10 +413,43 @@ describe('the conditional branch inline editor keeps the fields it does not show
         type: 'video',
         id: 'demo',
         src,
+        ...(provider && { provider }),
         authorNote,
       });
     }
   );
+
+  it('video: whitespace around the same URL keeps its provider, title, start and end', () => {
+    const video: JsonBlock = {
+      type: 'video',
+      id: 'demo',
+      src: 'https://www.youtube-nocookie.com/embed/abc',
+      provider: 'youtube',
+      title: 'Demo',
+      start: 5,
+      end: 30,
+      authorNote,
+    };
+    expect(editSrc(video, 'https://youtube.com/watch?v=...', ' https://www.youtube-nocookie.com/embed/abc ')).toEqual({
+      ...video,
+      src: ' https://www.youtube-nocookie.com/embed/abc ',
+    });
+  });
+
+  it('image: whitespace around the same URL keeps its width and height', () => {
+    const image: JsonBlock = {
+      type: 'image',
+      id: 'diagram',
+      src: 'https://example.com/old.png',
+      width: 640,
+      height: 480,
+      authorNote,
+    };
+    expect(editSrc(image, 'https://example.com/image.png', 'https://example.com/old.png ')).toEqual({
+      ...image,
+      src: 'https://example.com/old.png ',
+    });
+  });
 
   it('image: a new URL drops the old width and height but keeps the alt text', () => {
     const image: JsonBlock = {
