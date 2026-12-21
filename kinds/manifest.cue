@@ -27,7 +27,11 @@ manifest: {
 				{kind: "AchievementProgress", verbs: ["get", "create", "update"]},
 			]
 		}
-
+		"pathfinder-backend:achievement-withdrawer": {
+			title:       "Pathfinder Achievement Withdrawer"
+			description: "Withdraw awarded achievements"
+			kinds: [{kind: "AchievementAward", verbs: ["delete"]}]
+		}
 		"pathfinder-backend:reader": {
 			title:       "Pathfinder Reader"
 			description: "Read interactive guides"
@@ -70,7 +74,7 @@ manifest: {
 	roleBindings: {
 		viewer: ["pathfinder-backend:achievement-writer", "pathfinder-backend:reader", "pathfinder-backend:completion-writer", "pathfinder-backend:settings-reader", "pathfinder-backend:assignment-writer"]
 		editor: ["pathfinder-backend:guide-editor"]
-		admin: ["pathfinder-backend:settings-editor"]
+		admin: ["pathfinder-backend:settings-editor", "pathfinder-backend:achievement-withdrawer"]
 	}
 
 	// versions is a map of versions supported by your app. Version names should follow the format "v<integer>" or
