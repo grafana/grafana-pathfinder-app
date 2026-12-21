@@ -122,7 +122,7 @@ const records = [];
 let done = 0;
 async function work(job) {
   const { model, variant, testCase, trial } = job;
-  const base = { caseId: testCase.id, group: testCase.group, model, variant, trial };
+  const base = { caseId: testCase.id, group: testCase.group, source: testCase.source, model, variant, trial };
   let record;
   try {
     const run = await runAgent({

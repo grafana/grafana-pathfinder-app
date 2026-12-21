@@ -42,7 +42,7 @@ export function grade(testCase, run, { usesDocs }) {
     };
   }
   const text = `${answer.answer ?? ''}\n${answer.entry_point ?? ''}`;
-  const verdictCorrect = answer.verdict === expect.verdict;
+  const verdictCorrect = [expect.verdict].flat().includes(answer.verdict);
   const notCovered = answer.verdict === 'not_covered';
   const factsFound = expect.facts.filter((alternatives) => alternatives.some((p) => matches(text, p))).length;
   const factCoverage = expect.facts.length ? factsFound / expect.facts.length : 1;
@@ -58,23 +58,22 @@ const rate = (values) => mean(values.map((v) => (v ? 1 : 0)));
 
 export function summarize(records) {
   const scored = records.filter((r) => !r.error && !r.run.fallbackRan);
-  const keyOf = (r, withGroup) => [r.variant, r.model, ...(withGroup ? [r.group] : [])].join('|');
-  const buckets = (withGroup) => {
+  const buckets = (field) => {
     const map = new Map();
     for (const r of scored) {
-      const key = keyOf(r, withGroup);
+      const key = [r.variant, r.model, ...(field ? [r[field] ?? 'author'] : [])].join('|');
       if (!map.has(key)) {
         map.set(key, []);
       }
       map.get(key).push(r);
     }
     return [...map.entries()].map(([key, rows]) => {
-      const [variant, model, group] = key.split('|');
+      const [variant, model, value] = key.split('|');
       const entries = rows.map((r) => r.grade.entryCorrect).filter((v) => v !== null);
       return {
         variant,
         model,
-        ...(withGroup ? { group } : {}),
+        ...(field ? { [field]: value } : {}),
         runs: rows.length,
         passRate: rate(rows.map((r) => r.grade.pass)),
         verdictAccuracy: rate(rows.map((r) => r.grade.verdictCorrect)),
@@ -91,8 +90,9 @@ export function summarize(records) {
     runs: records.length,
     errors: records.filter((r) => r.error).length,
     excludedFallbackRuns: records.filter((r) => !r.error && r.run.fallbackRan).length,
-    overall: buckets(false),
-    byGroup: buckets(true),
+    overall: buckets(null),
+    byGroup: buckets('group'),
+    bySource: buckets('source'),
   };
 }
 
@@ -123,17 +123,30 @@ export function summaryMarkdown(summary, meta) {
     '| Group | Model | ' + meta.variants.join(' | ') + ' |',
     '| --- | --- | ' + meta.variants.map(() => '---').join(' | ') + ' |',
   ];
-  const groups = [...new Set(summary.byGroup.map((r) => r.group))].sort();
-  const models = [...new Set(summary.byGroup.map((r) => r.model))].sort();
-  for (const group of groups) {
-    for (const model of models) {
-      const cells = meta.variants.map((variant) => {
-        const row = summary.byGroup.find((r) => r.group === group && r.model === model && r.variant === variant);
-        return row ? `${pct(row.passRate)} (${row.runs})` : 'n/a';
-      });
-      lines.push(`| ${group} | ${model} | ${cells.join(' | ')} |`);
+  const table = (rows, field) => {
+    const values = [...new Set(rows.map((r) => r[field]))].sort();
+    const models = [...new Set(rows.map((r) => r.model))].sort();
+    for (const value of values) {
+      for (const model of models) {
+        const cells = meta.variants.map((variant) => {
+          const row = rows.find((r) => r[field] === value && r.model === model && r.variant === variant);
+          return row ? `${pct(row.passRate)} (${row.runs})` : 'n/a';
+        });
+        lines.push(`| ${value} | ${model} | ${cells.join(' | ')} |`);
+      }
     }
-  }
+  };
+  table(summary.byGroup, 'group');
+  lines.push(
+    '',
+    '## Pass rate by who wrote the case',
+    '',
+    'Author cases were written by someone who had read the spike. Blind cases were written from the product code without reading either version of the docs.',
+    '',
+    '| Source | Model | ' + meta.variants.join(' | ') + ' |',
+    '| --- | --- | ' + meta.variants.map(() => '---').join(' | ') + ' |'
+  );
+  table(summary.bySource ?? [], 'source');
   lines.push('');
   return lines.join('\n');
 }

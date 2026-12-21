@@ -45,7 +45,7 @@ export function createMockClient(cases) {
     const input = found
       ? {
           answer: testCase.expect.facts.map(sampleFact).join('. '),
-          verdict: testCase.expect.verdict,
+          verdict: [testCase.expect.verdict].flat()[0],
           entry_point: usesDocs ? target : 'none',
           pages_cited: usesDocs ? [target] : [],
         }

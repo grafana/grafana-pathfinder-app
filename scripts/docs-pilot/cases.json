@@ -2,6 +2,7 @@
   {
     "id": "open-first-guide",
     "group": "documented-on-both",
+    "source": "author",
     "prompt": "I'm new to Grafana Cloud. How do I get the in-app tutorials to show up?",
     "expect": {
       "verdict": "yes",
@@ -12,6 +13,7 @@
   {
     "id": "do-it-permissions",
     "group": "documented-on-both",
+    "source": "author",
     "prompt": "Will a guide's 'Do it' button let a Viewer change things they don't normally have permission to change?",
     "expect": {
       "verdict": "no",
@@ -22,6 +24,7 @@
   {
     "id": "disable-recommendations",
     "group": "documented-on-both",
+    "source": "author",
     "prompt": "Our security team wants Grafana to stop sending page context for recommendations, but we want to keep the guides. Is that possible?",
     "expect": {
       "verdict": "yes",
@@ -32,6 +35,7 @@
   {
     "id": "old-grafana-version",
     "group": "documented-on-both",
+    "source": "author",
     "prompt": "We run self-managed Grafana 12.4 on-prem. Can we use interactive learning today?",
     "expect": {
       "verdict": "no",
@@ -42,6 +46,7 @@
   {
     "id": "write-guide-without-json",
     "group": "documented-on-both",
+    "source": "author",
     "prompt": "I want to write an interactive guide for my team, but I don't want to hand-write JSON. What are my options?",
     "expect": {
       "verdict": "yes",
@@ -52,6 +57,7 @@
   {
     "id": "move-guide-between-stacks",
     "group": "documented-on-both",
+    "source": "author",
     "prompt": "We built and published a guide on our staging stack. How do we get the same guide onto our production stack?",
     "expect": {
       "verdict": "yes",
@@ -62,6 +68,7 @@
   {
     "id": "conference-booth",
     "group": "documented-on-both",
+    "source": "author",
     "prompt": "We're running a booth at a conference. Can we put Grafana on a screen that shows visitors a menu of guides to pick from?",
     "expect": {
       "verdict": "yes",
@@ -72,6 +79,7 @@
   {
     "id": "auto-open-for-everyone",
     "group": "documented-on-both",
+    "source": "author",
     "prompt": "Can I make one specific guide open automatically for every user when they open the sidebar?",
     "expect": {
       "verdict": "yes",
@@ -82,6 +90,7 @@
   {
     "id": "share-guide-publicly",
     "group": "documented-on-both",
+    "source": "author",
     "prompt": "We wrote a great guide. Can we make it available to every Grafana user in the world, not just our organization?",
     "expect": {
       "verdict": "yes",
@@ -92,6 +101,7 @@
   {
     "id": "practice-terminal",
     "group": "documented-on-both",
+    "source": "author",
     "prompt": "Can learners practice running real commands in a terminal as part of a guide?",
     "expect": {
       "verdict": "yes",
@@ -102,6 +112,7 @@
   {
     "id": "delete-guide",
     "group": "documented-on-both",
+    "source": "author",
     "prompt": "How do I permanently delete one of our published custom guides, not just unpublish it?",
     "expect": {
       "verdict": "yes",
@@ -110,8 +121,122 @@
     }
   },
   {
+    "id": "blind-grafana-13-1",
+    "group": "documented-on-both",
+    "source": "blind",
+    "prompt": "We run self-hosted Grafana 13.1. Can I install the newest version of the Interactive learning plugin on it?",
+    "expect": {
+      "verdict": "no",
+      "pages": ["/getting-started/", "/", "/upgrade-notes/"],
+      "facts": [["13\\.3"]]
+    }
+  },
+  {
+    "id": "blind-self-managed-publish",
+    "group": "documented-on-both",
+    "source": "blind",
+    "prompt": "We run Grafana ourselves, not on Grafana Cloud. What do I need to turn on so people can save and publish their own guides?",
+    "expect": {
+      "verdict": "yes",
+      "pages": ["/administrators-reference/", "/block-editor/", "/", "/automate/"],
+      "facts": [["13\\.3"], ["feature toggle", "registerAPIServer", "loadAppManifest"]]
+    }
+  },
+  {
+    "id": "blind-team-only-guide",
+    "group": "documented-on-both",
+    "source": "blind",
+    "prompt": "Our SRE team wrote an internal onboarding guide in Grafana. Can I publish it so only the SRE team sees it, and not everyone else in the org?",
+    "expect": {
+      "verdict": "no",
+      "pages": ["/administrators-reference/", "/block-editor/", "/"],
+      "facts": [["organization", "everyone", "all users"]]
+    }
+  },
+  {
+    "id": "blind-recommender-off",
+    "group": "documented-on-both",
+    "source": "blind",
+    "prompt": "Security asked me to stop Grafana from sending info about what users are doing to Grafana Labs for the 'recommended docs' feature. Can I switch that off but keep the tutorials?",
+    "expect": {
+      "verdict": "yes",
+      "pages": ["/administrators-reference/", "/terms-and-conditions/", "/getting-started/", "/architecture/"],
+      "facts": [["recommend"]]
+    }
+  },
+  {
+    "id": "mark-complete-gone",
+    "group": "unchanged-pages",
+    "source": "author",
+    "prompt": "After our upgrade the 'Mark complete' button vanished from guides. Can learners still mark a guide as done by hand?",
+    "expect": {
+      "verdict": "no",
+      "pages": ["/upgrade-notes/"],
+      "facts": [["last (interactive )?step", "finish", "reach (its|the) end"]]
+    }
+  },
+  {
+    "id": "selector-red-badge",
+    "group": "unchanged-pages",
+    "source": "author",
+    "prompt": "While writing a guide, one step shows a red badge next to the thing it clicks on. Should I worry about it?",
+    "expect": {
+      "verdict": "yes",
+      "pages": ["/block-editor/"],
+      "facts": [
+        ["auto-generated", "class name", "stab"],
+        ["pick element", "show alternatives"]
+      ]
+    }
+  },
+  {
+    "id": "separate-browser-tab",
+    "group": "unchanged-pages",
+    "source": "author",
+    "prompt": "Can I follow a guide in a second browser tab while its actions happen in my main Grafana tab?",
+    "expect": {
+      "verdict": "yes",
+      "pages": ["/administrators-reference/"],
+      "facts": [["code", "pair"]]
+    }
+  },
+  {
+    "id": "blind-skip-to-done",
+    "group": "unchanged-pages",
+    "source": "blind",
+    "prompt": "I'm halfway through a Grafana tutorial in the help sidebar and I already know this stuff. Is there a button to just mark the whole thing as done so it counts as finished?",
+    "expect": {
+      "verdict": "no",
+      "pages": ["/upgrade-notes/"],
+      "facts": [["mark complete"], ["last (interactive )?step", "reach (its|the) end", "finish"]]
+    }
+  },
+  {
+    "id": "blind-reset-progress",
+    "group": "unchanged-pages",
+    "source": "blind",
+    "prompt": "I messed up the steps in one of the interactive tutorials and want to start it over from scratch. How do I clear my progress?",
+    "expect": {
+      "verdict": "yes",
+      "pages": ["/architecture/", "/getting-started/"],
+      "facts": [["reset"]]
+    }
+  },
+  {
+    "id": "blind-do-it-real",
+    "group": "unchanged-pages",
+    "source": "blind",
+    "prompt": "In the Grafana tutorials there's a 'Show me' and a 'Do it' button. If I click Do it, does it actually change things in my Grafana, or is it just a demo?",
+    "expect": {
+      "verdict": "yes",
+      "pages": ["/getting-started/", "/architecture/", "/administrators-reference/"],
+      "facts": [["do it"], ["show me", "highlight"]]
+    }
+  },
+  {
     "id": "publish-from-ci",
     "group": "only-on-spike",
+    "source": "author",
     "prompt": "We keep our interactive guide JSON in a git repository. How can CI publish them to our Grafana Cloud stack automatically on every merge?",
     "expect": {
       "verdict": "yes",
@@ -122,6 +247,7 @@
   {
     "id": "terraform",
     "group": "only-on-spike",
+    "source": "author",
     "prompt": "Can we manage our interactive guides with Terraform alongside the rest of our Grafana Cloud stack?",
     "expect": {
       "verdict": "yes",
@@ -132,6 +258,7 @@
   {
     "id": "deep-link-email",
     "group": "only-on-spike",
+    "source": "author",
     "prompt": "I want to put a link in our onboarding email that opens one of our custom guides directly in Grafana. What does the link look like?",
     "expect": {
       "verdict": "yes",
@@ -142,6 +269,7 @@
   {
     "id": "agent-writes-guide",
     "group": "only-on-spike",
+    "source": "author",
     "prompt": "Can my AI coding agent write and check an interactive guide for me? How would I connect it?",
     "expect": {
       "verdict": "yes",
@@ -155,19 +283,21 @@
   {
     "id": "agent-click-paths",
     "group": "only-on-spike",
+    "source": "author",
     "prompt": "My agent needs reliable click-by-click steps for creating an alert rule in Grafana. Is there something it can query for that?",
     "expect": {
       "verdict": "yes",
       "pages": ["/automate/"],
       "facts": [
-        ["find[-_ ]steps", "step-by-step procedures"],
-        ["end-to-end", "tested"]
+        ["pathfinder-cli", "\\bmcp\\b", "model context protocol"],
+        ["tested", "end-to-end"]
       ]
     }
   },
   {
     "id": "self-managed-api",
     "group": "only-on-spike",
+    "source": "author",
     "prompt": "We run self-managed Grafana 13.3 with guide storage set up. Can a CI job create guides through an API, and what namespace does it use?",
     "expect": {
       "verdict": "yes",
@@ -177,8 +307,72 @@
     }
   },
   {
+    "id": "blind-ci-push",
+    "group": "only-on-spike",
+    "source": "blind",
+    "prompt": "I want our CI pipeline to push our team's Grafana guides from git into our Grafana Cloud stack on every merge. Is there an API for that, and what credentials does it need?",
+    "expect": {
+      "verdict": "yes",
+      "pages": ["/automate/"],
+      "facts": [["interactiveguides"], ["service account"], ["editor"]]
+    }
+  },
+  {
+    "id": "blind-terraform",
+    "group": "only-on-spike",
+    "source": "blind",
+    "prompt": "We manage our Grafana Cloud stack with Terraform. Can I manage these in-app guides in Terraform too, or do I need to script it?",
+    "expect": {
+      "verdict": "yes",
+      "pages": ["/automate/"],
+      "facts": [["grafana_apps_generic_resource"]]
+    }
+  },
+  {
+    "id": "blind-mcp-publish",
+    "group": "only-on-spike",
+    "source": "blind",
+    "prompt": "I'm building an agent that writes Grafana tutorials with your authoring MCP tools. When it's done, will the MCP publish the guide straight into the user's Grafana for me?",
+    "expect": {
+      "verdict": "no",
+      "pages": ["/automate/"],
+      "facts": [
+        [
+          "credential",
+          "(you|your agent|the agent|your client|the client|it)\\b.{0,60}\\bpublish",
+          "api",
+          "doesn't connect",
+          "does not connect"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "blind-floating-link",
+    "group": "only-on-spike",
+    "source": "blind",
+    "prompt": "After my agent saves a new guide into someone's Grafana, how can it hand them a link that opens that guide right away without taking over the right sidebar?",
+    "expect": {
+      "verdict": "yes",
+      "pages": ["/automate/"],
+      "facts": [["doc=api"], ["panelMode=floating"]]
+    }
+  },
+  {
+    "id": "blind-search-own-guides",
+    "group": "only-on-spike",
+    "source": "blind",
+    "prompt": "Can my agent search Grafana's interactive tutorials by topic so it can recommend one to a user? Will that search also include the guides our team wrote on our own stack?",
+    "expect": {
+      "verdict": ["yes", "no"],
+      "pages": ["/automate/"],
+      "facts": [["public"]]
+    }
+  },
+  {
     "id": "guides-across-stacks",
     "group": "limits",
+    "source": "author",
     "prompt": "If I publish a custom guide on one Grafana Cloud stack, will our other stacks see it automatically?",
     "expect": {
       "verdict": "no",
@@ -189,29 +383,89 @@
   {
     "id": "agent-search-private",
     "group": "limits",
-    "prompt": "Can the agent search tools find the private custom guides our organization has published?",
+    "source": "author",
+    "prompt": "If my AI agent searches your catalog of guides, will it also find the private guides our company has written?",
     "expect": {
       "verdict": "no",
       "pages": ["/automate/"],
-      "facts": [["public catalog", "public guide catalog"]]
+      "facts": [["public"]]
     }
   },
   {
     "id": "mcp-publishes",
     "group": "limits",
-    "prompt": "If my AI agent writes a guide through the authoring MCP server, will the server publish it into my Grafana instance by itself?",
+    "source": "author",
+    "prompt": "If I have an AI agent write a guide for us, will the tool it uses put the finished guide into our Grafana by itself?",
     "expect": {
       "verdict": "no",
       "pages": ["/automate/"],
-      "facts": [
-        [
-          "credential",
-          "doesn't connect",
-          "does not connect",
-          "publishes the finished guide itself",
-          "your agent publishes"
-        ]
-      ]
+      "facts": [["credential", "(you|your agent|the agent|your client|the client|it)\\b.{0,60}\\bpublish", "api"]]
+    }
+  },
+  {
+    "id": "import-scorm",
+    "group": "not-covered",
+    "source": "author",
+    "prompt": "Our training team has courses exported from our LMS as SCORM packages. Can we import them as Grafana guides?",
+    "expect": {
+      "verdict": ["no", "not_covered"],
+      "pages": ["/"],
+      "facts": []
+    }
+  },
+  {
+    "id": "completion-report",
+    "group": "not-covered",
+    "source": "author",
+    "prompt": "As an admin, can I see a report of which people on my team finished which guides?",
+    "expect": {
+      "verdict": ["no", "not_covered"],
+      "pages": ["/"],
+      "facts": []
+    }
+  },
+  {
+    "id": "blind-copy-built-in",
+    "group": "not-covered",
+    "source": "blind",
+    "prompt": "There's a built-in Grafana tutorial that's almost right for my team. Can I make a copy and edit it to use our data sources and naming?",
+    "expect": {
+      "verdict": ["not_covered"],
+      "pages": ["/"],
+      "facts": []
+    }
+  },
+  {
+    "id": "blind-scorm",
+    "group": "not-covered",
+    "source": "blind",
+    "prompt": "We have a bunch of SCORM courses exported from Articulate. Can I import those into Grafana's interactive learning so people can take them there?",
+    "expect": {
+      "verdict": ["no", "not_covered"],
+      "pages": ["/"],
+      "facts": []
+    }
+  },
+  {
+    "id": "blind-pdf-export",
+    "group": "not-covered",
+    "source": "blind",
+    "prompt": "I built a training guide in Grafana. Can I export it as a PDF to hand out to new hires who don't have Grafana access yet?",
+    "expect": {
+      "verdict": ["no", "not_covered"],
+      "pages": ["/"],
+      "facts": []
+    }
+  },
+  {
+    "id": "blind-rollback",
+    "group": "not-covered",
+    "source": "blind",
+    "prompt": "Someone pushed a bad version of one of our guides through the API. Can I roll it back to yesterday's version?",
+    "expect": {
+      "verdict": ["no", "not_covered"],
+      "pages": ["/"],
+      "facts": []
     }
   }
 ]

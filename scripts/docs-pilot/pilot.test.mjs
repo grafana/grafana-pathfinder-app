@@ -119,8 +119,21 @@ test('every case is well formed and its patterns compile', () => {
   for (const c of CASES) {
     assert.ok(!ids.has(c.id), `duplicate id ${c.id}`);
     ids.add(c.id);
-    assert.ok(['documented-on-both', 'only-on-spike', 'limits'].includes(c.group), `${c.id}: unknown group`);
-    assert.ok(['yes', 'no'].includes(c.expect.verdict), `${c.id}: verdict`);
+    assert.ok(
+      ['documented-on-both', 'unchanged-pages', 'only-on-spike', 'limits', 'not-covered'].includes(c.group),
+      `${c.id}: unknown group`
+    );
+    assert.ok(['author', 'blind'].includes(c.source), `${c.id}: source`);
+    const verdicts = [c.expect.verdict].flat();
+    assert.ok(verdicts.length > 0, `${c.id}: verdict`);
+    for (const v of verdicts) {
+      assert.ok(['yes', 'no', 'not_covered'].includes(v), `${c.id}: verdict ${v}`);
+    }
+    assert.equal(
+      c.group === 'not-covered',
+      verdicts.includes('not_covered'),
+      `${c.id}: only not-covered cases accept not_covered`
+    );
     assert.ok(c.expect.pages.length > 0, `${c.id}: pages`);
     for (const p of c.expect.pages) {
       assert.equal(normalizePage(p), p, `${c.id}: page ${p} must be a normalized site path`);
