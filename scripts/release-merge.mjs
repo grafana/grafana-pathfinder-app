@@ -47,9 +47,11 @@ function checkResult(check) {
   return check.status === 'COMPLETED' ? check.conclusion : 'PENDING';
 }
 
-function main([number, option, ...extra]) {
-  if (!/^[1-9]\d*$/.test(number) || (option !== undefined && option !== '--dry-run') || extra.length) {
-    throw new Error('Usage: npm run release:merge -- <PR number> [--dry-run]');
+function main([number, option, expectedHead, ...extra]) {
+  const dryRun = option === '--dry-run' && expectedHead === undefined;
+  const pinned = option === '--sha' && /^[0-9a-f]{40}$/.test(expectedHead);
+  if (!/^[1-9]\d*$/.test(number) || (!dryRun && !pinned) || extra.length) {
+    throw new Error('Usage: npm run release:merge -- <PR number> (--dry-run | --sha <full PR head SHA from dry run>)');
   }
   const fields = 'state,isDraft,isCrossRepository,baseRefName,headRefName,headRefOid,reviewDecision,statusCheckRollup';
   const pr = JSON.parse(gh('pr', 'view', number, '--json', fields));
@@ -65,6 +67,9 @@ function main([number, option, ...extra]) {
   }
   if (pr.reviewDecision !== 'APPROVED' || !/^[0-9a-f]{40}$/.test(pr.headRefOid)) {
     throw new Error('Expected an approved PR with a valid head SHA.');
+  }
+  if (pinned && expectedHead !== pr.headRefOid) {
+    throw new Error('PR head changed since confirmation. Review the new commit and repeat --dry-run.');
   }
   const results = pr.statusCheckRollup.map(checkResult);
   if (!results.includes('SUCCESS') || results.some((result) => !['SUCCESS', 'SKIPPED', 'NEUTRAL'].includes(result))) {
@@ -85,12 +90,13 @@ function main([number, option, ...extra]) {
   }
   checkAncestor(tagged, head, `${tag} is missing from the reviewed head`);
   console.log(`PR #${number} at ${head} includes ${tag} at ${tagged}.`);
-  if (option === '--dry-run' || process.env.npm_config_dry_run === 'true') {
+  if (dryRun || process.env.npm_config_dry_run === 'true') {
     console.log('Dry run. No merge requested. Confirm production acceptance before merging.');
+    console.log(`npm run release:merge -- ${number} --sha ${head}`);
     return;
   }
 
-  gh('pr', 'merge', number, '--merge', '--match-head-commit', head);
+  gh('pr', 'merge', number, '--merge', '--match-head-commit', expectedHead);
   try {
     const merged = fetchCommit('refs/heads/main');
     checkAncestor(tagged, merged, `${tag} is missing from main`);

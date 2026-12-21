@@ -73,7 +73,7 @@ esac
 `,
     { mode: 0o755 }
   );
-  function run({ changes = {}, published = release, mode = '', args = ['42'] } = {}) {
+  function run({ changes = {}, published = release, mode = '', args = ['42', '--sha', head] } = {}) {
     const result = spawnSync(process.execPath, [script, ...args], {
       cwd,
       encoding: 'utf8',
@@ -93,7 +93,9 @@ test('dry run checks the candidate without merging, then merges the approved SHA
   assert.equal(dry.request, null);
   assert.equal(git('for-each-ref', 'refs/release-merge'), '');
   assert.equal(existsSync(join(cwd, '.git', 'FETCH_HEAD')), false);
-  const result = run();
+  const command = dry.stdout.trim().split('\n').at(-1);
+  assert.equal(command, `npm run release:merge -- 42 --sha ${head}`);
+  const result = run({ args: command.split(' ').slice(4) });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(
     result.request,
@@ -112,7 +114,16 @@ test('rejects unsafe inputs before requesting a merge', (t) => {
     assert.match(result.stderr, pattern);
     assert.equal(result.request, null);
   }
-  for (const args of [[], ['--help'], ['42', '--dryrun'], ['42', '--dry-run', 'extra']]) {
+  for (const args of [
+    [],
+    ['42'],
+    ['42', '--sha'],
+    ['42', '--sha', 'abc123'],
+    ['42', '--sha', 'x'.repeat(40)],
+    ['--help'],
+    ['42', '--dryrun'],
+    ['42', '--dry-run', 'extra'],
+  ]) {
     rejected({ args }, /Usage/);
   }
   for (const changes of [
@@ -144,7 +155,33 @@ test('rejects unsafe inputs before requesting a merge', (t) => {
   rejected({ mode: 'missing' }, /gh release view/);
   rejected({ changes: { headRefOid: git('rev-parse', 'main') } }, /PR head changed/);
   git('update-ref', 'refs/pull/42/head', 'main');
-  rejected({ changes: { headRefOid: git('rev-parse', 'main') } }, /missing from the reviewed head/);
+  const unrelated = git('rev-parse', 'main');
+  rejected({ args: ['42', '--sha', unrelated], changes: { headRefOid: unrelated } }, /missing from the reviewed head/);
+});
+
+test('a newly approved head between dry run and merge requires fresh confirmation', (t) => {
+  const { run, git, head } = fixture(t);
+  const before = git('rev-parse', 'main');
+  const dry = run({ args: ['42', '--dry-run'] });
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.equal(dry.request, null);
+
+  git('switch', '-q', 'candidate');
+  git('commit', '-qm', 'approved follow-up', '--allow-empty');
+  const next = git('rev-parse', 'HEAD');
+  git('update-ref', 'refs/pull/42/head', next);
+  git('switch', '-q', 'main');
+  const changes = { headRefOid: next };
+  const stale = run({ changes, args: ['42', '--sha', head] });
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /PR head changed.*--dry-run/);
+  assert.equal(stale.request, null);
+  assert.equal(git('rev-parse', 'main'), before);
+
+  const fresh = run({ changes, args: ['42', '--dry-run'] });
+  assert.equal(fresh.status, 0, fresh.stderr);
+  assert.ok(fresh.stdout.includes(`--sha ${next}`));
+  assert.equal(fresh.request, null);
 });
 
 test('a concurrent push prevents the merge', (t) => {

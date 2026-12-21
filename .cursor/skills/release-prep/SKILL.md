@@ -167,7 +167,7 @@ When the `changelog` skill is invoked from `release-prep`, override its Phase 3 
    git push -u origin <release-branch>
    Open a PR against main or update the existing hotfix PR. Get review and passing checks.
    Start the PR description with "Release PR — wait for production acceptance,
-   then use npm run release:merge -- <PR-number>. Do not squash or rebase."
+   then verify the release:merge dry run and use its printed command. Do not squash or rebase."
    Dispatch Plugins - CD from <release-branch> with environment=dev and docs-only=false.
    Comment on the release PR with the run URL, full SHA from <version>+<sha>,
    served versions, check results and dev acceptance results.
@@ -181,8 +181,9 @@ When the `changelog` skill is invoked from `release-prep`, override its Phase 3 
    The release owner handles routine canary and production approvals.
    After production acceptance and GitHub release publication, have the owner run:
      npm run release:merge -- <PR-number> --dry-run
-   Check the printed tag and reviewed head, then run:
-     npm run release:merge -- <PR-number>
+   Verify the tag and full PR head SHA, then copy the printed command:
+     npm run release:merge -- <PR-number> --sha <verified-head-sha>
+   If the head changes, review it and repeat the dry run.
    Confirm tag ancestry verification succeeds. See RELEASE_PROCESS.md step 6 for recovery.
    ```
 
@@ -277,7 +278,7 @@ Candidate SHA: 0123456789abcdef0123456789abcdef01234567
 git push -u origin release/v2.11.0
 Open a PR against main and obtain review and passing checks.
 Start the PR description with "Release PR — wait for production acceptance,
-then use npm run release:merge -- <PR-number>. Do not squash or rebase."
+then verify the release:merge dry run and use its printed command. Do not squash or rebase."
 Dispatch Plugins - CD from release/v2.11.0 with environment=dev and docs-only=false.
 Comment on the PR with the run URL, full SHA from 2.11.0+<sha>, served versions,
 check results and dev acceptance results. Verify the SHA and tag availability
@@ -289,8 +290,9 @@ using RELEASE_PROCESS.md step 3 before running:
 Dispatch Plugins - CD once from v2.11.0 with environment=prod and docs-only=false.
 The release owner handles routine canary and production approvals.
 After production acceptance and GitHub release publication, use the source PR
-number (2753 in this example). Check the printed tag and reviewed head between runs.
+number (2753 in this example). Verify the tag and full PR head SHA before copying the printed command.
   npm run release:merge -- 2753 --dry-run
-  npm run release:merge -- 2753
+  npm run release:merge -- 2753 --sha 0123456789abcdef0123456789abcdef01234567
+If the head changes, review it and repeat the dry run.
 Confirm tag ancestry verification succeeds. See RELEASE_PROCESS.md step 6 for recovery.
 ```
