@@ -33,7 +33,7 @@ Use the API to publish guides from git on every merge, to import many guides at 
 
 **What you need:**
 
-- Guide storage. Grafana Cloud has it without setup. Self-managed Grafana needs [guide storage set up](../administrators-reference/#set-up-guide-storage).
+- Guide storage. Grafana Cloud has it without setup. Self-managed Grafana needs Grafana 13.3.0 or later, plugin 3.2.0 or later, and three feature toggles. Refer to [Set up guide storage](../administrators-reference/#set-up-guide-storage).
 - A service account token. Reading needs the Viewer role. Creating, updating, and deleting need the Editor role.
 - The namespace. The `/api/frontend/settings` endpoint returns it as `namespace`. On Grafana Cloud it's `stacks-<STACK_ID>`. On self-managed Grafana it's `default` for the main organization and `org-<ORG_ID>` for other organizations.
 
@@ -63,7 +63,7 @@ The repository includes [`upsert-guide.sh`](https://github.com/grafana/grafana-p
 
 The Grafana Terraform provider's `grafana_apps_generic_resource` resource can manage `InteractiveGuide` resources. Use version 4.46 or later of the provider.
 
-Keep the guide JSON in a file. This is the same JSON that **More actions** > **Download JSON** produces in the block editor, plus a `status` field set to `draft` or `published`. Terraform adds no defaults, so set `id`, `title`, `schemaVersion`, and `status` yourself.
+Keep the guide JSON in a file. This is the same JSON that **More actions** > **Download JSON** produces in the block editor, plus a `status` field set to `draft` or `published`. Terraform adds no defaults, so set `id`, `title`, `schemaVersion`, and `status` yourself. A guide without `status` set to `published` stays out of the sidebar's **Custom guides** list.
 
 ```hcl
 resource "grafana_apps_generic_resource" "intro_to_loki" {
@@ -126,7 +126,7 @@ Add the server to your MCP client's configuration:
   "mcpServers": {
     "interactive-learning": {
       "command": "docker",
-      "args": ["run", "--rm", "-i", "ghcr.io/grafana/pathfinder-cli:main", "mcp"]
+      "args": ["run", "--rm", "-i", "ghcr.io/grafana/pathfinder-cli:latest", "mcp"]
     }
   }
 }
@@ -146,14 +146,14 @@ The same MCP server, and the `pathfinder-cli` command line, can search the publi
 
 - Find guides and learning paths that match a question, or the Grafana page the user is on, with a link that opens each one.
 - Find step-by-step procedures for a Grafana task: which page, which control, and what value. Steps come only from guides that currently pass automated end-to-end tests.
-- Build a link that opens a public guide.
+- Build a link that opens a public guide. Only the MCP server does this, not the command line.
 
 The searches cover the public catalog only. They don't search custom guides in your organization.
 
 To try a search from the command line:
 
 ```bash
-docker run --rm ghcr.io/grafana/pathfinder-cli:main find-guides --queries "create alert rule"
+docker run --rm ghcr.io/grafana/pathfinder-cli:latest find-guides --queries "create alert rule"
 ```
 
 **Check that it worked:** each result includes an `open:` link. Add it to your Grafana address, as described in [Link to a guide](#link-to-a-guide).
@@ -164,6 +164,6 @@ This page describes what the tools can do, not every tool. The server and the co
 
 - **MCP tools:** your MCP client lists the server's tools and their descriptions when it connects. The descriptions are the reference for each tool's inputs.
 - **Command options:** the `pathfinder_help` tool describes the options for each command that a tool runs.
-- **Command line:** run `docker run --rm ghcr.io/grafana/pathfinder-cli:main --help`, or add `--help` after any command.
+- **Command line:** run `docker run --rm ghcr.io/grafana/pathfinder-cli:latest --help`, or add `--help` after any command.
 
 For background on how the server works, refer to the [MCP server reference](https://github.com/grafana/grafana-pathfinder-app/blob/main/docs/developer/MCP_SERVER.md).
