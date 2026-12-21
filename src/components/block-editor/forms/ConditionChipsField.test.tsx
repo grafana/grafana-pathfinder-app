@@ -324,3 +324,14 @@ describe('ConditionChipsField — auto-recoverable presentation', () => {
     expect(screen.getByLabelText('Remove is-admin')).toBeInTheDocument();
   });
 });
+
+it('keeps a selector list together across raw editing and chip removal', () => {
+  const onChange = jest.fn();
+  const value = 'exists:.one, .two\n!is-admin';
+  render(<ConditionChipsField value={value} mode="conditions" onChange={onChange} />);
+  fireEvent.click(screen.getByRole('button', { name: 'View raw' }));
+  expect(screen.getByRole('textbox')).toHaveValue(value);
+  fireEvent.click(screen.getByRole('button', { name: 'Use chip editor' }));
+  fireEvent.click(screen.getByLabelText('Remove !is-admin'));
+  expect(onChange).toHaveBeenCalledWith('exists:.one, .two');
+});

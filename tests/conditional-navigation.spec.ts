@@ -280,3 +280,30 @@ for (const scenario of ['withdrawn', 'optional', 'required'] as const) {
     }
   });
 }
+
+test('native selector misses and disabled commands keep the false branch', async ({ page }) => {
+  const selector = 'exists:body:not(:has(#native-match))';
+  const branch = (id: string, condition: string) => ({
+    type: 'conditional',
+    id,
+    conditions: [condition],
+    whenTrue: [message(id + ' matched')],
+    whenFalse: [message(id + ' missed')],
+  });
+  await openGuide(page, 'conditional-native-miss', [
+    branch('positive', selector),
+    branch('negative', '!' + selector),
+    branch('command', 'coda-exit-zero:echo hello'),
+    branch('path', 'on-page:dashboards'),
+  ]);
+  await expect(page.getByText('positive matched', { exact: true })).toBeVisible();
+  await expect(page.getByText('command missed', { exact: true })).toBeVisible();
+  await expect(page.getByText('path matched', { exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    const target = document.createElement('div');
+    target.id = 'native-match';
+    document.body.append(target);
+  });
+  await expect(page.getByText('positive missed', { exact: true })).toBeVisible();
+  await expect(page.getByText('negative matched', { exact: true })).toBeVisible();
+});

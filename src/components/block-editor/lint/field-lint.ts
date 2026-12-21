@@ -12,7 +12,11 @@
  * strict prefix of a known parameterized prefix or fixed type.
  */
 
-import { validateConditionString, type ConditionIssue } from '../../../validation/condition-validator';
+import {
+  validateConditionExpressions,
+  validateConditionString,
+  type ConditionIssue,
+} from '../../../validation/condition-validator';
 import {
   FIXED_REQUIREMENTS,
   PARAMETERIZED_REQUIREMENT_PREFIXES,
@@ -63,21 +67,31 @@ function issueToDiagnostic(issue: ConditionIssue): Diagnostic {
  *   like an in-flight prefix do not produce diagnostics. Set false in tests
  *   that want to assert on the unfiltered output.
  */
-export function lintConditionField(value: string, options: { suppressInProgress?: boolean } = {}): FieldLintResult {
+export function lintConditionField(
+  value: string,
+  options: { suppressInProgress?: boolean; expressions?: boolean } = {}
+): FieldLintResult {
   const suppress = options.suppressInProgress ?? true;
 
   if (!value || !value.trim()) {
     return { diagnostics: [] };
   }
 
-  const issues = validateConditionString(value, []);
+  const entries = value.split('\n').map((entry) => entry.trim());
+  const issues = options.expressions
+    ? validateConditionExpressions(entries.filter(Boolean), [])
+    : validateConditionString(value, []);
   const diagnostics: Diagnostic[] = [];
 
   for (const issue of issues) {
     if (suppress && issue.code === 'unknown_type' && isInProgressToken(issue.condition)) {
       continue;
     }
-    diagnostics.push(issueToDiagnostic(issue));
+    const diagnostic = issueToDiagnostic(issue);
+    if (options.expressions && !entries.includes(issue.condition)) {
+      diagnostic.tokenAtFault = undefined;
+    }
+    diagnostics.push(diagnostic);
   }
 
   return { diagnostics };
@@ -89,8 +103,13 @@ export function lintConditionField(value: string, options: { suppressInProgress?
  *
  * Used by the inline "Replace with X" quick-fix button.
  */
-export function replaceTokenInConditionField(value: string, oldToken: string, newToken: string): string {
-  const parts = value.split(',');
+export function replaceTokenInConditionField(
+  value: string,
+  oldToken: string,
+  newToken: string,
+  separator = ','
+): string {
+  const parts = value.split(separator);
   let replaced = false;
   const next = parts
     .map((part) => {
@@ -107,7 +126,7 @@ export function replaceTokenInConditionField(value: string, oldToken: string, ne
       }
       return part;
     })
-    .join(',');
+    .join(separator);
   return replaced ? next : value;
 }
 
@@ -119,8 +138,8 @@ export function replaceTokenInConditionField(value: string, oldToken: string, ne
  * Used by the inline "Remove" quick-fix button (for tokens that are
  * completely unknown and have no near-match suggestion to replace with).
  */
-export function removeTokenFromConditionField(value: string, badToken: string): string {
-  const parts = value.split(',');
+export function removeTokenFromConditionField(value: string, badToken: string, separator = ','): string {
+  const parts = value.split(separator);
   let removed = false;
   const kept: string[] = [];
   for (const part of parts) {
@@ -132,6 +151,9 @@ export function removeTokenFromConditionField(value: string, badToken: string): 
   }
   if (!removed) {
     return value;
+  }
+  if (separator === '\n') {
+    return kept.join(separator);
   }
   // Re-join, then collapse leading/trailing whitespace and stray commas
   // produced by removing a token at either end of the list.

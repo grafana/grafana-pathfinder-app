@@ -173,3 +173,10 @@ describe('removeTokenFromConditionField', () => {
     expect(removeTokenFromConditionField(value, 'foo')).toBe(value);
   });
 });
+
+it('lints operators only in conditional fields and preserves selector commas', () => {
+  const value = '!is-admin || exists:.one, .two\non-page:/explore';
+  expect(lintConditionField(value, { expressions: true }).diagnostics).toEqual([]);
+  expect(lintConditionField('!is-admin').diagnostics).toHaveLength(1);
+  expect(lintConditionField('on-page:explore', { expressions: true }).diagnostics).toHaveLength(1);
+});

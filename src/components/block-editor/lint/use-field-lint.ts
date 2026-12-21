@@ -15,6 +15,7 @@ import type { Diagnostic } from './types';
 export interface UseFieldLintOptions {
   /** Debounce in ms. Default 150ms. */
   debounceMs?: number;
+  expressions?: boolean;
   /** Pass `false` only in tests to disable mid-edit suppression. */
   suppressInProgress?: boolean;
 }
@@ -22,10 +23,10 @@ export interface UseFieldLintOptions {
 const EMPTY: Diagnostic[] = [];
 
 export function useFieldLint(value: string, options: UseFieldLintOptions = {}): Diagnostic[] {
-  const { debounceMs = 150, suppressInProgress = true } = options;
+  const { debounceMs = 150, expressions, suppressInProgress = true } = options;
   const debounced = useDebouncedValue(value, debounceMs);
   return useMemo(() => {
-    const result = lintConditionField(debounced, { suppressInProgress });
+    const result = lintConditionField(debounced, { suppressInProgress, expressions });
     return result.diagnostics.length === 0 ? EMPTY : result.diagnostics;
-  }, [debounced, suppressInProgress]);
+  }, [debounced, suppressInProgress, expressions]);
 }

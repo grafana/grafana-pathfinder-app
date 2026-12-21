@@ -28,15 +28,17 @@ export function querySelectorAllEnhanced(selector: string): SelectorResult {
   try {
     const nativeResult = tryNativeSelector(selector);
     const extended = [':has(', ':contains(', ':text(', ':nth-match('].some((part) => selector.includes(part));
-    const testId = selector.includes('data-testid') && (selector.includes(' ') || selector.includes('>'));
-    if (nativeResult && (nativeResult.length > 0 || (!extended && !testId))) {
+    if (nativeResult) {
+      if (!nativeResult.length && !extended && selector.includes('data-testid') && /[ >]/.test(selector)) {
+        return handleTestIdSelector(selector);
+      }
       return {
         elements: Array.from(nativeResult) as HTMLElement[],
         usedFallback: false,
         originalSelector: selector,
       };
     }
-    if (nativeResult === null && !extended) {
+    if (!extended) {
       logger.warn(`Native selector failed for standard CSS selector: "${selector}"`);
       return { invalid: true, elements: [], usedFallback: false, originalSelector: selector };
     }

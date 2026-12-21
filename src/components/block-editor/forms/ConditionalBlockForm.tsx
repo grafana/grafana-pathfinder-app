@@ -12,7 +12,7 @@ import { css } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
 import { getBlockFormStyles } from '../block-editor.styles';
 import { BranchBlocksEditor } from './BranchBlocksEditor';
-import { ConditionChipsField } from './ConditionChipsField';
+import { ConditionChipsField, tokensFromString } from './ConditionChipsField';
 import {
   useFieldLint,
   ConditionLintMessages,
@@ -107,7 +107,7 @@ export function ConditionalBlockForm({
 
   // Initialize from existing data or defaults
   const initial = initialData && isConditionalBlock(initialData) ? initialData : null;
-  const [conditions, setConditions] = useState(initial?.conditions?.join(', ') ?? '');
+  const [conditions, setConditions] = useState(initial?.conditions?.join('\n') ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [displayMode, setDisplayMode] = useState<ConditionalDisplayMode>(initial?.display ?? 'inline');
   const [reftarget, setReftarget] = useState(initial?.reftarget ?? '');
@@ -168,7 +168,7 @@ export function ConditionalBlockForm({
       return Object.keys(config).length > 0 ? config : undefined;
     };
 
-    const conditionsArray = parseArray(conditions);
+    const conditionsArray = tokensFromString(conditions, 'conditions');
 
     const block: JsonConditionalBlock = {
       type: 'conditional',
@@ -222,14 +222,14 @@ export function ConditionalBlockForm({
     [buildBlock, onSubmit]
   );
 
-  const conditionsLint = useFieldLint(conditions);
+  const conditionsLint = useFieldLint(conditions, { expressions: true });
   const whenTrueRequirementsLint = useFieldLint(whenTrueRequirements);
   const whenTrueObjectivesLint = useFieldLint(whenTrueObjectives);
   const whenFalseRequirementsLint = useFieldLint(whenFalseRequirements);
   const whenFalseObjectivesLint = useFieldLint(whenFalseObjectives);
 
   const fixConditionsToken = useCallback((bad: string, good: string) => {
-    setConditions((prev) => replaceTokenInConditionField(prev, bad, good));
+    setConditions((prev) => replaceTokenInConditionField(prev, bad, good, '\n'));
   }, []);
   const fixWhenTrueRequirementsToken = useCallback((bad: string, good: string) => {
     setWhenTrueRequirements((prev) => replaceTokenInConditionField(prev, bad, good));
@@ -244,7 +244,7 @@ export function ConditionalBlockForm({
     setWhenFalseObjectives((prev) => replaceTokenInConditionField(prev, bad, good));
   }, []);
   const removeConditionsToken = useCallback((bad: string) => {
-    setConditions((prev) => removeTokenFromConditionField(prev, bad));
+    setConditions((prev) => removeTokenFromConditionField(prev, bad, '\n'));
   }, []);
   const removeWhenTrueRequirementsToken = useCallback((bad: string) => {
     setWhenTrueRequirements((prev) => removeTokenFromConditionField(prev, bad));
@@ -260,7 +260,7 @@ export function ConditionalBlockForm({
   }, []);
 
   // Parse conditions to check validity
-  const conditionsArray = parseArray(conditions);
+  const conditionsArray = tokensFromString(conditions, 'conditions');
   const isValid = conditionsArray.length > 0;
 
   return (
@@ -268,7 +268,7 @@ export function ConditionalBlockForm({
       {/* Conditions */}
       <Field
         label="Conditions"
-        description="Conditions that determine which branch to show. All conditions must pass to show the 'true' branch."
+        description="All conditions must pass to show the true branch. In raw mode, enter one condition per line."
         required
       >
         <ConditionChipsField

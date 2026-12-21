@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { Button, Combobox, Field, Icon, Input, Tooltip, useStyles2, type ComboboxOption } from '@grafana/ui';
+import { Button, Combobox, Field, Icon, Input, TextArea, Tooltip, useStyles2, type ComboboxOption } from '@grafana/ui';
 import { GrafanaTheme2 } from '@grafana/data';
 import { css } from '@emotion/css';
 import {
@@ -24,9 +24,8 @@ const RAW_MODE_PREFERENCE_KEY = StorageKeys.BLOCK_EDITOR_CONDITION_RAW_MODE;
 export type ConditionFieldMode = 'requirements' | 'objectives' | 'conditions' | 'verify';
 
 export interface ConditionChipsFieldProps {
-  /** Comma-separated list of tokens. */
+  /** Conditions use one expression per line so CSS commas stay literal. */
   value: string;
-  /** Called with the new comma-separated string after add/remove. */
   onChange: (next: string) => void;
   /** What kind of field this is — used for placeholder text and labels. */
   mode: ConditionFieldMode;
@@ -72,15 +71,11 @@ const PICKER_OPTIONS: PickerOption[] = [
   ),
 ];
 
-function tokensFromString(value: string): string[] {
+export function tokensFromString(value: string, mode: ConditionFieldMode): string[] {
   return value
-    .split(',')
+    .split(mode === 'conditions' ? '\n' : ',')
     .map((t) => t.trim())
     .filter(Boolean);
-}
-
-function tokensToString(tokens: string[]): string {
-  return tokens.join(', ');
 }
 
 function getPlaceholder(mode: ConditionFieldMode): string {
@@ -90,7 +85,7 @@ function getPlaceholder(mode: ConditionFieldMode): string {
     case 'objectives':
       return 'e.g., dashboard-exists, has-datasource:prometheus';
     case 'conditions':
-      return 'e.g., has-datasource:prometheus, on-page:/connections';
+      return 'One condition per line, e.g., !exists:.warning';
     case 'verify':
       return 'e.g., on-page:/dashboards';
   }
@@ -104,7 +99,8 @@ export function ConditionChipsField({
   hideRawToggle = false,
 }: ConditionChipsFieldProps) {
   const styles = useStyles2(getStyles);
-  const tokens = useMemo(() => tokensFromString(value), [value]);
+  const separator = mode === 'conditions' ? '\n' : ', ';
+  const tokens = useMemo(() => tokensFromString(value, mode), [value, mode]);
   const choiceInputs = useChoiceInputs();
   const modeOptions = PICKER_OPTIONS.filter(
     (option) => mode !== 'requirements' || option.value !== CLOUD_TOKEN_OBJECTIVE
@@ -133,9 +129,9 @@ export function ConditionChipsField({
   const removeChip = useCallback(
     (token: string) => {
       const next = tokens.filter((t) => t !== token);
-      onChange(tokensToString(next));
+      onChange(next.join(separator));
     },
-    [tokens, onChange]
+    [tokens, onChange, separator]
   );
 
   const startAdd = useCallback(() => {
@@ -169,9 +165,9 @@ export function ConditionChipsField({
       cancelAdd();
       return;
     }
-    onChange(tokensToString([...tokens, newToken]));
+    onChange([...tokens, newToken].join(separator));
     cancelAdd();
-  }, [pickedOption, argValue, helperValid, tokens, onChange, cancelAdd]);
+  }, [pickedOption, argValue, helperValid, tokens, onChange, separator, cancelAdd]);
 
   const onArgKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -186,7 +182,15 @@ export function ConditionChipsField({
   if (isRawMode) {
     return (
       <div data-testid={testId}>
-        <Input value={value} onChange={(e) => onChange(e.currentTarget.value)} placeholder={getPlaceholder(mode)} />
+        {mode === 'conditions' ? (
+          <TextArea
+            value={value}
+            onChange={(e) => onChange(e.currentTarget.value)}
+            placeholder={getPlaceholder(mode)}
+          />
+        ) : (
+          <Input value={value} onChange={(e) => onChange(e.currentTarget.value)} placeholder={getPlaceholder(mode)} />
+        )}
         {!hideRawToggle && (
           <div className={styles.rawToggleRow}>
             <Button size="sm" variant="secondary" fill="text" type="button" onClick={toggleRawMode} icon="apps">

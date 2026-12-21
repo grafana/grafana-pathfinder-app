@@ -15,7 +15,6 @@
  *   3. Add the requirement string to `isValidRequirement` in `types/requirements.types.ts`
  */
 
-import { validateConditionExpressions } from '../validation/condition-validator';
 import { checkVerdict, combineCheckVerdicts } from '../lib/check-verdict';
 import { conditionTokens, conditionLabel } from '../lib/condition-input';
 import { reftargetExistsCheck, navmenuOpenCheck, formValidCheck } from '../lib/dom';
@@ -26,6 +25,7 @@ import {
   type ConditionInput,
   type CheckVerdict,
   conditionAlternatives,
+  isValidConditionExpression,
 } from '../types/requirements.types';
 import { INTERACTIVE_CONFIG } from '../constants/interactive-config';
 import { logger } from '../lib/logging';
@@ -176,12 +176,18 @@ function negateCheck(result: CheckResultError, token: string): CheckResultError 
 }
 
 async function routeConditionExpression(check: string, ctx: CheckContext, mode: CheckMode): Promise<CheckResultError> {
-  const [issue] = validateConditionExpressions([check], []);
-  if (issue) {
-    return { requirement: check, pass: false, verdict: 'invalid', error: issue.message };
+  if (!isValidConditionExpression(check)) {
+    return { requirement: check, pass: false, verdict: 'invalid', error: 'Invalid conditional expression' };
   }
   const results: CheckResultError[] = [];
-  for (const { negated, requirement } of conditionAlternatives(check)) {
+  const alternatives = conditionAlternatives(check);
+  for (const { negated, requirement } of alternatives) {
+    if (!negated && alternatives.length === 1 && requirement.startsWith('coda-exit-zero:') && !ctx.allowCodaExecution) {
+      return { requirement, pass: false, verdict: 'unsatisfied' };
+    }
+    if (negated && requirement.startsWith('min-version:') && !/^min-version:\d+(?:\.\d+){0,2}$/.test(requirement)) {
+      return { requirement, pass: false, verdict: 'invalid' };
+    }
     if (requirement === 'exists-reftarget' && !ctx.refTarget?.trim()) {
       // Legacy guides fall back to whenFalse. A missing target cannot prove a negated match.
       results.push({

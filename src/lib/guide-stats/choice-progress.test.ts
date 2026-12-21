@@ -121,3 +121,24 @@ describe('a choice guide with interactive blocks', () => {
     expect(choiceGuideProgress(stepModel, stepIndex, [doIt('logs-run')], {}, none).complete).toBe(false);
   });
 });
+
+it.each([
+  ['!var-signals:includes:logs', 'logs', 'metrics'],
+  ['var-signals:includes:metrics || var-signals:includes:logs', 'traces', 'logs'],
+])('counts only the visible branch for %s', (condition, hidden, visible) => {
+  const guide: JsonBlock[] = [
+    blocks[0]!,
+    {
+      type: 'conditional',
+      id: 'extra',
+      conditions: [condition],
+      whenTrue: [{ type: 'markdown', content: 'Extra' }],
+      whenFalse: [],
+    },
+  ];
+  const guideIndex = computeGuideBlockIndex(guide);
+  const choices = createChoiceProgressModel(guide, guideIndex)!;
+  expect(choicePathCompletionKeys(choices, { signals: hidden }, none)).not.toContain('extra');
+  expect(choicePathCompletionKeys(choices, { signals: visible }, none)).toContain('extra');
+  expect(choiceGuideProgress(choices, guideIndex, [], { signals: hidden }, none).percent).toBe(100);
+});

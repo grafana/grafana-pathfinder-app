@@ -1038,6 +1038,7 @@ describe('InteractiveStep: step_skipped', () => {
       </InteractiveStep>
     );
 
+    expect(screen.getByTestId('interactive-step-user-skip')).toHaveAttribute('data-test-skippable', 'true');
     const skip = screen.getByTestId(testIds.interactive.skipButton('user-skip'));
     await waitFor(() => expect(skip).toBeEnabled());
     fireEvent.click(skip);

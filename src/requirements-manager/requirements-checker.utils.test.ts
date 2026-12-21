@@ -1132,16 +1132,24 @@ describe('condition expressions', () => {
   const check = (requirements: string[]) =>
     checkRequirements({ requirements, targetAction: 'conditional', maxRetries: 0 });
 
-  it.each([
-    'is-admin ||',
-    '!exists:',
-    '!exists-reftarget',
-    '!on-page:broken',
-    '!min-version:bad',
-    '!bogus',
-    'var-a:true || is-admin',
-  ])('refuses malformed input %s', async (token) => {
-    expect(await check([token])).toMatchObject({ pass: false, verdict: 'invalid' });
+  it.each(['is-admin ||', '!exists:', '!exists-reftarget', '!min-version:bad', '!bogus', 'var-a:true || is-admin'])(
+    'refuses malformed input %s',
+    async (token) => {
+      expect(await check([token])).toMatchObject({ pass: false, verdict: 'invalid' });
+    }
+  );
+
+  it.each(['on-page:explore', 'min-version:12.0', 'has-role:Admin'])(
+    'keeps the ordinary verdict for %s',
+    async (token) => {
+      const ordinary = await checkRequirements({ requirements: [token], maxRetries: 0 });
+      expect(ordinary.verdict).not.toBe('invalid');
+      expect(await check([token])).toMatchObject({ pass: ordinary.pass, verdict: ordinary.verdict });
+    }
+  );
+
+  it('keeps the false branch for a plain disabled command', async () => {
+    expect(await check(['coda-exit-zero:test -f /a'])).toMatchObject({ pass: false, verdict: 'unsatisfied' });
   });
 
   it('does not invert a disabled command', async () => {

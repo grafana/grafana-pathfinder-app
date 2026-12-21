@@ -1,5 +1,6 @@
 import type { JsonBlock, JsonInputBlock } from '../../types/json-guide.types';
 import { decodeChoiceSelection, parseChoiceRequirement, evaluateChoiceConditions } from '../choice-response';
+import { conditionAlternatives } from '../../types/requirements.types';
 import type { GuideBlockIndex } from './block-index';
 import type { CompletionEvidence, GuideProgress } from './progress';
 import { sectionRuntimeId } from './section-identity';
@@ -75,7 +76,9 @@ export function createChoiceProgressModel(
         visibility,
         ...(block.type === 'conditional' &&
           block.whenFalse.length === 0 &&
-          block.conditions.every((condition) => parseChoiceRequirement(condition)) && {
+          block.conditions.every((condition) =>
+            conditionAlternatives(condition).every(({ requirement }) => parseChoiceRequirement(requirement))
+          ) && {
             hiddenConditional: block.conditions,
           }),
         ...(block.type === 'input' && block.inputType === 'checkbox-group' && { input: block }),
@@ -98,10 +101,12 @@ function activePositions(
         return pass === undefined ? hiddenSections.has(section) : !pass;
       }) &&
       (!item.hiddenConditional ||
-        item.hiddenConditional.every((token) => {
-          const condition = parseChoiceRequirement(token)!;
-          return decodeChoiceSelection(responses[condition.variableName]).includes(condition.optionId);
-        }))
+        item.hiddenConditional.every((token) =>
+          conditionAlternatives(token).some(({ requirement, negated }) => {
+            const condition = parseChoiceRequirement(requirement)!;
+            return decodeChoiceSelection(responses[condition.variableName]).includes(condition.optionId) !== negated;
+          })
+        ))
   );
 }
 
