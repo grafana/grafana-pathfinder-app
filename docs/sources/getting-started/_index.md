@@ -1,22 +1,24 @@
 ---
-title: Get started with Interactive learning
+title: Get started with the Grafana Learn plugin
 menuTitle: Get started
-description: Open Interactive learning in Grafana Cloud or self-managed Grafana, follow your first interactive guide, track learning progress, and find help when a step cannot run.
+description: Open Grafana Learn from Help in Grafana Cloud or install the Interactive learning plugin on self-managed Grafana. Follow your first guide and track your progress.
 weight: 10
-review_date: 2026-09-30
+review_date: 2026-12-21
 ---
 
-# Get started with Interactive learning
+# Get started with the Grafana Learn plugin
 
-Interactive learning, also called Pathfinder, helps you learn Grafana while you use it. Open a guide alongside your work, find the relevant controls with **Show me**, and use **Do it** to perform a step.
+To read a journey on the web, go to [Grafana Learn](https://grafana.com/docs/learning-hub/). You can read without signing in or installing a plugin.
 
-Interactive learning is in public preview. Available features depend on your Grafana version, instance configuration, and permissions.
+To follow a guide alongside your work in Grafana, use the **Interactive learning** plugin. Select **Show me** to find a control or **Do it** to perform a step.
+
+The plugin is in public preview. Available features depend on your Grafana version, instance configuration, and permissions.
 
 ## Grafana Cloud
 
-On a Grafana Cloud stack where Interactive learning is available, select **Help** in the top navigation bar to open the sidebar. You do not need to edit a configuration file or install the plugin yourself.
+On a Grafana Cloud stack where interactive learning is available, select **Help** in the top navigation bar to open the sidebar. You do not need to edit a configuration file or install the plugin yourself.
 
-If **Help** opens the classic menu, your administrator might have disabled Pathfinder or the feature might not be available on the stack. Ask an administrator to check the [Interactive learning settings](../administrators-reference/#disable-interactive-learning-in-grafana-cloud).
+If **Help** opens the classic menu, your administrator might have disabled interactive learning or the feature might not be available on the stack. Ask an administrator to check the [Interactive learning settings](../administrators-reference/#disable-interactive-learning-in-grafana-cloud).
 
 ## Self-managed Grafana
 
@@ -89,7 +91,9 @@ The guide's progress indicator reflects completed steps. A guide completes when 
 
 ## Use learning paths in Learn
 
-A learning path groups related guides into milestones. Open **Learn** to see assignments, continue learning, and find learning paths. Use **Explore learning** to search and filter content, or **Show all badges** to review badges. Organization assignments appear in **Your assignments** when available.
+A learning path groups related guides into milestones. In the sidebar, select **My learning** to resume a path or see **Your assignments** when available. This page shows your progress in Grafana.
+
+From **My learning**, select **Explore learning** to search and filter guides and paths. To review badges, select **Show all badges**.
 
 Use a path's milestone controls to move between guides. Within a learning path, you can also use:
 

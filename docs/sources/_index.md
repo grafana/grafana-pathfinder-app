@@ -1,7 +1,9 @@
 ---
-title: Interactive learning
-description: Interactive learning shows documentation and interactive guides in a sidebar inside Grafana. Use it to learn Grafana on the page you're using, run onboarding for a team, publish your own guides, or automate guides from CI and AI agents.
+title: Grafana Learn plugin
+description: Use Grafana Learn on the web or open interactive guides in Grafana. Find a guide, onboard your team, publish guides, or automate them with CI and AI agents.
 keywords:
+  - Grafana Learn
+  - interactive learning
   - learn
   - help
   - Grafana Cloud
@@ -15,7 +17,7 @@ weight: 1
 cards:
   items:
     - title: Get started
-      description: Open Interactive learning and follow your first guide.
+      description: Open the sidebar in Grafana and follow your first guide.
       href: getting-started/
       height: 24
     - title: Block editor
@@ -27,7 +29,7 @@ cards:
       href: automate/
       height: 24
     - title: Administrator reference
-      description: Disable Pathfinder in Grafana Cloud and configure recommendations and guide behavior.
+      description: Configure interactive learning, recommendations, and guide behavior for your organization.
       href: administrators-reference/
       height: 24
     - title: Architecture
@@ -45,11 +47,11 @@ cards:
   title_class: pt-0 lh-1
 review_date: 2026-12-21
 hero:
-  description: Get help exactly when and where you need it. Interactive learning brings contextual documentation and interactive guides directly into Grafana, so you can learn and build without leaving your workflow.
+  description: Get help on the page you're using, follow an interactive guide, or create guides for your team.
   height: 110
   image: /media/docs/pathfinder/img_3.png?w=1920
   level: 1
-  title: Interactive learning
+  title: Grafana Learn plugin
   width: 110
 ---
 
@@ -57,11 +59,12 @@ hero:
 
 ---
 
-## What you can do with Interactive learning
+[Grafana Learn](https://grafana.com/docs/learning-hub/) lets you read learning journeys on the web without signing in. To learn while you work in Grafana, select **Help** to open the sidebar. A guide can highlight a control with **Show me** or perform a step with **Do it**.
 
-Interactive learning, also called Pathfinder, shows documentation and interactive guides in a sidebar inside Grafana. A guide can point to a control with **Show me** or do the step for you with **Do it**, and it records your progress.
+- **Grafana Cloud** users can [check availability](getting-started/#grafana-cloud) if **Help** opens the classic menu.
+- **Self-managed Grafana** users can [install the plugin](getting-started/#self-managed-grafana). Search for **Interactive learning** in the plugin catalog.
 
-The tables below list what you can do, grouped by goal. Each row names a result, where to start, and what you need first. Find the result you want, then follow its link.
+## What you can do with interactive learning
 
 ### Learn Grafana on the page you're using
 
@@ -70,7 +73,8 @@ The tables below list what you can do, grouped by goal. Each row names a result,
 | Get documentation and guides that match the page you're using | [Open a guide](getting-started/#open-a-guide)                                               | Recommendations send page context to a Grafana service. Refer to [Terms and conditions](terms-and-conditions/). |
 | Find a control on the page without searching for it           | [Find a control with Show me](getting-started/#find-a-control-with-show-me)                 | Nothing extra.                                                                                                  |
 | Have a guide do a step for you                                | [Run an action with Do it](getting-started/#run-an-action-with-do-it)                       | **Do it** uses your own permissions. It can't do anything you can't do yourself.                                |
-| Follow a series of guides and see your progress               | [Use learning paths in Learn](getting-started/#use-learning-paths-in-learn)                 | Progress belongs to your user.                                                                                  |
+| Resume a learning path or check your progress                 | [My learning](getting-started/#use-learning-paths-in-learn)                                 | Use the Grafana account and instance where you started.                                                         |
+| Find more guides and learning paths                           | [Explore learning](getting-started/#use-learning-paths-in-learn)                            | Public catalog results depend on your organization's recommendation settings.                                   |
 | Keep a guide open beside your work, floating, or full screen  | [Give a guide more space](getting-started/#give-a-guide-more-space)                         | Nothing extra.                                                                                                  |
 | Recover when a step can't find its control                    | [If a step cannot run](getting-started/#if-a-step-cannot-run)                               | **Fix this** suggestions need Grafana Assistant and administrator enablement.                                   |
 | Practice commands in a sandbox terminal                       | [Optional services](administrators-reference/#optional-sandbox-terminals-and-live-sessions) | The separate Coda app plugin, set up by an administrator.                                                       |
@@ -83,7 +87,7 @@ The tables below list what you can do, grouped by goal. Each row names a result,
 | Run a booth or workshop screen with a catalog of guides      | [Kiosk mode](administrators-reference/#kiosk-mode)                                                           | A kiosk catalog. A kiosk link works even when the kiosk setting is off. |
 | Present a guide live to attendees                            | [Live sessions](administrators-reference/#optional-sandbox-terminals-and-live-sessions)                      | Experimental. Needs a configured signalling service.                    |
 | Open documentation links in the sidebar instead of a new tab | [Open documentation links in the sidebar](administrators-reference/#open-documentation-links-in-the-sidebar) | Administrator access.                                                   |
-| Turn off recommendations, or Interactive learning itself     | [Administrator reference](administrators-reference/#disable-interactive-learning-in-grafana-cloud)           | Learning progress is kept.                                              |
+| Turn off recommendations or disable interactive learning     | [Administrator reference](administrators-reference/#disable-interactive-learning-in-grafana-cloud)           | Learning progress is kept.                                              |
 
 ### Write guides for your organization
 
@@ -104,7 +108,7 @@ The tables below list what you can do, grouped by goal. Each row names a result,
 | Have an AI agent write and check a guide                         | [Author guides with an AI agent](automate/#author-guides-with-an-ai-agent)               | An MCP client and Docker. Experimental.                                   |
 | Let an AI agent find a guide, or tested steps for a Grafana task | [Find guides and steps for an AI agent](automate/#find-guides-and-steps-for-an-ai-agent) | An MCP client and Docker. Searches the public catalog only. Experimental. |
 
-## What Interactive learning doesn't do
+## What interactive learning doesn't do
 
 - It doesn't give anyone more permissions. **Do it** acts as the signed-in user.
 - It doesn't share custom guides between stacks or organizations. A guide published in one organization isn't visible anywhere else.
@@ -115,16 +119,16 @@ The tables below list what you can do, grouped by goal. Each row names a result,
 
 | You did this                        | Check this                                                                                         |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Installed or enabled the plugin     | **Help** in the top bar opens the Interactive learning sidebar.                                    |
+| Installed or enabled the plugin     | **Help** in the top bar opens the sidebar with **My learning**.                                    |
 | Set up guide storage                | The block editor shows save controls, and a saved draft appears in **More actions** > **Library**. |
 | Published a guide                   | The guide appears in the custom guide catalog in the sidebar.                                      |
 | Published with the API or Terraform | A `GET` request for the guide returns it, and a link to the guide opens it.                        |
 
 ## Availability
 
-Interactive learning is in public preview for Grafana Cloud and self-managed Grafana. Availability depends on the instance configuration and Cloud rollout. The current plugin requires Grafana 13.3.0 or later.
+The **Interactive learning** plugin is in public preview for Grafana Cloud and self-managed Grafana. Availability depends on the instance configuration and Cloud rollout. The current plugin requires Grafana 13.3.0 or later.
 
-On a Cloud stack where it's available, select **Help** to open Interactive learning. For self-managed installation and your first guide, refer to [Get started](getting-started/).
+To follow your first guide, refer to [Get started](getting-started/).
 
 ## Explore next steps
 

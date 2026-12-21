@@ -1,7 +1,7 @@
 ---
 title: Automate guides and connect AI agents
 menuTitle: Automate and agents
-description: Publish Interactive learning guides from CI, scripts, or Terraform, link straight to a guide, and connect AI agents that find guides, find tested steps for Grafana tasks, and author new guides.
+description: Publish interactive guides from CI or scripts, manage guides in Grafana Cloud with Terraform, and connect AI agents that find and write guides.
 keywords:
   - API
   - Terraform
@@ -86,7 +86,7 @@ For a complete example, refer to [Provisioning guides with Terraform](https://gi
 
 ## Link to a guide
 
-A link can open a guide in the Interactive learning sidebar. Use links in onboarding emails, runbooks, dashboards, or replies from an AI agent.
+A link can open a guide in the sidebar of a specific Grafana instance. Use links in onboarding emails, runbooks, dashboards, or replies from an AI agent.
 
 | Guide                               | Link path                                                      |
 | ----------------------------------- | -------------------------------------------------------------- |

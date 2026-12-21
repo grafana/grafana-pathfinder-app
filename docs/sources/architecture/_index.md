@@ -8,7 +8,7 @@ review_date: 2026-11-26
 
 # Interactive learning architecture
 
-Interactive learning, also called Pathfinder, displays documentation and guides alongside your work in Grafana. This page explains its content sources, permissions, and storage so you can decide how to use it in your organization.
+The **Interactive learning** plugin displays Grafana Learn guides and documentation alongside your work in Grafana. This page explains its content sources, permissions, and storage so you can decide how to use it in your organization.
 
 ## Where content comes from
 
@@ -87,7 +87,7 @@ For procedures and storage limitations, refer to the [Block editor guide](../blo
 
 ## Learning progress and display preferences
 
-Pathfinder tracks step progress, guide completion, and learning-path milestones. **My learning** brings together learning paths, completed content, and earned badges. Paths can offer alternative tracks and a sequence of milestones.
+The plugin tracks step progress, guide completion, and learning-path milestones. **My learning** brings together learning paths, completed content, and earned badges. Paths can offer alternative tracks and a sequence of milestones.
 
 Browser storage retains working state such as open tabs and in-progress steps. Some learning state also uses Grafana user storage, and installations with the completion service can save completion records on the server. Do not assume that every in-progress step or local draft follows you to another browser. Clearing browser storage can remove local state.
 

@@ -1,14 +1,14 @@
 ---
 title: Administrator reference
 menuTitle: Administration
-description: Configure Interactive learning for your Grafana organization, disable Pathfinder in Grafana Cloud, manage recommendations, and choose how guides open and run.
+description: Configure the Grafana Learn plugin for your organization, restore the classic Help menu in Grafana Cloud, and manage recommendations and guide behavior.
 weight: 30
 review_date: 2026-11-26
 ---
 
 # Administrator reference
 
-Interactive learning, also called Pathfinder, provides contextual documentation and interactive guides inside Grafana. Use its settings to control availability and the learning experience for your Grafana organization.
+The **Interactive learning** plugin provides Grafana Learn guides and documentation inside Grafana. Its settings apply to your Grafana organization. They don't affect access to [Grafana Learn on the web](https://grafana.com/docs/learning-hub/).
 
 ## Open the configuration page
 
@@ -31,21 +31,21 @@ To restore Grafana's classic **Help** menu for everyone in the current Grafana o
 1. Select **Save configuration**. The page reloads after a successful save.
 1. Ask users who already have Grafana open to reload their pages.
 
-![Interactive learning configuration in Grafana Cloud, showing the Enable Pathfinder switch and the explanation that turning it off restores the classic Help menu.](/media/docs/pathfinder/2026-09-30/enable-pathfinder-cloud.jpg)
+![Interactive learning configuration in Grafana Cloud, showing how to restore the classic Help menu.](/media/docs/pathfinder/2026-09-30/enable-pathfinder-cloud.jpg)
 
-After users reload and the saved setting loads, Pathfinder's sidebar, guide launch links, kiosk, and interactive actions are unavailable. The classic **Help** menu returns. Existing learning progress is kept, and disabling Pathfinder does not delete saved custom guides.
+When Grafana loads the saved setting after a reload, the classic **Help** menu returns. The sidebar, guide launch links, kiosk, and interactive actions are unavailable. Users keep their learning progress and saved custom guides.
 
-This setting applies to the current Grafana organization, not every stack in your Grafana Cloud account. Repeat the procedure in each organization where you want to disable Pathfinder. Closing the sidebar only closes your panel; it does not disable Pathfinder for other users.
+This setting applies to the current Grafana organization, not every stack in your Grafana Cloud account. Repeat the procedure in each organization where you want to disable interactive learning. Closing the sidebar only closes your panel; it does not disable interactive learning for other users.
 
 {{< admonition type="note" >}}
-If the saved setting cannot be read when Grafana loads, Pathfinder can remain available. If the sidebar still appears, check that the setting saved successfully, reload, and contact your Grafana administrator or Grafana Cloud support if the problem continues.
+If the saved setting cannot be read when Grafana loads, interactive learning can remain available. If the sidebar still appears, check that the setting saved successfully, reload, and contact your Grafana administrator or Grafana Cloud support if the problem continues.
 {{< /admonition >}}
 
 ### Re-enable Interactive learning
 
 Return to the same **Configuration** page, turn on **Enable interactive learning**, and select **Save configuration**. Users must reload Grafana to apply the change.
 
-Grafana Cloud also controls availability during the public preview. If the page displays **Interactive learning is disabled remotely**, turning on the local setting cannot override that restriction. Your saved preference applies when Grafana Cloud makes Pathfinder available again.
+Grafana Cloud also controls availability during the public preview. If the page displays **Interactive learning is disabled remotely**, turning on the local setting cannot override that restriction. Your saved preference applies when Grafana Cloud makes the plugin available again.
 
 ### Disable recommendations only
 
@@ -160,7 +160,7 @@ A catalog opened from the sidebar can launch guides in a new browser tab. Select
 
 ### Open a kiosk from a link
 
-Add `pathfinderKiosk=1` to a Grafana URL to open a kiosk. This works even when the **Enable kiosk mode** setting is off, but Pathfinder itself must be available. The link does not change the saved setting.
+Add `pathfinderKiosk=1` to a Grafana URL to open a kiosk. This works even when the **Enable kiosk mode** setting is off, but the plugin itself must be available. The link does not change the saved setting.
 
 ```text
 https://your-stack.grafana.net/?pathfinderKiosk=1
@@ -196,13 +196,13 @@ A catalog can be a rules array or an object containing `rules` and an optional H
 ]
 ```
 
-Set `interactiveLearning: false` on a rule to open a product directly. This requires a safe internal `page`; the guide `url` is retained but ignored. These rules show no guide completion progress and cannot be used by launch forms. Omit the field or set it to `true` to launch a guide. Deploy a Pathfinder version supporting this field before publishing the catalog: earlier strict catalog readers reject it.
+Set `interactiveLearning: false` on a rule to open a product directly. This requires a safe internal `page`; the guide `url` is retained but ignored. These rules show no guide completion progress and cannot be used by launch forms. Omit the field or set it to `true` to launch a guide. Before publishing the catalog, deploy a plugin version that supports this field. Earlier versions with strict validation reject it.
 
 The optional `page` for a guide must be a safe internal Grafana path. URL-launched kiosks ignore `targetUrl` destinations, keeping learners on the current instance. Guide URLs must be accepted content sources. Custom HTML banners are sanitized before display.
 
 Structured catalogs can use version 2 pages for branded colors, gradients, images, sections, columns, and richer guide cards. Version 1 pages and legacy banner catalogs remain supported. Version 2 requires a plugin release that supports it.
 
-Without a custom catalog, the kiosk shows the bundled Grafana learning catalog. If a selected catalog fails, Pathfinder tries the configured default, then the generic online catalog, and finally a bundled fallback. Loading guide content can still require a network connection.
+Without a custom catalog, the kiosk shows the bundled Grafana learning catalog. If a selected catalog fails, the plugin tries the configured default, then the generic online catalog, and finally a bundled fallback. Loading guide content can still require a network connection.
 
 ## Optional sandbox terminals and live sessions
 
