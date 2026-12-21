@@ -179,7 +179,7 @@ export function showHelpButtonTooltip(
     } else {
       anchor.removeAttribute('aria-describedby');
     }
-    if (animated) {
+    if (animated && anchor.isConnected) {
       container.style.pointerEvents = 'none';
       const remove = () => container.remove();
       container

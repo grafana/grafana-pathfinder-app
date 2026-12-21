@@ -7,6 +7,16 @@ export interface Presentation {
 // Hold the lock until the surface acknowledges delivery or the request is cancelled.
 export function reservePresentation(key: string, ready: (claim?: Presentation) => void): () => void {
   let cancelled = false;
+  const present = (claim?: Presentation) => {
+    if (cancelled) {
+      return;
+    }
+    try {
+      ready(claim);
+    } catch {
+      claim?.cancel();
+    }
+  };
   let release = () => {};
   const acquire = () => {
     if (cancelled) {
@@ -26,7 +36,7 @@ export function reservePresentation(key: string, ready: (claim?: Presentation) =
       // Suppress intrusive UI when storage is blocked.
     }
     if (!reservation) {
-      ready();
+      present();
       return;
     }
     let finished = false;
@@ -65,7 +75,7 @@ export function reservePresentation(key: string, ready: (claim?: Presentation) =
       finish(false);
     };
     cancelClaim = cancel;
-    ready({ isCurrent, commit: () => finish(true), cancel });
+    present({ isCurrent, commit: () => finish(true), cancel });
     return done;
   };
   let cancelClaim = () => {};
@@ -75,16 +85,12 @@ export function reservePresentation(key: string, ready: (claim?: Presentation) =
         if (lock) {
           return acquire();
         }
-        if (!cancelled) {
-          ready();
-        }
+        present();
         return undefined;
       })
       .catch(() => {
         cancelClaim();
-        if (!cancelled) {
-          ready();
-        }
+        present();
       });
   } else {
     acquire();
@@ -92,5 +98,24 @@ export function reservePresentation(key: string, ready: (claim?: Presentation) =
   return () => {
     cancelled = true;
     cancelClaim();
+  };
+}
+
+export function createExposureGuard() {
+  const reported = new Map<string, string>();
+  return (key: string, exposureId: string) => {
+    if (reported.get(key) === exposureId) {
+      return false;
+    }
+    reported.set(key, exposureId);
+    try {
+      if (sessionStorage.getItem(key) === exposureId) {
+        return false;
+      }
+      sessionStorage.setItem(key, exposureId);
+    } catch {
+      // Blocked storage limits deduplication to this page.
+    }
+    return true;
   };
 }

@@ -3,7 +3,6 @@ import { config } from '@grafana/runtime';
 import { ALLOWED_RECOMMENDER_DOMAINS, getConfigWithDefaults } from '../../../constants';
 import { getOnboardingIntentContextKey } from '../../../global-state/onboarding-exploring-intent';
 import { hashString } from '../../../lib/hash.util';
-import { isCohortName } from '../audience';
 import {
   experimentSessionId,
   watchExperimentSession,
@@ -30,6 +29,7 @@ export function createCohortMembershipReader(onChange: () => void) {
   store.listeners.add(listener);
   return {
     isResolved: store.isResolved,
+    isExpired: store.isExpired,
     has: store.has,
     refresh: store.refresh,
     dispose() {
@@ -73,7 +73,11 @@ function createStore() {
     pending = undefined;
     memberships = undefined;
     retryAfter = 0;
-    session = experimentSessionId();
+    const nextSession = experimentSessionId();
+    if (session !== nextSession) {
+      expires = 0;
+      session = nextSession;
+    }
   };
 
   const isResolved = () =>
@@ -129,7 +133,7 @@ function createStore() {
         return;
       }
       const { cohorts } = payload;
-      if (!Array.isArray(cohorts) || !cohorts.every(isCohortName)) {
+      if (!Array.isArray(cohorts) || !cohorts.every((name) => typeof name === 'string')) {
         return;
       }
       return new Set(cohorts);
@@ -173,6 +177,7 @@ function createStore() {
     listeners,
     isCurrent,
     isResolved,
+    isExpired: () => isCurrent() && session === experimentSessionId() && expires > 0 && !isResolved(),
     has: (cohort: string) => isResolved() && memberships?.has(cohort) === true,
     refresh,
     dispose: () => {

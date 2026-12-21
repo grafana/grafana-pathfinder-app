@@ -360,7 +360,7 @@ New experiment definitions can opt into an optional `audience` on the flag and o
 }
 ```
 
-This example requires a successful response containing `new-users` and omitting `previous-participants`. A successful empty list satisfies exclusion only. Missing membership, malformed data and lookup failures block the targeted opportunity in both arms. Keep the existing Learn contract below. Use a new flag key before introducing restrictions that older clients could ignore.
+This example requires a successful response containing `new-users` and omitting `previous-participants`. A successful empty list satisfies exclusion only. A malformed audience on any guide invalidates the whole flag for both arms. Missing membership and lookup failures block targeted opportunities. Flag cohort names must be lowercase slugs. The membership service can also return mixed-case names such as `OSS-Community`. Compare names exactly. Keep the existing Learn contract below. Use a new flag key before introducing restrictions that older clients could ignore.
 
 Membership is shared in memory for one identity and Faro session. A changed session or 15-minute expiry invalidates the result before reuse. A visible tab can refresh immediately. Hidden tabs recheck when shown. The client hashes the exact signed-in email. Check publisher casing, snapshot time and known identities before activation. See [experiment testing](EXPERIMENT_TESTING.md).
 
@@ -386,8 +386,10 @@ Object flag, default `{ "variant": "excluded" }`. Active payloads require a none
 `{ "variant": "control", "cohorts": ["<cohort-name>"] }` or
 `{ "variant": "treatment", "cohorts": ["<cohort-name>"] }`.
 Both arms wait for a successful membership lookup through the same cohort reader used by auto-open guides. Membership in any configured cohort excludes the user from both control and treatment. Users outside every listed cohort can enroll, including a valid empty membership response. For this experiment, `cohorts` is an exclusion list: `pathfinder-learn-button-treatment` identifies users previously shown treatment, who must not enter the relaunch. Missing, empty, malformed, and singular `cohort` targeting payloads are rejected; this experiment never defaults to an unrestricted audience.
-Unknown membership, errors, excluded cohort members, identity changes, disabled analytics, and unavailable
-telemetry fail closed: no Learn button or exposure. Membership is page-local, never persisted;
+Initial lookup errors, excluded membership, identity or session changes, disabled analytics and unavailable
+telemetry prevent display and exposure. During a same-session refresh or failure, an already settled Learn
+button stays usable. Expired membership cannot authorize a new button, hint, exposure or attribution.
+Membership is page-local, never persisted;
 previous enrollment and dismissal markers cannot bypass eligibility. The reader uses the configured
 recommender's `/api/v1/cohorts` endpoint with a SHA-256 email hash and the existing consent,
 Cloud, URL validation, timeout, and retry protections.
@@ -395,7 +397,7 @@ Cloud, URL validation, timeout, and retry protections.
 Control leaves the toolbar unchanged. Treatment inserts Learn immediately before Help after
 nonmembership in all excluded cohorts is confirmed. The first mounted nudge commits `:attention-shown` immediately, so leaving before timeout still suppresses repeat attention. The settled button remains available. `pathfinder_help_button_presented` records the initial presentation mode in `attention`. Its first appearance expands the toolbar space (400 ms), then draws the
 border, fades the button in and glides a soft sheen across it (800 ms); reduced-motion users see it
-immediately. Toolbar remounts do not repeat the animation. The hint fades in once the border is drawn.
+immediately. Toolbar remounts on the same page restore an active hint without repeating the entrance animation. The hint fades in once the border is drawn.
 The highlight uses the theme's `badge/orange/border` and `accent/subtleBackground` tokens; the hint has a
 neutral background and orange icon. Neither sparkles nor pulses. After 6 s the hint and the highlight fade out together.
 

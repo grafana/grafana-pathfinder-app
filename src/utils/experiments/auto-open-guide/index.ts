@@ -17,6 +17,7 @@ import { sidebarState } from '../../../global-state/sidebar';
 import { reportAppInteraction, UserInteraction } from '../../../lib/analytics';
 import { isExtensionSidebarInUse, isExtensionSidebarOwnedByPathfinder } from '../../../lib/storage/extension-sidebar';
 import pluginJson from '../../../plugin.json';
+import { StorageKeys } from '../../../lib/storage-keys';
 import { logger } from '../../../lib/logging';
 import {
   createPathfinderExperiments,
@@ -31,7 +32,7 @@ import { getCurrentPath, tryAutoOpenNow } from '../../sidebar-auto-open';
 import { matchesAudience } from '../audience';
 import { createCohortMembershipReader } from '../runtime/cohort-membership';
 import { notifyEnrollment } from '../enrollment-notifier';
-import { reservePresentation, type Presentation } from '../presentation';
+import { createExposureGuard, reservePresentation, type Presentation } from '../presentation';
 import { installAutoLaunchOnMount } from './auto-launch';
 import {
   isAutoOpenGuideConfig,
@@ -168,13 +169,19 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
     }
   }
 
-  function apply(item: AutoOpenGuideExperience, claim: Presentation, signal: AbortSignal) {
+  const firstOpportunity = createExposureGuard();
+
+  function apply(item: AutoOpenGuideExperience, claim: Presentation, signal: AbortSignal, exposureId: string) {
     pending = undefined;
     const experience_index = experiences.indexOf(item);
     const docPage = findDocPage(item.guide);
     const opened = variant === 'treatment' && !!docPage && canPopOut();
     enroll(item);
-    sdk.reportAnalytics(eligibleEvent, { experience_index, opened });
+    if (
+      firstOpportunity(`${StorageKeys.AUTO_OPEN_GUIDE_VISIT_PREFIX}${scope}:eligible:${experience_index}`, exposureId)
+    ) {
+      sdk.reportAnalytics(eligibleEvent, { experience_index, opened });
+    }
     if (!opened || !docPage) {
       if (variant === 'control' && claim.commit()) {
         markControlOffer(scope, item.guide);
@@ -264,7 +271,7 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
               return;
             }
             if (state.status === 'active' && state.variant === variant && claim.isCurrent() && canActivate()) {
-              apply(item, claim, signal);
+              apply(item, claim, signal, state.assignment.exposure_id);
               return;
             }
             if (state.status === 'unavailable' && state.reason !== 'disabled') {

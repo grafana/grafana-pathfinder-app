@@ -357,3 +357,18 @@ it('discards a late nonmember result from the previous Faro session', async () =
   await settle();
   expect(reader.has('billing')).toBe(true);
 });
+
+it('keeps exact memberships alongside mixed-case publisher names', async () => {
+  mockFetch.mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      cohorts: ['pathfinder-learn-button-treatment', 'OSS-Community', 'OSS-Interest'],
+    }),
+  });
+  reader.refresh();
+  await settle();
+  expect(reader.isResolved()).toBe(true);
+  expect(reader.has('pathfinder-learn-button-treatment')).toBe(true);
+  expect(reader.has('OSS-Community')).toBe(true);
+  expect(reader.has('oss-community')).toBe(false);
+});

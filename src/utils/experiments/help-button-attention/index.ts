@@ -17,6 +17,7 @@ import { reportAppInteraction, UserInteraction } from '../../../lib/analytics';
 import { StorageKeys } from '../../../lib/storage-keys';
 import { createPathfinderExperiments } from '../../../lib/telemetry/experiments';
 import { isPathfinderOpen, onPathfinderSurfaceChange } from '../../../lib/telemetry/surface';
+import { createExposureGuard } from '../presentation';
 import { readExperimentTarget } from '../runtime/targeting';
 import { getFeatureFlagClient } from '../../openfeature';
 import { findHelpButton, observeHelpButton, type HelpToolbarTarget } from './controller';
@@ -92,7 +93,7 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
   const attentionKey = `${stateKey}:attention-shown`;
   let audience: Audience | undefined;
   const presentationKey = `${stateKey}:presented-exposure`;
-  let presentedExposure: string | undefined;
+  const firstPresentation = createExposureGuard();
   const isEligible = () =>
     identityKey === getOnboardingIntentContextKey() &&
     email === config.bootData.user.email &&
@@ -220,21 +221,12 @@ export async function startHelpButtonExperiment(): Promise<() => void> {
     observeHelpButton({
       experiment,
       isEligible,
+      isMembershipExpired: () => membership?.isExpired() === true,
       attentionKey,
       reportPresentation: (attention, exposureId) => {
-        if (previewVariant || presentedExposure === exposureId) {
-          return;
+        if (!previewVariant && firstPresentation(presentationKey, exposureId)) {
+          sdk.reportAnalytics(HELP_BUTTON_PRESENTED_EVENT, { attention });
         }
-        presentedExposure = exposureId;
-        try {
-          if (sessionStorage.getItem(presentationKey) === exposureId) {
-            return;
-          }
-          sessionStorage.setItem(presentationKey, exposureId);
-        } catch {
-          // The in-memory guard still covers remounts on this page.
-        }
-        sdk.reportAnalytics(HELP_BUTTON_PRESENTED_EVENT, { attention });
       },
       subscribeToEligibility: (listener) => {
         listeners.add(listener);

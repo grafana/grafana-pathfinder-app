@@ -9,7 +9,7 @@ Use this workflow for new experiments and changes to existing experiments. Durin
 
 ## Agree on the design
 
-Read the repository instructions and use the acceptance-criteria skill. Identify the owner, hypothesis, exposure opportunity, eligible population, allocation unit, variants, success metric, guardrails, start and end conditions, rollback and retirement owner. Document which visible effect is one-time and which UI stays available on return. Check other live experiments and operator-configured auto-open triggers for overlap.
+Read the repository instructions. Use the acceptance-criteria skill if installed. Otherwise, agree on measurable outcomes and verification with the developer before implementation and record them in the linked issue. Identify the owner, hypothesis, exposure opportunity, eligible population, allocation unit, variants, success metric, guardrails, start and end conditions, rollback and retirement owner. Document which visible effect is one-time and which UI stays available on return. Check other live experiments and operator-configured auto-open triggers for overlap.
 
 ### Explicit approval for exceptions
 

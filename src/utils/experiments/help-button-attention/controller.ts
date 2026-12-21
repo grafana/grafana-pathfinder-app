@@ -14,6 +14,7 @@ export interface LearnButton {
 interface Options {
   experiment: Experiment;
   isEligible: () => boolean;
+  isMembershipExpired: () => boolean;
   attentionKey: string;
   reportPresentation: (attention: boolean, exposureId: string) => void;
   subscribeToEligibility: (listener: () => void) => () => void;
@@ -93,9 +94,8 @@ export function observeHelpButton(options: Options): () => void {
   const removeLearn = () => {
     cancelReservation();
     reserving = false;
-    attentionActive = false;
-    hideTooltip();
     learn?.remove();
+    hideTooltip();
     learn = undefined;
   };
   const findTarget = () =>
@@ -133,8 +133,13 @@ export function observeHelpButton(options: Options): () => void {
       toolbarClick('help');
     }
   };
+  const canRetainButton = () =>
+    learn?.element.isConnected &&
+    !attentionActive &&
+    options.isMembershipExpired() &&
+    button === findHelpButton(options.helpLabel, false, options.minWidth);
   const onLearnClick = () => {
-    if (!options.isEligible()) {
+    if (!options.isEligible() && !canRetainButton()) {
       return;
     }
     toolbarClick('learn');
@@ -150,6 +155,10 @@ export function observeHelpButton(options: Options): () => void {
       pending?.abort();
       pending = undefined;
       attempted = undefined;
+      if (canRetainButton()) {
+        learn?.setActive(button?.getAttribute('aria-expanded') === 'true');
+        return;
+      }
       detach();
       return;
     }
@@ -224,7 +233,8 @@ export function observeHelpButton(options: Options): () => void {
           const animate = !!claim && hasAttention();
           const shown = options.showLearnButton(target, onLearnClick, animate);
           learn = shown;
-          attentionActive = animate && shown.element.isConnected && claim?.commit() === true;
+          attentionActive =
+            shown.element.isConnected && hasAttention() && (attentionActive || claim?.commit() === true);
           claim?.cancel();
           shown.setAttention(attentionActive);
           shown.setActive(target.getAttribute('aria-expanded') === 'true');
@@ -240,7 +250,7 @@ export function observeHelpButton(options: Options): () => void {
           });
           schedule();
         };
-        if (hasAttention()) {
+        if (!attentionActive && hasAttention()) {
           reserving = true;
           cancelReservation = reservePresentation(options.attentionKey, mount);
         } else {

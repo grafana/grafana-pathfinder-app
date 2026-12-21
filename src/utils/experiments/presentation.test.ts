@@ -51,3 +51,24 @@ it('declines the presentation if persistence fails', () => {
   });
   expect(reserve().claim).toBeUndefined();
 });
+
+it('releases the lock without calling a throwing presenter twice', async () => {
+  const previous = Object.getOwnPropertyDescriptor(navigator, 'locks');
+  const request = jest.fn(async (_key, _options, callback) => callback({}));
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: { request } });
+  try {
+    const ready = jest.fn().mockImplementationOnce(() => {
+      throw new Error('mount failed');
+    });
+    reservePresentation(key, ready);
+    await request.mock.results[0]!.value.catch(() => {});
+    expect(ready).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(key)).toBeNull();
+  } finally {
+    if (previous) {
+      Object.defineProperty(navigator, 'locks', previous);
+    } else {
+      Reflect.deleteProperty(navigator, 'locks');
+    }
+  }
+});

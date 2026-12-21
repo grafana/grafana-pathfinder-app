@@ -140,3 +140,97 @@ test('saved exploring waits for its dock and delivers once', async ({ page }) =>
     events('experiment_viewed')[0]!.attributes.exposure_id
   );
 });
+
+test('Learn resumes the hint on a toolbar remount without a second presentation', async ({ page }) => {
+  const events = await configure(page, { [learnFlag]: { variant: 'treatment', cohorts: [excluded] } });
+  await page.route('**/api/v1/cohorts', (route) =>
+    route.fulfill({ json: { cohorts: ['OSS-Community', 'OSS-Interest'] } })
+  );
+  await page.goto('/dashboards');
+  const button = page.getByTestId('help-button-learn');
+  const hint = page.getByTestId('help-button-learning-hint');
+  await expect(hint).toBeVisible({ timeout: 20000 });
+  await button.evaluate((element) => element.remove());
+  await expect(button).toHaveAttribute('data-attention', 'true');
+  await hint.getByRole('button').click();
+  await expect(button).toHaveAttribute('data-attention', 'false');
+  await expect.poll(() => events('pathfinder_help_button_dismissed_hint').length).toBe(1);
+  expect(events(presented)).toHaveLength(1);
+  expect(events('experiment_viewed')).toHaveLength(1);
+});
+
+test('settled Learn remains usable without attributed clicks after a failed cohort refresh', async ({ page }) => {
+  const events = await configure(page, { [learnFlag]: { variant: 'treatment', cohorts: [excluded] } });
+  let requests = 0;
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/v1/cohorts', async (route) => {
+    if (++requests === 1) {
+      await route.fulfill({ json: { cohorts: [] } });
+      return;
+    }
+    await pending;
+    await route.fulfill({ status: 503, json: {} });
+  });
+  await page.addInitScript(() => {
+    // Fire the membership timer without advancing the Faro session clock.
+    const schedule = window.setTimeout.bind(window);
+    window.setTimeout = (callback, delay, ...args) => {
+      const timer = schedule(callback, delay, ...args);
+      if (delay === 900000 && typeof callback === 'function' && callback.name) {
+        window.addEventListener(
+          'expire-test-membership',
+          () => {
+            window.clearTimeout(timer);
+            callback(...args);
+          },
+          { once: true }
+        );
+      }
+      return timer;
+    };
+  });
+  await page.goto('/dashboards');
+  const button = page.getByTestId('help-button-learn');
+  await expect(button).toHaveAttribute('data-attention', 'true', { timeout: 20000 });
+  await expect(button).toHaveAttribute('data-attention', 'false', { timeout: 12000 });
+  const response = page.waitForResponse((r) => r.url().endsWith('/api/v1/cohorts') && r.status() === 503);
+  await page.evaluate(() => window.dispatchEvent(new Event('expire-test-membership')));
+  await expect.poll(() => requests).toBe(2);
+  await expect(button).toBeVisible();
+  await expect(button).toHaveAttribute('data-attention', 'false');
+  release();
+  await (await response).finished();
+  await button.click();
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  expect(requests).toBe(2);
+  expect(events('experiment_viewed')).toHaveLength(1);
+  expect(events(presented)).toHaveLength(1);
+  expect(events(clicked)).toHaveLength(0);
+});
+
+test('saved exploring retries an interrupted launch on reload with one eligibility event', async ({ page }) => {
+  const events = await configure(page, { [guideFlag]: { variant: 'treatment', experiences: [experience] } });
+  await savedExploring(page);
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('test-hold-guide-mount')) {
+      return;
+    }
+    const hold = (event: Event) => {
+      sessionStorage.setItem('test-hold-guide-mount', 'true');
+      event.stopImmediatePropagation();
+    };
+    window.addEventListener('pathfinder-sidebar-mounted', hold, true);
+    document.addEventListener('pathfinder-panel-mounted', hold, true);
+  });
+  await page.goto('/dashboards');
+  await expect.poll(() => events(eligible).length, { timeout: 15000 }).toBe(1);
+  await page.waitForFunction(() => sessionStorage.getItem('test-hold-guide-mount'));
+  expect(events(delivered)).toHaveLength(0);
+  await page.evaluate(() => localStorage.removeItem('grafana.navigation.extensionSidebarDocked'));
+  await page.reload();
+  await expect(page.getByText('The delayed guide rendered')).toBeVisible({ timeout: 15000 });
+  await expect.poll(() => events(delivered).length).toBe(1);
+  expect(events(eligible)).toHaveLength(1);
+  expect(events('experiment_viewed')).toHaveLength(1);
+});

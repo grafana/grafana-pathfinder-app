@@ -1313,3 +1313,16 @@ it('declines a delayed launch after another tab has consumed the reservation', a
   request.cancelled();
   expect(localStorage.getItem(scopedMarker('bundled:test-explore'))).toBe('true');
 });
+
+it('retries cancelled delivery after reload without reporting the same opportunity twice', async () => {
+  holdNextLaunch();
+  const value = { variant: 'treatment', experiences: EXPERIENCES };
+  await start('/explore', value);
+  stop?.();
+  await start('/explore', value);
+  expect(exposures()).toHaveLength(1);
+  expect(mockPushEvent.mock.calls.filter(([name]) => name === ONBOARDING_EXPLORING_ELIGIBLE_EVENT)).toHaveLength(1);
+  expect(
+    mockPushEvent.mock.calls.filter(([name]) => name === 'pathfinder_onboarding_exploring_auto_open_delivered')
+  ).toHaveLength(1);
+});

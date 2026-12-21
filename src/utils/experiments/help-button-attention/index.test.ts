@@ -37,6 +37,7 @@ jest.mock('../runtime/cohort-membership', () => ({
     mockMembershipChanged = onChange;
     return {
       isResolved: () => mockMembershipResolved,
+      isExpired: () => false,
       has: (cohort: string) => mockCohorts.has(cohort),
       refresh: mockMembershipRefresh,
       dispose: mockMembershipDispose,
@@ -981,3 +982,36 @@ it.each(['control', 'treatment'])(
     }
   }
 );
+
+it('retains a settled button without attribution until a failed refresh recovers with an exclusion', async () => {
+  const originalFetch = global.fetch;
+  mockUseReader = true;
+  const lookup = jest
+    .fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ cohorts: [] }) })
+    .mockResolvedValueOnce({ ok: false })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ cohorts: ['learn-test'] }) });
+  global.fetch = lookup;
+  try {
+    await flag({ variant: 'treatment' });
+    stop = await startHelpButtonExperiment();
+    await jest.advanceTimersByTimeAsync(10000);
+    const settled = learn();
+    expect(settled?.dataset.attention).toBe('false');
+    await jest.advanceTimersByTimeAsync(15 * 60_000);
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(learn()).toBe(settled);
+    settled!.click();
+    expect(sidebarState.openSidebar).toHaveBeenCalled();
+    expect(mockPushEvent.mock.calls.map(([name]) => name)).not.toContain('pathfinder_help_button_clicked_toolbar');
+    await jest.advanceTimersByTimeAsync(30000);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await jest.advanceTimersByTimeAsync(500);
+    expect(lookup).toHaveBeenCalledTimes(3);
+    expect(learn()).toBeNull();
+    expect(reportExperimentView).toHaveBeenCalledTimes(1);
+  } finally {
+    global.fetch = originalFetch;
+    mockUseReader = false;
+  }
+});

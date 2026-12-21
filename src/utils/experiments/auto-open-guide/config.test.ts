@@ -16,6 +16,11 @@ describe('isAutoOpenGuideConfig', () => {
     expect(isAutoOpenGuideConfig({ variant: 'control', experiences })).toBe(true);
   });
 
+  it.each(['control', 'treatment'])('rejects the whole %s flag when one guide has a malformed audience', (variant) => {
+    const invalid = { ...experience('bundled:b'), audience: { mode: 'include-any', cohorts: ['OSS-Community'] } };
+    expect(isAutoOpenGuideConfig({ variant, experiences: [experience(), invalid] })).toBe(false);
+  });
+
   it('accepts a bare excluded payload', () => {
     expect(isAutoOpenGuideConfig({ variant: 'excluded' })).toBe(true);
   });

@@ -106,6 +106,7 @@ function setup(
     attentionKey: 'test-attention',
     reportPresentation: jest.fn(),
     isEligible: () => eligible,
+    isMembershipExpired: () => false,
     subscribeToEligibility: (listener) => {
       eligibilityChanged = listener;
       return () => {};
@@ -493,5 +494,9 @@ it('animates only the first appearance of Learn', async () => {
   await frame();
   await frame();
   expect(learnButton()).not.toBeNull();
+  expect(learnButton()?.dataset.attention).toBe('true');
+  runtime.showTooltip.mock.calls.at(-1)![2]();
+  expect(runtime.expireTooltip).toHaveBeenCalledTimes(1);
+  expect(learnButton()?.dataset.attention).toBe('false');
   expect(runtime.showLearnButton.mock.calls.map((call) => call[2])).toEqual([true, false]);
 });

@@ -78,12 +78,12 @@ Reload both tabs before the hint expires. Verify both buttons are settled and ne
 
 ### Check Learn during a membership refresh
 
-The settled button still requires current eligibility. When the 15-minute membership result expires, Learn can disappear while the next lookup is pending. This prevents a previously eligible user from seeing treatment after joining an excluded cohort. Help remains available.
+Use a signed-in treatment user outside the excluded cohorts. Keep the same Faro session throughout the refresh.
 
-1. Start with an eligible treatment user and let the hint settle. Hold the next cohort response. Let the membership timer expire while the tab is visible and the Faro session stays active. Check that Learn disappears and Help stays visible.
-2. Return a successful nonmember response. Verify Learn returns settled. In the same SDK assignment, the button should reuse the exposure ID without another view or presentation.
-3. Repeat with an excluded member. Verify Learn stays hidden.
-4. Repeat with a failed lookup. Learn stays hidden through the 30-second cooldown. The cooldown ending alone does not retry the request. Navigate or return to the tab after the cooldown, then confirm a successful nonmember response restores the settled button.
+1. Return `["OSS-Community", "OSS-Interest"]` in the response's `cohorts` field. Remount the toolbar while the hint is active. Verify one hint, no second entrance animation and one presentation. Dismiss the hint and check for one dismissal.
+2. Hold the next cohort response as the 15-minute membership timer expires. Check that Learn stays settled and Help stays visible. Clicking Learn should open learning without an attributed click.
+3. Return a successful nonmember response. Check that the same assignment retains its exposure ID without another view or presentation. Repeat with an excluded member and verify Learn disappears.
+4. Repeat with a failed lookup. Learn stays settled through the 30-second cooldown. Navigate or return to the tab after the cooldown to retry. Verify that a session or identity change removes the button until eligibility is confirmed again.
 
 ## Saved exploring auto-open
 
