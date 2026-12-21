@@ -1625,7 +1625,7 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
   usePopOutHandoff(model);
 
   const panelRootRef = useRef<HTMLDivElement>(null);
-  useDrawerDodge(model, panelRootRef);
+  useDrawerDodge(model, panelRootRef, isSessionActive);
 
   // Open active content in the full screen mode page. Mirrors the popout
   // handoff: capturePriorPath, set pendingGuide, switch mode, then push the

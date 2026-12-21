@@ -262,6 +262,9 @@ function FloatingPanelInner() {
         dockingToSidebar.current = false;
         return;
       }
+      if (stillWanted) {
+        return;
+      }
       reportAppInteraction(UserInteraction.FloatingPanelDock, {
         guide_url: guideUrl || '',
         guide_title: title,

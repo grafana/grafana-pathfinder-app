@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { isCoveredByDrawer, startModalWatch, stopModalWatch } from '../../../interactive-engine';
 import { panelModeManager } from '../../../global-state/panel-mode';
 import { recordDrawerPopOut } from '../../../global-state/drawer-pop-out';
@@ -10,12 +10,18 @@ interface DrawerDodgeModel {
   saveTabsToStorage(): Promise<void>;
 }
 
-/**
- * Moves the docked guide into a transient floating panel when a Grafana drawer
- * opens over it. Only a drawer that appears while docked triggers the move: a
- * dock the learner opens or re-docks under an open drawer stays put.
- */
-export function useDrawerDodge(model: DrawerDodgeModel, rootRef: RefObject<HTMLElement | null>): void {
+/** Only a drawer that newly covers the dock pops it out; a dock reopened under one stays put. */
+export function useDrawerDodge(
+  model: DrawerDodgeModel,
+  rootRef: RefObject<HTMLElement | null>,
+  isSessionActive: boolean
+): void {
+  // The live session's SessionProvider wraps the sidebar only, so leaving the dock would drop it.
+  const sessionActiveRef = useRef(isSessionActive);
+  useLayoutEffect(() => {
+    sessionActiveRef.current = isSessionActive;
+  });
+
   useEffect(() => {
     let cancelled = false;
     const coveredDock = (): DOMRect | null => {
@@ -29,7 +35,12 @@ export function useDrawerDodge(model: DrawerDodgeModel, rootRef: RefObject<HTMLE
 
     const popOut = async (dock: DOMRect) => {
       await model.saveTabsToStorage();
-      if (cancelled || panelModeManager.getMode() !== 'sidebar' || !isCoveredByDrawer(dock)) {
+      if (
+        cancelled ||
+        sessionActiveRef.current ||
+        panelModeManager.getMode() !== 'sidebar' ||
+        !isCoveredByDrawer(dock)
+      ) {
         return;
       }
       recordDrawerPopOut({ left: dock.left, top: dock.top, right: dock.right, bottom: dock.bottom });
@@ -41,7 +52,7 @@ export function useDrawerDodge(model: DrawerDodgeModel, rootRef: RefObject<HTMLE
       const dock = coveredDock();
       const newlyCovered = dock !== null && !wasCovered;
       wasCovered = dock !== null;
-      if (newlyCovered && getPopOutTab(model.state)) {
+      if (newlyCovered && !sessionActiveRef.current && getPopOutTab(model.state)) {
         void popOut(dock);
       }
     };

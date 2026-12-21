@@ -41,11 +41,13 @@ function makeModel(activeTab: { id: string; type?: string; baseUrl?: string } | 
   };
 }
 
-function renderDock(model: any) {
+function renderDock(model: any, isSessionActive = false) {
   const root = document.createElement('div');
   root.getBoundingClientRect = () => rectOf(DOCK.left, DOCK.top, DOCK.width, DOCK.height);
   document.body.appendChild(root);
-  return renderHook(() => useDrawerDodge(model, { current: root }));
+  return renderHook(({ sessionActive }) => useDrawerDodge(model, { current: root }, sessionActive), {
+    initialProps: { sessionActive: isSessionActive },
+  });
 }
 
 async function signalModalChange() {
@@ -122,7 +124,7 @@ describe('useDrawerDodge', () => {
     const { model } = makeModel(GUIDE_TAB);
     const root = document.createElement('div');
     root.getBoundingClientRect = () => rectOf(0, 0, 300, 800);
-    renderHook(() => useDrawerDodge(model, { current: root }));
+    renderHook(() => useDrawerDodge(model, { current: root }, false));
 
     addOverlay(800, 400);
     await signalModalChange();
@@ -188,5 +190,49 @@ describe('useDrawerDodge', () => {
     await signalModalChange();
 
     expect(setModeTransient).not.toHaveBeenCalled();
+  });
+  it('stays docked during a live session, whose provider lives only in the sidebar', async () => {
+    const { model, saveTabsToStorage } = makeModel(GUIDE_TAB);
+    renderDock(model, true);
+
+    addOverlay(400, 800);
+    await signalModalChange();
+
+    expect(saveTabsToStorage).not.toHaveBeenCalled();
+    expect(setModeTransient).not.toHaveBeenCalled();
+    expect(getDrawerPopOutDock()).toBeNull();
+  });
+
+  it('does not pop out when a live session starts while the tabs are saving', async () => {
+    let finishSave = () => {};
+    const { model } = makeModel(GUIDE_TAB);
+    model.saveTabsToStorage.mockReturnValue(new Promise<void>((resolve) => (finishSave = resolve)));
+    const { rerender } = renderDock(model);
+
+    addOverlay(400, 800);
+    await signalModalChange();
+    rerender({ sessionActive: true });
+    await act(async () => finishSave());
+
+    expect(setModeTransient).not.toHaveBeenCalled();
+    expect(getDrawerPopOutDock()).toBeNull();
+  });
+
+  it('pops out for the next drawer once the live session ends', async () => {
+    const { model } = makeModel(GUIDE_TAB);
+    const { rerender } = renderDock(model, true);
+
+    addOverlay(400, 800);
+    await signalModalChange();
+    rerender({ sessionActive: false });
+    await signalModalChange();
+    expect(setModeTransient).not.toHaveBeenCalled();
+
+    document.body.querySelector('[role="dialog"]')?.remove();
+    await signalModalChange();
+    addOverlay(400, 800);
+    await signalModalChange();
+
+    expect(setModeTransient).toHaveBeenCalledTimes(1);
   });
 });

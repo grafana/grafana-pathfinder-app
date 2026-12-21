@@ -31,6 +31,8 @@ export function useDrawerDodgeReturn(dockToSidebar: DrawerReturnDock): void {
     };
 
     document.addEventListener('pathfinder-modal-state-changed', handleModalStateChange);
+    // The watcher resets its signature on start, so a drawer that closed before mount sends no event.
+    handleModalStateChange();
     return () => {
       document.removeEventListener('pathfinder-modal-state-changed', handleModalStateChange);
       clearDrawerPopOut();

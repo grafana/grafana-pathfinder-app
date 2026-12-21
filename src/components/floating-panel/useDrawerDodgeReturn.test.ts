@@ -136,4 +136,12 @@ describe('useDrawerDodgeReturn', () => {
     unmount();
     expect(getDrawerPopOutDock()).toBeNull();
   });
+  it('docks on mount when the drawer closed before the floating panel started watching', () => {
+    recordDrawerPopOut(DOCK);
+    const dock = jest.fn().mockResolvedValue(undefined);
+    renderHook(() => useDrawerDodgeReturn(dock));
+
+    expect(dock).toHaveBeenCalledWith(false, expect.any(Function));
+    expect(getDrawerPopOutDock()).toBeNull();
+  });
 });
