@@ -971,6 +971,14 @@ it.each(['control', 'treatment'])(
       await settle();
       expect(reportExperimentView).toHaveBeenCalledTimes(2);
       expect(!!learn()).toBe(variant === 'treatment');
+      if (variant === 'treatment') {
+        expect(learn()?.dataset.attention).toBe('false');
+        expect(
+          mockPushEvent.mock.calls
+            .filter(([name]) => name === 'pathfinder_help_button_presented')
+            .map(([, properties]) => properties.attention)
+        ).toEqual(['true', 'false']);
+      }
       stop();
       stop = undefined;
       expect(listeners.size).toBe(0);

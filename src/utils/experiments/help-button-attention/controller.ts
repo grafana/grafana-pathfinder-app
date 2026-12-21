@@ -79,7 +79,7 @@ export function observeHelpButton(options: Options): () => void {
   let frame: number | undefined;
   let button: HTMLButtonElement | undefined;
   let learn: LearnButton | undefined;
-  let attentionActive = false;
+  let attentionExposure: string | undefined;
   let reserving = false;
   let cancelReservation = () => {};
   let entranceReady = false;
@@ -109,7 +109,7 @@ export function observeHelpButton(options: Options): () => void {
   const hasAttention = () =>
     !options.isAttentionDismissed() && !options.isAttentionExpired() && !options.isTooltipDismissed();
   const fadeAttention = () => {
-    attentionActive = false;
+    attentionExposure = undefined;
     hideTooltip();
     learn?.setAttention(false);
   };
@@ -135,7 +135,7 @@ export function observeHelpButton(options: Options): () => void {
   };
   const canRetainButton = () =>
     learn?.element.isConnected &&
-    !attentionActive &&
+    !attentionExposure &&
     options.isMembershipExpired() &&
     button === findHelpButton(options.helpLabel, false, options.minWidth);
   const onLearnClick = () => {
@@ -212,6 +212,11 @@ export function observeHelpButton(options: Options): () => void {
         }
         return;
       }
+      const exposureId = state.assignment.exposure_id;
+      if (attentionExposure && attentionExposure !== exposureId) {
+        attentionExposure = undefined;
+        removeLearn();
+      }
       if (!learn || !learn.element.isConnected || learn.element.nextElementSibling !== button) {
         if (reserving) {
           return;
@@ -233,13 +238,16 @@ export function observeHelpButton(options: Options): () => void {
           const animate = !!claim && hasAttention();
           const shown = options.showLearnButton(target, onLearnClick, animate);
           learn = shown;
-          attentionActive =
-            shown.element.isConnected && hasAttention() && (attentionActive || claim?.commit() === true);
+          const attentionActive =
+            shown.element.isConnected &&
+            hasAttention() &&
+            (attentionExposure === exposureId || claim?.commit() === true);
+          attentionExposure = attentionActive ? exposureId : undefined;
           claim?.cancel();
           shown.setAttention(attentionActive);
           shown.setActive(target.getAttribute('aria-expanded') === 'true');
           if (shown.element.isConnected) {
-            options.reportPresentation(attentionActive, state.assignment.exposure_id);
+            options.reportPresentation(attentionActive, exposureId);
           }
           entranceReady = !shown.ready;
           void shown.ready?.then(() => {
@@ -250,7 +258,7 @@ export function observeHelpButton(options: Options): () => void {
           });
           schedule();
         };
-        if (!attentionActive && hasAttention()) {
+        if (!attentionExposure && hasAttention()) {
           reserving = true;
           cancelReservation = reservePresentation(options.attentionKey, mount);
         } else {
@@ -260,7 +268,7 @@ export function observeHelpButton(options: Options): () => void {
           return;
         }
       }
-      const attention = attentionActive && hasAttention();
+      const attention = attentionExposure === exposureId && hasAttention();
       learn.setAttention(attention);
       learn.setActive(button.getAttribute('aria-expanded') === 'true');
       if (entranceReady && attention && !options.isTooltipDismissed() && !removeTooltip) {
