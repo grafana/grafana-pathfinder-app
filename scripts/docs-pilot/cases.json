@@ -192,7 +192,11 @@
       "verdict": "no",
       "pages": ["/upgrade-notes/"],
       "facts": [
-        ["mark complete", "no button", "is no .{0,20}button"],
+        [
+          "mark (it |the whole thing |a guide |the guide )?(as )?(complete|done|finished)",
+          "(no|n't|not|never).{0,60}button",
+          "button.{0,60}(doesn't|does not|isn't|is not|not) "
+        ],
         [
           "last (interactive )?step",
           "all (of )?(the |its )?(interactive )?steps",
