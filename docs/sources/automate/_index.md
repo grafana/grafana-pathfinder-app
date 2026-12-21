@@ -17,13 +17,13 @@ review_date: 2026-12-21
 
 You don't have to use the block editor for every guide. This page covers the results you can get from outside the Grafana UI: from a script, a CI pipeline, Terraform, or an AI agent.
 
-| Result                                                           | Section                                                                         | Status                   |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------ |
-| Publish, update, or delete guides from CI or a script            | [Publish guides with the API](#publish-guides-with-the-api)                     | Grafana Cloud            |
-| Keep guides in Terraform with the rest of your stack             | [Manage guides with Terraform](#manage-guides-with-terraform)                   | Grafana Cloud            |
-| Send someone straight to a guide                                 | [Link to a guide](#link-to-a-guide)                                             | Wherever the plugin runs |
-| Have an AI agent write and check a guide                         | [Author guides with an AI agent](#author-guides-with-an-ai-agent)               | Experimental             |
-| Let an AI agent find a guide, or tested steps for a Grafana task | [Find guides and steps for an AI agent](#find-guides-and-steps-for-an-ai-agent) | Experimental             |
+| Result                                                           | Section                                                                         | Status                         |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------ |
+| Publish, update, or delete guides from CI or a script            | [Publish guides with the API](#publish-guides-with-the-api)                     | Grafana Cloud and self-managed |
+| Keep guides in Terraform with the rest of your stack             | [Manage guides with Terraform](#manage-guides-with-terraform)                   | Grafana Cloud                  |
+| Send someone straight to a guide                                 | [Link to a guide](#link-to-a-guide)                                             | Wherever the plugin runs       |
+| Have an AI agent write and check a guide                         | [Author guides with an AI agent](#author-guides-with-an-ai-agent)               | Experimental                   |
+| Let an AI agent find a guide, or tested steps for a Grafana task | [Find guides and steps for an AI agent](#find-guides-and-steps-for-an-ai-agent) | Experimental                   |
 
 ## Publish guides with the API
 
@@ -33,14 +33,14 @@ Use the API to publish guides from git on every merge, to import many guides at 
 
 **What you need:**
 
-- A Grafana Cloud stack.
+- Guide storage. Grafana Cloud has it without setup. Self-managed Grafana needs [guide storage set up](../administrators-reference/#set-up-guide-storage).
 - A service account token. Reading needs the Viewer role. Creating, updating, and deleting need the Editor role.
-- The stack's namespace, `stacks-<STACK_ID>`. The `/api/frontend/settings` endpoint returns it as `namespace`.
+- The namespace. The `/api/frontend/settings` endpoint returns it as `namespace`. On Grafana Cloud it's `stacks-<STACK_ID>`. On self-managed Grafana it's `default` for the main organization and `org-<ORG_ID>` for other organizations.
 
 **Endpoint:**
 
 ```text
-https://<STACK>.grafana.net/apis/pathfinderbackend.ext.grafana.app/v1alpha1/namespaces/<NAMESPACE>/interactiveguides
+<GRAFANA_URL>/apis/pathfinderbackend.ext.grafana.app/v1alpha1/namespaces/<NAMESPACE>/interactiveguides
 ```
 
 | Operation | Method   | Path                           |
@@ -55,7 +55,7 @@ Send the token in an `Authorization: Bearer <TOKEN>` header. A `401` response me
 
 `<NAME>` is a slug made from the guide ID: lowercase, with every character outside `a-z`, `0-9`, and `-` replaced by `-`, repeated `-` collapsed to one, and leading or trailing `-` removed. Use the same rule if a guide from the API should replace one saved in the editor.
 
-The repository includes [`upsert-guide.sh`](https://github.com/grafana/grafana-pathfinder-app/blob/main/scripts/upsert-guide.sh), which creates or updates a guide from a JSON file. It finds the namespace, fills in missing fields, and chooses between create and update for you. For the full resource shape and error codes, refer to the [guide import API reference](https://github.com/grafana/grafana-pathfinder-app/blob/main/docs/developer/EXTERNAL_API.md).
+The repository includes [`upsert-guide.sh`](https://github.com/grafana/grafana-pathfinder-app/blob/main/scripts/upsert-guide.sh), which creates or updates a guide from a JSON file. It finds the namespace, fills in missing fields, and chooses between create and update for you. The script connects over HTTPS only. For the full resource shape and error codes, refer to the [guide import API reference](https://github.com/grafana/grafana-pathfinder-app/blob/main/docs/developer/EXTERNAL_API.md).
 
 **Check that it worked:** a `GET` request for `<NAME>` returns the guide. A published guide also appears in the custom guide catalog in the sidebar.
 

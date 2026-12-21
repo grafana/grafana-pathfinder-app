@@ -98,7 +98,7 @@ The tables below list what you can do, grouped by goal. Each row names a result,
 
 | Result                                                           | Where to start                                                                           | What you need                                                             |
 | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Publish guides from CI or a script                               | [Publish guides with the API](automate/#publish-guides-with-the-api)                     | Grafana Cloud and a service account token with the Editor role.           |
+| Publish guides from CI or a script                               | [Publish guides with the API](automate/#publish-guides-with-the-api)                     | Guide storage and a service account token with the Editor role.           |
 | Manage guides with Terraform                                     | [Manage guides with Terraform](automate/#manage-guides-with-terraform)                   | The Grafana Terraform provider.                                           |
 | Send someone straight to a guide                                 | [Link to a guide](automate/#link-to-a-guide)                                             | The guide's ID.                                                           |
 | Have an AI agent write and check a guide                         | [Author guides with an AI agent](automate/#author-guides-with-an-ai-agent)               | An MCP client and Docker. Experimental.                                   |
