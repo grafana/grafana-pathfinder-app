@@ -157,6 +157,7 @@ jest.mock('./hooks', () => {
     useAssistantPathfinderListener: noop,
     useCatalogBrowserListener: noop,
     usePopOutHandoff: noop,
+    useDrawerDodge: noop,
     useFullScreenHandoff: noop,
     useTabRestoration: noop,
   };

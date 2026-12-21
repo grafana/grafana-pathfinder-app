@@ -37,31 +37,31 @@ import * as React from 'react';
 import { getAppEvents } from '@grafana/runtime';
 import { reportAppInteraction, UserInteraction } from '../../../lib/analytics';
 import { panelModeManager } from '../../../global-state/panel-mode';
-import type { CombinedPanelState } from '../../../types/content-panel.types';
+import type { CombinedPanelState, LearningJourneyTab } from '../../../types/content-panel.types';
 
 interface PopOutModel {
   state: CombinedPanelState;
   saveTabsToStorage(): Promise<void>;
 }
 
+/** The active tab when it can move to the floating panel: the editor or an open guide. */
+export function getPopOutTab(state: CombinedPanelState): LearningJourneyTab | undefined {
+  const activeTab = state.tabs.find((tab) => tab.id === state.activeTabId);
+  if (activeTab?.type === 'editor') {
+    return activeTab;
+  }
+  if (!activeTab || activeTab.type === 'recommendations' || activeTab.type === 'devtools') {
+    return undefined;
+  }
+  return activeTab.currentUrl || activeTab.baseUrl ? activeTab : undefined;
+}
+
 export function usePopOutHandoff(model: PopOutModel): void {
   React.useEffect(() => {
     const handlePopOut = async () => {
-      const { tabs: currentTabs, activeTabId: currentActiveTabId } = model.state;
-      const activeTab = currentTabs.find((tab) => tab.id === currentActiveTabId);
-      const guideUrl = activeTab?.currentUrl || activeTab?.baseUrl;
+      const activeTab = getPopOutTab(model.state);
 
-      if (activeTab?.type === 'editor') {
-        reportAppInteraction(UserInteraction.FloatingPanelPopOut, {
-          guide_url: '',
-          guide_title: activeTab.title,
-        });
-        await model.saveTabsToStorage();
-        panelModeManager.setModePersisted('floating');
-        return;
-      }
-
-      if (!activeTab || activeTab.type === 'recommendations' || activeTab.type === 'devtools' || !guideUrl) {
+      if (!activeTab) {
         getAppEvents().publish({
           type: 'alert-info',
           payload: ['Open a guide before popping out the panel.'],
@@ -70,7 +70,7 @@ export function usePopOutHandoff(model: PopOutModel): void {
       }
 
       reportAppInteraction(UserInteraction.FloatingPanelPopOut, {
-        guide_url: guideUrl,
+        guide_url: activeTab.type === 'editor' ? '' : activeTab.currentUrl || activeTab.baseUrl,
         guide_title: activeTab.title,
       });
 

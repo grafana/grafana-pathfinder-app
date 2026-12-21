@@ -194,15 +194,10 @@ export function useDragResize() {
   const drag = useDrag(geometry, setGeometry);
   const resize = useResize(geometry, setGeometry);
 
-  /** Programmatically reposition the panel (e.g. from dodge logic). */
+  /** Programmatically reposition the panel (e.g. from dodge logic). Temporary moves are never persisted. */
   const setPosition = useCallback(
     (x: number, y: number) => {
-      setGeometry((prev) => {
-        const clamped = clampToViewport(x, y, prev.width, prev.height);
-        const next = { ...prev, ...clamped };
-        panelModeManager.setPanelGeometry(next);
-        return next;
-      });
+      setGeometry((prev) => ({ ...prev, ...clampToViewport(x, y, prev.width, prev.height) }));
     },
     [setGeometry]
   );
