@@ -1,32 +1,7 @@
 #!/usr/bin/env node
 /**
  * Docs pilot: do outcome-first public docs help AI agents more than the live docs?
- *
- * Each case is a goal a user might bring. An agent answers it by reading one
- * version of the published docs (docs/sources) through a read_page tool,
- * starting at the root page, and submits a structured answer. Answers are
- * graded without a model: was "is this possible?" right, did it name the right
- * start page, and does it contain the facts the case requires.
- *
- * Doc versions:
- *   live   docs/sources at --live-ref (default: where this branch left main),
- *          which matches what grafana.com serves until the spike merges
- *   spike  docs/sources in this working tree
- *   none   no docs: measures what the model already knows
- *
- * Every non-mock run calls the Claude API and costs money. Use --estimate to
- * see the run count first.
- *
- *   npm install                                   # once, in this folder
- *   node run.mjs --estimate
- *   node run.mjs --mock                           # whole pipeline, no API calls
- *   node run.mjs --models haiku --trials 1        # cheap smoke run
- *   node run.mjs                                  # full pilot
- *   node run.mjs --variants live,spike,none --models opus,sonnet,haiku --trials 3
- *
- * Credentials: the SDK reads ANTHROPIC_API_KEY, or a profile from `ant auth login`.
- * Results go to results/<timestamp>/ (git-ignored): runs.jsonl, summary.json,
- * summary.md.
+ * Usage and options: node run.mjs --help
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -42,6 +17,50 @@ import { createMockClient } from './mock-client.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MODEL_ALIASES = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' };
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+// Mean tokens per run in the 2026-12-21 Haiku smoke run (64 runs). Larger models may read more pages.
+const TYPICAL_USAGE = { input: 9, output: 1074, cacheWrite: 13381, cacheRead: 10090 };
+
+const USAGE = `Docs pilot: do outcome-first public docs help AI agents more than the live docs?
+
+Each case is a goal a user might bring. An agent answers it by reading one
+version of the public docs (docs/sources) through a read_page tool, starting
+at the root page, and submits a short verdict and an answer. Grading uses no
+model: is the verdict right, does the answer contain the required facts, and
+did the agent start from the right page.
+
+Doc versions:
+  live   docs/sources at --live-ref (default: where this branch left main)
+  spike  docs/sources in this working tree
+  none   no docs, to measure what the model already knows
+
+Runs that call the Claude API cost money and need --confirm. Without it, the
+command prints the run count and an estimated cost, then stops.
+
+  npm install                                        once, in this folder
+  node run.mjs --mock                                whole pipeline, no API calls
+  node run.mjs --models haiku --trials 1             estimate a cheap smoke run
+  node run.mjs --models haiku --trials 1 --confirm   run it
+  node run.mjs --confirm                             full pilot
+
+Options:
+  --models opus,sonnet,haiku   models to run (default: all three)
+  --variants live,spike        doc versions: live, spike, none (default: live,spike)
+  --cases ID,ID                only these case IDs from cases.json
+  --groups GROUP,GROUP         only these case groups
+  --trials N                   trials per case (default: 3)
+  --concurrency N              runs in flight (default: 4)
+  --effort LEVEL               low, medium, high, xhigh or max (default: medium)
+  --live-ref REF               git ref for the live docs
+  --out DIR                    results folder (default: results/<timestamp>)
+  --mock                       use a fake model; free, scores mean nothing
+  --estimate                   print the run count and cost, then stop
+  --confirm                    allow paid API calls
+  --help                       show this text
+
+Credentials: the SDK reads ANTHROPIC_API_KEY, or a profile from ant auth login.
+Results go to results/<timestamp>/ (git-ignored): runs.jsonl, summary.json and
+summary.md.
+`;
 
 const { values: args } = parseArgs({
   options: {
@@ -56,8 +75,15 @@ const { values: args } = parseArgs({
     out: { type: 'string' },
     mock: { type: 'boolean', default: false },
     estimate: { type: 'boolean', default: false },
+    confirm: { type: 'boolean', default: false },
+    help: { type: 'boolean', default: false },
   },
 });
+
+if (args.help) {
+  console.log(USAGE);
+  process.exit(0);
+}
 
 const git = (...a) => execFileSync('git', a, { cwd: HERE, encoding: 'utf8' }).trim();
 const repoRoot = git('rev-parse', '--show-toplevel');
@@ -107,7 +133,23 @@ for (const model of models) {
 console.log(
   `${jobs.length} runs: ${models.length} models x ${variants.length} doc versions x ${cases.length} cases x ${trials} trials. Live docs at ${liveRef.slice(0, 9)}.`
 );
+const estimate = models.map((model) => {
+  const runs = jobs.filter((j) => j.model === model).length;
+  const perRun = costUsd(model, TYPICAL_USAGE);
+  return { model, runs, total: perRun === null ? null : perRun * runs };
+});
+for (const e of estimate) {
+  console.log(`  ${e.model}: ${e.runs} runs, ${e.total === null ? 'no price known' : `about $${e.total.toFixed(2)}`}`);
+}
+const knownTotal = estimate.reduce((sum, e) => sum + (e.total ?? 0), 0);
+console.log(
+  `Estimated cost: about $${knownTotal.toFixed(2)}, from the tokens a typical Haiku smoke run used. Larger models may read more pages and cost more.`
+);
 if (args.estimate) {
+  process.exit(0);
+}
+if (!args.mock && !args.confirm) {
+  console.log('No API calls made. Add --confirm to run, or --mock for a free run. See --help.');
   process.exit(0);
 }
 
