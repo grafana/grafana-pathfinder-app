@@ -317,6 +317,31 @@ Implementation: `src/context-engine/recommend-completions-attachment.ts`.
 
 ---
 
+### `pathfinder.whats-new`
+
+**Type**: Boolean
+
+**Default**: `false`
+
+**Purpose**: Proof of concept that shows recent Grafana What's New entries on the pages they relate to, as cards at the top of the sidebar's recommendations list.
+
+**Behavior**:
+
+- **`true`**: the sidebar fetches the public feed at `https://grafana.com/whats-new/index.json` at most once per tab session, keeping a readable response's entries from the last 45 days in `sessionStorage`. It shows the three newest entries whose tags map to the current page's product area. When none of those three has a guide, it adds a fourth card for the newest eligible entry that does. A failed, blocked, timed-out or unreadable feed shows nothing, is not cached, and is fetched again on the next page load. Each card shows the title, the description as plain text, **Read** when the entry has a grafana.com docs link (it opens in the sidebar like any docs page), **Try it** when a hand-authored guide is mapped to the entry's guid, and a dismiss control. Dismissed entries are kept per user in `localStorage`, and so is the time each entry was first seen, which nothing reads yet.
+- **`false`**: the feed is never requested and no cards render.
+
+The area table, with one `optedOut` field per area, is in `src/lib/whats-new/areas.ts`: Dashboards, Alerting, IRM, Kubernetes Monitoring and Frontend Observability. Setting an area's `optedOut` to `true` hides every entry tagged for that area, on every page. The guid-to-guide map is in `src/lib/whats-new/guides.ts`; its one guide, `bundled:whats-new-cross-dashboard-variables/content.json`, has no `index.json` entry and is left out of Browse, so cards are the only way to reach it. **Read** uses the entry's first trusted link for the stack's edition, where links under `/docs/grafana-cloud/` are for Cloud and other docs links for self-managed; with no match it uses the entry's first link, and only when that link is trusted. Entries are not filtered by edition, so a self-managed stack can show an entry for a Cloud-only feature.
+
+**Behavior events**: `pathfinder_whats_new_card_shown` (once per entry per page load), `pathfinder_whats_new_read_click`, `pathfinder_whats_new_try_it_click` and `pathfinder_whats_new_card_dismissed`. Each carries `entry_id` (the feed guid), `content_title`, `area`, `has_guide` and `interaction_location: whats_new_card`; the two clicks also carry `content_url`. **Read** and **Try it** also send the shared launch event `pathfinder_open_resource_click` with the same properties and a `content_type`, so launch funnels count them. A failed, blocked, timed-out or unreadable feed logs a warning with a `reason` of `http_status`, `fetch_error`, `timeout` or `schema_mismatch`.
+
+For local tests on Grafana 13.3 and later, set `grafana.openfeature.pathfinder.whats-new` to `true` in local storage before loading Grafana (see the local-testing note under `pathfinder.guide-translations`). The flag is read when the recommendations list mounts.
+
+Implementation: `src/lib/whats-new/` and `src/components/WhatsNew/`.
+
+**Tracking key**: `whats_new`
+
+---
+
 ### `pathfinder.achievements`
 
 **Type**: Boolean

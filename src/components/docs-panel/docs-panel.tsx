@@ -180,6 +180,15 @@ type TabLoadOutcome = 'completed' | 'error' | 'superseded';
  */
 let pendingTabStorageWrite: Promise<void> | null = null;
 
+/** Any non-null packageInfo marks package content, so one that only names its launch surface is dropped. */
+function withPackageFields(packageInfo: PackageOpenInfo | undefined): PackageOpenInfo | undefined {
+  if (!packageInfo) {
+    return undefined;
+  }
+  const { launchSource: _launchSource, ...packageFields } = packageInfo;
+  return Object.values(packageFields).some((value) => value !== undefined) ? packageInfo : undefined;
+}
+
 class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> implements DocsPanelModelOperations {
   public static Component = CombinedPanelRenderer;
 
@@ -248,17 +257,19 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
 
     const contextPanel = new ContextPanel(
       (url: string, title: string) => this.openRecommendation(url, title, 'recommender', undefined, true),
-      (url: string, title: string, packageInfo?: PackageOpenInfo) =>
-        this.openRecommendation(
+      (url: string, title: string, packageInfo?: PackageOpenInfo) => {
+        const contentPackageInfo = withPackageFields(packageInfo);
+        return this.openRecommendation(
           url,
           title,
           coerceLaunchSource(packageInfo?.launchSource) ?? 'recommender',
-          packageInfo,
-          Boolean(packageInfo?.packageManifest) ||
+          contentPackageInfo,
+          Boolean(contentPackageInfo?.packageManifest) ||
             url.startsWith('bundled:') ||
             url.startsWith('backend-guide:') ||
             isPackageContentUrl(url)
-        ),
+        );
+      },
       () => this.openEditorTab()
     );
 

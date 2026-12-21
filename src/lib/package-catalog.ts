@@ -11,7 +11,7 @@ import type { PrivateGuideEntry } from './private-guide-client';
 import { buildPackageFileUrl, type PackageRecommendationsResponse } from './package-recommendations-client';
 import { GUIDE_STATS_VERSION } from './guide-stats/summary';
 
-const EXCLUDED_BUNDLED_IDS = new Set(['e2e-framework-test', 'json-guide-demo']);
+const EXCLUDED_BUNDLED_IDS = new Set(['e2e-framework-test', 'json-guide-demo', 'whats-new-cross-dashboard-variables']);
 
 function displayText(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value : undefined;

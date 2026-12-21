@@ -250,6 +250,13 @@ const pathfinderFeatureFlags = {
     defaultValue: false,
     trackingKey: 'achievements',
   },
+  /** Shows recent What's New entries for the current page's product area in the sidebar. */
+  'pathfinder.whats-new': {
+    valueType: 'boolean',
+    values: [true, false],
+    defaultValue: false,
+    trackingKey: 'whats_new',
+  },
   /** Gate for attaching the user's completion history to recommender requests; off until consent is settled. */
   'pathfinder.recommend-completions': {
     valueType: 'boolean',

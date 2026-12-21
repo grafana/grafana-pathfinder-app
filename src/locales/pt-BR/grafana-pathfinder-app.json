@@ -227,6 +227,13 @@
     "staleTitle": "",
     "viewInEnglish": ""
   },
+  "whatsNew": {
+    "dismissLabel": "",
+    "heading": "",
+    "read": "",
+    "sectionLabel": "",
+    "tryIt": ""
+  },
   "feedbackButton": {
     "ariaLabel": "Dar feedback sobre este plugin",
     "text": "Dar feedback",
