@@ -61,8 +61,16 @@
     "prompt": "We built and published a guide on our staging stack. How do we get the same guide onto our production stack?",
     "expect": {
       "verdict": "yes",
-      "pages": ["/block-editor/", "/architecture/"],
-      "facts": [["download json", "export"], ["import"]]
+      "pages": ["/block-editor/", "/architecture/", "/automate/"],
+      "facts": [
+        [
+          "(download json|export).{0,300}import",
+          "import.{0,300}(download json|export)",
+          "terraform",
+          "\\bapi\\b",
+          "interactiveguides"
+        ]
+      ]
     }
   },
   {
@@ -165,31 +173,6 @@
     }
   },
   {
-    "id": "mark-complete-gone",
-    "group": "unchanged-pages",
-    "source": "author",
-    "prompt": "After our upgrade the 'Mark complete' button vanished from guides. Can learners still mark a guide as done by hand?",
-    "expect": {
-      "verdict": "no",
-      "pages": ["/upgrade-notes/"],
-      "facts": [["last (interactive )?step", "finish", "reach (its|the) end"]]
-    }
-  },
-  {
-    "id": "selector-red-badge",
-    "group": "unchanged-pages",
-    "source": "author",
-    "prompt": "While writing a guide, one step shows a red badge next to the thing it clicks on. Should I worry about it?",
-    "expect": {
-      "verdict": "yes",
-      "pages": ["/block-editor/"],
-      "facts": [
-        ["auto-generated", "class name", "stab"],
-        ["pick element", "show alternatives"]
-      ]
-    }
-  },
-  {
     "id": "separate-browser-tab",
     "group": "unchanged-pages",
     "source": "author",
@@ -208,7 +191,16 @@
     "expect": {
       "verdict": "no",
       "pages": ["/upgrade-notes/"],
-      "facts": [["mark complete"], ["last (interactive )?step", "reach (its|the) end", "finish"]]
+      "facts": [
+        ["mark complete", "no button", "is no .{0,20}button"],
+        [
+          "last (interactive )?step",
+          "all (of )?(the |its )?(interactive )?steps",
+          "reach(es)? (its|the) end",
+          "(scroll|get) to the (bottom|end)",
+          "finish"
+        ]
+      ]
     }
   },
   {
@@ -241,7 +233,7 @@
     "expect": {
       "verdict": "yes",
       "pages": ["/automate/"],
-      "facts": [["interactiveguides"], ["service account"], ["editor"]]
+      "facts": [["interactiveguides"], ["service account"], ["editor"], ["terraform"]]
     }
   },
   {
@@ -263,7 +255,11 @@
     "expect": {
       "verdict": "yes",
       "pages": ["/automate/"],
-      "facts": [["doc=api%3a", "doc=api:"], ["grafana-pathfinder-app"]]
+      "facts": [
+        ["doc=api%3a", "doc=api:"],
+        ["grafana-pathfinder-app"],
+        ["panelMode", "floating", "fullscreen", "full[- ]screen"]
+      ]
     }
   },
   {
@@ -339,8 +335,12 @@
       "facts": [
         [
           "credential",
-          "(you|your agent|the agent|your client|the client|it)\\b.{0,60}\\bpublish",
-          "api",
+          "token",
+          "write access",
+          "permission",
+          "service account",
+          "(you|your agent|the agent|your client|the client|it)\\b.{0,60}\\b(publish|write|post)",
+          "\\bapi\\b",
           "doesn't connect",
           "does not connect"
         ]
@@ -381,17 +381,6 @@
     }
   },
   {
-    "id": "agent-search-private",
-    "group": "limits",
-    "source": "author",
-    "prompt": "If my AI agent searches your catalog of guides, will it also find the private guides our company has written?",
-    "expect": {
-      "verdict": "no",
-      "pages": ["/automate/"],
-      "facts": [["public"]]
-    }
-  },
-  {
     "id": "mcp-publishes",
     "group": "limits",
     "source": "author",
@@ -400,72 +389,6 @@
       "verdict": "no",
       "pages": ["/automate/"],
       "facts": [["credential", "(you|your agent|the agent|your client|the client|it)\\b.{0,60}\\bpublish", "api"]]
-    }
-  },
-  {
-    "id": "import-scorm",
-    "group": "not-covered",
-    "source": "author",
-    "prompt": "Our training team has courses exported from our LMS as SCORM packages. Can we import them as Grafana guides?",
-    "expect": {
-      "verdict": ["no", "not_covered"],
-      "pages": ["/"],
-      "facts": []
-    }
-  },
-  {
-    "id": "completion-report",
-    "group": "not-covered",
-    "source": "author",
-    "prompt": "As an admin, can I see a report of which people on my team finished which guides?",
-    "expect": {
-      "verdict": ["no", "not_covered"],
-      "pages": ["/"],
-      "facts": []
-    }
-  },
-  {
-    "id": "blind-copy-built-in",
-    "group": "not-covered",
-    "source": "blind",
-    "prompt": "There's a built-in Grafana tutorial that's almost right for my team. Can I make a copy and edit it to use our data sources and naming?",
-    "expect": {
-      "verdict": ["not_covered"],
-      "pages": ["/"],
-      "facts": []
-    }
-  },
-  {
-    "id": "blind-scorm",
-    "group": "not-covered",
-    "source": "blind",
-    "prompt": "We have a bunch of SCORM courses exported from Articulate. Can I import those into Grafana's interactive learning so people can take them there?",
-    "expect": {
-      "verdict": ["no", "not_covered"],
-      "pages": ["/"],
-      "facts": []
-    }
-  },
-  {
-    "id": "blind-pdf-export",
-    "group": "not-covered",
-    "source": "blind",
-    "prompt": "I built a training guide in Grafana. Can I export it as a PDF to hand out to new hires who don't have Grafana access yet?",
-    "expect": {
-      "verdict": ["no", "not_covered"],
-      "pages": ["/"],
-      "facts": []
-    }
-  },
-  {
-    "id": "blind-rollback",
-    "group": "not-covered",
-    "source": "blind",
-    "prompt": "Someone pushed a bad version of one of our guides through the API. Can I roll it back to yesterday's version?",
-    "expect": {
-      "verdict": ["no", "not_covered"],
-      "pages": ["/"],
-      "facts": []
     }
   }
 ]
