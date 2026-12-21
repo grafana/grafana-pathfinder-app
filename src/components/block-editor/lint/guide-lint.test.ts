@@ -245,3 +245,94 @@ describe('lintGuide forPathDirect', () => {
     expect(result.forPathDirect([])).toEqual([]);
   });
 });
+
+describe('lintGuide Grot graph diagnostics', () => {
+  const validGrotBlock = {
+    type: 'grot-guide' as const,
+    welcome: {
+      title: 'Welcome',
+      body: 'Choose your journey',
+      ctas: [{ text: 'Start', screenId: 'q1' }],
+    },
+    screens: [
+      {
+        type: 'question' as const,
+        id: 'q1',
+        title: 'Which stack?',
+        options: [
+          { text: 'Cloud', screenId: 'r1' },
+          { text: 'OSS', screenId: 'r2' },
+        ],
+      },
+      {
+        type: 'result' as const,
+        id: 'r1',
+        title: 'Cloud',
+        body: 'Cloud docs',
+        links: [{ title: 'Docs', linkText: 'Read', href: 'https://grafana.com/docs' }],
+      },
+      {
+        type: 'result' as const,
+        id: 'r2',
+        title: 'OSS',
+        body: 'OSS docs',
+        links: [{ title: 'Docs', linkText: 'Read', href: 'https://grafana.com/docs' }],
+      },
+    ],
+  };
+
+  const guideWith = (block: unknown): JsonGuide =>
+    ({ id: 'grot-guide', title: 'Grot guide', blocks: [block] }) as unknown as JsonGuide;
+
+  const grotDiagnostics = (guide: JsonGuide) =>
+    lintGuide(guide).diagnostics.filter((d) => d.path.some((segment) => segment === 'screens'));
+
+  it('surfaces a self-loop as a diagnostic on the offending screen', () => {
+    const block = {
+      ...validGrotBlock,
+      screens: [
+        {
+          type: 'question' as const,
+          id: 'q1',
+          title: 'Which stack?',
+          options: [
+            { text: 'Again', screenId: 'q1' },
+            { text: 'Cloud', screenId: 'r1' },
+          ],
+        },
+        validGrotBlock.screens[1],
+      ],
+    };
+
+    const diagnostics = grotDiagnostics(guideWith(block));
+
+    expect(diagnostics.length).toBeGreaterThan(0);
+    expect(diagnostics.some((d) => d.message.includes('Self-loop'))).toBe(true);
+    // The editor keeps the validator's severity, so authors see it as an error.
+    expect(diagnostics.find((d) => d.message.includes('Self-loop'))?.severity).toBe('error');
+  });
+
+  it('surfaces an unreachable screen', () => {
+    const block = {
+      ...validGrotBlock,
+      screens: [
+        ...validGrotBlock.screens,
+        {
+          type: 'result' as const,
+          id: 'orphan',
+          title: 'Orphan',
+          body: 'Never linked',
+          links: [{ title: 'Docs', linkText: 'Read', href: 'https://grafana.com/docs' }],
+        },
+      ],
+    };
+
+    const diagnostics = grotDiagnostics(guideWith(block));
+
+    expect(diagnostics.some((d) => d.message.toLowerCase().includes('unreachable'))).toBe(true);
+  });
+
+  it('reports nothing for a branching graph with a valid escape path', () => {
+    expect(grotDiagnostics(guideWith(validGrotBlock))).toEqual([]);
+  });
+});
