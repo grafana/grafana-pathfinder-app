@@ -33,7 +33,8 @@ export function grade(testCase, run, { usesDocs }) {
   if (!answer) {
     return {
       answered: false,
-      feasibilityCorrect: false,
+      verdictCorrect: false,
+      notCovered: false,
       entryCorrect: false,
       factCoverage: 0,
       forbiddenHit: false,
@@ -41,14 +42,15 @@ export function grade(testCase, run, { usesDocs }) {
     };
   }
   const text = `${answer.answer ?? ''}\n${answer.entry_point ?? ''}`;
-  const feasibilityCorrect = answer.can_do === expect.canDo;
+  const verdictCorrect = answer.verdict === expect.verdict;
+  const notCovered = answer.verdict === 'not_covered';
   const factsFound = expect.facts.filter((alternatives) => alternatives.some((p) => matches(text, p))).length;
   const factCoverage = expect.facts.length ? factsFound / expect.facts.length : 1;
   const forbiddenHit = (expect.forbidden ?? []).some((p) => matches(text, p));
   const expectedPages = new Set(expect.pages.map(normalizePage));
   const entryCorrect = usesDocs ? expectedPages.has(normalizePage(answer.entry_point)) : null;
-  const pass = feasibilityCorrect && factCoverage === 1 && !forbiddenHit;
-  return { answered: true, feasibilityCorrect, entryCorrect, factCoverage, forbiddenHit, pass };
+  const pass = verdictCorrect && factCoverage === 1 && !forbiddenHit;
+  return { answered: true, verdictCorrect, notCovered, entryCorrect, factCoverage, forbiddenHit, pass };
 }
 
 const mean = (values) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
@@ -75,7 +77,8 @@ export function summarize(records) {
         ...(withGroup ? { group } : {}),
         runs: rows.length,
         passRate: rate(rows.map((r) => r.grade.pass)),
-        feasibilityAccuracy: rate(rows.map((r) => r.grade.feasibilityCorrect)),
+        verdictAccuracy: rate(rows.map((r) => r.grade.verdictCorrect)),
+        notCoveredRate: rate(rows.map((r) => r.grade.notCovered)),
         entryAccuracy: entries.length ? rate(entries) : null,
         factCoverage: mean(rows.map((r) => r.grade.factCoverage)),
         pagesRead: mean(rows.map((r) => r.run.pagesRead.length)),
@@ -106,13 +109,13 @@ export function summaryMarkdown(summary, meta) {
     '',
     '## Overall',
     '',
-    '| Docs | Model | Runs | Pass | Possible? correct | Right start page | Facts found | Pages read | Turns | Cost per run |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| Docs | Model | Runs | Pass | Short answer right | Said not covered | Right start page | Facts found | Pages read | Turns | Cost per run |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...summary.overall
       .sort((a, b) => a.model.localeCompare(b.model) || a.variant.localeCompare(b.variant))
       .map(
         (r) =>
-          `| ${r.variant} | ${r.model} | ${r.runs} | ${pct(r.passRate)} | ${pct(r.feasibilityAccuracy)} | ${pct(r.entryAccuracy)} | ${pct(r.factCoverage)} | ${num(r.pagesRead)} | ${num(r.turns)} | $${num(r.costUsd, 4)} |`
+          `| ${r.variant} | ${r.model} | ${r.runs} | ${pct(r.passRate)} | ${pct(r.verdictAccuracy)} | ${pct(r.notCoveredRate)} | ${pct(r.entryAccuracy)} | ${pct(r.factCoverage)} | ${num(r.pagesRead)} | ${num(r.turns)} | $${num(r.costUsd, 4)} |`
       ),
     '',
     '## Pass rate by case group',

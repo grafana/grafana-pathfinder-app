@@ -45,11 +45,16 @@ export function createMockClient(cases) {
     const input = found
       ? {
           answer: testCase.expect.facts.map(sampleFact).join('. '),
-          can_do: testCase.expect.canDo,
+          verdict: testCase.expect.verdict,
           entry_point: usesDocs ? target : 'none',
           pages_cited: usesDocs ? [target] : [],
         }
-      : { answer: 'The documentation does not cover this.', can_do: false, entry_point: 'none', pages_cited: [] };
+      : {
+          answer: 'The documentation does not cover this.',
+          verdict: 'not_covered',
+          entry_point: 'none',
+          pages_cited: [],
+        };
     return response([{ type: 'tool_use', id: id(), name: 'submit_answer', input }]);
   };
   return { beta: { messages: { create } } };

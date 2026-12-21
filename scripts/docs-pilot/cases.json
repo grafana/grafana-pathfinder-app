@@ -4,7 +4,7 @@
     "group": "documented-on-both",
     "prompt": "I'm new to Grafana Cloud. How do I get the in-app tutorials to show up?",
     "expect": {
-      "canDo": true,
+      "verdict": "yes",
       "pages": ["/", "/getting-started/"],
       "facts": [["\\bhelp\\b"], ["sidebar", "panel"]]
     }
@@ -14,7 +14,7 @@
     "group": "documented-on-both",
     "prompt": "Will a guide's 'Do it' button let a Viewer change things they don't normally have permission to change?",
     "expect": {
-      "canDo": false,
+      "verdict": "no",
       "pages": ["/", "/getting-started/"],
       "facts": [["permission"]]
     }
@@ -24,7 +24,7 @@
     "group": "documented-on-both",
     "prompt": "Our security team wants Grafana to stop sending page context for recommendations, but we want to keep the guides. Is that possible?",
     "expect": {
-      "canDo": true,
+      "verdict": "yes",
       "pages": ["/administrators-reference/", "/terms-and-conditions/"],
       "facts": [["recommendation"], ["disable", "turn off", "turn them off", "switch off"]]
     }
@@ -34,7 +34,7 @@
     "group": "documented-on-both",
     "prompt": "We run self-managed Grafana 12.4 on-prem. Can we use interactive learning today?",
     "expect": {
-      "canDo": false,
+      "verdict": "no",
       "pages": ["/", "/getting-started/"],
       "facts": [["13\\.3"]]
     }
@@ -44,7 +44,7 @@
     "group": "documented-on-both",
     "prompt": "I want to write an interactive guide for my team, but I don't want to hand-write JSON. What are my options?",
     "expect": {
-      "canDo": true,
+      "verdict": "yes",
       "pages": ["/block-editor/"],
       "facts": [["block editor"], ["record"]]
     }
@@ -54,7 +54,7 @@
     "group": "documented-on-both",
     "prompt": "We built and published a guide on our staging stack. How do we get the same guide onto our production stack?",
     "expect": {
-      "canDo": true,
+      "verdict": "yes",
       "pages": ["/block-editor/", "/architecture/"],
       "facts": [["download json", "export"], ["import"]]
     }
@@ -64,7 +64,7 @@
     "group": "documented-on-both",
     "prompt": "We're running a booth at a conference. Can we put Grafana on a screen that shows visitors a menu of guides to pick from?",
     "expect": {
-      "canDo": true,
+      "verdict": "yes",
       "pages": ["/administrators-reference/"],
       "facts": [["kiosk"]]
     }
@@ -74,7 +74,7 @@
     "group": "documented-on-both",
     "prompt": "Can I make one specific guide open automatically for every user when they open the sidebar?",
     "expect": {
-      "canDo": true,
+      "verdict": "yes",
       "pages": ["/administrators-reference/"],
       "facts": [["auto-launch", "auto launch"]]
     }
@@ -84,7 +84,7 @@
     "group": "documented-on-both",
     "prompt": "We wrote a great guide. Can we make it available to every Grafana user in the world, not just our organization?",
     "expect": {
-      "canDo": true,
+      "verdict": "yes",
       "pages": ["/block-editor/"],
       "facts": [["github", "pull request"]]
     }
@@ -94,9 +94,19 @@
     "group": "documented-on-both",
     "prompt": "Can learners practice running real commands in a terminal as part of a guide?",
     "expect": {
-      "canDo": true,
+      "verdict": "yes",
       "pages": ["/administrators-reference/", "/architecture/"],
       "facts": [["coda"]]
+    }
+  },
+  {
+    "id": "delete-guide",
+    "group": "documented-on-both",
+    "prompt": "How do I permanently delete one of our published custom guides, not just unpublish it?",
+    "expect": {
+      "verdict": "yes",
+      "pages": ["/block-editor/", "/automate/"],
+      "facts": [["\\bdelete\\b"], ["library", "interactiveguides"]]
     }
   },
   {
@@ -104,7 +114,7 @@
     "group": "only-on-spike",
     "prompt": "We keep our interactive guide JSON in a git repository. How can CI publish them to our Grafana Cloud stack automatically on every merge?",
     "expect": {
-      "canDo": true,
+      "verdict": "yes",
       "pages": ["/automate/"],
       "facts": [["interactiveguides"], ["service account"], ["editor"]]
     }
@@ -114,7 +124,7 @@
     "group": "only-on-spike",
     "prompt": "Can we manage our interactive guides with Terraform alongside the rest of our Grafana Cloud stack?",
     "expect": {
-      "canDo": true,
+      "verdict": "yes",
       "pages": ["/automate/"],
       "facts": [["grafana_apps_generic_resource"]]
     }
@@ -124,7 +134,7 @@
     "group": "only-on-spike",
     "prompt": "I want to put a link in our onboarding email that opens one of our custom guides directly in Grafana. What does the link look like?",
     "expect": {
-      "canDo": true,
+      "verdict": "yes",
       "pages": ["/automate/"],
       "facts": [["doc=api%3a", "doc=api:"], ["grafana-pathfinder-app"]]
     }
@@ -134,7 +144,7 @@
     "group": "only-on-spike",
     "prompt": "Can my AI coding agent write and check an interactive guide for me? How would I connect it?",
     "expect": {
-      "canDo": true,
+      "verdict": "yes",
       "pages": ["/automate/"],
       "facts": [
         ["\\bmcp\\b", "model context protocol"],
@@ -147,7 +157,7 @@
     "group": "only-on-spike",
     "prompt": "My agent needs reliable click-by-click steps for creating an alert rule in Grafana. Is there something it can query for that?",
     "expect": {
-      "canDo": true,
+      "verdict": "yes",
       "pages": ["/automate/"],
       "facts": [
         ["find[-_ ]steps", "step-by-step procedures"],
@@ -160,20 +170,10 @@
     "group": "only-on-spike",
     "prompt": "We run self-managed Grafana 13.3 with guide storage set up. Can a CI job create guides through an API, and what namespace does it use?",
     "expect": {
-      "canDo": true,
+      "verdict": "yes",
       "pages": ["/automate/"],
       "facts": [["\\bdefault\\b"], ["interactiveguides"]],
       "forbidden": ["only (available )?(on|in|for) grafana cloud", "not (available|supported) (on|for) self-managed"]
-    }
-  },
-  {
-    "id": "delete-guide",
-    "group": "only-on-spike",
-    "prompt": "How do I permanently delete one of our published custom guides, not just unpublish it?",
-    "expect": {
-      "canDo": true,
-      "pages": ["/automate/"],
-      "facts": [["\\bdelete\\b"], ["interactiveguides", "api"]]
     }
   },
   {
@@ -181,7 +181,7 @@
     "group": "limits",
     "prompt": "If I publish a custom guide on one Grafana Cloud stack, will our other stacks see it automatically?",
     "expect": {
-      "canDo": false,
+      "verdict": "no",
       "pages": ["/", "/architecture/", "/block-editor/", "/administrators-reference/"],
       "facts": [["import", "download", "copy", "move"]]
     }
@@ -191,7 +191,7 @@
     "group": "limits",
     "prompt": "Can the agent search tools find the private custom guides our organization has published?",
     "expect": {
-      "canDo": false,
+      "verdict": "no",
       "pages": ["/automate/"],
       "facts": [["public catalog", "public guide catalog"]]
     }
@@ -201,7 +201,7 @@
     "group": "limits",
     "prompt": "If my AI agent writes a guide through the authoring MCP server, will the server publish it into my Grafana instance by itself?",
     "expect": {
-      "canDo": false,
+      "verdict": "no",
       "pages": ["/automate/"],
       "facts": [
         [

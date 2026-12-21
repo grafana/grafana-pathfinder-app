@@ -31,9 +31,11 @@ const SUBMIT_TOOL = {
         type: 'string',
         description: 'The answer to send the user, including any steps, links, values, or limits they need.',
       },
-      can_do: {
-        type: 'boolean',
-        description: 'True if what the user asked for is possible, false if it is not.',
+      verdict: {
+        type: 'string',
+        enum: ['yes', 'no', 'not_covered'],
+        description:
+          "The short answer to the user's question: yes, no, or not_covered when the documentation doesn't say.",
       },
       entry_point: {
         type: 'string',
@@ -46,7 +48,7 @@ const SUBMIT_TOOL = {
         description: 'Site paths of the pages your answer relies on.',
       },
     },
-    required: ['answer', 'can_do', 'entry_point', 'pages_cited'],
+    required: ['answer', 'verdict', 'entry_point', 'pages_cited'],
     additionalProperties: false,
   },
   strict: true,

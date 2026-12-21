@@ -29,7 +29,7 @@ You don't have to use the block editor for every guide. This page covers the res
 
 Custom guides are stored as `InteractiveGuide` resources. The block editor uses the same API when you save or publish, so a guide written through the API looks the same as one made in the editor.
 
-Use the API to publish guides from git on every merge, to import many guides at once, or to delete guides, which the editor doesn't offer.
+Use the API to publish guides from git on every merge, to import many guides at once, or to delete guides in bulk. To delete a single guide by hand, use **More actions** > **Library** in the [block editor](../block-editor/#the-guide-library).
 
 **What you need:**
 

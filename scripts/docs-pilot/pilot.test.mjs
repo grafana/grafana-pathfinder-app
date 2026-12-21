@@ -81,17 +81,17 @@ test('page paths normalize from the forms agents write', () => {
   assert.equal(normalizePage('/'), '/');
 });
 
-test('grading needs the right feasibility, every fact group, and no forbidden claim', () => {
+test('grading needs the right short answer, every fact group, and no forbidden claim', () => {
   const testCase = {
     expect: {
-      canDo: true,
+      verdict: 'yes',
       pages: ['/automate/'],
       facts: [['interactiveguides'], ['service account']],
       forbidden: ['only on grafana cloud'],
     },
   };
   const answer = (text, extra = {}) => ({
-    answer: { answer: text, can_do: true, entry_point: '/automate/', pages_cited: [], ...extra },
+    answer: { answer: text, verdict: 'yes', entry_point: '/automate/', pages_cited: [], ...extra },
   });
   assert.equal(
     grade(testCase, answer('Use a Service Account token with the interactiveguides API.'), { usesDocs: true }).pass,
@@ -103,7 +103,7 @@ test('grading needs the right feasibility, every fact group, and no forbidden cl
     false
   );
   assert.equal(
-    grade(testCase, answer('interactiveguides service account', { can_do: false }), { usesDocs: true }).pass,
+    grade(testCase, answer('interactiveguides service account', { verdict: 'not_covered' }), { usesDocs: true }).pass,
     false
   );
   assert.equal(
@@ -120,7 +120,7 @@ test('every case is well formed and its patterns compile', () => {
     assert.ok(!ids.has(c.id), `duplicate id ${c.id}`);
     ids.add(c.id);
     assert.ok(['documented-on-both', 'only-on-spike', 'limits'].includes(c.group), `${c.id}: unknown group`);
-    assert.equal(typeof c.expect.canDo, 'boolean', `${c.id}: canDo`);
+    assert.ok(['yes', 'no'].includes(c.expect.verdict), `${c.id}: verdict`);
     assert.ok(c.expect.pages.length > 0, `${c.id}: pages`);
     for (const p of c.expect.pages) {
       assert.equal(normalizePage(p), p, `${c.id}: page ${p} must be a normalized site path`);
@@ -172,7 +172,7 @@ test('runs a fallback model served are left out of the summary', () => {
     model: 'claude-opus-5-5',
     group: 'limits',
     run: { fallbackRan, pagesRead: [], turns: 1 },
-    grade: { pass, feasibilityCorrect: pass, entryCorrect: pass, factCoverage: pass ? 1 : 0 },
+    grade: { pass, verdictCorrect: pass, notCovered: false, entryCorrect: pass, factCoverage: pass ? 1 : 0 },
     costUsd: 0,
   });
   const summary = summarize([row(false, true), row(true, false)]);

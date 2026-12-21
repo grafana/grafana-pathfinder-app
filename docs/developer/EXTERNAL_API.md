@@ -13,7 +13,7 @@ indistinguishable from ones authored in the editor.
 
 - CI / Terraform / scripts that push guides into a stack on merge.
 - One-off bulk imports or migrations between stacks.
-- Anything that needs full lifecycle (`list`/`get`/`create`/`update`/`delete`); the editor only exposes save/publish/unpublish.
+- Anything that needs full lifecycle (`list`/`get`/`create`/`update`/`delete`); the editor covers save, publish, unpublish, and deleting one guide at a time from its library.
 
 For one-off authoring, the in-product editor is still the easier path.
 
