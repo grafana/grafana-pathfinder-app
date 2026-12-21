@@ -93,11 +93,21 @@ A link can open a guide in the Interactive learning sidebar. Use links in onboar
 | A custom guide in your organization | `/a/grafana-pathfinder-app?doc=api%3A<NAME>`                   |
 | A guide from the public catalog     | `/a/grafana-pathfinder-app?doc=<URL-ENCODED CONTENT.JSON URL>` |
 
-Add the path to your Grafana address, for example `https://<STACK>.grafana.net/a/grafana-pathfinder-app?doc=api%3Aintro-to-loki`. Add `&panelMode=floating` to open the guide in a floating panel. For a public guide, use the link that the [agent tools](#find-guides-and-steps-for-an-ai-agent) return instead of building it yourself, because learning paths need extra parameters.
+Add the path to your Grafana address, for example `https://<STACK>.grafana.net/a/grafana-pathfinder-app?doc=api%3Aintro-to-loki`. To choose where the guide opens, add `&panelMode=` with one of these values:
+
+| Value        | Where the guide opens                                 |
+| ------------ | ----------------------------------------------------- |
+| `sidebar`    | The sidebar on the right of the page.                 |
+| `floating`   | A floating panel that the reader can move and resize. |
+| `fullscreen` | The full-screen view.                                 |
+
+Without `panelMode`, the guide opens in the layout the reader last chose, or in the sidebar if they never chose one. The layout you set stays the reader's layout in that browser until they change it.
+
+For a public guide, use the link that the [agent tools](#find-guides-and-steps-for-an-ai-agent) return instead of building it yourself, because learning paths need extra parameters.
 
 To open a kiosk with a catalog of guides instead, refer to [Open a kiosk from a link](../administrators-reference/#open-a-kiosk-from-a-link).
 
-**Check that it worked:** the link opens the sidebar with the guide selected. The person who opens it needs access to the guide's organization.
+**Check that it worked:** the link opens the guide in the layout you chose. The person who opens it needs access to the guide's organization.
 
 ## Author guides with an AI agent
 

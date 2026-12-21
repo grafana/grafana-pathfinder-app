@@ -98,7 +98,7 @@ Use a path's milestone controls to move between guides. Within a learning path, 
 
 A path can provide multiple tracks for different approaches or environments. Choose the track that matches your goal before starting its milestones.
 
-Open guides remain in tabs so you can switch between them. Closing the sidebar does not reset your progress. Some working state is stored in your browser; do not assume every unfinished step follows you to another browser.
+Open guides remain in tabs so you can switch between them. Closing the sidebar does not reset your progress. To start a guide over, select **More actions** > **Reset guide** next to the guide's title. This clears all of the guide's interactive steps, and it appears only for guides that have interactive steps. Some working state is stored in your browser; do not assume every unfinished step follows you to another browser.
 
 ## Give a guide more space
 
