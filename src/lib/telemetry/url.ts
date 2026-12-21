@@ -1,4 +1,5 @@
 import { opaqueGuideReference } from '../guide-diagnostics';
+import { privateGuideIdFromReference } from '../private-guide-reference';
 const MAX_TELEMETRY_URL_LENGTH = 200;
 
 // Internal content identifiers, not fetchable URLs — safe and useful as-is.
@@ -18,12 +19,21 @@ export function normalizeTelemetryUrl(url: string): string {
   ) {
     return `private-guide:${opaqueGuideReference(url)}`;
   }
+  if (privateGuideIdFromReference(url) !== undefined) {
+    return `private-guide:${opaqueGuideReference(url)}`;
+  }
   if (INTERNAL_CONTENT_SCHEMES.some((scheme) => url.startsWith(scheme))) {
     return url.slice(0, MAX_TELEMETRY_URL_LENGTH);
   }
   try {
-    const { hostname, pathname } = new URL(url, window.location.origin);
-    return `${hostname}${pathname}`.slice(0, MAX_TELEMETRY_URL_LENGTH);
+    const parsed = new URL(url, window.location.origin);
+    if (parsed.protocol === 'private-cdn:') {
+      return 'invalid-url';
+    }
+    if (parsed.pathname.startsWith('/internal/packages/')) {
+      return `private-guide:${opaqueGuideReference(parsed.origin + parsed.pathname)}`;
+    }
+    return `${parsed.hostname}${parsed.pathname}`.slice(0, MAX_TELEMETRY_URL_LENGTH);
   } catch {
     return 'invalid-url';
   }
@@ -38,9 +48,6 @@ function redactCapabilityToken(pathname: string): string {
   return pathname.replace(CAPABILITY_PATH, '$1redacted');
 }
 
-// Session replay carries URLs its player resolves, so normalizeTelemetryUrl's
-// scheme-less `hostname/path` would break every `src`. Same redaction, but the
-// URL stays loadable.
 export function stripUrlSecrets(url: string): string {
   if (!url) {
     return '';
@@ -55,9 +62,6 @@ export function stripUrlSecrets(url: string): string {
   }
   try {
     const parsed = new URL(url, window.location.origin);
-    // Only schemes a replay player has any reason to resolve. Drops
-    // javascript:/vbscript:/blob: and friends, none of which mean anything on
-    // playback and all of which are better not round-tripped.
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return '';
     }
@@ -65,9 +69,6 @@ export function stripUrlSecrets(url: string): string {
     parsed.hash = '';
     parsed.username = '';
     parsed.password = '';
-    // The path is kept, dashboard title slug included: it is what makes a
-    // replay navigable and it is not a secret. Capability tokens in the path
-    // are, and the query carries `var-*` filter values, so both of those go.
     parsed.pathname = redactCapabilityToken(parsed.pathname);
     const isAbsolute = /^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('//');
     return (isAbsolute ? parsed.href : `${parsed.pathname}`).slice(0, MAX_TELEMETRY_URL_LENGTH);

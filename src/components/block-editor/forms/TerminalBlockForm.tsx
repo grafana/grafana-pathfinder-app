@@ -13,10 +13,20 @@ import { TypeSwitchDropdown } from './TypeSwitchDropdown';
 import { testIds } from '../../../constants/testIds';
 import type { BlockFormProps, JsonBlock } from '../types';
 import type { JsonTerminalBlock } from '../../../types/json-guide.types';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 function isTerminalBlock(block: JsonBlock): block is JsonTerminalBlock {
   return block.type === 'terminal';
 }
+
+const TERMINAL_OWNED_FIELDS = [
+  'type',
+  'command',
+  'content',
+  'requirements',
+  'skippable',
+  'hint',
+] as const satisfies ReadonlyArray<keyof JsonTerminalBlock>;
 
 export function TerminalBlockForm({
   initialData,
@@ -45,6 +55,7 @@ export function TerminalBlockForm({
         .filter(Boolean);
 
       const block: JsonTerminalBlock = {
+        ...carryOverUnownedFields(initial, TERMINAL_OWNED_FIELDS),
         type: 'terminal',
         command: command.trim(),
         content: content.trim(),
@@ -55,7 +66,7 @@ export function TerminalBlockForm({
 
       onSubmit(block as JsonBlock);
     },
-    [command, content, requirements, skippable, hint, onSubmit]
+    [initial, command, content, requirements, skippable, hint, onSubmit]
   );
 
   const isValid = command.trim().length > 0 && content.trim().length > 0;

@@ -10,6 +10,10 @@ review_date: 2026-09-30
 
 This section contains the headline changes for each Interactive learning release, including breaking changes and migration steps. For the full per-release detail, see the project [CHANGELOG](https://github.com/grafana/grafana-pathfinder-app/blob/main/CHANGELOG.md).
 
+## Next release: Mark complete removed
+
+The **Mark complete** and **Mark complete and continue** buttons are gone. A guide completes when you finish its last interactive step, or when you reach its end if it has none. Guides you already marked complete stay complete. Authors whose final interactive step can be blocked should mark it `skippable`, or the guide cannot reach 100%.
+
 ## Version 2.19: Organization controls and learning tracks
 
 Administrators can disable Interactive learning for their organization from the plugin configuration page. In Grafana Cloud, this restores the classic **Help** menu after a page reload. Learning progress is preserved, and administrators can re-enable Interactive learning from the same configuration page. Follow [Disable Interactive learning](../administrators-reference/#disable-interactive-learning-in-grafana-cloud) for the procedure.

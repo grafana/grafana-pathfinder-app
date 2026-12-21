@@ -100,6 +100,18 @@ describe('tab-storage-restore', () => {
       expect(tabs[1]!.type).toBe('learning-journey');
     });
 
+    it('restores a private guide without persisting a short-lived signature', async () => {
+      const storage = createMockTabStorage([
+        { id: 'private-guide', title: 'Private guide', baseUrl: 'private-cdn:guide-a', type: 'interactive' },
+      ]);
+      const tabs = await restoreTabsFromStorage(storage, { isDevMode: false });
+      expect(tabs[1]).toMatchObject({
+        baseUrl: 'private-cdn:guide-a',
+        currentUrl: 'private-cdn:guide-a',
+        content: null,
+      });
+    });
+
     it('restores the selected track and its path identity', async () => {
       const persistedTabs: PersistedTabData[] = [
         {

@@ -472,8 +472,8 @@ export function generateJourneyContentWithExtras(
   }
 
   // Duplicates the React cover-page hero's Resume/Start CTA and the
-  // toolbar's Next arrow — skip it on the cover page.
-  if (metadata.currentMilestone !== 0) {
+  // toolbar's Next arrow — skip it on the cover page and on Learn lessons.
+  if (metadata.currentMilestone !== 0 && !isGrafanaLearnUrl(metadata.baseUrl)) {
     enhancedContent = appendBottomNavigationToContent(
       enhancedContent,
       metadata.currentMilestone,
@@ -1185,7 +1185,8 @@ export async function markMilestoneDone(
       ((context?.packageManifest?.type === 'journey' || context?.packageManifest?.type === 'path') &&
       typeof context.packageManifest.id === 'string'
         ? context.packageManifest.id
-        : undefined),
+        : undefined) ??
+      findPathByUrl(journeyBaseUrl)?.id,
     completionPercent: 100,
     source: context?.source ?? 'objectives',
     ...(context?.guideStats && { guideStats: context.guideStats }),

@@ -12,6 +12,8 @@ export const backendPaths = [
   'pathfinder-settings',
   'custom-guide',
   'custom-guide-repository',
+  'private-guide-catalogue',
+  'private-guide-sign',
   'completion-records',
   'completion-records/my',
   'completion-records/capability',

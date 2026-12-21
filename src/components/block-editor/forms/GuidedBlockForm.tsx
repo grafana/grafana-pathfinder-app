@@ -19,6 +19,7 @@ import {
 import { testIds } from '../../../constants/testIds';
 import type { BlockFormProps, JsonBlock, JsonStep } from '../types';
 import type { JsonGuidedBlock } from '../../../types/json-guide.types';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 /**
  * Type guard for guided blocks
@@ -26,6 +27,17 @@ import type { JsonGuidedBlock } from '../../../types/json-guide.types';
 function isGuidedBlock(block: JsonBlock): block is JsonGuidedBlock {
   return block.type === 'guided';
 }
+
+const GUIDED_OWNED_FIELDS = [
+  'type',
+  'content',
+  'steps',
+  'stepTimeout',
+  'requirements',
+  'objectives',
+  'skippable',
+  'completeEarly',
+] as const satisfies ReadonlyArray<keyof JsonGuidedBlock>;
 
 /**
  * Guided block form component
@@ -72,6 +84,7 @@ export function GuidedBlockForm({
         });
 
       const block: JsonGuidedBlock = {
+        ...carryOverUnownedFields(initial, GUIDED_OWNED_FIELDS),
         type: 'guided',
         content: content.trim(),
         steps,
@@ -83,7 +96,7 @@ export function GuidedBlockForm({
       };
       onSubmit(block);
     },
-    [content, steps, stepTimeout, requirements, objectives, skippable, completeEarly, onSubmit]
+    [initial, content, steps, stepTimeout, requirements, objectives, skippable, completeEarly, onSubmit]
   );
 
   const requirementsLint = useFieldLint(requirements);

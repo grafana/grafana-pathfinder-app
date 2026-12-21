@@ -7,10 +7,11 @@
  */
 
 import { z } from 'zod';
+import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 
-import type { RepositoryEntry, RepositoryJson } from '../../types/package.types';
+import type { ContentJson, RepositoryEntry, RepositoryJson } from '../../types/package.types';
 // ManifestJsonObjectSchema (pre-refinement) is intentional: build-repository
 // applies graceful degradation — a path/journey manifest missing `milestones` produces
 // a repository entry rather than failing. The `validate` command enforces the
@@ -21,10 +22,16 @@ import {
   RepositoryEntrySchema,
   RepositoryJsonSchema,
 } from '../../types/package.schema';
+import { TRANSLATION_SIDECAR_DIR } from '../../types/translation-sidecar.schema';
+import { canonicalLocaleTag, contentFileName, parseContentFileUrl } from '../../lib/guide-content-file';
+import { compileLocale, type SidecarSet } from '../../lib/guide-translation/compile-locale';
 import { readJsonFile } from '../../validation/package-io';
+import { validateGuide } from '../../validation/validate-guide';
 import { defineCommand } from '../contracts';
 import { preserveAuthoredStartingLocation } from '../e2e/starting-location';
 import { resolveCliPath } from '../utils/file-loader';
+import { serializeJson } from '../utils/package-io/disk';
+import { readPackageSidecars } from '../utils/package-io/sidecars';
 import { formatJsonWithPrettier, type CommandOutcome } from '../utils/output';
 
 /**
@@ -85,6 +92,10 @@ function isExcluded(dir: string, excludePaths: string[]): boolean {
   });
 }
 
+function resolveExcludes(root: string, options?: { exclude?: string[] }): string[] {
+  return options?.exclude?.map((p) => (path.isAbsolute(p) ? path.normalize(p) : path.join(root, p))) ?? [];
+}
+
 /**
  * Discover package directories under a root.
  * A package directory is any directory containing manifest.json.
@@ -130,6 +141,8 @@ export function discoverPackages(root: string, excludePaths: string[] = []): str
   return packages.sort();
 }
 
+type ParsedManifest = z.output<typeof ManifestJsonObjectSchema>;
+
 interface PackageReadResult {
   id: string | null;
   dirName: string;
@@ -137,6 +150,8 @@ interface PackageReadResult {
   warnings: string[];
   errors: string[];
   info: string[];
+  content?: ContentJson;
+  manifest?: ParsedManifest;
 }
 
 function readPackage(root: string, packageDir: string): PackageReadResult {
@@ -161,6 +176,7 @@ function readPackage(root: string, packageDir: string): PackageReadResult {
   }
 
   const content = contentRead.data;
+  const authoredContent = contentRead.parsed as ContentJson;
   const id = content.id;
 
   const entry: RepositoryEntry = {
@@ -177,7 +193,7 @@ function readPackage(root: string, packageDir: string): PackageReadResult {
           ? `manifest.json validation failed: ${manifestRead.issues?.map((i) => i.message).join('; ')}`
           : `${manifestRead.message}, using content.json only`;
       warnings.push(msg);
-      return { id, dirName, entry, warnings, errors, info };
+      return { id, dirName, entry, warnings, errors, info, content: authoredContent };
     }
 
     const manifest = preserveAuthoredStartingLocation(manifestRead.parsed, manifestRead.data);
@@ -217,20 +233,16 @@ function readPackage(root: string, packageDir: string): PackageReadResult {
     if (manifest.stats !== undefined) {
       entry.stats = manifest.stats;
     }
-    // Named once the manifest schema declared it, so extension forwarding skips
-    // it. Copied as forwarding did until the build computes it from sidecars.
-    if (manifest.translations !== undefined) {
-      entry.translations = manifest.translations;
-    }
-
+    // Named so extension forwarding skips it; `buildRepository` computes the entry's list from the compiler.
     const forwarding = forwardExtensionFields(manifest, entry);
     warnings.push(...forwarding.warnings);
     if (forwarding.forwarded.length > 0) {
       info.push(`forwarding ${forwarding.forwarded.length} extension field(s): ${forwarding.forwarded.join(', ')}`);
     }
+    return { id, dirName, entry, warnings, errors, info, content: authoredContent, manifest };
   }
 
-  return { id, dirName, entry, warnings, errors, info };
+  return { id, dirName, entry, warnings, errors, info, content: authoredContent };
 }
 
 /**
@@ -267,17 +279,29 @@ function inheritPathAuthors(repository: RepositoryJson): number {
   return inherited;
 }
 
-export function buildRepository(
-  root: string,
-  options?: { exclude?: string[] }
-): {
+export interface IndexedPackage {
+  dir: string;
+  content: ContentJson;
+  manifest?: ParsedManifest;
+}
+
+export interface RepositoryIndex {
   repository: RepositoryJson;
   warnings: string[];
   errors: string[];
   info: string[];
   duplicateIds: readonly string[];
   errorsByReference: ReadonlyMap<string, readonly string[]>;
-} {
+  /** The packages that made it into `repository`, by package ID. */
+  packages: ReadonlyMap<string, IndexedPackage>;
+}
+
+/**
+ * The synchronous, read-only index: no compiled locale files, no `translations`
+ * on entries. For loaders that must not write; `buildRepository` is the build.
+ */
+export function indexRepository(root: string, options?: { exclude?: string[] }): RepositoryIndex {
+  const packages = new Map<string, IndexedPackage>();
   const warnings: string[] = [];
   const errors: string[] = [];
   const info: string[] = [];
@@ -285,16 +309,15 @@ export function buildRepository(
   const errorsByReference = new Map<string, string[]>();
   const repository: RepositoryJson = {};
 
-  const absoluteExcludes =
-    options?.exclude?.map((p) => (path.isAbsolute(p) ? path.normalize(p) : path.join(root, p))) ?? [];
-  const packageDirs = discoverPackages(root, absoluteExcludes);
+  const absoluteExcludes = resolveExcludes(root, options);
+  const discovered = discoverPackages(root, absoluteExcludes);
 
-  if (packageDirs.length === 0) {
+  if (discovered.length === 0) {
     warnings.push(`No package directories with manifest.json found under ${root}`);
-    return { repository, warnings, errors, info, duplicateIds: [], errorsByReference };
+    return { repository, warnings, errors, info, duplicateIds: [], errorsByReference, packages };
   }
 
-  for (const packageDir of packageDirs) {
+  for (const packageDir of discovered) {
     const result = readPackage(root, packageDir);
 
     for (const w of result.warnings) {
@@ -324,6 +347,9 @@ export function buildRepository(
         duplicateIds.add(result.id);
       } else {
         repository[result.id] = result.entry;
+        if (result.content) {
+          packages.set(result.id, { dir: packageDir, content: result.content, manifest: result.manifest });
+        }
       }
     }
   }
@@ -339,7 +365,177 @@ export function buildRepository(
     errors.push(`Generated repository.json is invalid: ${messages}`);
   }
 
-  return { repository, warnings, errors, info, duplicateIds: [...duplicateIds].sort(), errorsByReference };
+  return { repository, warnings, errors, info, duplicateIds: [...duplicateIds].sort(), errorsByReference, packages };
+}
+
+/** The compiled locale files of one package, written by the command after the error gate. */
+export interface CompiledPackageOutput {
+  packageDir: string;
+  /** Available locales only, keyed by file name. */
+  files: ReadonlyMap<string, string>;
+  /** False when the package has no `i18n/` sidecars, so only files this build marked as generated are removed. */
+  hasSidecars: boolean;
+}
+
+export interface BuildRepositoryResult extends RepositoryIndex {
+  compiled: readonly CompiledPackageOutput[];
+}
+
+async function compilePackage(
+  pkg: IndexedPackage,
+  label: string,
+  excludePaths: string[]
+): Promise<{ files: Map<string, string>; info: string[]; errors: string[]; locales: string[] } | undefined> {
+  const sidecarDir = path.join(pkg.dir, TRANSLATION_SIDECAR_DIR);
+  const reads = isExcluded(sidecarDir, excludePaths) ? [] : readPackageSidecars(pkg.dir);
+  if (reads.length === 0) {
+    return undefined;
+  }
+  const out = {
+    files: new Map<string, string>(),
+    info: [] as string[],
+    errors: [] as string[],
+    locales: [] as string[],
+  };
+  const manifest = pkg.manifest ?? {};
+
+  const sidecars: Record<string, SidecarSet[string]> = {};
+  for (const read of reads) {
+    if (!read.ok) {
+      out.errors.push(`${label}: locale ${read.tag ?? '(unknown)'}: cannot compile, ${read.message}`);
+      continue;
+    }
+    const canonical = canonicalLocaleTag(read.tag);
+    if (canonical !== read.tag) {
+      out.errors.push(
+        canonical === undefined
+          ? `${label}: locale ${read.tag}: cannot compile, i18n/${read.tag}.json is not named for a BCP 47 locale tag`
+          : `${label}: locale ${read.tag}: cannot compile, rename i18n/${read.tag}.json to i18n/${canonical}.json`
+      );
+      continue;
+    }
+    sidecars[read.tag] = read.sidecar;
+  }
+
+  for (const locale of Object.keys(sidecars).sort()) {
+    const fileName = contentFileName(locale);
+    const compiled = await compileLocale(pkg.content, manifest, sidecars, locale);
+    const annotation = compiled.content.translation;
+    const counts = `${annotation?.staleBlockIds?.length ?? 0} stale, ${annotation?.fallbackBlockIds?.length ?? 0} fallback`;
+    if (!compiled.available) {
+      out.info.push(`${label}: locale ${locale}: not available (${counts})`);
+      continue;
+    }
+    const validation = validateGuide(compiled.content);
+    if (!validation.isValid) {
+      for (const err of validation.errors) {
+        out.errors.push(`${label}: locale ${locale}: ${fileName} failed validation: ${err.message}`);
+      }
+      continue;
+    }
+    out.files.set(fileName, serializeJson(compiled.content));
+    out.locales.push(locale);
+    out.info.push(`${label}: locale ${locale}: available (${counts})`);
+  }
+  return out;
+}
+
+/**
+ * The build: the read-only index plus each package's compiled locale files
+ * (docs/design/I18N.md §7.2). Files are returned, not written, so callers
+ * decide whether to write after the error gate.
+ */
+export async function buildRepository(root: string, options?: { exclude?: string[] }): Promise<BuildRepositoryResult> {
+  const index = indexRepository(root, options);
+  const compiled: CompiledPackageOutput[] = [];
+  const excludePaths = resolveExcludes(root, options);
+
+  for (const [id, pkg] of index.packages) {
+    const entry = index.repository[id];
+    if (!entry) {
+      continue;
+    }
+    const label = entry.path.replace(/\/$/, '');
+    const result = await compilePackage(pkg, label, excludePaths);
+    const written = result?.locales ?? [];
+    if (result) {
+      index.errors.push(...result.errors);
+      index.info.push(...result.info);
+      if (written.length > 0) {
+        entry.translations = [...written].sort();
+      }
+    }
+    compiled.push({ packageDir: pkg.dir, files: result?.files ?? new Map(), hasSidecars: result !== undefined });
+    for (const locale of pkg.manifest?.translations ?? []) {
+      if (!written.includes(locale)) {
+        index.info.push(
+          `${label}: manifest translations lists "${locale}", which is not available; the build is authoritative`
+        );
+      }
+    }
+  }
+  return { ...index, compiled };
+}
+
+function generatedLocaleOf(fileName: string): string | undefined {
+  const locale = parseContentFileUrl(fileName)?.locale;
+  return locale !== undefined && contentFileName(locale) === fileName ? locale : undefined;
+}
+
+function isCompiledLocaleFile(filePath: string, locale: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    const translation = (parsed as { translation?: { language?: unknown } } | null)?.translation;
+    return translation?.language === locale;
+  } catch {
+    return false;
+  }
+}
+
+/** Write each package's compiled locale files. */
+function writeCompiledLocales(compiled: readonly CompiledPackageOutput[]): number {
+  let written = 0;
+  for (const output of compiled) {
+    for (const [fileName, text] of output.files) {
+      writeReplacingLink(path.join(output.packageDir, fileName), text);
+      written++;
+    }
+  }
+  return written;
+}
+
+/**
+ * Remove compiled files for locales that are no longer available. Only a file
+ * named exactly as the build names it (`content.<canonical tag>.json`) is
+ * removed. A package without sidecars loses such a file only when it carries
+ * the compile annotation.
+ */
+function removeStaleCompiledLocales(compiled: readonly CompiledPackageOutput[]): void {
+  for (const output of compiled) {
+    for (const entry of fs.readdirSync(output.packageDir, { withFileTypes: true })) {
+      const locale = generatedLocaleOf(entry.name);
+      if (
+        locale !== undefined &&
+        (entry.isFile() || entry.isSymbolicLink()) &&
+        !output.files.has(entry.name) &&
+        (output.hasSidecars || isCompiledLocaleFile(path.join(output.packageDir, entry.name), locale))
+      ) {
+        fs.rmSync(path.join(output.packageDir, entry.name));
+      }
+    }
+  }
+}
+
+function writeReplacingLink(filePath: string, text: string): void {
+  // Rename replaces a link at the destination instead of writing through it.
+  const tempPath = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${randomUUID()}.tmp`);
+  try {
+    fs.writeFileSync(tempPath, text, { encoding: 'utf-8', flag: 'wx' });
+    fs.renameSync(tempPath, filePath);
+  } catch (err) {
+    fs.rmSync(tempPath, { force: true });
+    throw err;
+  }
 }
 
 export const BuildRepositoryCommand = z.object({
@@ -362,7 +558,9 @@ export async function runBuildRepository(args: BuildRepositoryInput): Promise<Co
     return { status: 'error', code: 'DIR_NOT_FOUND', message: `Directory not found: ${absoluteRoot}` };
   }
 
-  const { repository, warnings, errors, info } = buildRepository(absoluteRoot, { exclude: args.exclude });
+  const { repository, warnings, errors, info, compiled } = await buildRepository(absoluteRoot, {
+    exclude: args.exclude,
+  });
 
   for (const line of info) {
     console.error(`ℹ️  ${line}`);
@@ -381,6 +579,11 @@ export async function runBuildRepository(args: BuildRepositoryInput): Promise<Co
     return { status: 'error', code: 'BUILD_FAILED', message: `${errors.length} error(s) building repository.json` };
   }
 
+  const writtenLocales = writeCompiledLocales(compiled);
+  if (writtenLocales > 0) {
+    console.error(`ℹ️  Wrote ${writtenLocales} compiled locale file(s)`);
+  }
+
   const json = await formatJsonWithPrettier(JSON.stringify(repository, null, 2));
 
   if (args.output) {
@@ -390,6 +593,7 @@ export async function runBuildRepository(args: BuildRepositoryInput): Promise<Co
   } else {
     process.stdout.write(json);
   }
+  removeStaleCompiledLocales(compiled);
   return { status: 'ok', summary: `Built repository.json (${Object.keys(repository).length} packages)` };
 }
 

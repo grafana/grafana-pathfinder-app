@@ -8,7 +8,7 @@ export interface CatalogPackage {
   title: string;
   description?: string;
   format: 'guide' | 'path';
-  source: 'grafana' | 'organization';
+  source: 'grafana' | 'organization' | 'private-cdn';
   category?: string;
   targeting?: GuideTargeting;
   url: string;

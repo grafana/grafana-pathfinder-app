@@ -1,6 +1,6 @@
 {
   "name": "grafana-pathfinder-app",
-  "version": "3.3.0",
+  "version": "3.5.0",
   "bin": {
     "pathfinder-cli": "./dist/cli/cli/index.js"
   },
@@ -132,14 +132,13 @@
     "@grafana/coda-client": "npm:@grafana-coda/sandbox-client@1.16.0",
     "@grafana/data": "13.3.1",
     "@grafana/e2e-selectors": "13.3.1",
-    "@grafana/faro-instrumentation-replay": "~2.14.0",
     "@grafana/faro-web-sdk": "^2.12.1",
     "@grafana/i18n": "13.3.1",
     "@grafana/plugin-compat": "^0.6.0",
     "@grafana/runtime": "13.3.1",
     "@grafana/scenes": "^9.0.0",
     "@grafana/schema": "13.3.1",
-    "@grafana/ui": "13.3.1",
+    "@grafana/ui": "100.0.0",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "@openfeature/ofrep-web-provider": "^0.4.3",
     "@openfeature/react-sdk": "^1.4.1",

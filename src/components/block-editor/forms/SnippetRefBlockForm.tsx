@@ -9,10 +9,15 @@ import { getBlockFormStyles } from '../block-editor.styles';
 import type { BlockFormProps, JsonBlock } from '../types';
 import type { JsonSnippetRefBlock } from '../../../types/json-guide.types';
 import { SnippetPicker } from '../SnippetPicker';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 function isSnippetRefBlock(block: JsonBlock): block is JsonSnippetRefBlock {
   return block.type === 'snippet-ref';
 }
+
+const SNIPPET_REF_OWNED_FIELDS = ['type', 'snippetId', 'authorNote'] as const satisfies ReadonlyArray<
+  keyof JsonSnippetRefBlock
+>;
 
 export function SnippetRefBlockForm({ initialData, onSubmit, onCancel, isEditing = false }: BlockFormProps) {
   const styles = useStyles2(getBlockFormStyles);
@@ -29,13 +34,14 @@ export function SnippetRefBlockForm({ initialData, onSubmit, onCancel, isEditing
         return;
       }
       const block: JsonSnippetRefBlock = {
+        ...carryOverUnownedFields(initial, SNIPPET_REF_OWNED_FIELDS),
         type: 'snippet-ref',
         snippetId: trimmedId,
         ...(authorNote.trim() && { authorNote: authorNote.trim() }),
       };
       onSubmit(block);
     },
-    [snippetId, authorNote, onSubmit]
+    [initial, snippetId, authorNote, onSubmit]
   );
 
   return (

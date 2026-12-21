@@ -15,7 +15,6 @@ let mockActive: FakeAction | undefined;
 const mockEnded: Array<{ name: string; attributes?: Record<string, string> }> = [];
 const mockPushEvent = jest.fn();
 const mockFaroInstance = {
-  instrumentations: { add: jest.fn() },
   metas: { add: jest.fn() },
   api: {
     pushError: jest.fn(),
@@ -53,7 +52,6 @@ jest.mock('@grafana/faro-web-sdk', () => ({
   ViewInstrumentation: class ViewInstrumentation {},
   PerformanceInstrumentation: class PerformanceInstrumentation {},
 }));
-jest.mock('@grafana/faro-instrumentation-replay', () => ({ ReplayInstrumentation: class ReplayInstrumentation {} }));
 jest.mock('../../lib/hash.util', () => ({
   hashUserData: async () => ({ hashedUserId: 'hashed-user', hashedEmail: 'hashed-email' }),
 }));
