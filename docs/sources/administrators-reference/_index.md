@@ -1,7 +1,7 @@
 ---
 title: Administrator reference
 menuTitle: Administration
-description: Configure the Grafana Learn plugin for your organization, restore the classic Help menu in Grafana Cloud, and manage recommendations and guide behavior.
+description: Configure Interactive learning for your organization, restore the classic Help menu in Grafana Cloud, and manage recommendations and guide behavior.
 weight: 30
 review_date: 2026-11-26
 ---
@@ -156,7 +156,7 @@ Kiosk mode displays a full-screen catalog of guides for demonstrations or onboar
 1. Select **Save configuration**.
 1. Open **More options** > **Kiosk mode** in the sidebar.
 
-A catalog opened from the sidebar can launch guides in a new browser tab. Select **Exit kiosk** or press **Escape** to return to Grafana.
+A catalog opened from the sidebar can launch guides in a new browser tab. Select the exit button, which reads **Skip this and show all options** unless the catalog sets its own label, or press **Escape** to return to Grafana.
 
 ### Open a kiosk from a link
 

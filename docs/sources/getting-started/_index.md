@@ -1,12 +1,12 @@
 ---
-title: Get started with the Grafana Learn plugin
+title: Get started with Interactive learning
 menuTitle: Get started
 description: Open Grafana Learn from Help in Grafana Cloud or install the Interactive learning plugin on self-managed Grafana. Follow your first guide and track your progress.
 weight: 10
 review_date: 2026-12-21
 ---
 
-# Get started with the Grafana Learn plugin
+# Get started with Interactive learning
 
 To read a journey on the web, go to [Grafana Learn](https://grafana.com/docs/learning-hub/). You can read without signing in or installing a plugin.
 

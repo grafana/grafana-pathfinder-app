@@ -1,5 +1,5 @@
 ---
-title: Grafana Learn plugin
+title: Interactive learning
 description: Use Grafana Learn on the web or open interactive guides in Grafana. Find a guide, onboard your team, publish guides, or automate them with CI and AI agents.
 keywords:
   - Grafana Learn
@@ -51,7 +51,7 @@ hero:
   height: 110
   image: /media/docs/pathfinder/img_3.png?w=1920
   level: 1
-  title: Grafana Learn plugin
+  title: Interactive learning
   width: 110
 ---
 
