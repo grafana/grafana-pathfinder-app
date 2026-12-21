@@ -11,6 +11,7 @@ import { TypeSwitchDropdown } from './TypeSwitchDropdown';
 import { testIds } from '../../../constants/testIds';
 import type { BlockFormProps, JsonBlock } from '../types';
 import type { JsonHtmlBlock } from '../../../types/json-guide.types';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 /**
  * Type guard for HTML blocks
@@ -18,6 +19,8 @@ import type { JsonHtmlBlock } from '../../../types/json-guide.types';
 function isHtmlBlock(block: JsonBlock): block is JsonHtmlBlock {
   return block.type === 'html';
 }
+
+const HTML_OWNED_FIELDS = ['type', 'content'] as const satisfies ReadonlyArray<keyof JsonHtmlBlock>;
 
 /**
  * HTML block form component
@@ -39,12 +42,13 @@ export function HtmlBlockForm({
     (e: React.SubmitEvent) => {
       e.preventDefault();
       const block: JsonHtmlBlock = {
+        ...carryOverUnownedFields(initial, HTML_OWNED_FIELDS),
         type: 'html',
         content: content.trim(),
       };
       onSubmit(block);
     },
-    [content, onSubmit]
+    [initial, content, onSubmit]
   );
 
   const isValid = content.trim().length > 0;

@@ -72,6 +72,74 @@ describe('BlockItem block action keyboard activation', () => {
   });
 });
 
+describe('BlockItem collapse toggle keyboard activation', () => {
+  stubRowScrollIntoView();
+
+  function renderCollapsible(handlers: { onToggleCollapse?: () => void; isCollapsed?: boolean } = {}) {
+    render(
+      <SortableHost>
+        <BlockItem
+          block={block}
+          index={0}
+          totalBlocks={1}
+          onEdit={jest.fn()}
+          onDelete={jest.fn()}
+          onDuplicate={jest.fn()}
+          isCollapsible
+          isCollapsed={handlers.isCollapsed ?? false}
+          onToggleCollapse={handlers.onToggleCollapse ?? jest.fn()}
+          childCount={2}
+        />
+      </SortableHost>
+    );
+  }
+
+  it.each([
+    ['Enter', pressEnter],
+    ['Space', pressSpace],
+  ])('collapses a block when %s lands on its collapse toggle', (_name, press) => {
+    const onToggleCollapse = jest.fn();
+    renderCollapsible({ onToggleCollapse });
+
+    expect(press(screen.getByRole('button', { name: 'Collapse' }))).toBe(true);
+
+    expect(onToggleCollapse).toHaveBeenCalledTimes(1);
+  });
+
+  it('expands a collapsed block when Enter lands on its toggle', () => {
+    const onToggleCollapse = jest.fn();
+    renderCollapsible({ onToggleCollapse, isCollapsed: true });
+
+    expect(pressEnter(screen.getByRole('button', { name: /^Expand/ }))).toBe(true);
+
+    expect(onToggleCollapse).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the drag keys on the toggle away from document listeners', () => {
+    renderCollapsible();
+
+    const seen: string[] = [];
+    const listener = (event: KeyboardEvent) => seen.push(event.key);
+    document.addEventListener('keydown', listener);
+    try {
+      const toggle = screen.getByRole('button', { name: 'Collapse' });
+      fireEvent.keyDown(toggle, { key: 'Enter', code: 'Enter' });
+      fireEvent.keyDown(toggle, { key: ' ', code: 'Space' });
+    } finally {
+      document.removeEventListener('keydown', listener);
+    }
+
+    expect(seen).toEqual([]);
+  });
+
+  it('still arms a keyboard drag when Enter lands on the row itself', () => {
+    renderCollapsible();
+    const row = sortableRow(screen.getByRole('button', { name: 'Collapse' }));
+
+    expect(fireEvent.keyDown(row, { key: 'Enter', code: 'Enter' })).toBe(false);
+  });
+});
+
 describe('NestedBlockItem block action keyboard activation', () => {
   stubRowScrollIntoView();
 

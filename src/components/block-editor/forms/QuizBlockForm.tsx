@@ -27,6 +27,7 @@ import { COMMON_REQUIREMENTS } from '../../../constants/interactive-config';
 import { TypeSwitchDropdown } from './TypeSwitchDropdown';
 import type { BlockFormProps, JsonBlock } from '../types';
 import type { JsonQuizBlock, JsonQuizChoice } from '../../../types/json-guide.types';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 /**
  * Type guard for quiz blocks
@@ -154,6 +155,18 @@ const getQuizFormStyles = (theme: GrafanaTheme2) => ({
     marginTop: theme.spacing(0.5),
   }),
 });
+
+const QUIZ_OWNED_FIELDS = [
+  'type',
+  'question',
+  'choices',
+  'multiSelect',
+  'completionMode',
+  'maxAttempts',
+  'requirements',
+  'skippable',
+  'shuffle',
+] as const satisfies ReadonlyArray<keyof JsonQuizBlock>;
 
 /**
  * Quiz block form component
@@ -304,6 +317,7 @@ export function QuizBlockForm({
       });
 
       const block: JsonQuizBlock = {
+        ...carryOverUnownedFields(initial, QUIZ_OWNED_FIELDS),
         type: 'quiz',
         question: question.trim(),
         choices: cleanedChoices,
@@ -319,7 +333,7 @@ export function QuizBlockForm({
 
       onSubmit(block);
     },
-    [question, choices, multiSelect, completionMode, maxAttempts, requirements, skippable, shuffle, onSubmit]
+    [initial, question, choices, multiSelect, completionMode, maxAttempts, requirements, skippable, shuffle, onSubmit]
   );
 
   // Validation
