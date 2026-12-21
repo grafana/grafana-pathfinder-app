@@ -99,7 +99,7 @@
     "restartJourneyBody": "This clears your progress on every step of this journey, and you start again at step 1. Your completion history is kept.",
     "restartJourneyCancel": "Cancel",
     "restartJourneyConfirm": "Restart",
-    "restartJourneyErrorMessage": "Couldn't restart the journey. Reload the page and try again.",
+    "restartJourneyErrorMessage": "Couldn't restart the journey. Try again.",
     "restartJourneyErrorTitle": "Restart failed",
     "restartJourneyTitle": "Restart journey?",
     "settings": "Settings",
