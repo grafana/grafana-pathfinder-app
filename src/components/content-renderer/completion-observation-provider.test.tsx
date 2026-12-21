@@ -705,7 +705,46 @@ it('coalesces controller subscription updates when several steps register togeth
   }
 });
 
-it('keeps one coordinator and its session progress when the requirement checker changes', async () => {
+it('publishes one observation subscription and does not cancel it shortly after connecting', async () => {
+    jest.useFakeTimers();
+    try {
+      mockControllerChannel = {
+        post: jest.fn(),
+        onObservation: jest.fn(() => () => {}),
+        requestRequirementCheck: jest.fn(),
+      };
+      function ObservedStep() {
+        useObservedCompletion({
+          stepId: 'step',
+          executing: false,
+          eligible: true,
+          actions: [{ targetAction: 'button', refTarget: '#first' }],
+          analytics: { location: 'test', targetAction: 'button', stepMeta: { stepId: 'step' } },
+        });
+        return null;
+      }
+      const view = render(
+        <InteractiveModeContext.Provider value="controller">
+          <CompletionObservationProvider contentKey="guide">
+            <ObservedStep />
+          </CompletionObservationProvider>
+        </InteractiveModeContext.Provider>
+      );
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(100);
+      });
+      const messages = mockControllerChannel.post.mock.calls.map(([message]) => message);
+      const subscriptions = messages.filter((message) => message.kind === 'observation-subscribe');
+      expect(subscriptions.length).toBeGreaterThan(0);
+      expect(new Set(subscriptions.map((message) => message.subscriptionId)).size).toBe(1);
+      expect(messages.some((message) => message.kind === 'observation-cancel')).toBe(false);
+      view.unmount();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps one coordinator and its session progress when the requirement checker changes', async () => {
   const done = jest.fn();
   const { useCompletionCoordinator } = jest.requireActual('../../global-state/observation/context');
   const seen = new Set<unknown>();
