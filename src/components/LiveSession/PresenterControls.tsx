@@ -174,7 +174,7 @@ export function PresenterControls({ tutorialUrl }: PresenterControlsProps) {
           <div className={styles.rightColumn}>
             <div className={styles.attendeeListHeader}>
               <h4>Attendees</h4>
-              <Badge text={String(attendees.length)} color="blue" />
+              <Badge text={String(attendees.length)} color="blue" style={{ minWidth: 'max-content', flexShrink: 0 }} />
             </div>
 
             {attendees.length === 0 ? (
