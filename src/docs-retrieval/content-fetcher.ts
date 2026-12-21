@@ -19,6 +19,8 @@ import { appendLearnHomeDirectory } from './content-fetcher/learn-home';
 import { planLearnJourney } from './content-fetcher/learn-journey';
 import { logger } from '../lib/logging';
 import { contentFileSiblingUrl } from '../lib/guide-content-file';
+import { signPrivateGuide } from '../lib/private-guide-client';
+import { privateGuideIdFromReference } from '../lib/private-guide-reference';
 import { classifyDocsUrl, isJourneyContent } from '../lib/docs-url-family';
 import { getPrTestFetchId, stripPrTestMarker, withPrTestMarker } from '../lib/pr-test-marker';
 import { recordContentFetch, recordContentFetchFallback, type ContentFetchTier } from '../lib/telemetry';
@@ -74,7 +76,7 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
   identifyGuideLoad(options.loadContext, url);
   const fetchStart = performance.now();
   let tier: ContentFetchTier = 'other';
-  const execute = async (): Promise<ContentFetchResult> => {
+  const execute = async (url: string): Promise<ContentFetchResult> => {
     try {
       if (!url || typeof url !== 'string' || url.trim() === '') {
         logger.error('fetchContent called with invalid URL', { url });
@@ -94,6 +96,13 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
       if (url.startsWith('backend-guide:')) {
         tier = 'backend-guide';
         return restorePrTestMarker(await fetchBackendInteractive(stripPrTestMarker(url), options.loadContext), url);
+      }
+      const privateGuideId = privateGuideIdFromReference(url);
+      if (privateGuideId !== undefined) {
+        const result = await execute(await signPrivateGuide(privateGuideId));
+        return result.content
+          ? { ...result, content: { ...result.content, url } }
+          : { ...result, error: 'Private guide unavailable' };
       }
 
       // SECURITY: Validate URL is from a trusted source before fetching
@@ -318,7 +327,7 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
       };
     }
   };
-  const result = await execute();
+  const result = await execute(url);
   if (!result.content && !result.diagnostic) {
     result.diagnostic = {
       source: guideSource(url),

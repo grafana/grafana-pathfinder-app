@@ -77,6 +77,23 @@ describe('printOutcome', () => {
     expect(stdout).toContain('Add another block with:');
   });
 
+  it('prints the from and to of a rewrite warning in text mode', () => {
+    const rewritten: CommandOutcome = {
+      ...success,
+      warnings: [
+        {
+          code: 'INPUT_NORMALIZED',
+          message: 'Rewritten.',
+          path: 'src',
+          from: 'https://a/watch?v=1',
+          to: 'https://a/embed/1',
+        },
+      ],
+    };
+    const { stdout } = captureOutput(() => printOutcome(rewritten, { format: 'text', quiet: false }));
+    expect(stdout).toContain('INPUT_NORMALIZED (src): Rewritten. `https://a/watch?v=1` → `https://a/embed/1`');
+  });
+
   it('prints a single ok line in --quiet mode without hints', () => {
     const { stdout, result } = captureOutput(() => printOutcome(success, { format: 'text', quiet: true }));
     expect(result).toBe(0);

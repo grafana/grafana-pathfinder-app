@@ -369,8 +369,55 @@ export async function launchDoc(page: Page, docParam: string, options?: { asPath
   if (options?.asPath) {
     params.set('type', 'learning-journey');
   }
+  const priorTabId = await readActiveTabId(page);
   await page.goto(`/?${params.toString()}`);
-  await page.getByTestId(testIds.docsPanel.container).waitFor({ state: 'visible', timeout: 30_000 });
+  await waitForActiveGuide(page, docParam, { replacingTabId: priorTabId });
+}
+
+/**
+ * The active tab's id on the page as it stands, or null when there is no panel
+ * to read (a fresh page, or one mid-navigation).
+ */
+async function readActiveTabId(page: Page): Promise<string | null> {
+  try {
+    return await page.evaluate(
+      (testId) => document.querySelector(`[data-testid="${testId}"]`)?.getAttribute('data-test-active-tab-id') ?? null,
+      testIds.docsPanel.container
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** The tab URL a `?doc=` value opens under; mirrors `findDocPage`'s `api:` normalization. */
+function tabUrlForDocParam(docParam: string): string {
+  const match = /^(?:api|backend-guide):(.*)$/.exec(docParam);
+  return match ? `backend-guide:${match[1]!.trim()}` : docParam;
+}
+
+/**
+ * Wait until the docs panel's active tab is the linked guide. The panel mounts
+ * showing the restored tab and opens the deep-linked one after a delay, so the
+ * container being visible says nothing about which guide is on screen.
+ *
+ * Opening a guide always adds a new tab, and tabs survive a reload, so
+ * relaunching the guide that is already active shows the right guide from the
+ * restored tab alone. Pass `replacingTabId`, the active tab's id from before
+ * the navigation, to also wait for a different tab to take over. The `doc=`
+ * param is no help: the deep-link handler strips it before the tab opens.
+ */
+export async function waitForActiveGuide(
+  page: Page,
+  docParam: string,
+  options?: { replacingTabId?: string | null }
+): Promise<void> {
+  const container = page.getByTestId(testIds.docsPanel.container);
+  await expect(container).toHaveAttribute('data-test-active-guide', tabUrlForDocParam(docParam), { timeout: 30_000 });
+  if (options?.replacingTabId) {
+    await expect(container).not.toHaveAttribute('data-test-active-tab-id', options.replacingTabId, {
+      timeout: 30_000,
+    });
+  }
 }
 
 /**
@@ -401,7 +448,7 @@ export async function storedGuidePercentage(page: Page, contentUrl: string): Pro
   return (await readStoredProgress(page)).interactiveCompletion[contentUrl] ?? 0;
 }
 
-/** Wait until Mark complete can act on the stored mark. */
+/** Wait until the footer has read the guide's stored completion mark. */
 export async function waitForFooterHydrated(page: Page): Promise<void> {
   await page
     .locator(`[data-testid="${testIds.markComplete.footer}"][data-test-progress-state="ready"]`)
@@ -430,17 +477,39 @@ export async function completeInteractiveStep(page: Page, stepIndex = 0): Promis
     .waitFor({ state: 'attached', timeout: 30_000 });
 }
 
-/** Click Mark complete and wait for the footer to settle on its completed state. */
-export async function markComplete(page: Page): Promise<void> {
-  const button = page.getByTestId(testIds.markComplete.button).first();
-  await button.waitFor({ state: 'visible', timeout: 30_000 });
-  // A click before the stored mark has been read is silently dropped — the
-  // handler has no content key to write under. The footer's own progress state
-  // is the signal; the control's disabled state is not, because Grafana's
-  // Button expresses it with `aria-disabled`, which this contract does not
-  // select on.
+/**
+ * Complete every interactive step of the open guide, then wait for the footer
+ * to settle on its completed state. A guide completes at its last completable
+ * block; there is no Mark complete button. A prose-only guide that fits on
+ * screen has no steps and completes on arrival, so this only waits for the
+ * footer.
+ */
+export async function completeGuide(page: Page): Promise<void> {
   await waitForFooterHydrated(page);
-  await button.click();
+  const steps = page.locator('[data-test-step-kind]');
+  const total = await steps.count();
+  for (let index = 0; index < total; index++) {
+    const step = steps.nth(index);
+    if ((await step.getAttribute('data-test-step-state')) === 'completed') {
+      continue;
+    }
+    const stepId = await step.getAttribute('data-test-step-id');
+    const skip = stepId
+      ? page
+          .getByTestId(testIds.interactive.requirementSkipButton(stepId))
+          .or(page.getByTestId(testIds.interactive.skipButton(stepId)))
+          .first()
+      : null;
+    const state = await step.getAttribute('data-test-step-state');
+    if (skip && state !== 'idle' && (await skip.isVisible())) {
+      await skip.click();
+      await page
+        .locator(`[data-test-step-id="${stepId}"][data-test-step-state="completed"]`)
+        .waitFor({ state: 'attached', timeout: 30_000 });
+      continue;
+    }
+    await completeInteractiveStep(page, index);
+  }
   await page.getByTestId(testIds.markComplete.completed).first().waitFor({ state: 'visible', timeout: 30_000 });
 }
 

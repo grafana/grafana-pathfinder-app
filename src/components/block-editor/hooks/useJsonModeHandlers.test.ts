@@ -263,3 +263,37 @@ describe('useJsonModeHandlers — restoreJsonMode', () => {
     expect(result.current.jsonMode.isJsonValid).toBe(true);
   });
 });
+
+describe('useJsonModeHandlers — whether a view mode change was accepted', () => {
+  it('accepts a real switch and refuses a repeat of the current mode', () => {
+    const { result } = renderHook(() => useEditorAndJsonMode(oldGuide));
+    let accepted: boolean[] = [];
+
+    act(() => {
+      accepted = [result.current.jsonMode.handleViewModeChange('edit')];
+    });
+    act(() => {
+      accepted.push(result.current.jsonMode.handleViewModeChange('json'));
+    });
+
+    expect(accepted).toEqual([false, true]);
+  });
+
+  it('refuses to leave JSON mode while the JSON is invalid', () => {
+    const { result } = renderHook(() => useEditorAndJsonMode(oldGuide));
+    act(() => {
+      result.current.jsonMode.handleViewModeChange('json');
+    });
+    act(() => {
+      result.current.jsonMode.handleJsonChange('{ not json');
+    });
+
+    let accepted = true;
+    act(() => {
+      accepted = result.current.jsonMode.handleViewModeChange('edit');
+    });
+
+    expect(accepted).toBe(false);
+    expect(result.current.editor.state.viewMode).toBe('json');
+  });
+});

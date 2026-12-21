@@ -13,18 +13,11 @@ interface Props {
   completionIdentity?: AnalyticsCompletionIdentity;
   sequence?: { currentMilestone: number; milestones: Milestone[]; baseUrl?: string };
   onContinue?: () => void | Promise<void>;
-  celebrating: boolean;
 }
 
 const viewed = new Set<string>();
 
-export default function ReaderCompletionPanel({
-  content,
-  completionIdentity,
-  sequence,
-  onContinue,
-  celebrating,
-}: Props) {
+export default function ReaderCompletionPanel({ content, completionIdentity, sequence, onContinue }: Props) {
   const scope = getUserScope();
   const identityKey = `${scope}:${content.url}`;
   const revision = useSyncExternalStore(
@@ -124,7 +117,6 @@ export default function ReaderCompletionPanel({
       moduleContext={
         sequence ? { position: sequence.currentMilestone, total: sequence.milestones.length, pathComplete } : undefined
       }
-      celebrating={celebrating}
       onView={onView}
     />
   );

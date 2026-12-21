@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './fixtures';
 import { testIds } from '../src/constants/testIds';
+import { openReaderActionsMenu } from './helpers/reader-menu.helpers';
 import type { Page, BrowserContext } from '@playwright/test';
 
 const pluginPath = '/public/plugins/grafana-pathfinder-app/';
@@ -142,7 +143,7 @@ test('preserves configured auto-open', async ({ page }) => {
 test('pairs the controller with the live executor after loading on demand', async ({ page, context }) => {
   await settings(context, { enableTwoTabController: true });
   await page.goto('/dashboards?doc=bundled:welcome-to-grafana');
-  await page.getByTestId(testIds.docsPanel.milestoneMoreActionsButton).click({ timeout: 20_000 });
+  await openReaderActionsMenu(page);
   // Grafana's home redirect can strip controller parameters before plugin registration.
   await page.evaluate(() => {
     const open = window.open.bind(window);

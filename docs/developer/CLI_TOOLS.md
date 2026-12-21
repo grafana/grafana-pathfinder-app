@@ -183,6 +183,7 @@ This validates the `content.json` and `manifest.json` within the directory, incl
 
 - JSON structure and schema compliance for both files
 - Cross-file ID consistency (`content.json` `id` must match `manifest.json` `id`)
+- Cross-file `schemaVersion` consistency: when both files set `schemaVersion`, the values must match, or validation fails with `SCHEMA_VERSION_MISMATCH`. A manifest that leaves it out gets the default with an INFO message and is not compared. The authoring commands apply the same rule. To fix a mismatch, set `schemaVersion` in `content.json` to the manifest's value.
 - Asset reference validation (warns if `content.json` references `./assets/*` files that don't exist)
 - Severity-based messages: ERROR for required fields, WARN for recommended fields, INFO for defaulted fields
 - `testEnvironment` validation (warns on unrecognized tier values, invalid semver in `minVersion`)
@@ -292,6 +293,16 @@ node dist/cli/cli/index.js build-repository <root> [options]
 - `-o, --output <file>`: Output file path. If omitted, writes to stdout.
 - `-e, --exclude <paths...>`: Path(s) to exclude from the scan, relative to `<root>`. Excluded trees are not descended into. Use this when the root contains another repo (e.g. pathfinder-app) and you want to index only your packages.
 
+### Translated guides
+
+For each package with `i18n/<locale>.json` sidecars, the build compiles every locale and writes `content.<locale>.json` next to `content.json` for each **available** locale (docs/design/I18N.md §6.7, §7.2). Each compiled file is validated like a canonical `content.json`; one that fails is not written, its locale is not listed, and the build errors with the package and locale. An unreadable sidecar is also a build error, and so is a sidecar whose file name is not a canonical locale tag (`i18n/ja-jp.json` must be renamed `i18n/ja-JP.json`).
+
+- The package's `repository.json` entry gets `translations`: the sorted locales that were written. The key is absent when nothing compiled, and the manifest's advisory `translations` is never copied. A manifest locale that is not available is reported as info, including for packages with no sidecars.
+- The build prints one line per locale: available or not, with stale and fallback block counts. Stale guide titles and manifest entries are reported by `validate`.
+- Files are written only after the error gate. Re-running overwrites with identical bytes and removes `content.<locale>.json` for locales that are no longer available, for packages that have sidecars.
+- Packages without sidecars produce the same `repository.json` entry as before, and no files are written.
+- Compiled files are build artifacts. Never commit them.
+
 ### Examples
 
 **Build and write to file:**
@@ -392,7 +403,7 @@ The `stats` key holds a fixed set of numbers in a fixed key order, so unchanged 
 - `multistep` and `guided` count as exactly one block each. Their inner steps are deliberately outside the denominator.
 - `conditional` counts as one block, and neither branch is descended into. Descending into both would put blocks in the denominator the reader can never see.
 - `snippet-ref` counts as one block, and its resolved contents inherit that single position. `src/snippet-engine/inline-refs.ts` splices the resolved blocks in before the parser sees the guide, so the stamped denominator is the **pre-inlining** count and a consumer must index the pre-inlining tree. Mapping an inlined block back to its ref is not an option today: the splice carries no provenance, so there is nothing to map back from.
-- Progress is `position / total`, capped at 99 until the guide is complete. Since 2026-10-29 a guide is complete, and reads 100%, when the furthest evidenced position reaches `finalCompletablePosition`, so trailing prose after the last completable block no longer holds it below 100%. A guide with `completableBlockCount === 0` completes when the end of its content is visible. The foot-of-guide "Mark complete" control stays as an optional shortcut (`docs/design/COMPLETION-MODEL.md`, decisions 1 to 3).
+- Progress is `position / total`, capped at 99 until the guide is complete. A guide reads 100% when the furthest evidenced position reaches `finalCompletablePosition`, so trailing prose after the last completable block does not hold it below 100%. A guide with `completableBlockCount === 0` completes when the end of its content is visible. There is no Mark complete button. See [Completion semantics](./interactive-examples/completion.md) for author-facing behavior and [`docs/design/COMPLETION-MODEL.md`](../design/COMPLETION-MODEL.md) for the rationale.
 - A `path` or `journey` rolls up as its own body followed by its milestones in declared order. Milestones are measured before their parents.
 
 ### Strictness

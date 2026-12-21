@@ -186,7 +186,7 @@ Clearing interactive steps can fail: `interactiveStepStorage.clearAllForContent`
 
 After either reset path, the hook dispatches `CustomEvent('interactive-progress-cleared')` and reloads learning progress so UI components refresh.
 
-The Learn **Reset progress** action is broader: it discards queued durable completion writes, then clears all learning progress, journey completion, milestone checklists, interactive steps, interactive completion, and in-memory completion caches before dispatching the same refresh event. Clearing milestone storage prevents an old checklist from immediately re-crossing the whole-path completion threshold after the reset. The `discardQueuedCompletionWrites()` call runs first, before the reset's first `await`: a completion write that has not left the browser is still the user's to withdraw, and a drain scheduled before the reset would otherwise fire inside that window and mint durable records for the guides they just asked us to forget. `discardQueuedAchievementEvents()` runs beside it, for the same reason, and drops unsent achievement events.
+The Learn **Reset progress** action is broader: it discards queued durable completion writes, then clears all learning progress, journey completion, Grafana Learn journey record markers, milestone checklists, interactive steps, interactive completion, and in-memory completion caches before dispatching the same refresh event. Clearing milestone storage prevents an old checklist from immediately re-crossing the whole-path completion threshold after the reset. The `discardQueuedCompletionWrites()` call runs first, before the reset's first `await`: a completion write that has not left the browser is still the user's to withdraw, and a drain scheduled before the reset would otherwise fire inside that window and mint durable records for the guides they just asked us to forget. `discardQueuedAchievementEvents()` runs beside it, for the same reason, and drops unsent achievement events.
 
 ## Key hooks and exports
 
@@ -230,7 +230,7 @@ The module depends on several storage instances:
 - `interactiveCompletionStorage` — interactive guide completion flags (used by `resetPath`)
 - `journeyCompletionStorage` — journey-level completion (used by `resetPath`)
 - `milestoneCompletionStorage` — milestone completion for URL-based and package-backed paths (used by resets)
-- `guideCompletionMarkStorage` — the foot-of-guide "Mark complete" mark, cleared by `resetPath` on the URL branch by content-key hierarchy (the path key and its `/`, `?`, `#`-delimited children, never a text-prefix sibling — see `isKeyUnderPrefix`), since a marked-but-unstepped milestone has no other record to recover its key from
+- `guideCompletionMarkStorage` — the stored guide completion mark (written by earlier versions' "Mark complete" button and by end-viewed completion), cleared by `resetPath` on the URL branch by content-key hierarchy (the path key and its `/`, `?`, `#`-delimited children, never a text-prefix sibling — see `isKeyUnderPrefix`), since a marked-but-unstepped milestone has no other record to recover its key from
 
 Static guide completion flows through `markGuideCompleted()` in `badge-coordinator.ts`, which evaluates badges against the bundled path definitions. URL-based and App Platform journey milestones flow through `markMilestoneDone` in `docs-retrieval/learning-journey-helpers.ts`; it updates local completion state and emits completion facts (including the whole-journey `journey_completed` trigger) through the `completion-records` recorder.
 

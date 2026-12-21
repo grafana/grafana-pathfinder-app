@@ -136,8 +136,19 @@ jest.mock('../guide-language', () => ({
   GuideLanguageSlot: ({ guideUrl }: { guideUrl?: string }) => (
     <div data-testid="guide-language-slot" data-guide-url={guideUrl} />
   ),
-  TranslationNoticeSlot: ({ guideUrl }: { guideUrl?: string }) => (
-    <div data-testid="translation-notice-slot" data-guide-url={guideUrl} />
+  TranslationNoticeSlot: ({
+    guideUrl,
+    translation,
+  }: {
+    guideUrl?: string;
+    translation?: { language: string; staleBlockIds: string[] };
+  }) => (
+    <div
+      data-testid="translation-notice-slot"
+      data-guide-url={guideUrl}
+      data-translation-language={translation?.language}
+      data-stale-count={translation?.staleBlockIds.length}
+    />
   ),
 }));
 
@@ -184,6 +195,38 @@ describe('FullScreenPanel guide language slots', () => {
   });
 });
 
+it('passes the translation annotation of the active guide to the notice slot', async () => {
+  const originalTab = mockTab;
+  mockTab = {
+    ...mockTab,
+    content: {
+      ...mockTab.content,
+      content: JSON.stringify({
+        id: 'guide',
+        title: 'Guide',
+        blocks: [],
+        translation: {
+          language: 'ja',
+          canonicalLanguage: 'en',
+          canonicalTitle: 'Guide',
+          staleBlockIds: ['a', 'b'],
+          fallbackBlockIds: [],
+        },
+      }),
+    },
+  };
+  try {
+    render(<Renderer model={{}} />);
+    await act(async () => {});
+
+    const slot = screen.getByTestId('translation-notice-slot');
+    expect(slot).toHaveAttribute('data-translation-language', 'ja');
+    expect(slot).toHaveAttribute('data-stale-count', '2');
+  } finally {
+    mockTab = originalTab;
+  }
+});
+
 it('uses the full-screen path toolbar for the native lesson title', async () => {
   const originalTab = mockTab;
   const content = {
@@ -228,6 +271,55 @@ describe('FullScreenPanel course breadcrumb', () => {
     } finally {
       mockTab.content.metadata.trackMemberBaseUrl = undefined;
       window.history.replaceState(null, '', originalUrl);
+    }
+  });
+});
+
+describe('FullScreenPanel Learn journey breadcrumb', () => {
+  const journeyUrl = 'https://grafana.com/docs/learning-hub/basic-alerting';
+  const stepUrl = `${journeyUrl}/01-intro/01-journey-overview/`;
+
+  it('names the journey in the middle crumb and links it to the journey cover', async () => {
+    const originalTab = mockTab;
+    const content = {
+      ...mockTab.content,
+      url: stepUrl,
+      type: 'learning-journey',
+      metadata: {
+        title: 'Journey overview',
+        trackMemberBaseUrl: undefined,
+        learningJourney: {
+          baseUrl: journeyUrl,
+          currentMilestone: 1,
+          totalMilestones: 1,
+          title: 'Introduction to Grafana Alerting',
+          milestones: [{ number: 1, title: 'Journey overview', url: stepUrl, isActive: true }],
+        },
+      },
+    };
+    mockTab = {
+      ...mockTab,
+      title: 'Journey overview',
+      baseUrl: stepUrl,
+      currentUrl: stepUrl,
+      type: 'learning-journey',
+      content,
+    };
+
+    try {
+      render(<Renderer model={{}} />);
+      await act(async () => {});
+
+      const [pageState] = mockSetPageState.mock.lastCall!;
+      expect(pageState.title).toBe('Journey overview');
+      const course = pageState.getParentPage().state;
+      expect(course.title).toBe('Introduction to Grafana Alerting');
+      expect(course.url).toBe(
+        `${PLUGIN_BASE_URL}/${ROUTES.FullScreen}?doc=${encodeURIComponent(journeyUrl)}&type=learning-journey`
+      );
+      expect(course.getParentPage().state.title).toBe('Learn');
+    } finally {
+      mockTab = originalTab;
     }
   });
 });

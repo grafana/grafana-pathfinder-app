@@ -189,6 +189,8 @@ export interface RecordModeOverlayProps {
   onToggleMultiStepGrouping?: () => void;
   /** Element currently being form-captured (Alt+click), null when not active */
   formCaptureElement?: HTMLElement | null;
+  /** Recorded steps whose selector scored poor. They are reviewed when recording stops. */
+  poorStepCount?: number;
 }
 
 /**
@@ -204,6 +206,7 @@ export function RecordModeOverlay({
   isMultiStepGroupingEnabled = true,
   onToggleMultiStepGrouping,
   formCaptureElement = null,
+  poorStepCount = 0,
 }: RecordModeOverlayProps) {
   const styles = useStyles2(getStyles);
   const [hoveredElement, setHoveredElement] = useState<HTMLElement | null>(null);
@@ -416,6 +419,15 @@ export function RecordModeOverlay({
           {activeMode === 'formCaptureActive' && (
             <span className={`${styles.modeIndicator} ${styles.formCaptureActiveIndicator}`}>
               <Icon name="pen" size="sm" /> Type your value, then click away
+            </span>
+          )}
+          {poorStepCount > 0 && (
+            <span
+              className={styles.multiStepIndicator}
+              title="These selectors may break when the page changes. You can keep or drop each one when you stop."
+              data-testid={testIds.blockEditor.poorSelectorCount}
+            >
+              {poorStepCount} weak selector{poorStepCount !== 1 ? 's' : ''}
             </span>
           )}
           {isMultiStepGroupingEnabled && isGroupingMultiStep && (

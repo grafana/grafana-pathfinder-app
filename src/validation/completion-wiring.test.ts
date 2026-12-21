@@ -65,12 +65,6 @@ const GUIDE_DISPATCH_VIOLATION = (file: string) => `dispatchProgress({ kind: 'gu
 
 const ALLOWED_SEAM_USES: readonly AllowedArchitectureEntry[] = [
   {
-    violation: GUIDE_DISPATCH_VIOLATION('components/mark-complete/MarkCompleteFooter.tsx'),
-    reason:
-      'The Mark complete control is a terminal path: it announces 100 with no origin, which the observer ignores.',
-    tracking: ARCHITECTURE_BY_DESIGN,
-  },
-  {
     violation: GUIDE_DISPATCH_VIOLATION('docs-retrieval/learning-journey-helpers.ts'),
     reason: 'markMilestoneDone and the legacy milestone backfill announce a terminal 100 with no origin.',
     tracking: ARCHITECTURE_BY_DESIGN,
@@ -84,6 +78,12 @@ const ALLOWED_SEAM_USES: readonly AllowedArchitectureEntry[] = [
   {
     violation: 'invalidateEmittedCompletion used in components/docs-panel/hooks/resetGuideProgress.ts',
     reason: 'resetGuideProgress is the reset entry point: it clears storage, then lifts both guards and the attempt.',
+    tracking: ARCHITECTURE_BY_DESIGN,
+  },
+  {
+    violation: 'invalidateEmittedCompletion used in docs-retrieval/learn-journey-progress.ts',
+    reason:
+      'Restarting a Learn journey re-arms the guard of every step and of the journey, so finishing again writes a new record.',
     tracking: ARCHITECTURE_BY_DESIGN,
   },
   {

@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import { testIds } from '../src/constants/testIds';
+import { TIMEOUTS } from './constants';
 
 test('the default-off authoring lesson leaves existing editor actions available', async ({ page }) => {
   await page.goto('/a/grafana-pathfinder-app?doc=bundled:welcome-to-grafana');
@@ -21,7 +22,8 @@ test('the default-off authoring lesson leaves existing editor actions available'
 
 test('the disabled authoring lesson cannot open through a direct link', async ({ page }) => {
   await page.goto('/a/grafana-pathfinder-app?doc=bundled:create-your-first-guide/content.json');
-  await expect(page.getByTestId(testIds.docsPanel.container)).toBeVisible();
+  await expect(page.getByTestId(testIds.docsPanel.container)).toBeVisible({ timeout: TIMEOUTS.UI_READY });
+  await expect(page).not.toHaveURL(/[?&]doc=/, { timeout: TIMEOUTS.UI_READY });
   await expect(page.getByText('Explain the task to your reader', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: 'Interactive learning floating panel', exact: true })).toHaveCount(0);
 });

@@ -24,6 +24,7 @@ import type { ProgressReason } from '../../global-state/progress-events';
 import { useStepCompletion } from '../../global-state/completion-store';
 import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import { getTrackedStepRootAttributes } from './tracked-step-root-attributes';
+import { parseCodaScenario } from '@grafana/coda-client';
 
 export interface TerminalConnectStepProps {
   buttonText?: string;
@@ -140,6 +141,13 @@ export const TerminalConnectStep = forwardRef<
     const renderedStepId = stepId ?? generatedStepIdRef.current;
 
     const [isConnecting, setIsConnecting] = useState(false);
+    // Set once `openTerminal` resolves with the session this step asked for.
+    // Until then the context still describes whatever was connected before:
+    // switching sandboxes disconnects the old one first, and its status and
+    // scenario are not this step's to act on.
+    const [sessionEstablished, setSessionEstablished] = useState(false);
+    // grafana/<repository>@<full commit hash>:<directory>, as against a legacy scenario's name.
+    const pinnedScenario = !!vmScenario && !!parseCodaScenario(vmScenario);
 
     const { markStepCompleted, resetStep } = useScopedCompletionStore();
     const { completed: storedCompleted } = useStepCompletion(renderedStepId, sectionId);
@@ -179,8 +187,15 @@ export const TerminalConnectStep = forwardRef<
       }
 
       setIsConnecting(true);
-      const vmOpts = vmTemplate ? { template: vmTemplate, app: vmApp, scenario: vmScenario } : undefined;
-      await terminalCtx.openTerminal(vmOpts);
+      setSessionEstablished(false);
+      // A pinned scenario runs on the default sandbox, so it needs no template.
+      const vmOpts = vmTemplate || vmScenario ? { template: vmTemplate, app: vmApp, scenario: vmScenario } : undefined;
+      const sessionId = await terminalCtx.openTerminal(vmOpts);
+      if (sessionId) {
+        setSessionEstablished(true);
+      } else {
+        setIsConnecting(false);
+      }
     }, [terminalCtx, vmTemplate, vmApp, vmScenario]);
 
     const persistReset = useCallback(() => {
@@ -194,6 +209,7 @@ export const TerminalConnectStep = forwardRef<
       if (resetTrigger && resetTrigger > 0) {
         persistReset();
         setIsConnecting(false);
+        setSessionEstablished(false);
         if (checker.resetStep) {
           checker.resetStep({ skipStoreWrite: true });
         }
@@ -201,17 +217,28 @@ export const TerminalConnectStep = forwardRef<
     }, [resetTrigger, renderedStepId, sectionId]); // eslint-disable-line react-hooks/exhaustive-deps -- checker.resetStep and persistReset are stable but including checker rebuilds every render
 
     useEffect(() => {
-      if (!isConnecting) {
+      if (!isConnecting || !sessionEstablished) {
         return;
       }
 
       if (terminalCtx?.status === 'connected') {
+        // A pinned scenario starts its workload after the terminal connects.
+        // The step is done when the workload is, so the next step can use it.
+        // A sandbox that turns out to have no scenario has nothing to wait for.
+        const scenario = pinnedScenario ? terminalCtx.scenario : null;
+        if (scenario === undefined || scenario?.state === 'preparing') {
+          return;
+        }
         setIsConnecting(false);
-        markComplete();
+        setSessionEstablished(false);
+        if (scenario?.state !== 'failed') {
+          markComplete();
+        }
       } else if (terminalCtx?.status === 'error' || terminalCtx?.status === 'disconnected') {
         setIsConnecting(false);
+        setSessionEstablished(false);
       }
-    }, [isConnecting, terminalCtx?.status, markComplete]);
+    }, [isConnecting, sessionEstablished, terminalCtx?.status, terminalCtx?.scenario, pinnedScenario, markComplete]);
 
     useImperativeHandle(
       ref,

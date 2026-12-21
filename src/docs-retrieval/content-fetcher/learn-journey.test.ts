@@ -11,6 +11,7 @@ import {
   planLearnJourney,
   resetLearnJourneyCache,
   resolveLearnJourney,
+  resolveLearnJourneyTitle,
 } from './learn-journey';
 
 jest.mock('../../lib/telemetry', () => ({
@@ -406,5 +407,51 @@ describe('cleanLearnDocumentTitle', () => {
     );
     expect(cleanLearnDocumentTitle('Plain title')).toBe('Plain title');
     expect(cleanLearnDocumentTitle('| Grafana Labs')).toBe('| Grafana Labs');
+  });
+});
+
+describe('resolveLearnJourneyTitle', () => {
+  it('reads the journey title from the Learn home directory', async () => {
+    await expect(resolveLearnJourneyTitle(`${DATA_SOURCES}/`)).resolves.toBe('Introduction to data sources');
+    await expect(resolveLearnJourneyTitle(ASSISTANT)).resolves.toBe('Introduction to Grafana Assistant');
+  });
+
+  it('shares one directory request between journeys', async () => {
+    await Promise.all([resolveLearnJourneyTitle(DATA_SOURCES), resolveLearnJourneyTitle(ASSISTANT)]);
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([`${ROOT}/index.json`]);
+  });
+
+  it('answers undefined for a journey the directory does not list', async () => {
+    await expect(resolveLearnJourneyTitle(SYNTHETIC)).resolves.toBeUndefined();
+  });
+
+  it('answers undefined when the directory fails, and retries after thirty seconds', async () => {
+    jest.useFakeTimers({ now: new Date('2026-11-24T10:00:00Z'), doNotFake: ['nextTick', 'setImmediate'] });
+    installFetch({ failing: [`${ROOT}/index.json`] });
+    await expect(resolveLearnJourneyTitle(DATA_SOURCES)).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    installFetch();
+    jest.setSystemTime(Date.now() + LEARN_FAILURE_TTL_MS - 1);
+    await expect(resolveLearnJourneyTitle(DATA_SOURCES)).resolves.toBeUndefined();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    jest.setSystemTime(Date.now() + 2);
+    await expect(resolveLearnJourneyTitle(DATA_SOURCES)).resolves.toBe('Introduction to data sources');
+  });
+
+  it('refuses a directory that redirects off the trusted hosts', async () => {
+    fetchMock = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      url: 'https://evil.example.com/index.json',
+      json: async () => [{ permalink: '/docs/learning-hub/intro-to-data-sources/', params: { title: 'Hijacked' } }],
+      headers: new Headers(),
+      statusText: 'OK',
+    }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await expect(resolveLearnJourneyTitle(DATA_SOURCES)).resolves.toBeUndefined();
   });
 });

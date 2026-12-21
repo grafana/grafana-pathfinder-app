@@ -2,9 +2,9 @@ import { getAppEvents } from '@grafana/runtime';
 import { BusEventBase, BusEventWithPayload } from '@grafana/data';
 import { reportAppInteraction, UserInteraction } from '../lib/analytics';
 import { clearExtensionSidebarDocked } from '../lib/storage/extension-sidebar';
-import { reportPathfinderSurface, reportPathfinderSurfaceClosed } from '../lib/telemetry/surface';
+import { getPathfinderSurface, reportPathfinderSurface, reportPathfinderSurfaceClosed } from '../lib/telemetry/surface';
 import pluginJson from '../plugin.json';
-import { panelModeManager } from './panel-mode';
+import { panelModeManager, type PanelMode } from './panel-mode';
 import { autoLaunchChannel } from './auto-launch';
 
 interface OpenExtensionSidebarPayload {
@@ -26,12 +26,19 @@ export class CloseExtensionSidebarEvent extends BusEventBase {
  */
 export type OpenAction = 'open' | 'auto_open' | 'restore';
 
-/**
- * Pending open info for analytics tracking
- */
 interface PendingOpenInfo {
   source: string;
   action: OpenAction;
+  spotlightPath?: string;
+}
+
+// Mode alone is not enough: the sidebar can be open while another mode is stored,
+// and then its mount has reported `sidebar` as the active surface.
+function closeSource(mode: PanelMode): string {
+  if (mode === 'sidebar' || getPathfinderSurface() !== mode) {
+    return 'sidebar_toggle';
+  }
+  return mode === 'floating' ? 'floating_handoff' : 'fullscreen_handoff';
 }
 
 /**
@@ -61,9 +68,10 @@ class GlobalSidebarState {
    *
    * @param source - The source identifier for analytics
    * @param action - The action type: 'open' (user-initiated), 'auto_open' (programmatic), or 'restore' (browser cache)
+   * @param spotlightPath - The primary path of the spotlight whose pop-out opened the sidebar
    */
-  public setPendingOpenSource(source: string, action: OpenAction = 'open'): void {
-    this._pendingOpenInfo = { source, action };
+  public setPendingOpenSource(source: string, action: OpenAction = 'open', spotlightPath?: string): void {
+    this._pendingOpenInfo = spotlightPath === undefined ? { source, action } : { source, action, spotlightPath };
   }
 
   /**
@@ -162,12 +170,13 @@ class GlobalSidebarState {
   // Only clears the mounted flag while the sidebar is still the active mode: during a
   // sidebar -> floating/fullscreen handoff the incoming surface may already have set it.
   public closeSidebar(): void {
-    if (panelModeManager.getMode() === 'sidebar') {
+    const mode = panelModeManager.getMode();
+    if (mode === 'sidebar') {
       this.setIsSidebarMounted(false);
     }
     reportAppInteraction(UserInteraction.DocsPanelInteraction, {
       action: 'close',
-      source: 'sidebar_toggle',
+      source: closeSource(mode),
     });
     reportPathfinderSurfaceClosed('sidebar');
   }

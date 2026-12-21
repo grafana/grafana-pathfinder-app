@@ -1,6 +1,7 @@
 export { useGuideProgressState } from './useGuideProgressState';
 export { useLearningInsights } from './useLearningInsights';
 export { useGuideLanguage, type GuideLanguage, type UseGuideLanguageOptions } from './useGuideLanguage';
+export { useGuideLanguageOverride } from './useGuideLanguageOverride';
 export {
   useAutoLaunchTutorial,
   type AutoLaunchTutorialDetail,

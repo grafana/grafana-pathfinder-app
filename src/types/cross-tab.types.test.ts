@@ -1,11 +1,15 @@
 import {
   guidedStepWaitMs,
+  isControllerLocalAction,
+  isGuidedLocalAction,
   SIGNED_MESSAGE_KINDS,
+  toLiveTabSubsteps,
   validateCrossTabMessage,
   type RemoteRequirementError,
   type WireMirrors,
 } from './cross-tab.types';
 import type { CheckResultError } from './requirements.types';
+import { JsonInteractiveActionSchema } from './json-guide.schema';
 
 function envelope(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return { source: 'pathfinder', senderId: 'sender-1', timestamp: 1, ...overrides };
@@ -461,5 +465,71 @@ describe('guidedStepWaitMs', () => {
   it('covers the live tab budget plus slack for each substep left', () => {
     expect(guidedStepWaitMs(8)).toBe(8 * 130_000);
     expect(guidedStepWaitMs(20)).toBe(20 * 130_000);
+  });
+});
+
+describe('controller-local actions', () => {
+  const verbs = JsonInteractiveActionSchema.options;
+  const liveVerbs = verbs.filter((verb) => !isControllerLocalAction(verb));
+
+  it('keeps exactly noop and popout on the controller', () => {
+    expect(verbs.filter(isControllerLocalAction)).toEqual(['noop', 'popout']);
+  });
+
+  it('drops controller-local substeps, strips requirements and keeps the authored index of the rest', () => {
+    const posted = toLiveTabSubsteps([
+      { targetAction: 'noop', targetComment: 'Intro' },
+      { targetAction: 'button', refTarget: '#a', requirements: 'exists-reftarget' },
+      { targetAction: 'popout', targetValue: 'floating' },
+      { targetAction: 'highlight', refTarget: '#b' },
+    ]);
+    expect(posted.actions).toEqual([
+      { targetAction: 'button', refTarget: '#a' },
+      { targetAction: 'highlight', refTarget: '#b' },
+    ]);
+    expect(posted.authoredIndex).toEqual([1, 3]);
+  });
+
+  it('takes the local rule from the caller so guided can keep noop', () => {
+    const posted = toLiveTabSubsteps(
+      [
+        { targetAction: 'noop', targetComment: 'Intro' },
+        { targetAction: 'popout', targetValue: 'floating' },
+        { targetAction: 'button', refTarget: '#a' },
+      ],
+      isGuidedLocalAction
+    );
+    expect(posted.actions.map((action) => action.targetAction)).toEqual(['noop', 'button']);
+    expect(posted.authoredIndex).toEqual([0, 2]);
+  });
+
+  it.each([
+    ['multistep', isControllerLocalAction, liveVerbs],
+    ['guided', isGuidedLocalAction, verbs.filter((verb) => !isGuidedLocalAction(verb))],
+  ])('the receive gate accepts every schema verb a %s posts', (composite, isLocal, expected) => {
+    const posted = toLiveTabSubsteps(
+      verbs.map((verb) => ({ targetAction: verb, refTarget: '#x' })),
+      isLocal
+    );
+    expect(posted.actions.map((action) => action.targetAction)).toEqual(expected);
+    const message = envelope({
+      kind: 'step-command',
+      phase: 'do',
+      stepId: 's1',
+      runId: 'run-1',
+      action: { targetAction: composite, refTarget: '', internalActions: posted.actions },
+    });
+    expect(validateCrossTabMessage(message)).toBe(message);
+  });
+
+  it.each(liveVerbs)('the receive gate accepts a top-level %s step', (verb) => {
+    const message = envelope({
+      kind: 'step-command',
+      phase: 'do',
+      stepId: 's1',
+      runId: 'run-1',
+      action: { targetAction: verb, refTarget: '#x' },
+    });
+    expect(validateCrossTabMessage(message)).toBe(message);
   });
 });

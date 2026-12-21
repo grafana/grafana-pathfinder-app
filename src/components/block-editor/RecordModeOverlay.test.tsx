@@ -59,6 +59,23 @@ describe('RecordModeOverlay', () => {
     window.history.replaceState(null, '', '/');
   });
 
+  describe('weak selector count', () => {
+    it('shows nothing when no recorded selector is weak', () => {
+      renderOverlay();
+      expect(screen.queryByTestId(testIds.blockEditor.poorSelectorCount)).not.toBeInTheDocument();
+    });
+
+    it('shows how many recorded selectors are weak', () => {
+      renderOverlay({ poorStepCount: 2 });
+      expect(screen.getByTestId(testIds.blockEditor.poorSelectorCount)).toHaveTextContent('2 weak selectors');
+    });
+
+    it('uses the singular for one weak selector', () => {
+      renderOverlay({ poorStepCount: 1 });
+      expect(screen.getByTestId(testIds.blockEditor.poorSelectorCount)).toHaveTextContent(/^1 weak selector$/);
+    });
+  });
+
   describe('Stop', () => {
     it('renders a native type=button control with its test ID', () => {
       renderOverlay();

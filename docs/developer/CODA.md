@@ -177,8 +177,8 @@ is why an absent optional plugin must never reach it.
 which core's `@grafana/runtime` did not export before 13.1 and which throws synchronously rather than
 rejecting when absent. Nothing else on the path needs it: `@grafana/coda-client` uses only
 `getBackendSrv().fetch` and `getGrafanaLiveSrv`, and `grafana-coda-app` itself declares
-`>=12.3.0-0`, so the sandbox would work on 12.3–13.0 but for this probe. Pathfinder's own
-`grafanaDependency` is `>=13.3.0-0`, above this floor, for unrelated reasons.
+`>=12.3.0-0`, so the sandbox would work on 12.3–13.0 but for this probe. Pathfinder itself needs
+Grafana 13.3.0 or later, and its own `grafanaDependency` in `src/plugin.json` is `>=13.3.0-0`, above this floor, for unrelated reasons.
 `isCodaProbeSupported()` separates "this Grafana cannot answer" from "the plugin is absent", and
 `CodaBackendStatus` renders a distinct `grafana-too-old` notice for the former rather than claiming
 the plugin is missing.
@@ -342,14 +342,14 @@ a **new** session; the backend reuses the underlying VM when template, app, and 
 }
 ```
 
-| Field         | Type   | Default             | Description                                                                |
-| ------------- | ------ | ------------------- | -------------------------------------------------------------------------- |
-| `content`     | string | (required)          | Markdown shown above the button                                            |
-| `buttonText`  | string | `"Try in terminal"` | Button label                                                               |
-| `vmTemplate`  | string | `""` (→ `vm-aws`)   | VM template to provision                                                   |
-| `vmApp`       | string | `""`                | App name for `vm-aws-sample-app`                                           |
-| `vmScenario`  | string | `""`                | Scenario ID for `vm-aws-alloy-scenario` (may contain `/`)                  |
-| `credentials` | array  | omitted             | Accepted for compatibility with published guides. The terminal ignores it. |
+| Field         | Type   | Default             | Description                                                                                                                                                                                                                            |
+| ------------- | ------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content`     | string | (required)          | Markdown shown above the button                                                                                                                                                                                                        |
+| `buttonText`  | string | `"Try in terminal"` | Button label                                                                                                                                                                                                                           |
+| `vmTemplate`  | string | `""` (→ `vm-aws`)   | VM template to provision                                                                                                                                                                                                               |
+| `vmApp`       | string | `""`                | App name for `vm-aws-sample-app`                                                                                                                                                                                                       |
+| `vmScenario`  | string | `""`                | On an SDK stack: `grafana/<repository>@<full commit hash>:<directory>`, a workload at a pinned commit, with no `vmTemplate` needed. The step completes when the workload is ready. Otherwise a scenario ID for `vm-aws-alloy-scenario` |
+| `credentials` | array  | omitted             | Accepted for compatibility with published guides. The terminal ignores it.                                                                                                                                                             |
 
 Defined in `src/types/json-guide.types.ts` and validated by `src/types/json-guide.schema.ts`. The
 block editor populates the app and scenario dropdowns from `capabilities.sampleApps` and

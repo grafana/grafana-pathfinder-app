@@ -73,6 +73,7 @@
     "closeSidebar": "Kenar çubuğunu kapat",
     "closeTab": "{{title}} kapat",
     "copyLinkToGuide": "",
+    "continueInSidebar": "",
     "dock": "Sabitle",
     "documentation": "Belgeler",
     "fullScreen": "Tam ekran",
@@ -108,6 +109,14 @@
     "resetGuideErrorMessage": "Kılavuz ilerlemesi sıfırlanamadı. Lütfen tekrar deneyin veya sayfayı yenileyin.",
     "resetGuideErrorTitle": "Sıfırlama başarısız",
     "resetGuideTooltip": "Tüm etkileşimli adımları sıfırlar",
+    "resetStep": "",
+    "restartJourney": "",
+    "restartJourneyBody": "",
+    "restartJourneyCancel": "",
+    "restartJourneyConfirm": "",
+    "restartJourneyErrorMessage": "",
+    "restartJourneyErrorTitle": "",
+    "restartJourneyTitle": "",
     "settings": "Ayarlar",
     "showMoreTabs_one": "{{count}} sekme daha göster",
     "showMoreTabs_other": "{{count}} sekme daha göster",
@@ -164,9 +173,7 @@
     "stepFallbackTitle": ""
   },
   "markComplete": {
-    "completed": "Tamamlandı",
-    "guideButton": "Tamamlandı olarak işaretle",
-    "milestoneButton": "Tamamlandı olarak işaretle ve devam et"
+    "completed": "Tamamlandı"
   },
   "myLearning": {
     "assignedBadge": "",
@@ -252,5 +259,11 @@
     "track": "",
     "welcomeBack": "",
     "welcomeBackName": ""
+  },
+  "translationNotice": {
+    "fallbackBody": "",
+    "fallbackTitle": "",
+    "staleTitle": "",
+    "viewInEnglish": ""
   }
 }

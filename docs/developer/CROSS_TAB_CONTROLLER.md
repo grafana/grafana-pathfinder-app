@@ -275,6 +275,13 @@ For both simple and composite commands, the executor copies `targetState` into
 the interactive-engine request; guided actions can therefore skip an instruction
 that is already satisfied, while automated actions click only when needed.
 
+The controller never posts `popout`, and never posts `noop` outside a `guided`
+block, because the receive gate refuses them. A top-level step with either verb
+completes on the controller. A composite drops them from `internalActions`
+before posting and maps each `step-progress` index back to the authored list.
+A `guided` block still posts `noop` so the live tab shows its comment box. A
+composite with nothing left to post completes on the controller.
+
 ## Requirement evaluation (round-trip)
 
 A controller tab drives a _different_ Grafana tab, so requirements that probe

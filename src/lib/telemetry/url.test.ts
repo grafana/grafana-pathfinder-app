@@ -23,6 +23,22 @@ describe('normalizeTelemetryUrl', () => {
     expect(normalizeTelemetryUrl('backend-guide:my-guide')).toMatch(/^private-guide:[a-f0-9]{32}$/);
   });
 
+  it('does not report private CDN guide IDs or signature values', () => {
+    const reference = normalizeTelemetryUrl('private-cdn:secret-guide');
+    const signed =
+      'https://interactive-learning-private.grafana-dev.net/internal/packages/secret-guide/content.json?e=123&k=key&s=signature';
+    const first = normalizeTelemetryUrl(signed);
+    expect(reference).toMatch(/^private-guide:[a-f0-9]{32}$/);
+    expect(first).toMatch(/^private-guide:[a-f0-9]{32}$/);
+    expect(first).toBe(normalizeTelemetryUrl(signed.replace('e=123', 'e=456')));
+    expect(first).not.toContain('secret-guide');
+    expect(first).not.toContain('signature');
+    expect(normalizeTelemetryUrl('private-cdn:guide-a?e=1')).toBe('invalid-url');
+    expect(normalizeTelemetryUrl('https://grafana.com/docs/page/?next=/internal/packages/secret-guide')).toBe(
+      'grafana.com/docs/page/'
+    );
+  });
+
   it('bounds output length', () => {
     const long = `https://grafana.com/docs/${'a'.repeat(500)}`;
     expect(normalizeTelemetryUrl(long).length).toBeLessThanOrEqual(200);
@@ -45,9 +61,6 @@ describe('stripUrlSecrets', () => {
     );
   });
 
-  // The path is kept whole — the dashboard title slug is what makes a replay
-  // navigable and is visible to anyone who can see the recording. Only the
-  // query, which carries `var-*` filter values, is dropped.
   it.each([
     ['a dashboard', '/d/abc123/acme-q3-revenue'],
     ['a solo panel', '/d-solo/abc123/acme-q3-revenue'],
@@ -98,7 +111,7 @@ describe('stripUrlSecrets', () => {
   });
 
   it.each(['javascript:alert(1)', 'vbscript:msgbox(1)', 'blob:https://acme.grafana.net/abc', 'mailto:a@b.c'])(
-    'drops %s, which a replay player has no reason to resolve',
+    'drops non-HTTP URL %s',
     (url) => {
       expect(stripUrlSecrets(url)).toBe('');
     }

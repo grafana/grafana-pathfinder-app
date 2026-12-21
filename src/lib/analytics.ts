@@ -47,6 +47,7 @@ export function bindExperimentsProvider(fn: GetActiveExperimentsFn): void {
 export enum UserInteraction {
   // Core Panel Interactions
   DocsPanelInteraction = 'docs_panel_interaction',
+  HelpButtonEnrolled = 'help_button_enrolled',
   HelpButtonClickedToolbar = 'help_button_clicked_toolbar',
   HelpButtonDismissedHint = 'help_button_dismissed_hint',
   HelpButtonSkippedSmallScreen = 'help_button_skipped_small_screen',
@@ -57,6 +58,13 @@ export enum UserInteraction {
   PanelScroll = 'panel_scroll',
   CatalogInteraction = 'catalog_interaction',
   AuthoringGuideOpened = 'authoring_guide_opened',
+
+  // Block editor
+  BlockEditorOpened = 'block_editor_opened',
+  BlockEditorBlockAction = 'block_editor_block_action',
+  BlockEditorGuideAction = 'block_editor_guide_action',
+  BlockEditorSave = 'block_editor_save',
+  BlockEditorRecording = 'block_editor_recording',
 
   // Navigation & Tab Management
   CloseTabClick = 'close_tab_click',
@@ -85,7 +93,6 @@ export enum UserInteraction {
   StepAutoCompleted = 'step_auto_completed',
   StepSkipped = 'step_skipped',
   ResetProgressClick = 'reset_progress_click',
-  MarkCompleteClicked = 'mark_complete_clicked',
 
   // Global Link Interception
   GlobalDocsLinkIntercepted = 'global_docs_link_intercepted',
