@@ -8,6 +8,7 @@ import { slugify } from '../../../utils/slug';
 import { createInstanceId } from '../../../lib/create-instance-id';
 import type { BlockFormProps, JsonBlock } from '../types';
 import type { JsonInputBlock } from '../../../types/json-guide.types';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 function isInputBlock(block: JsonBlock): block is JsonInputBlock {
   return block.type === 'input';
@@ -32,6 +33,29 @@ function isValidRegexPattern(pattern: string): boolean {
     return false;
   }
 }
+
+const INPUT_OWNED_FIELDS = [
+  'type',
+  'id',
+  'prompt',
+  'inputType',
+  'choices',
+  'variableName',
+  'placeholder',
+  'checkboxLabel',
+  'defaultValue',
+  'required',
+  'pattern',
+  'validationMessage',
+  'requirements',
+  'skippable',
+  'datasourceFilter',
+  'dataCheckQuery',
+  'dataCheckFailureMessage',
+  'dataCheckTimeFrom',
+  'dataCheckTimeTo',
+  'dataCheckBlocking',
+] as const satisfies ReadonlyArray<keyof JsonInputBlock>;
 
 export function InputBlockForm({
   initialData,
@@ -102,7 +126,11 @@ export function InputBlockForm({
       // written into the JSON and survives later edits.
       const blockId = initial?.id ?? (isBlockingCheck ? `check-${slugify(variableName.trim())}` : undefined);
 
+      const { format, ...carried } = carryOverUnownedFields(initial, INPUT_OWNED_FIELDS);
+
       const block: JsonInputBlock = {
+        ...carried,
+        ...(inputType === 'text' && format && { format }),
         type: 'input',
         ...(blockId && { id: blockId }),
         prompt: prompt.trim(),
