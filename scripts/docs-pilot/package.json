@@ -1,0 +1,16 @@
+{
+  "name": "docs-pilot",
+  "private": true,
+  "type": "module",
+  "description": "Pilot eval: do outcome-first public docs help AI agents find and use the plugin better than the live docs?",
+  "scripts": {
+    "pilot": "node run.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.23.0"
+  }
+}
