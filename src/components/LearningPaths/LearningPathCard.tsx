@@ -306,31 +306,37 @@ export function LearningPathCard({
               </button>
             )}
             {isCompleted && onReset && !isConfirmingReset && (
-              <button
-                className={styles.resetButton}
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                icon="history"
                 onClick={handleResetClick}
                 data-testid={testIds.learningPaths.resetButton(path.id)}
               >
-                <Icon name="history" size="sm" />
                 Restart
-              </button>
+              </Button>
             )}
             {isCompleted && onReset && isConfirmingReset && (
               <>
-                <button
-                  className={styles.confirmResetButton}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
                   onClick={handleConfirmReset}
                   data-testid={testIds.learningPaths.confirmResetButton(path.id)}
                 >
                   Confirm
-                </button>
-                <button
-                  className={styles.cancelResetButton}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
                   onClick={handleCancelReset}
                   data-testid={testIds.learningPaths.cancelResetButton(path.id)}
                 >
                   Cancel
-                </button>
+                </Button>
               </>
             )}
             {!tile && (
