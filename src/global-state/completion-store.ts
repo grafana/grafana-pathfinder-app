@@ -374,23 +374,34 @@ function computeGuideProgress(contentKey: string): GuidePercentage | undefined {
     if (!isGuideChoiceProgressReady(contentKey)) {
       return undefined;
     }
+    const evidence = collectGuideCompletionEvidence(contentKey);
+    const started = new Set<number>();
+    for (const signal of evidence) {
+      if (signal.kind === 'do-it' && signal.blockId) {
+        const position = active.index.branchChildPositions.get(signal.blockId);
+        if (position !== undefined) {
+          started.add(position);
+        }
+      }
+    }
+    const hidden = getHiddenGuideSections(contentKey);
+    const marked = isPreviewContentKey(contentKey)
+      ? []
+      : guideCompletionMarkStorage.getChoiceCompletionKeys(contentKey);
     const progress = choiceGuideProgress(
       active.choiceModel,
       withConditionalCompletionTargets(active.index),
-      collectGuideCompletionEvidence(contentKey),
-      {
-        ...active.responses,
-        [CHOICE_COMPLETION_VARIABLE]: JSON.stringify(
-          isPreviewContentKey(contentKey) ? [] : guideCompletionMarkStorage.getChoiceCompletionKeys(contentKey)
-        ),
-      },
-      getHiddenGuideSections(contentKey)
+      evidence,
+      { ...active.responses, [CHOICE_COMPLETION_VARIABLE]: JSON.stringify(marked) },
+      hidden,
+      started
     );
     const activePositions = activeUnmarkedChoicePositions(
       active.choiceModel,
       active.responses ?? {},
-      getHiddenGuideSections(contentKey),
-      isPreviewContentKey(contentKey) ? [] : guideCompletionMarkStorage.getChoiceCompletionKeys(contentKey)
+      hidden,
+      marked,
+      started
     );
     const activeConditionals = Array.from(active.index.conditionalPositions ?? []).filter(([, position]) =>
       activePositions.has(position)
@@ -404,12 +415,7 @@ function computeGuideProgress(contentKey: string): GuidePercentage | undefined {
       return undefined;
     }
     const unfinished = activeConditionals.some(
-      ([id]) =>
-        !conditionalWorkComplete(
-          [id],
-          getGuideConditionalBranches(contentKey),
-          collectGuideCompletionEvidence(contentKey)
-        )
+      ([id]) => !conditionalWorkComplete([id], getGuideConditionalBranches(contentKey), evidence)
     );
     return {
       percent: unfinished ? Math.min(99, progress.percent) : progress.percent,

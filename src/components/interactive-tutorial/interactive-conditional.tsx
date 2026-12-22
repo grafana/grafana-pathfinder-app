@@ -12,6 +12,7 @@ import { ConditionalExecutionContext, SectionBranchContext } from './section-bra
 import { useInteractiveMode } from '../../global-state/interactive-mode-context';
 import { useControllerChannel, useControllerConnected } from '../../global-state/controller-channel';
 import { splitGuideScopedRequirements } from '../../requirements-manager';
+import { checkVerdict } from '../../lib/check-verdict';
 import { conditionTokens } from '../../lib/condition-input';
 import { Button } from '@grafana/ui';
 import { locationService } from '@grafana/runtime';
@@ -254,7 +255,7 @@ export function InteractiveConditional({
               ...requirementData,
               requirements: guideScoped,
             });
-            if (!local.pass) {
+            if (checkVerdict(local) !== 'satisfied') {
               return local;
             }
           }

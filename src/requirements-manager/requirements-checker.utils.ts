@@ -228,7 +228,7 @@ async function routeRequirementCheck(check: string, ctx: CheckContext, mode: Che
 
     return {
       requirement: check,
-      pass: mode === 'pre',
+      pass: mode === 'pre' && ctx.targetAction !== 'conditional',
       verdict: 'invalid',
       error: `Warning: Unknown requirement type '${check}' - ${mode === 'pre' ? 'step allowed to proceed' : 'verification refused'}`,
       context: null,
@@ -256,7 +256,7 @@ async function routeRequirementCheck(check: string, ctx: CheckContext, mode: Che
 
   return {
     requirement: check,
-    pass: mode === 'pre',
+    pass: mode === 'pre' && ctx.targetAction !== 'conditional',
     verdict: 'invalid',
     error: `Warning: Unexpected requirement type '${check}' - ${mode === 'pre' ? 'step allowed to proceed' : 'verification refused'}`,
     context: null,

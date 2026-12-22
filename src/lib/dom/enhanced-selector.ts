@@ -122,15 +122,20 @@ function handleComplexSelector(selector: string): SelectorResult {
  */
 let trailingMarkerCounter = 0;
 
+function nestedElements(selector: string): HTMLElement[] {
+  const result = querySelectorAllEnhanced(selector);
+  if (result.invalid) {
+    throw new SyntaxError('Invalid nested selector');
+  }
+  return result.elements;
+}
+
 function resolveTrailingSelector(elements: HTMLElement[], trailing: string): HTMLElement[] {
   const marker = `__es_trail_${++trailingMarkerCounter}`;
   try {
     elements.forEach((el) => el.setAttribute(marker, ''));
     const markerSelector = `[${marker}]${trailing}`;
-    const result = querySelectorAllEnhanced(markerSelector);
-    return result.elements;
-  } catch {
-    return [];
+    return nestedElements(markerSelector);
   } finally {
     elements.forEach((el) => el.removeAttribute(marker));
   }
@@ -242,22 +247,6 @@ function parseHasSelector(selector: string): { baseSelector: string; hasSelector
  * Example: div[data-cy="wb-list-item"]:has(p:contains("checkoutservice"))
  */
 function handleHasSelector(selector: string): SelectorResult {
-  // First try native :has() support
-  try {
-    const nativeElements = document.querySelectorAll(selector);
-    if (nativeElements.length > 0) {
-      return {
-        elements: Array.from(nativeElements) as HTMLElement[],
-        usedFallback: false,
-        originalSelector: selector,
-      };
-    }
-  } catch {
-    // Native :has() not supported, use fallback
-  }
-
-  // Parse :has() syntax for fallback implementation
-  // Handle nested parentheses in :has() content (like :contains() within :has())
   const hasMatch = parseHasSelector(selector);
 
   if (!hasMatch) {
@@ -273,148 +262,39 @@ function handleHasSelector(selector: string): SelectorResult {
 
   const { baseSelector, hasSelector, afterHas } = hasMatch;
 
-  // Check if afterHas is another chained pseudo-selector (like :has, :contains, :nth-match)
-  // If so, it's a filter condition, not a descendant selector
-  const isChainedPseudoSelector =
-    afterHas &&
-    (afterHas.startsWith(':has(') || afterHas.startsWith(':contains(') || afterHas.startsWith(':nth-match('));
-
-  // If there's a selector after :has() that's NOT a chained pseudo-selector, it's a descendant selector
-  const needsNestedSearch = afterHas && afterHas.trim() && !isChainedPseudoSelector;
-
   try {
-    // Get all elements matching the base selector
-    const candidateElements = document.querySelectorAll(baseSelector);
-    const matchingElements: HTMLElement[] = [];
-
-    for (const element of candidateElements) {
-      // Check if element has descendants matching the :has() selector
-      let hasDescendant = false;
-
-      // Handle :contains() within :has() - this covers your specific use case
-      if (hasSelector.includes(':contains(')) {
-        // Parse the inner :contains() manually for :has() context
-        const innerContainsMatch = hasSelector.match(/^(.+?):contains\((['\"]?)([^'\"]*)\2\)(.*)$/);
-        if (innerContainsMatch) {
-          const innerBaseSelector = innerContainsMatch[1]!;
-          const innerSearchText = innerContainsMatch[3]!;
-          try {
-            // Find descendants matching the base selector
-            const descendants = element.querySelectorAll(innerBaseSelector);
-            // Check if any descendant contains the text
-            hasDescendant = Array.from(descendants).some((desc) =>
-              (desc.textContent || '').toLowerCase().includes(innerSearchText.toLowerCase())
-            );
-          } catch (error) {
-            logger.warn(`Error checking inner :contains() selector "${hasSelector}"`, { error });
-            continue;
-          }
-        } else {
-          // Fallback to treating the whole hasSelector as a contains check
-          const containsResult = handleContainsSelector(hasSelector);
-          hasDescendant = containsResult.elements.some(
-            (descendant) => element.contains(descendant) || element === descendant
-          );
-        }
+    let matchingElements = Array.from(document.querySelectorAll<HTMLElement>(baseSelector));
+    let inner = hasSelector;
+    let rest = afterHas;
+    while (true) {
+      if (inner.includes(':contains(')) {
+        const descendants = nestedElements(inner);
+        matchingElements = matchingElements.filter((element) =>
+          descendants.some((descendant) => element.contains(descendant) && element !== descendant)
+        );
       } else {
-        // Standard CSS selector within :has()
-        try {
-          const descendants = element.querySelectorAll(hasSelector);
-          hasDescendant = descendants.length > 0;
-        } catch (error) {
-          logger.warn(`Error checking descendant selector "${hasSelector}"`, { error });
-          continue;
+        if (!matchingElements.length) {
+          document.createElement('div').querySelectorAll(inner);
         }
+        matchingElements = matchingElements.filter((element) => element.querySelector(inner) !== null);
       }
-
-      if (hasDescendant) {
-        // Store element temporarily - we may need to apply additional filters
-        matchingElements.push(element as HTMLElement);
+      if (!rest.startsWith(':has(')) {
+        break;
       }
+      const next = parseHasSelector(rest);
+      if (!next) {
+        throw new SyntaxError('Invalid chained selector');
+      }
+      inner = next.hasSelector;
+      rest = next.afterHas;
     }
-
-    // If there's a chained pseudo-selector, filter the matched elements through it
-    if (isChainedPseudoSelector) {
-      // For chained :has(), we need to check each element individually to see if it ALSO matches the next condition
-      // Extract the next :has() condition if present
-      if (afterHas.startsWith(':has(')) {
-        const nextHasMatch = parseHasSelector(afterHas);
-        if (nextHasMatch) {
-          const { hasSelector: nextHasSelector, afterHas: remainingSelector } = nextHasMatch;
-          const filteredElements: HTMLElement[] = [];
-
-          for (const element of matchingElements) {
-            // Check if this element ALSO has descendants matching the next :has() condition
-            let alsoHasDescendant = false;
-
-            // Handle :contains() within the next :has()
-            if (nextHasSelector.includes(':contains(')) {
-              const innerContainsResult = handleContainsSelector(nextHasSelector);
-              const matchedDescendants = innerContainsResult.elements.filter(
-                (desc) => element.contains(desc) || element === desc
-              );
-              alsoHasDescendant = matchedDescendants.length > 0;
-            } else {
-              try {
-                const descendants = element.querySelectorAll(nextHasSelector);
-                alsoHasDescendant = descendants.length > 0;
-              } catch (error) {
-                logger.warn(`Error checking descendant selector "${nextHasSelector}"`, { error });
-              }
-            }
-
-            if (alsoHasDescendant) {
-              filteredElements.push(element);
-            }
-          }
-
-          // If there's more selector after the second :has(), process it
-          if (remainingSelector && remainingSelector.trim()) {
-            // Recursively handle remaining selector
-            const finalSelector =
-              baseSelector + ':has(' + hasSelector + ')' + ':has(' + nextHasSelector + ')' + remainingSelector;
-            const finalResult = querySelectorAllEnhanced(finalSelector);
-            return finalResult;
-          }
-
-          return {
-            elements: filteredElements,
-            usedFallback: true,
-            originalSelector: selector,
-            effectiveSelector: `${baseSelector} (has: ${hasSelector}) AND (has: ${nextHasSelector})`,
-          };
-        }
-      }
-
-      // For other chained selectors (:contains, :nth-match), apply them to the current results
-      // Build a selector that will match the current elements with the chained condition
-      const finalSelector = baseSelector + ':has(' + hasSelector + ')' + afterHas;
-      const finalResult = querySelectorAllEnhanced(finalSelector);
-      return finalResult;
-    }
-
-    // If there's a nested search selector (descendant selector), find elements within containers
-    if (needsNestedSearch) {
-      const nestedElements: HTMLElement[] = [];
-      for (const container of matchingElements) {
-        try {
-          // Use enhanced selector recursively to support complex selectors in afterHas
-          const nestedResult = querySelectorAllEnhanced(afterHas.trim());
-          // Filter to only elements that are descendants of the current container
-          const nestedInContainer = nestedResult.elements.filter(
-            (nested) => container.contains(nested) && container !== nested
-          );
-          nestedElements.push(...nestedInContainer);
-        } catch (nestedError) {
-          logger.warn(`Error applying nested selector "${afterHas}"`, { nestedError });
-        }
-      }
-      return {
-        elements: nestedElements,
-        usedFallback: true,
-        originalSelector: selector,
-        effectiveSelector: `${baseSelector} (has descendant: ${hasSelector}) ${afterHas}`,
-      };
+    if (rest.startsWith(':contains(')) {
+      matchingElements = resolveTrailingSelector(matchingElements, rest);
+    } else if (rest) {
+      const descendants = nestedElements(rest);
+      matchingElements = matchingElements.flatMap((container) =>
+        descendants.filter((nested) => container.contains(nested) && container !== nested)
+      );
     }
 
     return {
@@ -750,11 +630,8 @@ function handleNthMatchSelector(selector: string): SelectorResult {
   }
 
   try {
-    // Find all elements matching the base selector
-    // Use enhanced selector recursively to support complex selectors like :has() and :contains()
-    const baseSelectorResult = querySelectorAllEnhanced(nthBaseSelector);
-    const allElements = baseSelectorResult.elements;
-
+    const allElements = nestedElements(nthBaseSelector);
+    const descendants = afterMatch.trim() ? nestedElements(afterMatch.trim()) : undefined;
     if (allElements.length < index) {
       return {
         elements: [],
@@ -766,27 +643,13 @@ function handleNthMatchSelector(selector: string): SelectorResult {
 
     const targetElement = allElements[index - 1]!;
 
-    if (afterMatch && afterMatch.trim()) {
-      try {
-        // Use enhanced selector to support custom pseudo-selectors like :text() and :contains()
-        const nestedResult = querySelectorAllEnhanced(afterMatch.trim());
-        // Filter to only elements that are descendants of the target element
-        const nestedInTarget = nestedResult.elements.filter((el) => targetElement.contains(el) && targetElement !== el);
-        return {
-          elements: nestedInTarget,
-          usedFallback: true,
-          originalSelector: selector,
-          effectiveSelector: `${nthBaseSelector} (${index}th match) ${afterMatch}`,
-        };
-      } catch (nestedError) {
-        logger.warn(`Error applying nested selector "${afterMatch}"`, { nestedError });
-        return {
-          elements: [targetElement],
-          usedFallback: true,
-          originalSelector: selector,
-          effectiveSelector: `${nthBaseSelector} (${index}th match)`,
-        };
-      }
+    if (descendants) {
+      return {
+        elements: descendants.filter((el) => targetElement.contains(el) && targetElement !== el),
+        usedFallback: true,
+        originalSelector: selector,
+        effectiveSelector: `${nthBaseSelector} (${index}th match) ${afterMatch}`,
+      };
     }
 
     return {

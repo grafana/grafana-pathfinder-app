@@ -530,7 +530,7 @@ Negation only reverses a definite result. A failed lookup cannot satisfy `!has-d
 
 To test an element other than the conditional's `reftarget`, or several elements, use `exists:<selector>` in place of `exists-reftarget`. See the [requirements reference](requirements-reference.md#existsselector).
 
-Guides using `!`, `||` or `exists:` fail validation on plugin versions that predate them, and such a guide does not render there. Wait until those versions are no longer in use before publishing one.
+Older readers can reject guides that use `!`, `||` or `exists:` during validation, or silently show the wrong branch. For example, an older reader can interpret `on-page:/explore || on-page:/dashboards` as a single path. Wait until all target readers support these operators before publishing a guide that uses them.
 
 **Branch locking:**
 

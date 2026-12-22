@@ -1,3 +1,4 @@
+import { PROGRESS_EVENT, type ProgressEventDetail } from '../src/global-state/progress-events';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { testIds } from '../src/constants/testIds';
@@ -169,16 +170,19 @@ test('an omitted conditional target keeps the legacy fallback without satisfying
 });
 
 test('negating an invalid selector does not show either branch', async ({ page }) => {
-  await openGuide(page, 'conditional-invalid', [
-    {
+  const invalid = ['!exists:[', '!exists:body:has([)', '!exists:[:nth-match(1)', '!var-ready:'];
+  await openGuide(
+    page,
+    'conditional-invalid',
+    invalid.map((condition, i) => ({
       type: 'conditional',
-      id: 'invalid',
-      conditions: ['!exists:['],
+      id: 'invalid-' + i,
+      conditions: [condition],
       whenTrue: [message('No check found')],
       whenFalse: [message('Found a check')],
-    },
-  ]);
-  await expect(page.getByText('Unable to check which instructions apply.')).toBeVisible();
+    }))
+  );
+  await expect(page.getByText('Unable to check which instructions apply.')).toHaveCount(invalid.length);
   await expect(page.getByText('No check found', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Found a check', { exact: true })).toHaveCount(0);
 });
@@ -306,4 +310,66 @@ test('native selector misses and disabled commands keep the false branch', async
   });
   await expect(page.getByText('positive missed', { exact: true })).toBeVisible();
   await expect(page.getByText('negative matched', { exact: true })).toBeVisible();
+});
+
+test('changing a choice after Fill keeps Save required until completion', async ({ page }) => {
+  const variable = 'signals' + Date.now();
+  await openGuide(page, 'conditional-started-choice', [
+    {
+      type: 'input',
+      id: 'signals',
+      inputType: 'checkbox-group',
+      required: true,
+      variableName: variable,
+      prompt: 'Select signals',
+      choices: [
+        { id: 'metrics', text: 'Metrics' },
+        { id: 'logs', text: 'Logs' },
+      ],
+    },
+    {
+      type: 'conditional',
+      id: 'signal-work',
+      conditions: [`var-${variable}:includes:metrics`],
+      whenTrue: [step('signal-fill'), step('signal-save')],
+      whenFalse: [],
+    },
+  ]);
+  await page.evaluate(() => {
+    for (const [index, id] of ['signal-fill', 'signal-save'].entries()) {
+      const target = document.createElement('button');
+      target.id = id;
+      target.textContent = id;
+      target.style.cssText = `position:fixed;left:300px;top:${300 + index * 60}px;z-index:10000`;
+      document.body.append(target);
+    }
+  });
+  const group = page.getByRole('group', { name: 'Select signals' });
+  const metrics = group.getByText('Metrics', { exact: true });
+  const progress: number[] = [];
+  await page.exposeFunction('recordGuideProgress', (percentage: number) => progress.push(percentage));
+  await page.evaluate((eventName) => {
+    const target = window as Window & { recordGuideProgress: (percentage: number) => Promise<number> };
+    window.addEventListener(eventName, (event) => {
+      const detail = (event as CustomEvent<ProgressEventDetail>).detail;
+      if (detail.kind === 'guide' && detail.contentKey.includes('conditional-started-choice')) {
+        void target.recordGuideProgress(detail.percentage);
+      }
+    });
+  }, PROGRESS_EVENT);
+  const save = page.getByTestId(testIds.interactive.doItButton('signal-save'));
+  await metrics.click();
+  await page.getByTestId(testIds.interactive.doItButton('signal-fill')).click();
+  await expect(page.getByTestId(testIds.interactive.stepCompleted('signal-fill'))).toBeVisible();
+  await group.getByText('Logs', { exact: true }).click();
+  await metrics.click();
+  await expect(group.getByRole('checkbox', { name: 'Metrics' })).not.toBeChecked();
+  await expect(save).toBeEnabled();
+  await expect.poll(() => progress.at(-1)).toBe(99);
+  expect(progress).not.toContain(100);
+  await save.click();
+  await expect.poll(() => progress.at(-1)).toBe(100);
+  await openReaderActionsMenu(page, page.getByTestId(testIds.docsPanel.resetGuideButton));
+  await page.getByTestId(testIds.docsPanel.resetGuideButton).click();
+  await expect(save).toHaveCount(0);
 });

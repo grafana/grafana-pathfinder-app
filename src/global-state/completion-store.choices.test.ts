@@ -4,8 +4,15 @@ import { createChoiceProgressModel, CHOICE_COMPLETION_VARIABLE } from '../lib/gu
 import { guideCompletionMarkStorage, guideResponseStorage, interactiveCompletionStorage } from '../lib/user-storage';
 import { resetGuideProgress } from '../components/docs-panel/hooks/resetGuideProgress';
 import { subscribeProgressEvent } from './progress-events';
-import { evictAllContentCaches, peekGuidePercentage, refreshAndNotifyGuideProgress } from './completion-store';
 import {
+  markStepCompleted,
+  resetSection,
+  evictAllContentCaches,
+  peekGuidePercentage,
+  refreshAndNotifyGuideProgress,
+} from './completion-store';
+import {
+  setGuideConditionalBranch,
   publishGuideIndex,
   setGuideChoiceResponses,
   setGuideSectionVisibility,
@@ -134,4 +141,56 @@ it('only gates conditional work on the selected choice path and respects explici
   expect(peekGuidePercentage(key)).toBeLessThan(100);
   await guideCompletionMarkStorage.set(key, true, ['common', 'save-logs']);
   expect(peekGuidePercentage(key)).toBe(100);
+});
+
+it.each([
+  'var-signals:includes:metrics',
+  '!var-signals:includes:logs',
+  'var-signals:includes:metrics || var-signals:includes:traces',
+])('keeps started work pending until Save or reset for %s', (condition) => {
+  const guide: JsonBlock[] = [
+    {
+      type: 'input',
+      inputType: 'checkbox-group',
+      required: true,
+      variableName: 'signals',
+      prompt: 'Signals?',
+      choices: ['metrics', 'logs', 'traces'].map((id) => ({ id, text: id })),
+    },
+    {
+      type: 'conditional',
+      id: 'workflow',
+      conditions: [condition],
+      whenTrue: ['fill', 'save'].map((id) => ({
+        type: 'interactive',
+        id,
+        action: 'button',
+        reftarget: '#' + id,
+        content: id,
+      })),
+      whenFalse: [],
+    },
+  ];
+  const index = computeGuideBlockIndex(guide, { resolveStepId: (block) => block.id });
+  publishGuideIndex({
+    contentKey: key,
+    index,
+    denominatorSource: 'live-pre-inlining',
+    choiceModel: createChoiceProgressModel(guide, index),
+  });
+  setGuideChoiceResponses(key, { signals: 'metrics' });
+  setGuideConditionalBranch(key, 'workflow', { stepIds: ['fill', 'save'], nestedConditionalIds: [] });
+  markStepCompleted('fill', 'section-work', 'manual', key);
+  expect(peekGuidePercentage(key)).toBeLessThan(100);
+  const writes = jest.spyOn(interactiveCompletionStorage, 'set');
+  setGuideChoiceResponses(key, { signals: 'logs' });
+  refreshAndNotifyGuideProgress(key);
+  expect(peekGuidePercentage(key)).toBeLessThan(100);
+  expect(writes).not.toHaveBeenCalledWith(key, 100);
+  markStepCompleted('save', 'section-work', 'manual', key);
+  expect(peekGuidePercentage(key)).toBe(100);
+  resetSection('section-work', key);
+  expect(peekGuidePercentage(key)).toBe(100);
+  setGuideChoiceResponses(key, { signals: 'metrics' });
+  expect(peekGuidePercentage(key)).toBeLessThan(100);
 });

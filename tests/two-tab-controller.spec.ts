@@ -167,6 +167,13 @@ test.describe('two-tab controller — real-browser adversarial', () => {
       },
       {
         type: 'conditional',
+        id: 'invalid-local',
+        conditions: ['!var-ready:'],
+        whenTrue: [{ type: 'markdown', content: 'Invalid local match' }],
+        whenFalse: [{ type: 'markdown', content: 'Invalid local miss' }],
+      },
+      {
+        type: 'conditional',
         id: 'available',
         conditions: [`var-${variableName}:includes:metrics`, 'exists:#live-check || exists:#alternate-check'],
         whenTrue: [{ type: 'markdown', content: 'Ready for metrics' }],
@@ -175,6 +182,8 @@ test.describe('two-tab controller — real-browser adversarial', () => {
     ]);
     const controller = await openController(page);
     await acceptPairing(page, controller);
+    await expect(reader(controller).getByText('Unable to check which instructions apply.')).toBeVisible();
+    await expect(reader(controller).getByText(/Invalid local (match|miss)/)).toHaveCount(0);
     const metrics = reader(controller).getByRole('checkbox', { name: 'Metrics' });
     await expect(metrics).toBeEnabled();
     await expect(metrics).toBeChecked({ checked: false });

@@ -466,3 +466,10 @@ describe('Enhanced Selector', () => {
     });
   });
 });
+
+it.each(['body:has([)', '.missing:has([)', '[:nth-match(1)', 'body:nth-match(1) ['])(
+  'propagates invalid nested selector %s',
+  (selector) => {
+    expect(querySelectorAllEnhanced(selector)).toMatchObject({ elements: [], invalid: true });
+  }
+);

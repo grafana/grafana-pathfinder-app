@@ -127,6 +127,33 @@ describe('InteractiveConditional', () => {
     );
   };
 
+  it.each(['interactive', 'controller'] as const)(
+    'rejects an invalid local verdict in %s mode even when pre-checks fail open',
+    async (mode) => {
+      const requestRequirementCheck = jest.fn().mockResolvedValue({ pass: true, verdict: 'satisfied' });
+      jest.mocked(useControllerChannel).mockReturnValue({ requestRequirementCheck } as never);
+      jest.mocked(useControllerConnected).mockReturnValue(true);
+      checkRequirementsFromData.mockResolvedValue({ pass: true, verdict: 'invalid', error: [] });
+      render(
+        <InteractiveModeContext.Provider value={mode}>
+          <InteractiveConditional
+            conditions={['!var-ready:']}
+            whenTrueChildren={[{ type: 'p', props: {}, children: ['Accepted'] }]}
+            whenFalseChildren={[]}
+            renderElement={(element, key) => <p key={key}>{element.children as string[]}</p>}
+            keyPrefix="invalid-local"
+          />
+        </InteractiveModeContext.Provider>
+      );
+      await act(async () => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(screen.queryByText('Accepted')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('Unable to check');
+      expect(requestRequirementCheck).not.toHaveBeenCalled();
+    }
+  );
+
   it('checks guide state locally and DOM state on the live tab, retaining the branch on disconnect', async () => {
     const requestRequirementCheck = jest.fn().mockResolvedValue({ pass: true, verdict: 'satisfied' });
     jest.mocked(useControllerChannel).mockReturnValue({ requestRequirementCheck } as never);

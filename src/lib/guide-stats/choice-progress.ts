@@ -92,7 +92,8 @@ export function createChoiceProgressModel(
 function activePositions(
   model: ChoiceProgressModel,
   responses: Responses,
-  hiddenSections: ReadonlySet<string>
+  hiddenSections: ReadonlySet<string>,
+  started?: ReadonlySet<number>
 ): ChoicePosition[] {
   return model.positions.filter(
     (item) =>
@@ -101,6 +102,7 @@ function activePositions(
         return pass === undefined ? hiddenSections.has(section) : !pass;
       }) &&
       (!item.hiddenConditional ||
+        started?.has(item.position) ||
         item.hiddenConditional.every((token) =>
           conditionAlternatives(token).some(({ requirement, negated }) => {
             const condition = parseChoiceRequirement(requirement)!;
@@ -114,10 +116,11 @@ export function activeUnmarkedChoicePositions(
   model: ChoiceProgressModel,
   responses: Responses,
   hiddenSections: ReadonlySet<string>,
-  markedKeys: readonly string[]
+  markedKeys: readonly string[],
+  started: ReadonlySet<number>
 ): ReadonlySet<number> {
   return new Set(
-    activePositions(model, responses, hiddenSections)
+    activePositions(model, responses, hiddenSections, started)
       .filter((item) => !markedKeys.includes(item.key))
       .map((item) => item.position)
   );
@@ -151,9 +154,10 @@ export function choiceGuideProgress(
   index: GuideBlockIndex,
   evidence: readonly CompletionEvidence[],
   responses: Responses,
-  hiddenSections: ReadonlySet<string>
+  hiddenSections: ReadonlySet<string>,
+  started?: ReadonlySet<number>
 ): GuideProgress {
-  const active = activePositions(model, responses, hiddenSections);
+  const active = activePositions(model, responses, hiddenSections, started);
   const byPosition = new Map(model.positions.map((item) => [item.position, item]));
   const furthestByScope = new Map<string, number>();
   const acknowledged = new Set(

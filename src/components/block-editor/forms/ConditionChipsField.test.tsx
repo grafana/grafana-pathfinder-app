@@ -99,7 +99,13 @@ describe('ConditionChipsField — adding a chip', () => {
   it.each(['requirements', 'objectives', 'conditions', 'verify'] as const)(
     'scopes workflow choices in %s mode',
     (mode) => {
-      render(<ConditionChipsField value="" onChange={jest.fn()} mode={mode} />);
+      render(
+        mode === 'conditions' ? (
+          <ConditionChipsField value={[]} onChange={jest.fn()} mode={mode} />
+        ) : (
+          <ConditionChipsField value="" onChange={jest.fn()} mode={mode} />
+        )
+      );
       fireEvent.click(screen.getByRole('button', { name: 'Add condition' }));
       expect(screen.queryByRole('option', { name: 'workflow-ready:' })).not.toBeInTheDocument();
       expect(!!screen.queryByRole('option', { name: 'Cloud token created' })).toBe(mode !== 'requirements');
@@ -327,11 +333,11 @@ describe('ConditionChipsField — auto-recoverable presentation', () => {
 
 it('keeps a selector list together across raw editing and chip removal', () => {
   const onChange = jest.fn();
-  const value = 'exists:.one, .two\n!is-admin';
+  const value = ['exists:.one, .two', '!is-admin'];
   render(<ConditionChipsField value={value} mode="conditions" onChange={onChange} />);
   fireEvent.click(screen.getByRole('button', { name: 'View raw' }));
-  expect(screen.getByRole('textbox')).toHaveValue(value);
+  expect(screen.getByLabelText('Condition 1')).toHaveValue(value[0]);
   fireEvent.click(screen.getByRole('button', { name: 'Use chip editor' }));
   fireEvent.click(screen.getByLabelText('Remove !is-admin'));
-  expect(onChange).toHaveBeenCalledWith('exists:.one, .two');
+  expect(onChange).toHaveBeenCalledWith(['exists:.one, .two']);
 });

@@ -175,8 +175,8 @@ describe('removeTokenFromConditionField', () => {
 });
 
 it('lints operators only in conditional fields and preserves selector commas', () => {
-  const value = '!is-admin || exists:.one, .two\non-page:/explore';
-  expect(lintConditionField(value, { expressions: true }).diagnostics).toEqual([]);
+  const value = ['!is-admin || exists:.one, .two', 'on-page:/explore', 'coda-exit-zero:test -f /a ||\ntest -f /b'];
+  expect(lintConditionField(value).diagnostics).toEqual([]);
   expect(lintConditionField('!is-admin').diagnostics).toHaveLength(1);
-  expect(lintConditionField('on-page:explore', { expressions: true }).diagnostics).toHaveLength(1);
+  expect(lintConditionField(['on-page:explore']).diagnostics).toHaveLength(1);
 });

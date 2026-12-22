@@ -15,18 +15,17 @@ import type { Diagnostic } from './types';
 export interface UseFieldLintOptions {
   /** Debounce in ms. Default 150ms. */
   debounceMs?: number;
-  expressions?: boolean;
   /** Pass `false` only in tests to disable mid-edit suppression. */
   suppressInProgress?: boolean;
 }
 
 const EMPTY: Diagnostic[] = [];
 
-export function useFieldLint(value: string, options: UseFieldLintOptions = {}): Diagnostic[] {
-  const { debounceMs = 150, expressions, suppressInProgress = true } = options;
+export function useFieldLint(value: string | string[], options: UseFieldLintOptions = {}): Diagnostic[] {
+  const { debounceMs = 150, suppressInProgress = true } = options;
   const debounced = useDebouncedValue(value, debounceMs);
   return useMemo(() => {
-    const result = lintConditionField(debounced, { suppressInProgress, expressions });
+    const result = lintConditionField(debounced, { suppressInProgress });
     return result.diagnostics.length === 0 ? EMPTY : result.diagnostics;
-  }, [debounced, suppressInProgress, expressions]);
+  }, [debounced, suppressInProgress]);
 }
