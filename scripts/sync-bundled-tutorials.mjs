@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -48,7 +48,7 @@ function validateAssets(content, root) {
       return;
     }
     const path = resolve(root, value);
-    if (!path.startsWith(`${root}/`) || !existsSync(path) || !realpathSync(path).startsWith(`${root}/`)) {
+    if (!path.startsWith(root + sep) || !existsSync(path) || !realpathSync(path).startsWith(root + sep)) {
       throw new Error(`Missing or unsafe tutorial asset: ${value}`);
     }
   };
@@ -142,10 +142,13 @@ export function syncBundledTutorials(source, { root = appRoot, revision, validat
           join(root, 'node_modules/prettier/bin/prettier.cjs'),
           '--config',
           join(root, '.prettierrc.js'),
+          '--end-of-line',
+          'lf',
           '--write',
-          `${stage}/**/*.json`,
+          '**/*.json',
         ],
-        { stdio: 'pipe' }
+        // The repository's ignore files can match the temp path, and Prettier then skips every file.
+        { cwd: stage, stdio: 'pipe' }
       );
     }
     for (const entry of config) {

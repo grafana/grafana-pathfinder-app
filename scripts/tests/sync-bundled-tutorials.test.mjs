@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { syncBundledTutorials } from '../sync-bundled-tutorials.mjs';
 
 function fixture(t) {
@@ -84,6 +85,44 @@ test('copies asset and manifest changes and adapts repository provenance', (t) =
   assert.deepEqual(JSON.parse(readFileSync(join(f.root, 'src/bundled-interactives/intro/assets/picture.json'))), {
     pixels: 1,
   });
+});
+
+test('rejects an asset in a sibling directory that shares the tutorial name prefix', (t) => {
+  const f = fixture(t);
+  f.write(join(f.source, 'intro/content.json'), {
+    id: 'intro',
+    title: 'Intro',
+    blocks: [{ type: 'image', src: '../intro-other/picture.json' }],
+  });
+  f.write(join(f.source, 'intro-other/picture.json'), {});
+  f.revision = f.commit();
+  assert.throws(() => syncBundledTutorials(f.source, f), /Missing or unsafe tutorial asset/);
+});
+
+test('writes formatted files with LF endings when the temp directory matches a gitignore rule', (t) => {
+  const { root, source, commit, write } = fixture(t);
+  const prettier = fileURLToPath(new URL('../../node_modules/prettier/bin/prettier.cjs', import.meta.url));
+  const temp = join(root, 'temp');
+  for (const [path, script] of [
+    ['dist/cli/cli/index.js', ''],
+    ['node_modules/prettier/bin/prettier.cjs', `require(${JSON.stringify(prettier)});`],
+    ['.prettierrc.js', "module.exports = { endOfLine: 'auto' };"],
+  ]) {
+    write(join(root, path), {});
+    writeFileSync(join(root, path), script);
+  }
+  mkdirSync(temp);
+  for (const name of ['TMPDIR', 'TEMP', 'TMP']) {
+    const previous = process.env[name];
+    process.env[name] = temp;
+    t.after(() => (previous === undefined ? delete process.env[name] : (process.env[name] = previous)));
+  }
+  writeFileSync(join(source, 'intro/content.json'), '{"id":"intro",\r\n"title":"Synced","blocks":[]}\r\n');
+  syncBundledTutorials(source, { root, revision: commit() });
+  assert.equal(
+    readFileSync(join(root, 'src/bundled-interactives/intro/content.json'), 'utf8'),
+    '{ "id": "intro", "title": "Synced", "blocks": [] }\n'
+  );
 });
 
 for (const failure of ['missing', 'asset', 'validation', 'revision']) {
