@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   Combobox,
+  type ComboboxOption,
   EmptyState,
   Icon,
   InlineField,
@@ -21,7 +22,7 @@ import { catalogTopicCounts } from '../../lib/catalog-discovery';
 import { filterLibrary } from '../../lib/package-catalog';
 import { CATALOG_BATCH_SIZE, type LibraryFilters, type LibraryGuide } from '../../types/package-catalog.types';
 
-const NO_FILTERS: LibraryFilters = { query: '', format: 'all', topic: 'all', status: 'all' };
+const NO_FILTERS: LibraryFilters = { query: '', format: 'all', topic: '', status: 'all' };
 
 export interface GuideLibraryBrowserProps {
   guides: LibraryGuide[];
@@ -128,7 +129,24 @@ export function GuideLibraryBrowser({
 
   const topics = useMemo(() => catalogTopicCounts(guides), [guides]);
   // Deleting or editing guides can empty the selected topic, which then has no option left to clear it from.
-  const topic = topics.some((option) => option.id === filters.topic) ? filters.topic : 'all';
+  const topic = topics.some((option) => option.id === filters.topic) ? filters.topic : '';
+  // Combobox discards what is being typed when its options are new objects, as they would be after each refresh.
+  const formatOptions = useMemo<Array<ComboboxOption<LibraryFilters['format']>>>(
+    () => [
+      { value: 'all', label: t('packageBrowser.allFormats', 'All formats') },
+      { value: 'guide', label: t('packageBrowser.guides', 'Guides') },
+      { value: 'path', label: t('packageBrowser.paths', 'Learning paths') },
+    ],
+    []
+  );
+  const topicIds = JSON.stringify(topics.map((option) => option.id));
+  const topicOptions = useMemo(
+    () => [
+      { value: '', label: t('packageBrowser.allTopics', 'All topics') },
+      ...(JSON.parse(topicIds) as string[]).map((value) => ({ value, label: topicLabel(value) })),
+    ],
+    [topicIds]
+  );
   const results = useMemo(() => filterLibrary(guides, { ...filters, topic }), [guides, filters, topic]);
 
   const update = (patch: Partial<LibraryFilters>) => {
@@ -168,11 +186,7 @@ export function GuideLibraryBrowser({
             minWidth={12}
             maxWidth={24}
             value={filters.format}
-            options={[
-              { value: 'all', label: t('packageBrowser.allFormats', 'All formats') },
-              { value: 'guide', label: t('packageBrowser.guides', 'Guides') },
-              { value: 'path', label: t('packageBrowser.paths', 'Learning paths') },
-            ]}
+            options={formatOptions}
             onChange={(option) => update({ format: option?.value ?? 'all' })}
           />
         </InlineField>
@@ -183,21 +197,14 @@ export function GuideLibraryBrowser({
             minWidth={12}
             maxWidth={24}
             value={topic}
-            options={[
-              { value: 'all', label: t('packageBrowser.allTopics', 'All topics') },
-              ...topics.map((option) => ({
-                value: option.id,
-                label: topicLabel(option.id),
-              })),
-            ]}
-            onChange={(option) => update({ topic: option?.value ?? 'all' })}
+            options={topicOptions}
+            onChange={(option) => update({ topic: option?.value ?? '' })}
           />
         </InlineField>
       </div>
       <div className={styles.resultRow}>
         <span role="status" aria-live="polite">
-          {t('packageBrowser.results', '{{count}} results', { count: results.length })}{' '}
-          {isLoading && <Spinner inline />}
+          {t('guideLibrary.results', '{{count}} results', { count: results.length })} {isLoading && <Spinner inline />}
         </span>
         <Button size="sm" variant="secondary" onClick={() => update(NO_FILTERS)}>
           {t('packageBrowser.clear', 'Clear filters')}
@@ -242,7 +249,7 @@ export function GuideLibraryBrowser({
                     })}
                     tooltip={t('guideLibrary.deleteTooltip', 'Delete guide')}
                     onClick={() => onDelete(guide)}
-                    disabled={deletingGuide === guide.resourceName}
+                    disabled={isLoading || deletingGuide !== null}
                   />
                 </li>
               ))}

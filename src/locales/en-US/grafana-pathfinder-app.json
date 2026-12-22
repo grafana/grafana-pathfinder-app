@@ -139,6 +139,8 @@
     "published": "Published",
     "publishedTooltip": "Published and visible to users",
     "refresh": "Refresh",
+    "results_one": "{{count}} result",
+    "results_other": "{{count}} results",
     "title": "Guide library",
     "unknownError": "Unknown error"
   },

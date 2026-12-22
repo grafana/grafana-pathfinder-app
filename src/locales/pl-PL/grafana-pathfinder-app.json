@@ -165,6 +165,10 @@
     "published": "",
     "publishedTooltip": "",
     "refresh": "",
+    "results_few": "",
+    "results_many": "",
+    "results_one": "",
+    "results_other": "",
     "title": "",
     "unknownError": ""
   },

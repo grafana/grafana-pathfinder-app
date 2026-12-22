@@ -487,7 +487,7 @@ it('keeps legacy private resource identifiers without a manifest migration', () 
 });
 
 describe('block editor library', () => {
-  const all = { query: '', format: 'all', topic: 'all', status: 'all' } as const;
+  const all = { query: '', format: 'all', topic: '', status: 'all' } as const;
   const library = libraryCatalog([
     {
       id: 'onboarding',
@@ -539,6 +539,7 @@ describe('block editor library', () => {
 
   it('finds a guide by the resource name its card shows', () => {
     expect(names({ query: 'onboarding-v2' })).toEqual(['onboarding-v2']);
+    expect(filterLibrary(library, { ...all, query: 'onboarding-v2' })).toEqual([library[0]]);
   });
 
   it('filters by format, topic, and status, and combines them', () => {

@@ -245,13 +245,22 @@ describe('GuideLibraryModal search and filters', () => {
   const titles = () => screen.queryAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
   const searchBox = () => screen.getByRole('textbox', { name: 'Search guides and learning paths' });
   const search = (value: string) => fireEvent.change(searchBox(), { target: { value } });
-  const choose = async (name: string, label: string, value: string) => {
+  const typeInto = async (name: string, text: string) => {
     const filter = screen.getByRole('combobox', { name });
-    fireEvent.change(filter, { target: { value: label } });
+    // The modal moves focus into itself after a frame, and that blur would close the menu.
+    await waitFor(() => expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement));
+    fireEvent.change(filter, { target: { value: text } });
+    await act(async () => {});
+    expect(filter).toHaveAttribute('aria-expanded', 'true');
+    return filter;
+  };
+  const choose = async (name: string, label: string, value: string) => {
+    const filter = await typeInto(name, label);
     await waitFor(() => {
       fireEvent.keyDown(filter, { key: 'ArrowDown' });
       expect(filter).toHaveAttribute('aria-activedescendant', `combobox-option-${value}`);
     });
+    expect(filter).toHaveAttribute('aria-expanded', 'true');
     fireEvent.keyDown(filter, { key: 'Enter' });
   };
 
@@ -262,7 +271,7 @@ describe('GuideLibraryModal search and filters', () => {
     expect(titles()).toEqual(['Team onboarding']);
     search('dashboards');
     expect(titles()).toEqual(['Latency panels']);
-    expect(screen.getByRole('status')).toHaveTextContent('1 result');
+    expect(screen.getByRole('status')).toHaveTextContent(/^1 results?$/);
   });
 
   it('filters by status, format, and topic', async () => {
@@ -289,9 +298,7 @@ describe('GuideLibraryModal search and filters', () => {
     await choose(name, selected, value);
     expect(titles()).toHaveLength(1);
 
-    const filter = screen.getByRole('combobox', { name });
-    fireEvent.change(filter, { target: { value: typed } });
-    await act(async () => {});
+    const filter = await typeInto(name, typed);
     fireEvent.keyDown(filter, { key: 'Enter' });
     await act(async () => {});
 
@@ -415,11 +422,39 @@ describe('GuideLibraryModal search and filters', () => {
     expect(within(deleteButton()).getByTestId('spinner')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Delete Team onboarding (onboarding)' })).toHaveAttribute(
       'aria-disabled',
-      'false'
+      'true'
     );
 
     await act(async () => finish());
     expect(deleteButton()).toHaveAttribute('aria-disabled', 'false');
+  });
+
+  it('blocks deletes while the list refreshes, when a card may describe a guide that was since replaced', () => {
+    const { rerender } = renderLibrary({ guides, isLoading: true });
+    const deleteButton = () => screen.getByRole('button', { name: 'Delete Latency panels (latency)' });
+    expect(deleteButton()).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(deleteButton());
+    expect(screen.queryByText('Delete guide?')).not.toBeInTheDocument();
+
+    rerender(library({ guides }));
+    expect(deleteButton()).toHaveAttribute('aria-disabled', 'false');
+  });
+
+  it.each(['Format', 'Topic'])('keeps what is being typed into %s when a refresh lands', async (name) => {
+    const { rerender } = renderLibrary({ guides, isLoading: true });
+    const filter = await typeInto(name, 'a');
+
+    rerender(library({ guides: guides.map((guide) => ({ ...guide })) }));
+    await act(async () => {});
+    expect(filter).toHaveValue('a');
+  });
+
+  it('tells a topic called "all" from no topic filter', async () => {
+    renderLibrary({ guides: [{ ...entry('billing'), manifest: { category: 'all' } }, ...guides] });
+    expect(titles()).toHaveLength(3);
+
+    await choose('Topic', 'All', 'all');
+    expect(titles()).toEqual(['billing']);
   });
 
   it("leaves Explore's saved view and analytics alone", async () => {

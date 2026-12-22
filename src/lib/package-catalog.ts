@@ -297,7 +297,11 @@ export function withoutPathMembers(items: CatalogPackage[]): CatalogPackage[] {
   return items.filter((item) => item.format === 'path' || !members.has(`${item.source}:${item.id}`));
 }
 
-export function filterCatalog<T extends CatalogPackage>(items: T[], filters: CatalogFilters): T[] {
+export function filterCatalog<T extends CatalogPackage>(
+  items: T[],
+  filters: CatalogFilters,
+  extraText: (item: T) => string[] = () => []
+): T[] {
   const query = filters.query.trim().toLocaleLowerCase();
   const tokens = query.split(/\s+/).filter(Boolean);
   const rank = (item: CatalogPackage) => {
@@ -306,7 +310,10 @@ export function filterCatalog<T extends CatalogPackage>(items: T[], filters: Cat
   };
   return items
     .filter((item) => {
-      const haystack = [item.title, item.description, item.category].filter(Boolean).join(' ').toLocaleLowerCase();
+      const haystack = [item.title, item.description, item.category, ...extraText(item)]
+        .filter(Boolean)
+        .join(' ')
+        .toLocaleLowerCase();
       return (
         (filters.format === 'all' || item.format === filters.format) &&
         (filters.source === 'all' ||
@@ -323,9 +330,11 @@ export function filterLibrary(
   guides: LibraryGuide[],
   { query, format, topic, status }: LibraryFilters
 ): LibraryGuide[] {
-  const candidates = guides
-    .filter((guide) => (status === 'all' || guide.status === status) && (topic === 'all' || guide.topic === topic))
-    // Search has to match the category as stored, and the topic and resource name the card shows.
-    .map((guide) => ({ ...guide, category: `${guide.category ?? ''} ${guide.topic} ${guide.resourceName}` }));
-  return filterCatalog(candidates, { query, format, source: 'all', category: 'all' });
+  const candidates = guides.filter(
+    (guide) => (status === 'all' || guide.status === status) && (!topic || guide.topic === topic)
+  );
+  return filterCatalog(candidates, { query, format, source: 'all', category: 'all' }, (guide) => [
+    guide.topic,
+    guide.resourceName,
+  ]);
 }

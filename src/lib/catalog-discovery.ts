@@ -10,9 +10,12 @@ const TOPIC_ALIASES: Record<string, string> = {
   connections: 'data-sources',
   alerts: 'alerting',
   alert: 'alerting',
+  metric: 'metrics',
+  loki: 'logs',
   onboarding: 'getting-started',
   'load-testing': 'k6',
   'performance-testing': 'k6',
+  other: 'uncategorized',
 };
 
 const SHORTCUT_TOPICS = ['dashboards', 'data-sources', 'alerting', 'metrics', 'logs', 'k6'];
