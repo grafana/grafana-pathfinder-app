@@ -64,7 +64,7 @@ If you use the Coda terminal:
 
 1. Ask your sandbox administrator to install and enable the **Coda** app plugin (`grafana-coda-app`) and configure its service connection. Availability depends on your deployment.
 1. Ask the administrator to register it for your Grafana instance and verify access for your learners.
-1. Leave **Enable Coda terminal** switched on in Interactive learning's settings.
+1. Leave **Enable Coda terminal in sidebar** switched on in Interactive learning's settings.
 
 When migrating an existing installation:
 

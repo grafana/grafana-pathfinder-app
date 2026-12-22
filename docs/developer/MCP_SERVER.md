@@ -18,7 +18,7 @@ node dist/cli/cli/index.js mcp
 npx pathfinder-cli mcp
 
 # Or via the Docker image:
-docker run --rm -i ghcr.io/grafana/pathfinder-cli:main mcp
+docker run --rm -i ghcr.io/grafana/pathfinder-cli:latest mcp
 ```
 
 Stdio is the right transport for any MCP client that owns the server's process lifecycle (Cursor, Claude Desktop, MCP Inspector). Auth is the user's local trust boundary — the same model every stdio MCP server uses.
@@ -439,4 +439,4 @@ The integration tests use the SDK's `InMemoryTransport.createLinkedPair()` to ex
 
 ## Deployable artifact
 
-The Docker image `ghcr.io/grafana/pathfinder-cli:main` includes the MCP server as the `pathfinder-cli mcp` subcommand. The image entrypoint routes a leading `mcp` arg through to it, so a hosted deployment is `docker run ghcr.io/grafana/pathfinder-cli:main mcp --transport http --port 8080`. Where the centrally hosted MCP runs is a P4 coordination point with the Assistant team.
+The Docker image `ghcr.io/grafana/pathfinder-cli:latest` includes the MCP server as the `pathfinder-cli mcp` subcommand. The image entrypoint routes a leading `mcp` arg through to it, so a hosted deployment is `docker run ghcr.io/grafana/pathfinder-cli:latest mcp --transport http --port 8080`. Where the centrally hosted MCP runs is a P4 coordination point with the Assistant team.

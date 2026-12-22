@@ -8,7 +8,7 @@ review_date: 2026-11-26
 
 # Interactive learning architecture
 
-Interactive learning, also called Pathfinder, displays documentation and guides alongside your work in Grafana. This page explains its content sources, permissions, and storage so you can decide how to use it in your organization.
+The **Interactive learning** plugin displays Grafana Learn guides and documentation alongside your work in Grafana. This page explains its content sources, permissions, and storage so you can decide how to use it in your organization.
 
 ## Where content comes from
 
@@ -87,11 +87,11 @@ For procedures and storage limitations, refer to the [Block editor guide](../blo
 
 ## Learning progress and display preferences
 
-Pathfinder tracks step progress, guide completion, and learning-path milestones. **My learning** brings together learning paths, completed content, and earned badges. Paths can offer alternative tracks and a sequence of milestones.
+The plugin tracks step progress, guide completion, and learning-path milestones. **My learning** brings together learning paths, completed content, and earned badges. Paths can offer alternative tracks and a sequence of milestones.
 
-Browser storage retains working state such as open tabs and in-progress steps. Some learning state also uses Grafana user storage, and installations with the completion service can save completion records on the server. Do not assume that every in-progress step or local draft follows you to another browser. Clearing browser storage can remove local state.
+Progress, including finished steps in an unfinished guide, is written to the browser first and then to Grafana user storage. It syncs to another browser when you sign in as the same user. If user storage isn't available, progress stays in the browser. Open tabs, panel layout, and local guide drafts stay in the browser, so clearing browser storage removes them. Installations with the completion service can also save completion records on the server.
 
-Closing the sidebar does not reset learning progress. The **Enable interactive learning** administrator setting also preserves existing progress when disabled. Use the guide's reset control when you want to repeat it from the beginning.
+Closing the sidebar does not reset learning progress. The **Enable interactive learning** administrator setting also preserves existing progress when disabled. To repeat a guide from the beginning, select **More actions** > **Reset guide** next to the guide's title. This clears the guide's interactive steps.
 
 Guides can appear in the sidebar, a floating panel, or full screen. The optional **Open in interactive window** feature uses a paired browser tab to control the original Grafana tab. It requires administrator enablement and explicit pairing.
 
