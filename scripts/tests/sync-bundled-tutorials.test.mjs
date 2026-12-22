@@ -28,6 +28,7 @@ function fixture(t) {
   const git = (...args) =>
     execFileSync('git', args, { cwd: source, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   git('init');
+  git('config', 'core.autocrlf', 'false');
   const commit = () => {
     git('add', '.');
     git(
@@ -117,6 +118,8 @@ test('writes formatted files with LF endings when the temp directory matches a g
   writeFileSync(join(source, 'intro/content.json'), '{"id":"intro",\r\n"title":"Synced","blocks":[]}\r\n');
   const lockfile = '{"left":\r\n"alone"}';
   writeFileSync(join(source, 'intro/package-lock.json'), lockfile);
+  mkdirSync(join(source, 'intro/Temp'));
+  writeFileSync(join(source, 'intro/Temp/broken.json'), '{"left');
   const revision = commit();
   const cwd = process.cwd();
   const env = { ...process.env };
@@ -132,6 +135,7 @@ test('writes formatted files with LF endings when the temp directory matches a g
     Object.assign(process.env, env);
   }
   assert.equal(readFileSync(join(root, 'src/bundled-interactives/intro/package-lock.json'), 'utf8'), lockfile);
+  assert.equal(readFileSync(join(root, 'src/bundled-interactives/intro/Temp/broken.json'), 'utf8'), '{"left');
   assert.equal(
     readFileSync(join(root, 'src/bundled-interactives/intro/content.json'), 'utf8'),
     '{ "id": "intro", "title": "Synced", "blocks": [] }\n'

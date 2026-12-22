@@ -137,7 +137,9 @@ export function syncBundledTutorials(source, { root = appRoot, revision, validat
     if (!validate) {
       runCli('build-stats', stage);
       runCli('build-repository', stage, '-o', join(stage, 'repository.json'));
-      cpSync(join(root, '.prettierignore'), join(stage, '.prettierignore'));
+      for (const name of ['.gitignore', '.prettierignore']) {
+        cpSync(join(root, name), join(stage, name));
+      }
       execFileSync(
         process.execPath,
         [
