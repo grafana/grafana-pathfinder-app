@@ -13,7 +13,7 @@ import { css } from '@emotion/css';
 import { Button, Input, Checkbox, Field, useStyles2, Alert, Icon, Combobox, type ComboboxOption } from '@grafana/ui';
 import { GrafanaTheme2 } from '@grafana/data';
 import { useGuideResponsesOptional } from '../../docs-retrieval';
-import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
+import { getStepBlockPositionProperties, reportAppInteraction, UserInteraction } from '../../lib/analytics';
 import { StorageEvents } from '../../lib/event-names';
 import { logger } from '../../lib/logging';
 import { testIds } from '../../constants/testIds';
@@ -25,6 +25,8 @@ import { getTypographyVariant } from '../../styles/typography-compat';
 
 /** Props for the InputBlock component */
 export interface InputBlockProps {
+  /** Authored block id, used to place the block in the guide's analytics position. */
+  blockId?: string;
   /** The prompt text (markdown supported) */
   prompt: string;
   /** Input type: text, boolean, or datasource */
@@ -135,6 +137,7 @@ export function InputBlock({
   dataCheckFailureMessage,
   dataCheckTimeFrom,
   dataCheckTimeTo,
+  blockId,
 }: InputBlockProps) {
   const styles = useStyles2(getStyles);
   const responseContext = useGuideResponsesOptional();
@@ -300,6 +303,7 @@ export function InputBlock({
       datasource_type: dataCheckType ?? 'unknown',
       variable_name: variableName,
       blocking: false,
+      ...getStepBlockPositionProperties(blockId),
     });
     const { outcome, durationMs } = await runDataCheck();
     if (outcome === 'aborted') {
@@ -311,8 +315,9 @@ export function InputBlock({
       blocking: false,
       outcome,
       duration_ms: durationMs,
+      ...getStepBlockPositionProperties(blockId),
     });
-  }, [runDataCheck, dataCheckType, variableName]);
+  }, [runDataCheck, dataCheckType, variableName, blockId]);
 
   const handleReset = useCallback(() => {
     if (responseContext) {
