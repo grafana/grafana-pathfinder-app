@@ -986,6 +986,7 @@ export function resolveSurfaceGuideIdentity(input: SurfaceCompletionInput): Regi
         guideTitle: completionContext.guideTitle ?? identity.guideId,
         guideCategory: 'interactive',
         pathId: completionContext.pathId,
+        sourceConfirmed: identity.sourceConfirmed,
       }
     : null;
 }
