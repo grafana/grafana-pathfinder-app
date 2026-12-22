@@ -426,6 +426,8 @@ export function createAnalyticsMock() {
       PackageNavLink: 'package_nav_link',
     },
     getSourceDocument: jest.fn(() => ({})),
+    // Positions need a published guide index; these suites assert the properties they pass.
+    getStepBlockPositionProperties: jest.fn(() => ({})),
     calculateStepCompletion: jest.fn(() => undefined),
   };
 }
