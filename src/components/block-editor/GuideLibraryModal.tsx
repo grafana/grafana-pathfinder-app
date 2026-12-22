@@ -255,8 +255,9 @@ export function GuideLibraryModal({
         message={
           <>
             <p>
-              {t('guideLibrary.deleteConfirm', 'Are you sure you want to delete "{{- title}}"?', {
+              {t('guideLibrary.deleteConfirm', 'Are you sure you want to delete "{{- title}}" ({{- name}})?', {
                 title: guideToDelete?.title ?? '',
+                name: guideToDelete?.resourceName ?? '',
               })}
             </p>
             <p style={{ marginTop: '8px', fontSize: '0.9em', color: '#888' }}>

@@ -245,11 +245,13 @@ describe('GuideLibraryModal search and filters', () => {
   const titles = () => screen.queryAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
   const searchBox = () => screen.getByRole('textbox', { name: 'Search guides and learning paths' });
   const search = (value: string) => fireEvent.change(searchBox(), { target: { value } });
-  const choose = async (name: string, label: string) => {
+  const choose = async (name: string, label: string, value: string) => {
     const filter = screen.getByRole('combobox', { name });
     fireEvent.change(filter, { target: { value: label } });
-    await act(async () => {});
-    fireEvent.keyDown(filter, { key: 'ArrowDown' });
+    await waitFor(() => {
+      fireEvent.keyDown(filter, { key: 'ArrowDown' });
+      expect(filter).toHaveAttribute('aria-activedescendant', `combobox-option-${value}`);
+    });
     fireEvent.keyDown(filter, { key: 'Enter' });
   };
 
@@ -272,11 +274,37 @@ describe('GuideLibraryModal search and filters', () => {
     expect(titles()).toEqual(['Team onboarding']);
     fireEvent.click(screen.getByRole('radio', { name: 'All' }));
 
-    await choose('Format', 'Learning paths');
+    await choose('Format', 'Learning paths', 'path');
     expect(titles()).toEqual(['Team onboarding']);
-    await choose('Format', 'All formats');
-    await choose('Topic', 'Dashboards');
+    await choose('Format', 'All formats', 'all');
+    await choose('Topic', 'Dashboards', 'dashboards');
     expect(titles()).toEqual(['Latency panels']);
+  });
+
+  it.each([
+    ['Format', 'Learning paths', 'path', 'guides', 'All formats'],
+    ['Topic', 'Dashboards', 'dashboards', 'all', 'All topics'],
+  ])('shows every guide when Enter reports no %s option', async (name, selected, value, typed, reset) => {
+    renderLibrary({ guides });
+    await choose(name, selected, value);
+    expect(titles()).toHaveLength(1);
+
+    const filter = screen.getByRole('combobox', { name });
+    fireEvent.change(filter, { target: { value: typed } });
+    await act(async () => {});
+    fireEvent.keyDown(filter, { key: 'Enter' });
+    await act(async () => {});
+
+    expect(titles()).toEqual(['Latency panels', 'Team onboarding']);
+    expect(filter).toHaveValue(reset);
+  });
+
+  it('labels an author-defined topic in sentence case', async () => {
+    renderLibrary({ guides: [{ ...entry('billing'), manifest: { category: 'payments-team' } }, ...guides] });
+
+    await choose('Topic', 'payments team', 'payments-team');
+    expect(titles()).toEqual(['billing']);
+    expect(screen.getByRole('combobox', { name: 'Topic' })).toHaveValue('Payments team');
   });
 
   it('offers a way back when nothing matches', () => {
@@ -335,7 +363,7 @@ describe('GuideLibraryModal search and filters', () => {
 
   it('shows every guide again when the topic being filtered loses its last guide', async () => {
     const { rerender } = renderLibrary({ guides });
-    await choose('Topic', 'Dashboards');
+    await choose('Topic', 'Dashboards', 'dashboards');
 
     rerender(library({ guides: guides.slice(0, 1) }));
 
@@ -367,7 +395,8 @@ describe('GuideLibraryModal search and filters', () => {
     });
     const card = within(screen.getByText('copy').closest('li')!);
 
-    fireEvent.click(card.getByRole('button', { name: 'Delete Same' }));
+    fireEvent.click(card.getByRole('button', { name: 'Delete Same (copy)' }));
+    expect(screen.getByText('Are you sure you want to delete "Same" (copy)?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(onDeleteGuide).toHaveBeenCalledWith('copy'));
     fireEvent.click(card.getByRole('button', { name: 'Load' }));
@@ -378,13 +407,16 @@ describe('GuideLibraryModal search and filters', () => {
   it('marks the guide being deleted as busy until the delete settles', async () => {
     let finish = () => {};
     renderLibrary({ guides, onDeleteGuide: () => new Promise<void>((resolve) => (finish = resolve)) });
-    const deleteButton = () => screen.getByRole('button', { name: 'Delete Latency panels' });
+    const deleteButton = () => screen.getByRole('button', { name: 'Delete Latency panels (latency)' });
 
     fireEvent.click(deleteButton());
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(deleteButton()).toHaveAttribute('aria-disabled', 'true');
     expect(within(deleteButton()).getByTestId('spinner')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Delete Team onboarding' })).toHaveAttribute('aria-disabled', 'false');
+    expect(screen.getByRole('button', { name: 'Delete Team onboarding (onboarding)' })).toHaveAttribute(
+      'aria-disabled',
+      'false'
+    );
 
     await act(async () => finish());
     expect(deleteButton()).toHaveAttribute('aria-disabled', 'false');
@@ -397,7 +429,7 @@ describe('GuideLibraryModal search and filters', () => {
 
     search('latency');
     fireEvent.blur(searchBox());
-    await choose('Topic', 'Dashboards');
+    await choose('Topic', 'Dashboards', 'dashboards');
     fireEvent.click(screen.getByRole('button', { name: 'Load' }));
     await act(async () => {});
 

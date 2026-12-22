@@ -116,10 +116,10 @@
   "guideLibrary": {
     "cancel": "Cancel",
     "delete": "Delete",
-    "deleteConfirm": "Are you sure you want to delete \"{{- title}}\"?",
+    "deleteConfirm": "Are you sure you want to delete \"{{- title}}\" ({{- name}})?",
     "deleteConfirmTitle": "Delete guide?",
     "deleteFailed": "Failed to delete guide",
-    "deleteGuide": "Delete {{- title}}",
+    "deleteGuide": "Delete {{- title}} ({{- name}})",
     "deleteIrreversible": "This action cannot be undone.",
     "deleteTooltip": "Delete guide",
     "description": "These guides are stored privately in your Grafana instance. Published guides are visible to users in the interactive learning side panel.",

@@ -94,6 +94,11 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
 });
 
+function topicLabel(topic: string): string {
+  const name = topic.replace(/-/g, ' ');
+  return getLearningTopicMetadata(topic).label ?? name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 function StatusBadge({ status }: Pick<LibraryGuide, 'status'>) {
   return status === 'published' ? (
     <Tooltip content={t('guideLibrary.publishedTooltip', 'Published and visible to users')}>
@@ -168,7 +173,7 @@ export function GuideLibraryBrowser({
               { value: 'guide', label: t('packageBrowser.guides', 'Guides') },
               { value: 'path', label: t('packageBrowser.paths', 'Learning paths') },
             ]}
-            onChange={(option) => update({ format: option.value })}
+            onChange={(option) => update({ format: option?.value ?? 'all' })}
           />
         </InlineField>
         <InlineField className={styles.filter} label={t('packageBrowser.topic', 'Topic')} htmlFor={`${id}-topic`}>
@@ -182,10 +187,10 @@ export function GuideLibraryBrowser({
               { value: 'all', label: t('packageBrowser.allTopics', 'All topics') },
               ...topics.map((option) => ({
                 value: option.id,
-                label: getLearningTopicMetadata(option.id).label ?? option.id.replace(/-/g, ' '),
+                label: topicLabel(option.id),
               })),
             ]}
-            onChange={(option) => update({ topic: option.value })}
+            onChange={(option) => update({ topic: option?.value ?? 'all' })}
           />
         </InlineField>
       </div>
@@ -231,7 +236,10 @@ export function GuideLibraryBrowser({
                     fill="text"
                     size="sm"
                     icon={deletingGuide === guide.resourceName ? 'spinner' : 'trash-alt'}
-                    aria-label={t('guideLibrary.deleteGuide', 'Delete {{- title}}', { title: guide.title })}
+                    aria-label={t('guideLibrary.deleteGuide', 'Delete {{- title}} ({{- name}})', {
+                      title: guide.title,
+                      name: guide.resourceName,
+                    })}
                     tooltip={t('guideLibrary.deleteTooltip', 'Delete guide')}
                     onClick={() => onDelete(guide)}
                     disabled={deletingGuide === guide.resourceName}

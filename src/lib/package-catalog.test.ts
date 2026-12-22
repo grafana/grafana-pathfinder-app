@@ -537,6 +537,10 @@ describe('block editor library', () => {
     expect(names({ query })).toEqual(expected);
   });
 
+  it('finds a guide by the resource name its card shows', () => {
+    expect(names({ query: 'onboarding-v2' })).toEqual(['onboarding-v2']);
+  });
+
   it('filters by format, topic, and status, and combines them', () => {
     expect(names({ format: 'path' })).toEqual(['onboarding-v2']);
     expect(names({ topic: 'dashboards' })).toEqual(['latency']);

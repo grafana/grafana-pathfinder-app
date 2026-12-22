@@ -325,7 +325,7 @@ export function filterLibrary(
 ): LibraryGuide[] {
   const candidates = guides
     .filter((guide) => (status === 'all' || guide.status === status) && (topic === 'all' || guide.topic === topic))
-    // Search has to match both the category as stored and the topic the card shows for it.
-    .map((guide) => ({ ...guide, category: `${guide.category ?? ''} ${guide.topic}` }));
+    // Search has to match the category as stored, and the topic and resource name the card shows.
+    .map((guide) => ({ ...guide, category: `${guide.category ?? ''} ${guide.topic} ${guide.resourceName}` }));
   return filterCatalog(candidates, { query, format, source: 'all', category: 'all' });
 }
