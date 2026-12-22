@@ -4,12 +4,19 @@ import { packageIdSchema } from '../types/package.schema';
 import { RuntimeManifestJsonObjectSchema } from './runtime-manifest';
 import { GuideStatsSummarySchema } from '../types/guide-stats.schema';
 import { getManifestMemberIds, getManifestTracks, type RepositoryJson } from '../types/package.types';
-import type { CatalogFilters, CatalogPackage, EligibleCatalogEntry } from '../types/package-catalog.types';
+import type {
+  CatalogFilters,
+  CatalogPackage,
+  EligibleCatalogEntry,
+  LibraryFilters,
+  LibraryGuide,
+} from '../types/package-catalog.types';
 import type { LearningPath, GuideMetadataEntry } from '../types/learning-paths.types';
 import type { CustomGuideRepositoryEntry } from './custom-guide-repository-client';
 import type { PrivateGuideEntry } from './private-guide-client';
 import { buildPackageFileUrl, type PackageRecommendationsResponse } from './package-recommendations-client';
 import { GUIDE_STATS_VERSION } from './guide-stats/summary';
+import { catalogTopic } from './catalog-discovery';
 
 const EXCLUDED_BUNDLED_IDS = new Set(['e2e-framework-test', 'json-guide-demo']);
 
@@ -213,6 +220,30 @@ export function organizationCatalog(entries: CustomGuideRepositoryEntry[]): Cata
   });
 }
 
+/** Unlike `organizationCatalog`, keeps every stored guide: an author has to reach a draft or a bad id to fix it. */
+export function libraryCatalog(entries: CustomGuideRepositoryEntry[]): LibraryGuide[] {
+  return entries.map((entry) => {
+    const id = entry.id || entry.name;
+    const title = displayText(entry.title) || entry.name;
+    const category = displayText(entry.manifest?.category);
+    const type = entry.manifest?.type;
+    return {
+      key: `app-platform:${entry.name}`,
+      id,
+      title,
+      description: displayText(entry.manifest?.description),
+      format: type === 'path' || type === 'journey' ? 'path' : 'guide',
+      source: 'organization',
+      category,
+      url: `backend-guide:${id}`,
+      resourceName: entry.name,
+      status: entry.status === 'published' ? 'published' : 'draft',
+      topic: catalogTopic({ id, title, category }),
+      creationTimestamp: entry.creationTimestamp,
+    };
+  });
+}
+
 export function privateGuideCatalog(entries: PrivateGuideEntry[]): CatalogPackage[] {
   return entries.map((entry) => ({
     key: `private-cdn:${entry.id}`,
@@ -266,7 +297,7 @@ export function withoutPathMembers(items: CatalogPackage[]): CatalogPackage[] {
   return items.filter((item) => item.format === 'path' || !members.has(`${item.source}:${item.id}`));
 }
 
-export function filterCatalog(items: CatalogPackage[], filters: CatalogFilters): CatalogPackage[] {
+export function filterCatalog<T extends CatalogPackage>(items: T[], filters: CatalogFilters): T[] {
   const query = filters.query.trim().toLocaleLowerCase();
   const tokens = query.split(/\s+/).filter(Boolean);
   const rank = (item: CatalogPackage) => {
@@ -286,4 +317,15 @@ export function filterCatalog(items: CatalogPackage[], filters: CatalogFilters):
       );
     })
     .sort((a, b) => (query ? rank(a) - rank(b) : 0) || a.title.localeCompare(b.title) || a.key.localeCompare(b.key));
+}
+
+export function filterLibrary(
+  guides: LibraryGuide[],
+  { query, format, topic, status }: LibraryFilters
+): LibraryGuide[] {
+  const candidates = guides
+    .filter((guide) => (status === 'all' || guide.status === status) && (topic === 'all' || guide.topic === topic))
+    // Search has to match both the category as stored and the topic the card shows for it.
+    .map((guide) => ({ ...guide, category: `${guide.category ?? ''} ${guide.topic}` }));
+  return filterCatalog(candidates, { query, format, source: 'all', category: 'all' });
 }

@@ -1,12 +1,38 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { decodeAppPlatformGuideBlocks } from '../../types/app-platform-guide-compat';
 import { lintGuide } from './lint/guide-lint';
 import { GuideLibraryModal, type GuideLibraryModalProps, type StoredGuide } from './GuideLibraryModal';
+import { subscribeCatalogView } from '../../global-state/package-browser';
+import { reportAppInteraction } from '../../lib/analytics';
+import type { CustomGuideRepositoryEntry } from '../../lib/custom-guide-repository-client';
 
-function renderLibrary(props: Partial<GuideLibraryModalProps>) {
-  return render(
+jest.mock('../../lib/analytics', () => ({
+  ...jest.requireActual('../../lib/analytics'),
+  reportAppInteraction: jest.fn(),
+}));
+
+// Combobox measures its options on a canvas and observes its scroll area; jsdom implements neither.
+const originalObserver = global.IntersectionObserver;
+let canvasSpy: jest.SpyInstance;
+beforeAll(() => {
+  global.IntersectionObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof IntersectionObserver;
+  canvasSpy = jest
+    .spyOn(HTMLCanvasElement.prototype, 'getContext')
+    .mockReturnValue({ measureText: () => ({ width: 100 }) } as unknown as CanvasRenderingContext2D);
+});
+afterAll(() => {
+  global.IntersectionObserver = originalObserver;
+  canvasSpy.mockRestore();
+});
+
+function library(props: Partial<GuideLibraryModalProps>) {
+  return (
     <GuideLibraryModal
       isOpen
       onClose={jest.fn()}
@@ -22,6 +48,8 @@ function renderLibrary(props: Partial<GuideLibraryModalProps>) {
   );
 }
 
+const renderLibrary = (props: Partial<GuideLibraryModalProps>) => render(library(props));
+
 /** A read the test settles by hand. */
 function pendingRead() {
   let settle!: { resolve: (value: StoredGuide) => void; reject: (reason: unknown) => void };
@@ -30,7 +58,7 @@ function pendingRead() {
 }
 
 // Grafana's Button disables through aria-disabled, which toBeDisabled() does not read.
-const loadDisabled = () => screen.getByRole('button', { name: /Load/ }).getAttribute('aria-disabled') === 'true';
+const loadDisabled = () => screen.getByRole<HTMLButtonElement>('button', { name: /^(Load|Opening…)$/ }).disabled;
 
 const stored = (name: string) => ({ metadata: { name }, spec: { id: name, title: name, blocks: [] } });
 const entry = (name: string) => ({ id: name, name, title: name });
@@ -94,7 +122,7 @@ describe('GuideLibraryModal', () => {
 
     expect(screen.getByText('Team guide')).toBeInTheDocument();
     expect(screen.getByText('team-guide-v2')).toBeInTheDocument();
-    expect(screen.getByText('Published')).toBeInTheDocument();
+    expect(within(screen.getByRole('list')).getByText('Published')).toBeInTheDocument();
     expect(screen.queryByText(/blocks/)).not.toBeInTheDocument();
   });
 
@@ -192,5 +220,189 @@ describe('GuideLibraryModal', () => {
     expect(
       await screen.findByText('Could not read the saved guide "team-guide": denied (HTTP 403)')
     ).toBeInTheDocument();
+  });
+});
+
+describe('GuideLibraryModal search and filters', () => {
+  const guides: CustomGuideRepositoryEntry[] = [
+    {
+      id: 'onboarding',
+      name: 'onboarding',
+      title: 'Team onboarding',
+      status: 'published',
+      manifest: { type: 'path', description: 'First week checklist', category: 'getting-started' },
+    },
+    {
+      id: 'latency',
+      name: 'latency',
+      title: 'Latency panels',
+      status: 'draft',
+      manifest: { type: 'guide', category: 'dashboards' },
+    },
+  ];
+  const many = (count: number) => Array.from({ length: count }, (_, i) => entry(`guide-${String(i).padStart(3, '0')}`));
+
+  const titles = () => screen.queryAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+  const searchBox = () => screen.getByRole('textbox', { name: 'Search guides and learning paths' });
+  const search = (value: string) => fireEvent.change(searchBox(), { target: { value } });
+  const choose = async (name: string, label: string) => {
+    const filter = screen.getByRole('combobox', { name });
+    fireEvent.change(filter, { target: { value: label } });
+    await act(async () => {});
+    fireEvent.keyDown(filter, { key: 'ArrowDown' });
+    fireEvent.keyDown(filter, { key: 'Enter' });
+  };
+
+  it('finds a draft by its description or category as the author types', () => {
+    renderLibrary({ guides });
+
+    search('checklist');
+    expect(titles()).toEqual(['Team onboarding']);
+    search('dashboards');
+    expect(titles()).toEqual(['Latency panels']);
+    expect(screen.getByRole('status')).toHaveTextContent('1 result');
+  });
+
+  it('filters by status, format, and topic', async () => {
+    renderLibrary({ guides });
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Draft' }));
+    expect(titles()).toEqual(['Latency panels']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Published' }));
+    expect(titles()).toEqual(['Team onboarding']);
+    fireEvent.click(screen.getByRole('radio', { name: 'All' }));
+
+    await choose('Format', 'Learning paths');
+    expect(titles()).toEqual(['Team onboarding']);
+    await choose('Format', 'All formats');
+    await choose('Topic', 'Dashboards');
+    expect(titles()).toEqual(['Latency panels']);
+  });
+
+  it('offers a way back when nothing matches', () => {
+    renderLibrary({ guides });
+
+    search('kubernetes');
+    expect(titles()).toEqual([]);
+    expect(screen.getByText('No guides match these filters')).toBeInTheDocument();
+    expect(screen.queryByText('No guides in library.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(titles()).toEqual(['Latency panels', 'Team onboarding']);
+    expect(searchBox()).toHaveValue('');
+  });
+
+  it('loads results in batches, and starts again from the first batch when the search changes', () => {
+    renderLibrary({ guides: many(60) });
+    expect(titles()).toHaveLength(24);
+    expect(screen.getByText('Showing 24 of 60 results')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(titles()).toHaveLength(48);
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(titles()).toHaveLength(60);
+    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
+
+    search('guide');
+    expect(titles()).toHaveLength(24);
+  });
+
+  it('returns to the top of the list when a filter changes, where the best matches are', () => {
+    renderLibrary({ guides: many(60) });
+    const list = screen.getByRole('list').parentElement!;
+    list.scrollTop = 900;
+
+    search('guide');
+
+    expect(list.scrollTop).toBe(0);
+  });
+
+  it('keeps the search and the place in the list while a refresh runs', () => {
+    const { rerender } = renderLibrary({ guides });
+    search('latency');
+    const list = screen.getByRole('list');
+    expect(screen.queryByTestId('Spinner')).not.toBeInTheDocument();
+
+    rerender(library({ guides, isLoading: true }));
+    expect(screen.getByRole('list')).toBe(list);
+    expect(screen.getByTestId('Spinner')).toBeInTheDocument();
+
+    rerender(library({ guides: [...guides], isLoading: false }));
+    expect(screen.getByRole('list')).toBe(list);
+    expect(searchBox()).toHaveValue('latency');
+    expect(titles()).toEqual(['Latency panels']);
+  });
+
+  it('shows every guide again when the topic being filtered loses its last guide', async () => {
+    const { rerender } = renderLibrary({ guides });
+    await choose('Topic', 'Dashboards');
+
+    rerender(library({ guides: guides.slice(0, 1) }));
+
+    expect(titles()).toEqual(['Team onboarding']);
+    expect(screen.getByRole('combobox', { name: 'Topic' })).toHaveValue('All topics');
+  });
+
+  it('opens unfiltered each time, so a guide saved since is not hidden by an old search', () => {
+    const { rerender } = renderLibrary({ guides });
+    search('latency');
+
+    rerender(library({ guides, isOpen: false }));
+    rerender(library({ guides, isOpen: true }));
+
+    expect(searchBox()).toHaveValue('');
+    expect(titles()).toHaveLength(2);
+  });
+
+  it('loads and deletes the resource on the card, even when two share a guide id and title', async () => {
+    const readGuide = jest.fn().mockResolvedValue(stored('copy'));
+    const onDeleteGuide = jest.fn().mockResolvedValue(undefined);
+    renderLibrary({
+      guides: [
+        { id: 'same', name: 'original', title: 'Same' },
+        { id: 'same', name: 'copy', title: 'Same' },
+      ],
+      readGuide,
+      onDeleteGuide,
+    });
+    const card = within(screen.getByText('copy').closest('li')!);
+
+    fireEvent.click(card.getByRole('button', { name: 'Delete Same' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(onDeleteGuide).toHaveBeenCalledWith('copy'));
+    fireEvent.click(card.getByRole('button', { name: 'Load' }));
+
+    await waitFor(() => expect(readGuide).toHaveBeenCalledWith('copy'));
+  });
+
+  it('marks the guide being deleted as busy until the delete settles', async () => {
+    let finish = () => {};
+    renderLibrary({ guides, onDeleteGuide: () => new Promise<void>((resolve) => (finish = resolve)) });
+    const deleteButton = () => screen.getByRole('button', { name: 'Delete Latency panels' });
+
+    fireEvent.click(deleteButton());
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(deleteButton()).toHaveAttribute('aria-disabled', 'true');
+    expect(within(deleteButton()).getByTestId('spinner')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete Team onboarding' })).toHaveAttribute('aria-disabled', 'false');
+
+    await act(async () => finish());
+    expect(deleteButton()).toHaveAttribute('aria-disabled', 'false');
+  });
+
+  it("leaves Explore's saved view and analytics alone", async () => {
+    const exploreChanged = jest.fn();
+    const unsubscribe = subscribeCatalogView(exploreChanged);
+    renderLibrary({ guides, readGuide: jest.fn().mockResolvedValue(stored('latency')) });
+
+    search('latency');
+    fireEvent.blur(searchBox());
+    await choose('Topic', 'Dashboards');
+    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+    await act(async () => {});
+
+    expect(reportAppInteraction).not.toHaveBeenCalled();
+    expect(exploreChanged).not.toHaveBeenCalled();
+    unsubscribe();
   });
 });
