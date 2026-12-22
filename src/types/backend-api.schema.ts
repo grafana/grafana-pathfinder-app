@@ -417,12 +417,15 @@ export const LearningInsightsCompletionWireSchema = z.strictObject({
 
 export const LearningInsightsAssignmentWireSchema = z.strictObject({
   name: z.string(),
+  resourceVersion: z.string(),
   userId: z.string(),
   targetType: z.string(),
   targetId: z.string(),
   targetSource: z.string(),
   trackId: z.string(),
   ruleId: z.string(),
+  assignedBy: z.string(),
+  acceptCompletionsFrom: z.string(),
   assignedAt: z.string(),
   dueAt: z.string(),
   status: z.enum(['complete', 'outstanding', 'overdue', 'unknown', 'withdrawn']),
