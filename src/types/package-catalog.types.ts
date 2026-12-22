@@ -37,6 +37,21 @@ export interface CatalogFilters {
   category: string;
 }
 
+/** A private guide as the block editor library lists it: drafts included, addressed by resource name. */
+export interface LibraryGuide extends CatalogPackage {
+  /** `metadata.name`, which can differ from `id` and is what load and delete act on. */
+  resourceName: string;
+  status: 'draft' | 'published';
+  topic: string;
+  creationTimestamp?: string;
+}
+
+export interface LibraryFilters extends Pick<CatalogFilters, 'query' | 'format'> {
+  /** Empty for every topic: any other value, 'all' included, can be a category an author typed. */
+  topic: string;
+  status: 'all' | LibraryGuide['status'];
+}
+
 export interface CatalogViewState extends CatalogFilters {
   mode: 'explore' | 'all';
   expandedKeys: string[];

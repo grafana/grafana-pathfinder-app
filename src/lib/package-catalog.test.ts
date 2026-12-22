@@ -3,6 +3,8 @@ import {
   eligibleCatalog,
   eligibleDiscoveryCatalog,
   filterCatalog,
+  filterLibrary,
+  libraryCatalog,
   mergeCatalog,
   onlineCatalog,
   organizationCatalog,
@@ -482,4 +484,87 @@ it('keeps legacy private resource identifiers without a manifest migration', () 
   expect(organizationCatalog([{ id: 'team.guide_v1', name: 'team.guide_v1', status: 'published' }])[0]?.url).toBe(
     'backend-guide:team.guide_v1'
   );
+});
+
+describe('block editor library', () => {
+  const all = { query: '', format: 'all', topic: '', status: 'all' } as const;
+  const library = libraryCatalog([
+    {
+      id: 'onboarding',
+      name: 'onboarding-v2',
+      title: 'Team onboarding',
+      status: 'published',
+      creationTimestamp: '2026-01-02T03:04:05Z',
+      manifest: { type: 'path', description: 'First week checklist', category: 'getting-started' },
+    },
+    {
+      id: 'latency',
+      name: 'latency',
+      title: 'Latency panels',
+      status: 'draft',
+      manifest: { type: 'guide', category: 'visualization' },
+    },
+    { id: 'untitled', name: 'untitled' },
+  ]);
+  const names = (filters: Partial<Parameters<typeof filterLibrary>[1]>) =>
+    filterLibrary(library, { ...all, ...filters }).map((guide) => guide.resourceName);
+
+  it('lists drafts and guides without a status, title, or manifest', () => {
+    expect(names({})).toEqual(['latency', 'onboarding-v2', 'untitled']);
+    expect(library.map(({ status }) => status)).toEqual(['published', 'draft', 'draft']);
+    expect(library[2]).toMatchObject({ title: 'untitled', format: 'guide', topic: 'uncategorized' });
+  });
+
+  it('keeps resources that share a guide id apart, and guides whose id the public catalog would reject', () => {
+    const guides = libraryCatalog([
+      { id: 'same', name: 'first' },
+      { id: 'same', name: 'second' },
+      { id: '', name: 'no-id' },
+      { id: 'has spaces', name: 'odd-id' },
+    ]);
+
+    expect(guides.map(({ resourceName }) => resourceName)).toEqual(['first', 'second', 'no-id', 'odd-id']);
+    expect(new Set(guides.map(({ key }) => key)).size).toBe(4);
+  });
+
+  it.each([
+    ['title', 'ONBOARDING team', ['onboarding-v2']],
+    ['description', 'checklist', ['onboarding-v2']],
+    ['the stored category', 'visualization', ['latency']],
+    ['the topic that category belongs to', 'dashboards', ['latency']],
+    ['nothing', 'kubernetes', []],
+    ['nothing when only the word uncategorized would match', 'categ', []],
+  ])('searches by %s', (_field, query, expected) => {
+    expect(names({ query })).toEqual(expected);
+  });
+
+  it('finds a guide by the resource name its card shows', () => {
+    expect(names({ query: 'onboarding-v2' })).toEqual(['onboarding-v2']);
+    expect(filterLibrary(library, { ...all, query: 'onboarding-v2' })).toEqual([library[0]]);
+  });
+
+  it('filters by format, topic, and status, and combines them', () => {
+    expect(names({ format: 'path' })).toEqual(['onboarding-v2']);
+    expect(names({ topic: 'dashboards' })).toEqual(['latency']);
+    expect(names({ status: 'draft' })).toEqual(['latency', 'untitled']);
+    expect(names({ status: 'published' })).toEqual(['onboarding-v2']);
+    expect(names({ status: 'draft', format: 'path' })).toEqual([]);
+  });
+
+  it('reads an author-typed category that is also an Object property name as plain text', () => {
+    const [guide] = libraryCatalog([{ id: 'g', name: 'g', manifest: { type: 'guide', category: 'constructor' } }]);
+    expect(guide?.topic).toBe('constructor');
+  });
+
+  it('gives categories that share a topic label one topic', () => {
+    const categories = ['loki', 'logs', 'metric', 'metrics', 'other'];
+    const guides = libraryCatalog(
+      categories.map((category) => ({ id: category, name: category, manifest: { type: 'guide', category } }))
+    );
+    expect(guides.map(({ topic }) => topic)).toEqual(['logs', 'logs', 'metrics', 'metrics', 'uncategorized']);
+  });
+
+  it('treats a journey as a path', () => {
+    expect(libraryCatalog([{ id: 'j', name: 'j', manifest: { type: 'journey' } }])[0]?.format).toBe('path');
+  });
 });
