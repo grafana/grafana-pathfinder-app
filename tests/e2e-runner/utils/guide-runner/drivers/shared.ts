@@ -83,16 +83,25 @@ export async function isStepComplete(page: Page, stepId: string): Promise<boolea
   );
 }
 
-async function readStepError(page: Page, stepId: string): Promise<string | undefined> {
-  const errorElement = page.getByTestId(testIds.interactive.errorMessage(stepId));
-  if ((await errorElement.count()) > 0) {
-    return (await errorElement.first().textContent())?.trim() || undefined;
+class EntryRequirementsUnmetError extends Error {}
+
+async function readStepError(page: Page, stepId: string): Promise<Error | undefined> {
+  const errors = page.getByTestId(testIds.interactive.errorMessage(stepId));
+  if ((await errors.count()) > 0) {
+    const errorElement = errors.first();
+    const message = (await errorElement.textContent())?.trim();
+    if (message) {
+      const reason = await errorElement.getAttribute('data-test-error-reason');
+      return reason === 'entry-requirements-unmet' ? new EntryRequirementsUnmetError(message) : new Error(message);
+    }
+    return undefined;
   }
   const deployedError = page
     .getByTestId(testIds.interactive.step(stepId))
     .locator('.interactive-lazy-error-text, .interactive-step-execution-error')
     .first();
-  return (await deployedError.count()) > 0 ? (await deployedError.textContent())?.trim() || undefined : undefined;
+  const message = (await deployedError.count()) > 0 ? (await deployedError.textContent())?.trim() : undefined;
+  return message ? new Error(message) : undefined;
 }
 
 export async function waitForCompletion(
@@ -115,15 +124,15 @@ export async function waitForCompletion(
         return { completedViaObjectives: false };
       }
     }
-    const errorMessage = await readStepError(page, stepId);
-    if (errorMessage) {
-      throw new Error(errorMessage);
+    const error = await readStepError(page, stepId);
+    if (error) {
+      throw error;
     }
     if (state === 'completed') {
       return { completedViaObjectives: Date.now() - startTime < COMPLETION_POLL_INTERVAL_MS * 2 };
     }
     if (state === 'error') {
-      throw new Error((await readStepError(page, stepId)) ?? `Step ${stepId} entered error state`);
+      throw (await readStepError(page, stepId)) ?? new Error(`Step ${stepId} entered error state`);
     }
     if (state === 'cancelled' || state === 'requirements-unmet') {
       throw new Error(`Step ${stepId} entered ${state} state`);
@@ -176,8 +185,22 @@ export async function executeStandardStep(context: StepDriverExecutionContext): 
   if (action.outcome !== 'started') {
     return { outcome: action.outcome };
   }
-  const completion = await waitForCompletion(context.page, context.step.stepId, context.timeout);
-  return { outcome: 'completed', completedViaObjectives: completion.completedViaObjectives };
+  const { page, step, timeout } = context;
+  try {
+    const completion = await waitForCompletion(page, step.stepId, timeout);
+    return { outcome: 'completed', completedViaObjectives: completion.completedViaObjectives };
+  } catch (error) {
+    if (!(error instanceof EntryRequirementsUnmetError) || step.stepKind !== 'multistep' || !step.skippable) {
+      throw error;
+    }
+    try {
+      await clickSkipButtonAndSync(page, step.stepId);
+    } catch (syncError) {
+      const message = syncError instanceof Error ? syncError.message : String(syncError);
+      throw new Error(`Step ${step.stepId}: Skip sync failed: ${message}`, { cause: syncError });
+    }
+    return { outcome: 'skipped-unmet-requirements' };
+  }
 }
 
 export async function clickSkipButtonAndSync(

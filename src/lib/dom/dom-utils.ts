@@ -1,5 +1,6 @@
 import { sleep } from '../async-utils';
 import { InteractiveElementData } from '../../types/interactive.types';
+import type { CheckVerdict } from '../../types/requirements.types';
 import { logger } from '../logging';
 import { isInteractiveActionType } from '../interactive-action';
 import { querySelectorAllEnhanced } from './enhanced-selector';
@@ -185,6 +186,7 @@ export async function reftargetExistsCheck(
 ): Promise<{
   requirement: string;
   pass: boolean;
+  verdict?: CheckVerdict;
   error?: string;
   canFix?: boolean;
   fixType?: string;
@@ -219,12 +221,20 @@ export async function reftargetExistsCheck(
     }
   }
 
-  // For other actions, check if the CSS selector matches an element
-  // Use the resolved selector for checking
-  // Fast-path check for navigation menu items
+  const invalidSelector = {
+    requirement: 'exists-reftarget',
+    pass: false,
+    verdict: 'invalid' as const,
+    error: `Invalid target selector: ${reftarget}`,
+  };
+
   if (resolvedSelector.includes('data-testid Nav menu item')) {
-    // Most navigation menu items are immediately visible
-    const targetElement = document.querySelector(resolvedSelector);
+    let targetElement: Element | null;
+    try {
+      targetElement = document.querySelector(resolvedSelector);
+    } catch {
+      return invalidSelector;
+    }
     if (targetElement) {
       return {
         requirement: 'exists-reftarget',
@@ -249,9 +259,10 @@ export async function reftargetExistsCheck(
     }
   }
 
-  // Quick synchronous existence check — no retry. Requirement checks run frequently and must be fast.
-  // The action handlers do their own retry with backoff when they actually execute.
   const existsResult = querySelectorAllEnhanced(resolvedSelector);
+  if (existsResult.invalid) {
+    return invalidSelector;
+  }
   if (existsResult.elements.length > 0) {
     return {
       requirement: 'exists-reftarget',

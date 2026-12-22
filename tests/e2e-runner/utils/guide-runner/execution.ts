@@ -388,7 +388,8 @@ async function executeStepWork(
     const { requirements, fixResult } = await driver.checkRequirements({ page, step, timeout, verbose, artifactsDir });
 
     if (!requirements.requirementsMet && requirements.status === 'unmet') {
-      if (determineUnmetRequirementOutcome(step.skippable && requirements.skippable) === 'skip') {
+      const canSkipBeforeRun = step.stepKind !== 'multistep' || requirements.hasSkipButton;
+      if (determineUnmetRequirementOutcome(step.skippable && requirements.skippable && canSkipBeforeRun) === 'skip') {
         try {
           await driver.skip(page, step.stepId);
         } catch (syncError) {
@@ -461,11 +462,14 @@ async function executeStepWork(
     }
 
     const execution = await driver.execute({ page, step, timeout, verbose, artifactsDir });
+    if (execution.outcome === 'skipped-unmet-requirements') {
+      return createSkippedResult(step, page, startTime, consoleErrors, 'requirements_unmet');
+    }
     if (execution.outcome === 'no-control') {
-      if (step.skippable) {
+      if (step.skippable && step.stepKind !== 'multistep') {
         return createSkippedResult(step, page, startTime, consoleErrors, 'no_do_it_button');
       }
-      throw new Error(`No executable Do it or Show me control appeared for mandatory step ${step.stepId}`);
+      throw new Error(`No executable Do it or Show me control appeared for step ${step.stepId}`);
     }
 
     if (verbose && execution.completedViaObjectives) {
