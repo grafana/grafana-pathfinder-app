@@ -6,7 +6,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
-import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
+import { AnalyticsContentType, reportAppInteraction, UserInteraction } from '../../lib/analytics';
 import { testIds } from '../../constants/testIds';
 import { FeedbackButton } from './FeedbackButton';
 
@@ -75,7 +75,7 @@ describe('the shared Button it renders', () => {
 
   it('forwards the caller className and adds the primary-only layout class only to primary', () => {
     render(<FeedbackButton className="caller-class" />);
-    const primaryClassName = mockButtonProps[0].className as string;
+    const primaryClassName = String(mockButtonProps[0]?.className ?? '');
 
     expect(primaryClassName).toContain('caller-class');
     expect(primaryClassName.trim().split(/\s+/)).toHaveLength(2);
@@ -83,8 +83,9 @@ describe('the shared Button it renders', () => {
     mockButtonProps.length = 0;
     render(<FeedbackButton className="caller-class" variant="secondary" />);
 
-    expect(mockButtonProps[0].className as string).toContain('caller-class');
-    expect(mockButtonProps[0].className as string).toBe(' caller-class');
+    const secondaryClassName = String(mockButtonProps[0]?.className ?? '');
+    expect(secondaryClassName).toContain('caller-class');
+    expect(secondaryClassName).toBe(' caller-class');
   });
 
   it('keeps the SVG icon and the translated label as the button content', () => {
@@ -112,7 +113,7 @@ describe('the analytics payload', () => {
     render(
       <FeedbackButton
         contentUrl="https://grafana.com/docs/a/"
-        contentType="docs"
+        contentType={AnalyticsContentType.Docs}
         interactionLocation="my_learning_tab_feedback"
       />
     );
