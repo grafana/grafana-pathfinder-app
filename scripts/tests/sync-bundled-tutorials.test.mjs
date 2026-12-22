@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { syncBundledTutorials } from '../sync-bundled-tutorials.mjs';
 
 function fixture(t) {
@@ -27,6 +28,7 @@ function fixture(t) {
   const git = (...args) =>
     execFileSync('git', args, { cwd: source, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   git('init');
+  git('config', 'core.autocrlf', 'false');
   const commit = () => {
     git('add', '.');
     git(
@@ -84,6 +86,61 @@ test('copies asset and manifest changes and adapts repository provenance', (t) =
   assert.deepEqual(JSON.parse(readFileSync(join(f.root, 'src/bundled-interactives/intro/assets/picture.json'))), {
     pixels: 1,
   });
+});
+
+// Only Windows can catch a hard-coded '/': there, the asset test above fails.
+test('rejects an asset in a sibling directory that shares the tutorial name prefix', (t) => {
+  const f = fixture(t);
+  f.write(join(f.source, 'intro/content.json'), {
+    id: 'intro',
+    title: 'Intro',
+    blocks: [{ type: 'image', src: '../intro-other/picture.json' }],
+  });
+  f.write(join(f.source, 'intro-other/picture.json'), {});
+  f.revision = f.commit();
+  assert.throws(() => syncBundledTutorials(f.source, f), /Missing or unsafe tutorial asset/);
+});
+
+test('writes formatted files with LF endings when the temp directory matches a gitignore rule', (t) => {
+  const { root, source, commit, write } = fixture(t);
+  const prettier = fileURLToPath(new URL('../../node_modules/prettier/bin/prettier.cjs', import.meta.url));
+  const temp = join(root, 'temp');
+  for (const [path, script] of [
+    ['dist/cli/cli/index.js', ''],
+    ['node_modules/prettier/bin/prettier.cjs', `require(${JSON.stringify(prettier)});`],
+    ['.prettierrc.js', "module.exports = { endOfLine: 'auto' };"],
+    ['.gitignore', 'temp/'],
+    ['.prettierignore', 'package-lock.json'],
+  ]) {
+    write(join(root, path), {});
+    writeFileSync(join(root, path), script);
+  }
+  mkdirSync(temp);
+  writeFileSync(join(source, 'intro/content.json'), '{"id":"intro",\r\n"title":"Synced","blocks":[]}\r\n');
+  const lockfile = '{"left":\r\n"alone"}';
+  writeFileSync(join(source, 'intro/package-lock.json'), lockfile);
+  mkdirSync(join(source, 'intro/Temp'));
+  writeFileSync(join(source, 'intro/Temp/broken.json'), '{"left');
+  const revision = commit();
+  const cwd = process.cwd();
+  const env = { ...process.env };
+  process.chdir(root);
+  Object.assign(process.env, { TMPDIR: temp, TEMP: temp, TMP: temp });
+  try {
+    syncBundledTutorials(relative(root, source), { root: '.', revision });
+  } finally {
+    process.chdir(cwd);
+    for (const name of ['TMPDIR', 'TEMP', 'TMP']) {
+      delete process.env[name];
+    }
+    Object.assign(process.env, env);
+  }
+  assert.equal(readFileSync(join(root, 'src/bundled-interactives/intro/package-lock.json'), 'utf8'), lockfile);
+  assert.equal(readFileSync(join(root, 'src/bundled-interactives/intro/Temp/broken.json'), 'utf8'), '{"left');
+  assert.equal(
+    readFileSync(join(root, 'src/bundled-interactives/intro/content.json'), 'utf8'),
+    '{ "id": "intro", "title": "Synced", "blocks": [] }\n'
+  );
 });
 
 for (const failure of ['missing', 'asset', 'validation', 'revision']) {

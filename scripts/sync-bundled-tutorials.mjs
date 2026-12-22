@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -48,7 +48,7 @@ function validateAssets(content, root) {
       return;
     }
     const path = resolve(root, value);
-    if (!path.startsWith(`${root}/`) || !existsSync(path) || !realpathSync(path).startsWith(`${root}/`)) {
+    if (!path.startsWith(root + sep) || !existsSync(path) || !realpathSync(path).startsWith(root + sep)) {
       throw new Error(`Missing or unsafe tutorial asset: ${value}`);
     }
   };
@@ -73,6 +73,7 @@ function validateAssets(content, root) {
 
 export function syncBundledTutorials(source, { root = appRoot, revision, validate } = {}) {
   source = resolve(source);
+  root = resolve(root);
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: source, encoding: 'utf8' }).trim();
   if (!/^[a-f0-9]{40}$/.test(revision ?? '') || revision !== sha) {
     throw new Error('Supply the exact checked-out upstream commit SHA');
@@ -136,16 +137,23 @@ export function syncBundledTutorials(source, { root = appRoot, revision, validat
     if (!validate) {
       runCli('build-stats', stage);
       runCli('build-repository', stage, '-o', join(stage, 'repository.json'));
+      for (const name of ['.gitignore', '.prettierignore']) {
+        cpSync(join(root, name), join(stage, name));
+      }
       execFileSync(
         process.execPath,
         [
           join(root, 'node_modules/prettier/bin/prettier.cjs'),
           '--config',
           join(root, '.prettierrc.js'),
+          // JSON only: any other text asset keeps its upstream line endings.
+          '--end-of-line',
+          'lf',
           '--write',
-          `${stage}/**/*.json`,
+          '**/*.json',
         ],
-        { stdio: 'pipe' }
+        // From the repository, an ignore rule can match the temp path itself, and Prettier then skips every file.
+        { cwd: stage, stdio: 'pipe' }
       );
     }
     for (const entry of config) {
