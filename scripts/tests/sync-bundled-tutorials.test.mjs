@@ -107,6 +107,7 @@ test('writes formatted files with LF endings when the temp directory matches a g
     ['dist/cli/cli/index.js', ''],
     ['node_modules/prettier/bin/prettier.cjs', `require(${JSON.stringify(prettier)});`],
     ['.prettierrc.js', "module.exports = { endOfLine: 'auto' };"],
+    ['.gitignore', 'temp/'],
   ]) {
     write(join(root, path), {});
     writeFileSync(join(root, path), script);
@@ -118,7 +119,14 @@ test('writes formatted files with LF endings when the temp directory matches a g
     t.after(() => (previous === undefined ? delete process.env[name] : (process.env[name] = previous)));
   }
   writeFileSync(join(source, 'intro/content.json'), '{"id":"intro",\r\n"title":"Synced","blocks":[]}\r\n');
-  syncBundledTutorials(source, { root, revision: commit() });
+  const revision = commit();
+  const cwd = process.cwd();
+  process.chdir(root);
+  try {
+    syncBundledTutorials(source, { root, revision });
+  } finally {
+    process.chdir(cwd);
+  }
   assert.equal(
     readFileSync(join(root, 'src/bundled-interactives/intro/content.json'), 'utf8'),
     '{ "id": "intro", "title": "Synced", "blocks": [] }\n'
