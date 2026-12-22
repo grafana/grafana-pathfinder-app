@@ -95,6 +95,7 @@ const OTHER_SURFACE_IDENTITY: RegisteredGuideIdentity = {
   guideId: 'another-surface',
   guideTitle: 'Another surface',
   guideCategory: 'interactive',
+  sourceConfirmed: true,
 };
 
 function guideContent(overrides: Partial<RawContent> = {}): RawContent {
