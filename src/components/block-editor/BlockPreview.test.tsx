@@ -1,7 +1,8 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { parseJsonGuide } from '../../docs-retrieval';
+import { testIds } from '../../constants/testIds';
 import { BlockPreview } from './BlockPreview';
 import type { JsonGuide } from './types';
 
@@ -21,8 +22,9 @@ jest.mock('../content-renderer/content-renderer', () => ({
   },
 }));
 
+const mockPreviewProgress = { hasProgress: false, reset: jest.fn() };
 jest.mock('./hooks/useGuidePreviewProgress', () => ({
-  useGuidePreviewProgress: () => ({ hasProgress: false, reset: jest.fn() }),
+  useGuidePreviewProgress: () => mockPreviewProgress,
 }));
 
 const inlineSnippetRefsInGuideMock = jest.fn();
@@ -92,5 +94,54 @@ describe('BlockPreview completion', () => {
     render(<BlockPreview guide={resolvedGuide} />);
 
     expect(mockRenderedCompletions.at(-1)).toEqual({ kind: 'untracked', reason: 'preview' });
+  });
+});
+
+describe('BlockPreview reset control', () => {
+  const renderPreview = (fullGuide = false) => render(<BlockPreview guide={resolvedGuide} fullGuide={fullGuide} />);
+
+  beforeEach(() => {
+    mockPreviewProgress.hasProgress = false;
+    mockPreviewProgress.reset.mockReset();
+  });
+
+  afterEach(() => {
+    mockPreviewProgress.hasProgress = false;
+  });
+
+  it('renders the shared Button with the existing label, title, test id and submit type', () => {
+    mockPreviewProgress.hasProgress = true;
+    renderPreview();
+
+    const button = screen.getByRole('button', { name: 'Reset guide' });
+
+    expect(button).toHaveAttribute('type', 'submit');
+    expect(button).toHaveAttribute('title', 'Resets all interactive steps');
+    expect(button).toHaveAttribute('data-testid', testIds.blockEditor.previewResetButton);
+    expect(button).toHaveTextContent('Reset guide');
+  });
+
+  it('stays hidden when the preview has no progress', () => {
+    renderPreview();
+
+    expect(screen.queryByRole('button', { name: 'Reset guide' })).not.toBeInTheDocument();
+  });
+
+  it('stays hidden in the full-guide preview, which resets from the editor toolbar', () => {
+    mockPreviewProgress.hasProgress = true;
+    renderPreview(true);
+
+    expect(screen.queryByRole('button', { name: 'Reset guide' })).not.toBeInTheDocument();
+  });
+
+  it('invokes the existing reset callback once per activation', () => {
+    mockPreviewProgress.hasProgress = true;
+    renderPreview();
+
+    const button = screen.getByRole('button', { name: 'Reset guide' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+
+    expect(mockPreviewProgress.reset).toHaveBeenCalledTimes(2);
   });
 });
