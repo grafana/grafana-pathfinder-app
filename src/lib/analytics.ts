@@ -25,6 +25,8 @@ import type { GuideBlockIndex } from './guide-stats/block-index';
 import { getGuideIndex, getHiddenGuideSections } from '../global-state/active-guide-index';
 import { choicePathCompletionKeys } from './guide-stats/choice-progress';
 import { getContentKey } from '../global-state/content-key';
+import { lookupGuideIdentity } from '../completion-records/guide-identity-registry';
+import { guideIdentityAnalyticsProperties } from '../completion-records/completion-identity';
 import type { ExperimentConfig, ExperimentAnalyticsEntry } from '../utils/openfeature';
 import type { LearningJourneyTabType } from '../types/content-panel.types';
 
@@ -297,6 +299,27 @@ export function tabTypeToContentType(tabType: string | undefined): AnalyticsCont
 
 const PRIVATE_IDENTITY_KEYS = ['guide_id', 'guide_title', 'journey_id', 'journey_title', 'path_id'];
 
+/**
+ * Identity of the guide that is open right now, for every event fired while it
+ * is open.
+ *
+ * A surface registers the identity it renders (see `useGuideIdentityRegistration`),
+ * so reading it back here gives the events that fire inside a guide the same
+ * `guide_id` / `guide_source` / `guide_visibility` / `path_id` that
+ * `guide_completed` sends, without each call site knowing them. Events fired
+ * while no guide is open carry nothing.
+ */
+function activeGuideIdentityProperties(): Record<string, string> {
+  const identity = lookupGuideIdentity(getContentKey());
+  if (!identity) {
+    return {};
+  }
+  return {
+    ...guideIdentityAnalyticsProperties({ kind: 'guide', ...identity }),
+    ...(identity.pathId ? { path_id: identity.pathId } : {}),
+  };
+}
+
 export function reportAppInteraction(
   type: UserInteraction,
   properties: Record<string, string | number | boolean> = {},
@@ -325,6 +348,7 @@ export function reportAppInteraction(
 
     const enrichedProperties: Record<string, unknown> = {
       plugin_version: packageJson.version,
+      ...activeGuideIdentityProperties(),
       ...properties,
       ...(variant && { variant }),
       ...(experiments && { experiments }),
@@ -742,7 +766,7 @@ export function buildInteractiveStepProperties(
     }),
     ...(sectionId && { section_id: sectionId }),
     ...(sectionTitle && { section_title: sectionTitle }),
-    ...getStepBlockProperties(stepId),
+    ...getStepBlockPositionProperties(stepId),
   };
 }
 
@@ -774,7 +798,7 @@ export function getGuideBlockCountProperties(contentKey: string): Record<string,
   };
 }
 
-function getStepBlockProperties(stepId: string | undefined): Record<string, string | number> {
+export function getStepBlockPositionProperties(stepId: string | undefined): Record<string, string | number> {
   if (!stepId) {
     return {};
   }

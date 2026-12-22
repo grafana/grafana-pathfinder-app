@@ -17,6 +17,12 @@ export interface RegisteredGuideIdentity {
   guideTitle: string;
   guideCategory: CompletionCategory;
   pathId?: string;
+  /**
+   * Whether the loader named this guide's source explicitly. Analytics reads it
+   * to decide `guide_source` / `guide_visibility` the same way the completion
+   * writer does, so a registered guide and its `guide_completed` agree.
+   */
+  sourceConfirmed: boolean;
 }
 
 interface Registration {

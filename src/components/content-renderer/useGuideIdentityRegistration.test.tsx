@@ -13,6 +13,7 @@ jest.mock('../../docs-retrieval', () => ({
     guideId: 'g',
     guideTitle: 'G',
     guideCategory: 'interactive',
+    sourceConfirmed: true,
   }),
 }));
 jest.mock('../../global-state/guide-content-key', () => {

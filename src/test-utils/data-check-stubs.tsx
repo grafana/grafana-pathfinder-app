@@ -42,6 +42,8 @@ export const loggerStub = {
 
 export const analyticsStub = {
   reportAppInteraction: jest.fn(),
+  // Positions need a published guide index; these suites assert the properties they pass.
+  getStepBlockPositionProperties: () => ({}),
   buildInteractiveStepProperties: (
     baseProperties: Record<string, string | number | boolean>,
     stepContext: Record<string, unknown>
