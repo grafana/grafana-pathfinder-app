@@ -1967,6 +1967,7 @@ function renderParsedElement(
       return (
         <InputBlock
           key={key}
+          blockId={element.props.id}
           prompt={sub(element.props.prompt) ?? element.props.prompt}
           inputType={element.props.inputType}
           variableName={element.props.variableName}
