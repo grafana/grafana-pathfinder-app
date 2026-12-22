@@ -105,6 +105,7 @@ import {
   calculateStepCompletion,
   AnalyticsContentType,
   createInteractionName,
+  getStepBlockPositionProperties,
   STEP_PERCENTAGE_RULE_VERSION,
 } from '../../lib/analytics';
 import { StorageEvents } from '../../lib/event-names';
@@ -1431,6 +1432,7 @@ export function InteractiveSection({
               ...docInfo,
               content_type: AnalyticsContentType.InteractiveGuide,
               section_title: title,
+              ...getStepBlockPositionProperties(id),
               // Section-scoped
               total_steps: stepComponents.length,
               current_section_step: currentSectionStep,
@@ -1468,6 +1470,7 @@ export function InteractiveSection({
     isRunning,
     stepComponents,
     beginProgrammaticScroll,
+    id,
     currentStepIndex,
     controllerRequirements,
     hasRecoveryPlan,
