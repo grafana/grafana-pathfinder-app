@@ -15,7 +15,11 @@ import { pushFaroUserAction } from './telemetry/bridge';
 import { reportPathfinderSurface } from './telemetry/surface';
 import { computeGuideBlockIndex, guideProgress, type CountableBlock } from './guide-stats';
 import { evictAllGuideIndexes, publishGuideIndex } from '../global-state/active-guide-index';
-import { resetContentKeyForTests, setActiveTabUrl } from '../global-state/content-key';
+import { getContentKey, resetContentKeyForTests, setActiveTabUrl } from '../global-state/content-key';
+import {
+  registerGuideIdentity,
+  __resetGuideIdentityRegistryForTests,
+} from '../completion-records/guide-identity-registry';
 
 jest.mock('@grafana/runtime', () => ({
   reportInteraction: jest.fn(),
@@ -707,5 +711,82 @@ describe('reportStepSkipped', () => {
         block_progress_rule_version: 'block-position-v2',
       })
     );
+  });
+});
+
+describe('reportAppInteraction guide identity', () => {
+  beforeEach(() => {
+    mockReportInteraction.mockClear();
+    reportPathfinderSurface('closed');
+    resetContentKeyForTests();
+    __resetGuideIdentityRegistryForTests();
+  });
+
+  it('stamps the open guide identity on an event fired inside it', () => {
+    setActiveTabUrl('https://grafana.com/docs/learning-hub/tutorials/panel-basics/');
+    registerGuideIdentity(getContentKey(), {
+      guideSource: 'bundled',
+      guideId: 'panel-basics',
+      guideTitle: 'Panel basics',
+      guideCategory: 'interactive',
+      pathId: 'linux-journey',
+      sourceConfirmed: true,
+    });
+
+    reportAppInteraction(UserInteraction.DoSectionButtonClick, { action: 'next' });
+
+    expect(mockReportInteraction).toHaveBeenCalledWith(
+      'pathfinder_do_section_button_click',
+      expect.objectContaining({
+        guide_source: 'bundled',
+        guide_visibility: 'public',
+        guide_id: 'panel-basics',
+        path_id: 'linux-journey',
+      })
+    );
+  });
+
+  it('reports a guide with an unconfirmed source as private', () => {
+    setActiveTabUrl('https://grafana.com/docs/learning-hub/tutorials/panel-basics/');
+    registerGuideIdentity(getContentKey(), {
+      guideSource: 'interactive-tutorials',
+      guideId: 'panel-basics',
+      guideTitle: 'Panel basics',
+      guideCategory: 'interactive',
+      sourceConfirmed: false,
+    });
+
+    reportAppInteraction(UserInteraction.DoSectionButtonClick, { action: 'next' });
+
+    expect(mockReportInteraction).toHaveBeenCalledWith(
+      'pathfinder_do_section_button_click',
+      expect.objectContaining({ guide_source: 'unresolved', guide_visibility: 'private', guide_id: 'panel-basics' })
+    );
+    expect(mockReportInteraction.mock.calls[0][1]).not.toHaveProperty('path_id');
+  });
+
+  it('sends no identity for an event fired with no guide open', () => {
+    reportAppInteraction(UserInteraction.DoSectionButtonClick, { action: 'next' });
+
+    const properties = mockReportInteraction.mock.calls[0][1];
+    expect(properties).not.toHaveProperty('guide_id');
+    expect(properties).not.toHaveProperty('guide_source');
+    expect(properties).not.toHaveProperty('guide_visibility');
+    expect(properties).not.toHaveProperty('path_id');
+  });
+
+  it('keeps a call site value when it names the guide itself', () => {
+    setActiveTabUrl('https://grafana.com/docs/learning-hub/tutorials/panel-basics/');
+    registerGuideIdentity(getContentKey(), {
+      guideSource: 'bundled',
+      guideId: 'panel-basics',
+      guideTitle: 'Panel basics',
+      guideCategory: 'interactive',
+      sourceConfirmed: true,
+    });
+
+    reportAppInteraction(UserInteraction.DoSectionButtonClick, { guide_id: 'call-site-wins' });
+
+    expect(mockReportInteraction.mock.calls[0][1].guide_id).toBe('call-site-wins');
   });
 });
