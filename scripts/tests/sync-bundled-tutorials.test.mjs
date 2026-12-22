@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { syncBundledTutorials } from '../sync-bundled-tutorials.mjs';
@@ -108,25 +108,30 @@ test('writes formatted files with LF endings when the temp directory matches a g
     ['node_modules/prettier/bin/prettier.cjs', `require(${JSON.stringify(prettier)});`],
     ['.prettierrc.js', "module.exports = { endOfLine: 'auto' };"],
     ['.gitignore', 'temp/'],
+    ['.prettierignore', 'package-lock.json'],
   ]) {
     write(join(root, path), {});
     writeFileSync(join(root, path), script);
   }
   mkdirSync(temp);
-  for (const name of ['TMPDIR', 'TEMP', 'TMP']) {
-    const previous = process.env[name];
-    process.env[name] = temp;
-    t.after(() => (previous === undefined ? delete process.env[name] : (process.env[name] = previous)));
-  }
   writeFileSync(join(source, 'intro/content.json'), '{"id":"intro",\r\n"title":"Synced","blocks":[]}\r\n');
+  const lockfile = '{"left":\r\n"alone"}';
+  writeFileSync(join(source, 'intro/package-lock.json'), lockfile);
   const revision = commit();
   const cwd = process.cwd();
+  const env = { ...process.env };
   process.chdir(root);
+  Object.assign(process.env, { TMPDIR: temp, TEMP: temp, TMP: temp });
   try {
-    syncBundledTutorials(source, { root, revision });
+    syncBundledTutorials(relative(root, source), { root: '.', revision });
   } finally {
     process.chdir(cwd);
+    for (const name of ['TMPDIR', 'TEMP', 'TMP']) {
+      delete process.env[name];
+    }
+    Object.assign(process.env, env);
   }
+  assert.equal(readFileSync(join(root, 'src/bundled-interactives/intro/package-lock.json'), 'utf8'), lockfile);
   assert.equal(
     readFileSync(join(root, 'src/bundled-interactives/intro/content.json'), 'utf8'),
     '{ "id": "intro", "title": "Synced", "blocks": [] }\n'

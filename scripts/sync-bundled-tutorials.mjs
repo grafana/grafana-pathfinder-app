@@ -73,6 +73,7 @@ function validateAssets(content, root) {
 
 export function syncBundledTutorials(source, { root = appRoot, revision, validate } = {}) {
   source = resolve(source);
+  root = resolve(root);
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: source, encoding: 'utf8' }).trim();
   if (!/^[a-f0-9]{40}$/.test(revision ?? '') || revision !== sha) {
     throw new Error('Supply the exact checked-out upstream commit SHA');
@@ -136,6 +137,7 @@ export function syncBundledTutorials(source, { root = appRoot, revision, validat
     if (!validate) {
       runCli('build-stats', stage);
       runCli('build-repository', stage, '-o', join(stage, 'repository.json'));
+      cpSync(join(root, '.prettierignore'), join(stage, '.prettierignore'));
       execFileSync(
         process.execPath,
         [
@@ -147,7 +149,7 @@ export function syncBundledTutorials(source, { root = appRoot, revision, validat
           '--write',
           '**/*.json',
         ],
-        // The repository's ignore files can match the temp path, and Prettier then skips every file.
+        // From the repository, an ignore rule can match the temp path itself, and Prettier then skips every file.
         { cwd: stage, stdio: 'pipe' }
       );
     }
