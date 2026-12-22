@@ -21,9 +21,11 @@ This page walks you through:
 - [Open the block editor](#open-the-block-editor)
 - [Anatomy of the editor](#anatomy-of-the-editor)
 - [Create your first guide](#create-your-first-guide)
+- [Copy a built-in guide](#copy-a-built-in-guide)
 - [The block types](#the-block-types)
 - [Record interactive steps](#record-interactive-steps)
 - [Save, publish, and update](#save-publish-and-update)
+- [Keep earlier versions](#keep-earlier-versions)
 - [The guide library](#the-guide-library)
 - [View modes](#view-modes)
 - [The pop out button](#the-pop-out-button)
@@ -119,7 +121,7 @@ For automated sequences, use a **Multistep** block (the system performs each ste
 
 When you have several related steps, wrap them in a **Section** block. Sections give the user a single **Do section** button that runs the entire sequence and adds clear visual structure to your guide.
 
-If you turn on **Add and record**, the editor immediately enters [recording mode](#record-interactive-steps) and captures every interaction you perform in Grafana as steps inside the new section.
+If you turn on **Add and start recording**, the editor immediately enters [recording mode](#record-interactive-steps) and captures every interaction you perform in Grafana as steps inside the new section.
 
 ### 5. Build out the guide
 
@@ -130,6 +132,18 @@ You can drag blocks by their handle to reorder them, or open **More actions** an
 ### 6. Save and publish
 
 Click **Save** to save a draft, then **Publish** when the guide is ready for readers. Refer to [Save, publish, and update](#save-publish-and-update) for details.
+
+## Copy a built-in guide
+
+If you have the Admin role, you can start from a single built-in guide instead of an empty one:
+
+1. Open the guide in the sidebar.
+1. Open **More options** (the three-dot menu at the top of the sidebar) and select **Edit as private guide**.
+1. If the editor already holds a draft, select **Replace draft** to continue, or **Cancel** to keep your draft.
+
+The copy opens in the block editor with a new ID. The built-in guide doesn't change. Save and publish the copy like any other guide.
+
+The menu item isn't offered for learning journeys, learning paths, or guides published in your own organization. To change your own guides, use the [guide library](#the-guide-library).
 
 ## The block types
 
@@ -157,7 +171,7 @@ The palette shows **Terminal** (a runnable shell command) and **Terminal connect
 
 ## Record interactive steps
 
-You don't have to write selectors by hand. Click **Add and record** on a section block, or **Record** on an empty multistep or guided block, to enter recording mode. A banner appears at the bottom of the screen and the editor watches what you do in Grafana:
+You don't have to write selectors by hand. Click **Add and start recording** on a section block, or **Record** on an empty multistep or guided block, to enter recording mode. A banner appears at the bottom of the screen and the editor watches what you do in Grafana:
 
 - A click on a button is recorded as a `button` action.
 - Typing in an input is recorded as a `formfill` action when you leave the field.
@@ -208,6 +222,12 @@ If someone deletes the saved copy of the guide you have open, for example from t
 
 Open **More actions** and select **Unpublish**. The guide returns to draft status and is removed from the published catalog. It stays in guide storage so you can publish it again. Readers might need to refresh to see the updated catalog.
 
+### Keep earlier versions
+
+The block editor has no version history, and you can't roll a guide back to an earlier saved version. **Undo** and **Redo** cover only the current editing session.
+
+To keep versions yourself, select **More actions** > **Download JSON** before you change a guide, or keep the guide in git and [publish it with the API](../automate/#publish-guides-with-the-api).
+
 ## The guide library
 
 Open **More actions** > **Library** to see the drafts and published guides saved in guide storage for the current Grafana organization. The library needs guide storage.
@@ -217,10 +237,19 @@ Open **More actions** > **Library** to see the drafts and published guides saved
 The menu item appears when guide storage is available. It is hidden once guide storage confirms there are no saved guides. From the library you can:
 
 - **Load** a guide into the editor for editing. Loading can fail if the stored copy was deleted or is invalid. Use **Refresh** to update the list.
-- **Delete** a guide permanently (you'll be asked to confirm). If you delete the guide you have open, the editor keeps your local draft.
+- **Delete** a guide permanently. Refer to [Delete a guide](#delete-a-guide).
 - **Refresh** the list to pick up changes made by other authors.
 
-Drafts are only visible in the library—they don't appear in the Interactive learning sidebar. Only published guides reach end users.
+Drafts appear only in the library, not in the Interactive learning sidebar. A draft isn't private, though: anyone in the organization who has a link to it can open it.
+
+### Delete a guide
+
+You can delete a draft or a published guide in either of these ways:
+
+- **One guide at a time:** open **More actions** > **Library**, select **Delete** next to the guide, and confirm.
+- **Many guides, or from a script:** send `DELETE` requests to the [guide API](../automate/#publish-guides-with-the-api).
+
+You can't undo a deletion. If you delete the guide you have open, the editor keeps your local draft.
 
 ## View modes
 
@@ -294,7 +323,7 @@ Before inserting, the editor warns you about content that does not import cleanl
 
 To share an internal guide, select **Publish**. The published guide stays within the current Grafana organization on this instance.
 
-To contribute a guide for anyone to use, select **More actions** > **Create GitHub PR** and follow the [contribution instructions for grafana/interactive-tutorials](https://github.com/grafana/interactive-tutorials/blob/main/CONTRIBUTING.md). The pull request and its contents are public as soon as you submit it.
+To make a guide available to every Grafana user, contribute it to the public catalog. Select **More actions** > **Create GitHub PR** and follow the [contribution instructions for grafana/interactive-tutorials](https://github.com/grafana/interactive-tutorials/blob/main/CONTRIBUTING.md). The pull request and its contents are public as soon as you submit it. The guide joins the catalog after Grafana reviews and merges it.
 
 To use a guide on another stack, or to move work between browsers when guide storage is unavailable, select **More actions** > **Download JSON**, then open the editor on the destination stack and select **More actions** > **Import**. Check selectors, data source names, and links in the destination Grafana before publishing.
 

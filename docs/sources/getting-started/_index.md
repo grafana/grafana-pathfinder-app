@@ -8,17 +8,23 @@ review_date: 2026-12-21
 
 # Get started with Interactive learning
 
-To read a journey on the web, go to [Grafana Learn](https://grafana.com/docs/learning-hub/). You can read without signing in or installing a plugin.
+Grafana Learn is the learning experience, on the web and in Grafana. You can read [Grafana Learn on the web](https://grafana.com/docs/learning-hub/) without signing in or installing a plugin. You can also use it in the product without signing in: open [Grafana Play](https://play.grafana.org/), a public Grafana instance, and select **Help**. Play limits what you can change.
 
-To follow a guide alongside your work in Grafana, use the **Interactive learning** plugin. Select **Show me** to find a control or **Do it** to perform a step.
+To follow a guide alongside your work in your own Grafana, use the **Interactive learning** plugin. Select **Show me** to find a control or **Do it** to perform a step.
 
 The plugin is in public preview. Available features depend on your Grafana version, instance configuration, and permissions.
 
 ## Grafana Cloud
 
-On a Grafana Cloud stack where interactive learning is available, select **Help** in the top navigation bar to open the sidebar. You do not need to edit a configuration file or install the plugin yourself.
+On a Grafana Cloud stack where interactive learning is available, select **Help** in the top navigation bar to open the sidebar. You do not need to edit a configuration file or install the plugin yourself. If **Help** opens the classic menu instead, use the steps in [Check availability](#check-availability).
 
-If **Help** opens the classic menu, your administrator might have disabled interactive learning or the feature might not be available on the stack. Ask an administrator to check the [Interactive learning settings](../administrators-reference/#disable-interactive-learning-in-grafana-cloud).
+### Check availability
+
+Use these steps if **Help** opens the classic menu instead of the sidebar:
+
+1. Ask an administrator to open the [Interactive learning settings](../administrators-reference/#disable-interactive-learning-in-grafana-cloud) and check that **Enable interactive learning** is on.
+1. If the settings page shows **Interactive learning is disabled remotely**, the feature isn't available on your stack yet. An administrator can't change this.
+1. Reload Grafana and select **Help** again.
 
 ## Self-managed Grafana
 
@@ -87,9 +93,9 @@ Guide actions run in your current Grafana instance with your permissions. Read t
 
 Automatic detection is enabled by default for supported actions, so steps can complete when you perform them yourself. Your administrator can change this setting. Quizzes, inputs, and challenges have their own completion checks.
 
-The guide's progress indicator reflects completed steps. A guide completes when you finish its last interactive step, even if reading material follows it. A guide with no interactive steps completes when you scroll to the end of its content. After completing a milestone, select **Continue** to open the next one. Merely opening the last milestone does not complete the whole path.
+The guide's progress indicator reflects completed steps. A guide completes when you finish its last interactive step, even if reading material follows it. A guide with no interactive steps completes when you scroll to the end of its content. There is no button that marks a guide done, even if you already know the material. If a step offers **Skip**, you can skip it and move on. After completing a milestone, select **Continue** to open the next one. Merely opening the last milestone does not complete the whole path.
 
-## Use learning paths in Learn
+## Use learning paths in Grafana Learn
 
 A learning path groups related guides into milestones. In the sidebar, select **My learning** to open your learning home. From there you can resume a path or see **Your assignments** when available. It shows your progress in Grafana.
 
@@ -119,7 +125,7 @@ Depending on the guide and current layout, these controls appear in the guide to
 1. Read the step's prerequisite or error message.
 1. Check that you are on the expected Grafana page and have access to the required data source or resource.
 1. Complete any earlier steps that open the required controls, then retry.
-1. Use **Fix this** if the guide offers it. Some repairs require Grafana Assistant and administrator enablement.
+1. Use **Fix this** if the guide offers it. AI suggestions require Grafana Assistant and an administrator setting, which is on by default.
 
 For broader problems, reload Grafana and reopen the guide. Use **More options** > **Give feedback** to report an issue, including the guide name and step that failed.
 

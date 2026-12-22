@@ -59,10 +59,11 @@ hero:
 
 ---
 
-[Grafana Learn](https://grafana.com/docs/learning-hub/) lets you read learning journeys on the web without signing in. To learn while you work in Grafana, select **Help** to open the sidebar. A guide can highlight a control with **Show me** or perform a step with **Do it**.
+This feature is called **Interactive learning**. It is the plugin that brings Grafana Learn, the learning experience on the web and in Grafana, into your Grafana instance. To find it, select **Help** in the top navigation bar. It opens in a sidebar. A guide can highlight a control with **Show me** or perform a step with **Do it**.
 
-- **Grafana Cloud** users can [check availability](getting-started/#grafana-cloud) if **Help** opens the classic menu.
+- **Grafana Cloud** users have nothing to install. If **Help** opens the classic menu, [check availability](getting-started/#check-availability).
 - **Self-managed Grafana** users can [install the plugin](getting-started/#self-managed-grafana). Search for **Interactive learning** in the plugin catalog.
+- **Without signing in**, you can read [Grafana Learn on the web](https://grafana.com/docs/learning-hub/), or select **Help** on [Grafana Play](https://play.grafana.org/), a public Grafana instance, to use it in the product.
 
 ## What you can do with interactive learning
 
@@ -73,45 +74,51 @@ hero:
 | Get documentation and guides that match the page you're using | [Open a guide](getting-started/#open-a-guide)                                               | Recommendations send page context to a Grafana service. Refer to [Terms and conditions](terms-and-conditions/). |
 | Find a control on the page without searching for it           | [Find a control with Show me](getting-started/#find-a-control-with-show-me)                 | Nothing extra.                                                                                                  |
 | Have a guide do a step for you                                | [Run an action with Do it](getting-started/#run-an-action-with-do-it)                       | **Do it** uses your own permissions. It can't do anything you can't do yourself.                                |
-| Resume a learning path or check your progress                 | [My learning](getting-started/#use-learning-paths-in-learn)                                 | Use the Grafana account and instance where you started.                                                         |
-| Find more guides and learning paths                           | [Explore learning](getting-started/#use-learning-paths-in-learn)                            | Public catalog results depend on your organization's recommendation settings.                                   |
+| Resume a learning path or check your progress                 | [My learning](getting-started/#use-learning-paths-in-grafana-learn)                         | Use the Grafana account and instance where you started.                                                         |
+| Find more guides and learning paths                           | [Explore learning](getting-started/#use-learning-paths-in-grafana-learn)                    | Public catalog results depend on your organization's recommendation settings.                                   |
 | Keep a guide open beside your work, floating, or full screen  | [Give a guide more space](getting-started/#give-a-guide-more-space)                         | Nothing extra.                                                                                                  |
-| Recover when a step can't find its control                    | [If a step cannot run](getting-started/#if-a-step-cannot-run)                               | **Fix this** suggestions need Grafana Assistant. An administrator can turn them off.                            |
+| Recover when a step can't find its control                    | [If a step cannot run](getting-started/#if-a-step-cannot-run)                               | AI suggestions from **Fix this** need Grafana Assistant and an administrator setting, which is on by default.   |
 | Practice commands in a sandbox terminal                       | [Optional services](administrators-reference/#optional-sandbox-terminals-and-live-sessions) | The separate Coda app plugin, set up by an administrator.                                                       |
 
 ### Run learning for a team or event
 
-| Result                                                       | Where to start                                                                                               | What you need                                                                                  |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| Open the same guide for everyone, for onboarding or demos    | [Auto-launch a guide](administrators-reference/#auto-launch-a-guide)                                         | Administrator access. Takes one guide or documentation URL.                                    |
-| Run a booth or workshop screen with a catalog of guides      | [Kiosk mode](administrators-reference/#kiosk-mode)                                                           | A kiosk catalog. A kiosk link works even when the kiosk setting is off.                        |
-| Present a guide live to attendees                            | [Live sessions](administrators-reference/#optional-sandbox-terminals-and-live-sessions)                      | Experimental. Needs a configured signalling service.                                           |
-| Open documentation links in the sidebar instead of a new tab | [Open documentation links in the sidebar](administrators-reference/#open-documentation-links-in-the-sidebar) | Administrator access. Experimental. The setting is **Intercept documentation links globally**. |
-| Turn off recommendations or disable interactive learning     | [Administrator reference](administrators-reference/#disable-interactive-learning-in-grafana-cloud)           | Learning progress is kept.                                                                     |
+| Result                                                             | Where to start                                                                                               | What you need                                                                                                                                   |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Send everyone to the same guide, for onboarding or demos           | [Link to a guide](automate/#link-to-a-guide)                                                                 | The guide's ID. A guide can't open automatically for every user. Refer to [Auto-launch a guide](administrators-reference/#auto-launch-a-guide). |
+| Run a booth or workshop screen with a catalog of guides            | [Kiosk mode](administrators-reference/#kiosk-mode)                                                           | A kiosk catalog. A kiosk link works even when the kiosk setting is off.                                                                         |
+| Present a guide live to attendees                                  | [Live sessions](administrators-reference/#optional-sandbox-terminals-and-live-sessions)                      | Experimental. Needs dev mode and a signalling service.                                                                                          |
+| Open documentation links in the sidebar instead of a new tab       | [Open documentation links in the sidebar](administrators-reference/#open-documentation-links-in-the-sidebar) | Administrator access. Experimental. The setting is **Intercept documentation links globally**.                                                  |
+| Stop sending page context for recommendations, but keep guides     | [Disable recommendations only](administrators-reference/#disable-recommendations-only)                       | Administrator access. Guides and learning progress are kept. [Terms and conditions](terms-and-conditions/) lists the data that stops.           |
+| Disable interactive learning and restore the classic **Help** menu | [Disable Interactive learning](administrators-reference/#disable-interactive-learning-in-grafana-cloud)      | Administrator access. Learning progress is kept.                                                                                                |
 
 ### Write guides for your organization
 
-| Result                                              | Where to start                                                     | What you need                                                                                                                    |
-| --------------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| Write a guide without JSON by recording your clicks | [Record interactive steps](block-editor/#record-interactive-steps) | Editor or Admin role.                                                                                                            |
-| Publish a guide to everyone in your organization    | [Save, publish, and update](block-editor/#save-publish-and-update) | Guide storage. Grafana Cloud needs no setup. Self-managed Grafana needs [setup](administrators-reference/#set-up-guide-storage). |
-| Turn existing Markdown into a guide                 | [Import markdown](block-editor/#import-markdown)                   | Editor or Admin role.                                                                                                            |
-| Move a guide to another stack, or share it publicly | [Share or move a guide](block-editor/#share-or-move-a-guide)       | Public contributions go through a GitHub pull request.                                                                           |
+| Result                                              | Where to start                                                          | What you need                                                                                                                    |
+| --------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Write a guide without JSON by recording your clicks | [Record interactive steps](block-editor/#record-interactive-steps)      | Editor or Admin role.                                                                                                            |
+| Publish a guide to everyone in your organization    | [Save, publish, and update](block-editor/#save-publish-and-update)      | Guide storage. Grafana Cloud needs no setup. Self-managed Grafana needs [setup](administrators-reference/#set-up-guide-storage). |
+| Turn existing Markdown into a guide                 | [Import markdown](block-editor/#import-markdown)                        | Editor or Admin role.                                                                                                            |
+| Start from a built-in guide and change it           | [Copy a built-in guide](block-editor/#copy-a-built-in-guide)            | Admin role. Works for single guides, not for learning journeys or paths.                                                         |
+| Move a guide to another stack                       | [Share or move a guide](block-editor/#share-or-move-a-guide)            | Editor or Admin role on both stacks.                                                                                             |
+| Make a guide available to every Grafana user        | [Contribute to the public catalog](block-editor/#share-or-move-a-guide) | A GitHub pull request that Grafana reviews.                                                                                      |
 
 ### Automate guides and connect AI agents
 
-| Result                                                           | Where to start                                                                           | What you need                                                             |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Publish guides from CI or a script                               | [Publish guides with the API](automate/#publish-guides-with-the-api)                     | Guide storage and a service account token with the Editor role.           |
-| Manage guides with Terraform                                     | [Manage guides with Terraform](automate/#manage-guides-with-terraform)                   | The Grafana Terraform provider.                                           |
-| Send someone straight to a guide                                 | [Link to a guide](automate/#link-to-a-guide)                                             | The guide's ID.                                                           |
-| Have an AI agent write and check a guide                         | [Author guides with an AI agent](automate/#author-guides-with-an-ai-agent)               | An MCP client and Docker. Experimental.                                   |
-| Let an AI agent find a guide, or tested steps for a Grafana task | [Find guides and steps for an AI agent](automate/#find-guides-and-steps-for-an-ai-agent) | An MCP client and Docker. Searches the public catalog only. Experimental. |
+| Result                                                                       | Where to start                                                                           | What you need                                                             |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Publish guides from CI or a script                                           | [Publish guides with the API](automate/#publish-guides-with-the-api)                     | Guide storage and a service account token with the Editor role.           |
+| Manage guides with Terraform                                                 | [Manage guides with Terraform](automate/#manage-guides-with-terraform)                   | Guide storage and the Grafana Terraform provider.                         |
+| Send someone straight to a guide                                             | [Link to a guide](automate/#link-to-a-guide)                                             | The guide's ID.                                                           |
+| Have an AI agent write and check a guide                                     | [Author guides with an AI agent](automate/#author-guides-with-an-ai-agent)               | An MCP client and Docker. Experimental.                                   |
+| Let an AI agent find a guide, or get click-by-click steps for a Grafana task | [Find guides and steps for an AI agent](automate/#find-guides-and-steps-for-an-ai-agent) | An MCP client and Docker. Searches the public catalog only. Experimental. |
 
 ## What interactive learning doesn't do
 
 - It doesn't give anyone more permissions. **Do it** acts as the signed-in user.
+- It doesn't have a button that marks a guide done. A guide completes when you finish its steps. Some steps offer **Skip**.
+- It doesn't limit a published guide to one team. Everyone in the organization can open it.
 - It doesn't share custom guides between stacks or organizations. A guide published in one organization isn't visible anywhere else.
+- It doesn't keep a version history of guides or roll them back. To keep versions, refer to [Keep earlier versions](block-editor/#keep-earlier-versions).
 - It doesn't publish your custom guides to the public documentation site.
 - It doesn't run on Grafana versions before 13.3.0.
 

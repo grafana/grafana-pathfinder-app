@@ -55,7 +55,9 @@ To keep guides available while stopping context-aware recommendation requests:
 1. Turn off **Enable context-aware recommendations**.
 1. Select **Save settings**.
 
-This is separate from **Enable interactive learning**. Other learning surfaces still provide access to bundled guides. Explore hides public guides, bundled copies, and curated paths until recommendation consent is enabled and the first catalog request succeeds. Organization guides remain available independently. For Explore catalog behavior, refer to [Interactive learning architecture](../architecture/#explore-catalog). For details about data usage, refer to [Terms and conditions](../terms-and-conditions/).
+Guides and learning progress are kept. For the data that Grafana stops sending, refer to [Terms and conditions](../terms-and-conditions/).
+
+This is separate from **Enable interactive learning**. Other learning surfaces still provide access to bundled guides. Explore hides public guides, bundled copies, and curated paths until recommendation consent is enabled and the first catalog request succeeds. Organization guides remain available independently. For Explore catalog behavior, refer to [Interactive learning architecture](../architecture/#explore-catalog).
 
 ## Configure recommendations
 
@@ -73,7 +75,9 @@ The following settings are on the **Configuration** tab. Select **Save configura
 
 ### Auto-launch a guide
 
-Set **Auto-launch tutorial URL** to the URL of a guide or documentation page to open when the sidebar opens. For example, use `https://grafana.com/tutorials/grafana-fundamentals/` for introductory material. Clear the field to stop automatically selecting that content.
+A guide can't open automatically for every user in the current plugin version. The **Configuration** tab has an **Auto-launch tutorial URL** field, and Grafana saves the value, but the sidebar doesn't open that guide.
+
+To bring everyone to the same guide, share a [link to the guide](../automate/#link-to-a-guide), for example in an onboarding email or on a dashboard.
 
 ### Open documentation links in the sidebar
 
@@ -208,7 +212,7 @@ Without a custom catalog, the kiosk shows the bundled Grafana learning catalog. 
 
 These features depend on additional services and might not be available on your instance.
 
-- **Sandbox terminals:** Require the separate Coda app plugin, configured and registered by an administrator. If available, **Enable Coda terminal** on the **Configuration** tab exposes sandbox steps. Grafana Cloud can also enable terminals remotely; in that case the setting is read-only. Sandbox availability and permitted roles depend on the Coda configuration.
-- **Live sessions:** Allow a presenter to share guide actions with attendees. They are experimental and require a configured signalling service. The **Configuration** tab exposes the available settings when the feature is supported.
+- **Sandbox terminals:** Require the separate Coda app plugin, configured and registered by an administrator. If available, **Enable Coda terminal in sidebar** on the **Configuration** tab exposes sandbox steps. Grafana Cloud can also enable terminals remotely; in that case the setting is read-only. Sandbox availability and permitted roles depend on the Coda configuration.
+- **Live sessions:** Allow a presenter to share guide actions with attendees. They are experimental and require a configured signalling service. The **Configuration** tab shows the live session settings only when dev mode is on.
 
 For changes affecting existing sandbox installations, refer to [Upgrade notes](../upgrade-notes/).

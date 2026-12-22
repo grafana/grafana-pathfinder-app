@@ -1,7 +1,7 @@
 ---
 title: Automate guides and connect AI agents
 menuTitle: Automate and agents
-description: Publish interactive guides from CI or scripts, manage guides in Grafana Cloud with Terraform, and connect AI agents that find and write guides.
+description: Publish interactive guides from CI or scripts, manage guides with Terraform, and connect AI agents that find and write guides.
 keywords:
   - API
   - Terraform
@@ -17,13 +17,13 @@ review_date: 2026-12-21
 
 You don't have to use the block editor for every guide. This page covers the results you can get from outside the Grafana UI: from a script, a CI pipeline, Terraform, or an AI agent.
 
-| Result                                                           | Section                                                                         | Status                         |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------ |
-| Publish, update, or delete guides from CI or a script            | [Publish guides with the API](#publish-guides-with-the-api)                     | Grafana Cloud and self-managed |
-| Keep guides in Terraform with the rest of your stack             | [Manage guides with Terraform](#manage-guides-with-terraform)                   | Grafana Cloud                  |
-| Send someone straight to a guide                                 | [Link to a guide](#link-to-a-guide)                                             | Wherever the plugin runs       |
-| Have an AI agent write and check a guide                         | [Author guides with an AI agent](#author-guides-with-an-ai-agent)               | Experimental                   |
-| Let an AI agent find a guide, or tested steps for a Grafana task | [Find guides and steps for an AI agent](#find-guides-and-steps-for-an-ai-agent) | Experimental                   |
+| Result                                                    | Section                                                                         | Status                         |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------ |
+| Publish, update, or delete guides from CI or a script     | [Publish guides with the API](#publish-guides-with-the-api)                     | Grafana Cloud and self-managed |
+| Keep guides in Terraform with the rest of your stack      | [Manage guides with Terraform](#manage-guides-with-terraform)                   | Grafana Cloud and self-managed |
+| Send someone straight to a guide                          | [Link to a guide](#link-to-a-guide)                                             | Wherever the plugin runs       |
+| Have an AI agent write and check a guide                  | [Author guides with an AI agent](#author-guides-with-an-ai-agent)               | Experimental                   |
+| Let an AI agent find a guide, or get click-by-click steps | [Find guides and steps for an AI agent](#find-guides-and-steps-for-an-ai-agent) | Experimental                   |
 
 ## Publish guides with the API
 
@@ -51,6 +51,8 @@ Use the API to publish guides from git on every merge, to import many guides at 
 | Update    | `PUT`    | `.../interactiveguides/<NAME>` |
 | Delete    | `DELETE` | `.../interactiveguides/<NAME>` |
 
+An update must include the guide's current `metadata.resourceVersion`, which a `GET` request returns.
+
 Send the token in an `Authorization: Bearer <TOKEN>` header. A `401` response means Grafana rejected the token. A `403` response means the token's role is too low.
 
 `<NAME>` is a slug made from the guide ID: lowercase, with every character outside `a-z`, `0-9`, and `-` replaced by `-`, repeated `-` collapsed to one, and leading or trailing `-` removed. Use the same rule if a guide from the API should replace one saved in the editor.
@@ -61,7 +63,7 @@ The repository includes [`upsert-guide.sh`](https://github.com/grafana/grafana-p
 
 ## Manage guides with Terraform
 
-The Grafana Terraform provider's `grafana_apps_generic_resource` resource can manage `InteractiveGuide` resources. Use version 4.46 or later of the provider.
+The Grafana Terraform provider's `grafana_apps_generic_resource` resource can manage `InteractiveGuide` resources on Grafana Cloud, and on self-managed Grafana with [guide storage set up](../administrators-reference/#set-up-guide-storage). Use version 4.46 or later of the provider, and a service account token with the Editor role.
 
 Keep the guide JSON in a file. This is the same JSON that **More actions** > **Download JSON** produces in the block editor, plus a `status` field set to `draft` or `published`. Terraform adds no defaults, so set `id`, `title`, `schemaVersion`, and `status` yourself. A guide without `status` set to `published` stays out of the sidebar's **Custom guides** list.
 
@@ -78,9 +80,9 @@ resource "grafana_apps_generic_resource" "intro_to_loki" {
 }
 ```
 
-Don't set `metadata.namespace`. The provider finds the namespace from the stack.
+Don't set `metadata.namespace`. The provider finds the namespace from your Grafana instance.
 
-**Check that it worked:** `terraform apply` reports the resource as added. A second `terraform plan` with no changes reports no changes.
+**Check that it worked:** `terraform apply` reports the resource as added. A second `terraform plan` reports no changes. If `apply` rejects a block field, or the plan keeps showing the same change, the guide uses a field that guide storage doesn't keep. Remove that field from the JSON.
 
 For a complete example, refer to [Provisioning guides with Terraform](https://github.com/grafana/grafana-pathfinder-app/blob/main/docs/developer/TERRAFORM.md).
 
@@ -117,7 +119,7 @@ The authoring MCP server is experimental. Its tools, their names, and their resp
 
 The `pathfinder-cli` image includes a Model Context Protocol (MCP) server. An MCP client, such as Cursor or Claude Desktop, can use it to write a guide through tool calls and check it against the guide schema. The server doesn't connect to Grafana and holds no credentials. Your agent publishes the finished guide itself, for example with the [API](#publish-guides-with-the-api).
 
-**What you need:** Docker and an MCP client that can start a local server.
+**What you need:** Docker and an MCP client that can start a local server. The image is built for `linux/amd64` only. On an ARM computer, such as a Mac with Apple silicon, add `--platform linux/amd64` after `docker run`, or as two more `args` after `"run"`.
 
 Add the server to your MCP client's configuration:
 
@@ -145,15 +147,15 @@ These tools are experimental. Their names and responses can change between relea
 The same MCP server, and the `pathfinder-cli` command line, can search the public guide catalog. Agents can use them even when they aren't writing a guide. They can:
 
 - Find guides and learning paths that match a question, or the Grafana page the user is on, with a link that opens each one.
-- Find step-by-step procedures for a Grafana task: which page, which control, and what value. Steps come only from guides that currently pass automated end-to-end tests.
+- Get click-by-click steps for a Grafana task, such as creating an alert rule: which page, which control, and what value. This is the `pathfinder_find_steps` tool, or the `find-steps` command. Steps come only from guides that currently pass automated end-to-end tests.
 - Build a link that opens a public guide. Only the MCP server does this, not the command line.
 
 The searches cover the public catalog only. They don't search custom guides in your organization.
 
-To try a search from the command line:
+To try a guide search from the command line:
 
 ```bash
-docker run --rm ghcr.io/grafana/pathfinder-cli:latest find-guides --queries "create alert rule"
+docker run --rm --platform linux/amd64 ghcr.io/grafana/pathfinder-cli:latest find-guides --queries "create alert rule"
 ```
 
 **Check that it worked:** each result includes an `open:` link. Add it to your Grafana address, as described in [Link to a guide](#link-to-a-guide).
