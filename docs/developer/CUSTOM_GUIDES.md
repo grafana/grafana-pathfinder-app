@@ -166,7 +166,7 @@ Draft guides are not shown in the docs panel. They can only be accessed through 
 
 The library (**•••** → **Library**) lists all guides stored in the Pathfinder backend — both drafts and published. It lists from the slim catalogue (`/custom-guide-repository`), so it stays fast on instances with many guides, and reads a guide in full only when you load it. If the backend cannot serve the catalogue, the library shows an error instead of an empty list. The menu item stays available while the guide list loads or if a refresh fails, and is hidden only after a successful fetch confirms there are no saved guides. From here you can:
 
-- **Search** by title, description, or category, and filter by status (draft or published), format (guide or learning path), and topic. Filters reset each time you open the library.
+- **Search** by title, description, category, or resource name, and filter by status (draft or published), format (guide or learning path), and topic. Filters reset each time you open the library.
 - **Load** a guide into the editor for editing.
 - **Delete** a guide permanently (requires confirmation).
 - **Refresh** the list to pick up changes made by other authors.

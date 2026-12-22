@@ -100,6 +100,23 @@ function topicLabel(topic: string): string {
   return getLearningTopicMetadata(topic).label ?? name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+const topicOptionCache = new Map<string, ComboboxOption>();
+
+/** Combobox drops typed text when the selected option becomes a new object, so each topic keeps one. */
+function topicOption(value: string): ComboboxOption {
+  const option = topicOptionCache.get(value) ?? {
+    value,
+    label: value ? topicLabel(value) : t('packageBrowser.allTopics', 'All topics'),
+  };
+  topicOptionCache.set(value, option);
+  return option;
+}
+
+/** Combobox applies the selected option's index to the typed matches too, so only the first is safe. */
+function selectedFirst<T extends string>(options: Array<ComboboxOption<T>>, selected: T) {
+  return [...options].sort((a, b) => Number(b.value === selected) - Number(a.value === selected));
+}
+
 function StatusBadge({ status }: Pick<LibraryGuide, 'status'>) {
   return status === 'published' ? (
     <Tooltip content={t('guideLibrary.publishedTooltip', 'Published and visible to users')}>
@@ -125,29 +142,31 @@ export function GuideLibraryBrowser({
   const id = useId();
   const [filters, setFilters] = useState(NO_FILTERS);
   const [visibleCount, setVisibleCount] = useState(CATALOG_BATCH_SIZE);
+  const busy = isLoading || loadingGuide !== null || deletingGuide !== null;
   const resultsRef = useRef<HTMLDivElement>(null);
 
   const topics = useMemo(() => catalogTopicCounts(guides), [guides]);
   // Deleting or editing guides can empty the selected topic, which then has no option left to clear it from.
-  const topic = topics.some((option) => option.id === filters.topic) ? filters.topic : '';
-  // Combobox discards what is being typed when its options are new objects, as they would be after each refresh.
-  const formatOptions = useMemo<Array<ComboboxOption<LibraryFilters['format']>>>(
-    () => [
-      { value: 'all', label: t('packageBrowser.allFormats', 'All formats') },
-      { value: 'guide', label: t('packageBrowser.guides', 'Guides') },
-      { value: 'path', label: t('packageBrowser.paths', 'Learning paths') },
-    ],
-    []
+  if (filters.topic && !topics.some((option) => option.id === filters.topic)) {
+    setFilters({ ...filters, topic: '' });
+  }
+  const formatOptions = useMemo(
+    () =>
+      selectedFirst<LibraryFilters['format']>(
+        [
+          { value: 'all', label: t('packageBrowser.allFormats', 'All formats') },
+          { value: 'guide', label: t('packageBrowser.guides', 'Guides') },
+          { value: 'path', label: t('packageBrowser.paths', 'Learning paths') },
+        ],
+        filters.format
+      ),
+    [filters.format]
   );
-  const topicIds = JSON.stringify(topics.map((option) => option.id));
   const topicOptions = useMemo(
-    () => [
-      { value: '', label: t('packageBrowser.allTopics', 'All topics') },
-      ...(JSON.parse(topicIds) as string[]).map((value) => ({ value, label: topicLabel(value) })),
-    ],
-    [topicIds]
+    () => selectedFirst(['', ...topics.map((option) => option.id)].map(topicOption), filters.topic),
+    [topics, filters.topic]
   );
-  const results = useMemo(() => filterLibrary(guides, { ...filters, topic }), [guides, filters, topic]);
+  const results = useMemo(() => filterLibrary(guides, filters), [guides, filters]);
 
   const update = (patch: Partial<LibraryFilters>) => {
     setFilters((current) => ({ ...current, ...patch }));
@@ -196,7 +215,7 @@ export function GuideLibraryBrowser({
             width="auto"
             minWidth={12}
             maxWidth={24}
-            value={topic}
+            value={filters.topic}
             options={topicOptions}
             onChange={(option) => update({ topic: option?.value ?? '' })}
           />
@@ -236,7 +255,8 @@ export function GuideLibraryBrowser({
                     // Must not return the load's promise: the card locks itself on one, and a cancelled read can hang.
                     onLaunch={() => onLoad(guide)}
                     launching={loadingGuide === guide.resourceName}
-                    launchDisabled={loadingGuide !== null}
+                    launchDisabled={busy}
+                    actionTooltip={t('guideLibrary.loadTooltip', 'Load guide for editing')}
                   />
                   <Button
                     variant="destructive"
@@ -249,7 +269,7 @@ export function GuideLibraryBrowser({
                     })}
                     tooltip={t('guideLibrary.deleteTooltip', 'Delete guide')}
                     onClick={() => onDelete(guide)}
-                    disabled={isLoading || deletingGuide !== null}
+                    disabled={busy}
                   />
                 </li>
               ))}

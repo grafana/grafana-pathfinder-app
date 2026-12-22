@@ -220,6 +220,13 @@ export function organizationCatalog(entries: CustomGuideRepositoryEntry[]): Cata
   });
 }
 
+// Applied here, not in `catalogTopic`: Explore searches and links by these ids.
+const SAME_LABEL_TOPICS = new Map([
+  ['loki', 'logs'],
+  ['metric', 'metrics'],
+  ['other', 'uncategorized'],
+]);
+
 /** Unlike `organizationCatalog`, keeps every stored guide: an author has to reach a draft or a bad id to fix it. */
 export function libraryCatalog(entries: CustomGuideRepositoryEntry[]): LibraryGuide[] {
   return entries.map((entry) => {
@@ -227,6 +234,7 @@ export function libraryCatalog(entries: CustomGuideRepositoryEntry[]): LibraryGu
     const title = displayText(entry.title) || entry.name;
     const category = displayText(entry.manifest?.category);
     const type = entry.manifest?.type;
+    const topic = catalogTopic({ id, title, category });
     return {
       key: `app-platform:${entry.name}`,
       id,
@@ -238,7 +246,7 @@ export function libraryCatalog(entries: CustomGuideRepositoryEntry[]): LibraryGu
       url: `backend-guide:${id}`,
       resourceName: entry.name,
       status: entry.status === 'published' ? 'published' : 'draft',
-      topic: catalogTopic({ id, title, category }),
+      topic: SAME_LABEL_TOPICS.get(topic) ?? topic,
       creationTimestamp: entry.creationTimestamp,
     };
   });
@@ -334,7 +342,7 @@ export function filterLibrary(
     (guide) => (status === 'all' || guide.status === status) && (!topic || guide.topic === topic)
   );
   return filterCatalog(candidates, { query, format, source: 'all', category: 'all' }, (guide) => [
-    guide.topic,
+    guide.topic === 'uncategorized' ? '' : guide.topic,
     guide.resourceName,
   ]);
 }

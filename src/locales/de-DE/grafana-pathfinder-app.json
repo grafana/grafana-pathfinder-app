@@ -143,6 +143,7 @@
     "loadInvalidBlocks": "",
     "loadMissingTitle": "",
     "loadNotFound": "",
+    "loadTooltip": "",
     "ok": "",
     "published": "",
     "publishedTooltip": "",

@@ -58,7 +58,8 @@ function pendingRead() {
 }
 
 // Grafana's Button disables through aria-disabled, which toBeDisabled() does not read.
-const loadDisabled = () => screen.getByRole<HTMLButtonElement>('button', { name: /^(Load|Opening…)$/ }).disabled;
+const loadDisabled = () =>
+  screen.getByRole('button', { name: /^(Load|Opening…)$/ }).getAttribute('aria-disabled') === 'true';
 
 const stored = (name: string) => ({ metadata: { name }, spec: { id: name, title: name, blocks: [] } });
 const entry = (name: string) => ({ id: name, name, title: name });
@@ -256,12 +257,9 @@ describe('GuideLibraryModal search and filters', () => {
   };
   const choose = async (name: string, label: string, value: string) => {
     const filter = await typeInto(name, label);
-    await waitFor(() => {
-      fireEvent.keyDown(filter, { key: 'ArrowDown' });
-      expect(filter).toHaveAttribute('aria-activedescendant', `combobox-option-${value}`);
-    });
-    expect(filter).toHaveAttribute('aria-expanded', 'true');
+    expect(filter).toHaveAttribute('aria-activedescendant', `combobox-option-${value}`);
     fireEvent.keyDown(filter, { key: 'Enter' });
+    return filter;
   };
 
   it('finds a draft by its description or category as the author types', () => {
@@ -291,19 +289,32 @@ describe('GuideLibraryModal search and filters', () => {
   });
 
   it.each([
-    ['Format', 'Learning paths', 'path', 'guides', 'All formats'],
-    ['Topic', 'Dashboards', 'dashboards', 'all', 'All topics'],
-  ])('shows every guide when Enter reports no %s option', async (name, selected, value, typed, reset) => {
+    ['Format', 'Learning paths', 'path', 'guides', 'guide', 'Guides'],
+    ['Topic', 'Getting started', 'getting-started', 'dash', 'dashboards', 'Dashboards'],
+  ])('replaces a chosen %s with the match being typed', async (name, first, firstValue, typed, value, label) => {
     renderLibrary({ guides });
-    await choose(name, selected, value);
-    expect(titles()).toHaveLength(1);
+    await choose(name, first, firstValue);
+    expect(titles()).toEqual(['Team onboarding']);
 
-    const filter = await typeInto(name, typed);
+    const filter = await choose(name, typed, value);
+    expect(titles()).toEqual(['Latency panels']);
+    expect(filter).toHaveValue(label);
+  });
+
+  it.each([
+    ['Format', 'Learning paths', 'path'],
+    ['Topic', 'Getting started', 'getting-started'],
+  ])('keeps the chosen %s when nothing matches the typed text', async (name, label, value) => {
+    renderLibrary({ guides });
+    await choose(name, label, value);
+
+    const filter = await typeInto(name, 'zzz');
     fireEvent.keyDown(filter, { key: 'Enter' });
+    fireEvent.blur(filter);
     await act(async () => {});
 
-    expect(titles()).toEqual(['Latency panels', 'Team onboarding']);
-    expect(filter).toHaveValue(reset);
+    expect(titles()).toEqual(['Team onboarding']);
+    expect(filter).toHaveValue(label);
   });
 
   it('labels an author-defined topic in sentence case', async () => {
@@ -355,15 +366,17 @@ describe('GuideLibraryModal search and filters', () => {
   it('keeps the search and the place in the list while a refresh runs', () => {
     const { rerender } = renderLibrary({ guides });
     search('latency');
-    const list = screen.getByRole('list');
+    const scroller = () => screen.getByRole('list').parentElement!;
+    const before = scroller();
+    before.scrollTop = 300;
     expect(screen.queryByTestId('Spinner')).not.toBeInTheDocument();
 
     rerender(library({ guides, isLoading: true }));
-    expect(screen.getByRole('list')).toBe(list);
     expect(screen.getByTestId('Spinner')).toBeInTheDocument();
 
     rerender(library({ guides: [...guides], isLoading: false }));
-    expect(screen.getByRole('list')).toBe(list);
+    expect(scroller()).toBe(before);
+    expect(before.scrollTop).toBe(300);
     expect(searchBox()).toHaveValue('latency');
     expect(titles()).toEqual(['Latency panels']);
   });
@@ -376,6 +389,9 @@ describe('GuideLibraryModal search and filters', () => {
 
     expect(titles()).toEqual(['Team onboarding']);
     expect(screen.getByRole('combobox', { name: 'Topic' })).toHaveValue('All topics');
+
+    rerender(library({ guides }));
+    expect(titles()).toEqual(['Latency panels', 'Team onboarding']);
   });
 
   it('opens unfiltered each time, so a guide saved since is not hidden by an old search', () => {
@@ -429,22 +445,41 @@ describe('GuideLibraryModal search and filters', () => {
     expect(deleteButton()).toHaveAttribute('aria-disabled', 'false');
   });
 
-  it('blocks deletes while the list refreshes, when a card may describe a guide that was since replaced', () => {
-    const { rerender } = renderLibrary({ guides, isLoading: true });
-    const deleteButton = () => screen.getByRole('button', { name: 'Delete Latency panels (latency)' });
-    expect(deleteButton()).toHaveAttribute('aria-disabled', 'true');
+  it('blocks loads and deletes while the list refreshes, when a card may describe a guide that was since replaced', () => {
+    const readGuide = jest.fn(() => pendingRead().promise);
+    const { rerender } = renderLibrary({ guides: [entry('g')], readGuide, isLoading: true });
+    const deleteButton = () => screen.getByRole('button', { name: 'Delete g (g)' });
     fireEvent.click(deleteButton());
+    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
     expect(screen.queryByText('Delete guide?')).not.toBeInTheDocument();
+    expect(readGuide).not.toHaveBeenCalled();
 
-    rerender(library({ guides }));
+    rerender(library({ guides: [entry('g')], readGuide }));
     expect(deleteButton()).toHaveAttribute('aria-disabled', 'false');
+    expect(loadDisabled()).toBe(false);
+  });
+
+  it('asks nothing about deleting while a guide loads, since the load closes the library', () => {
+    renderLibrary({ guides: [entry('g')], readGuide: () => pendingRead().promise });
+    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete g (g)' }));
+    expect(screen.queryByText('Delete guide?')).not.toBeInTheDocument();
+  });
+
+  it('keeps focus on Load while the guide opens, so a failed load returns the author to its card', () => {
+    renderLibrary({ guides: [entry('g')], readGuide: () => pendingRead().promise });
+    const load = screen.getByRole<HTMLButtonElement>('button', { name: 'Load' });
+    fireEvent.click(load);
+    expect(loadDisabled()).toBe(true);
+    // Browsers drop focus from a natively disabled button; jsdom does not.
+    expect(load.disabled).toBe(false);
   });
 
   it.each(['Format', 'Topic'])('keeps what is being typed into %s when a refresh lands', async (name) => {
     const { rerender } = renderLibrary({ guides, isLoading: true });
     const filter = await typeInto(name, 'a');
 
-    rerender(library({ guides: guides.map((guide) => ({ ...guide })) }));
+    rerender(library({ guides: [...guides, { ...entry('billing'), manifest: { category: 'payments' } }] }));
     await act(async () => {});
     expect(filter).toHaveValue('a');
   });

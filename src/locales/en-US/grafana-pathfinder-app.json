@@ -135,6 +135,7 @@
     "loadInvalidBlocks": "Cannot load guide: missing or invalid blocks array",
     "loadMissingTitle": "Cannot load guide: missing title",
     "loadNotFound": "Cannot load guide: \"{{- name}}\" was not found on the server",
+    "loadTooltip": "Load guide for editing",
     "ok": "OK",
     "published": "Published",
     "publishedTooltip": "Published and visible to users",

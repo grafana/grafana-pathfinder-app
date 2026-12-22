@@ -531,8 +531,9 @@ describe('block editor library', () => {
     ['title', 'ONBOARDING team', ['onboarding-v2']],
     ['description', 'checklist', ['onboarding-v2']],
     ['the stored category', 'visualization', ['latency']],
-    ['the topic the card shows for that category', 'dashboards', ['latency']],
+    ['the topic that category belongs to', 'dashboards', ['latency']],
     ['nothing', 'kubernetes', []],
+    ['nothing when only the word uncategorized would match', 'categ', []],
   ])('searches by %s', (_field, query, expected) => {
     expect(names({ query })).toEqual(expected);
   });
@@ -553,6 +554,14 @@ describe('block editor library', () => {
   it('reads an author-typed category that is also an Object property name as plain text', () => {
     const [guide] = libraryCatalog([{ id: 'g', name: 'g', manifest: { type: 'guide', category: 'constructor' } }]);
     expect(guide?.topic).toBe('constructor');
+  });
+
+  it('gives categories that share a topic label one topic', () => {
+    const categories = ['loki', 'logs', 'metric', 'metrics', 'other'];
+    const guides = libraryCatalog(
+      categories.map((category) => ({ id: category, name: category, manifest: { type: 'guide', category } }))
+    );
+    expect(guides.map(({ topic }) => topic)).toEqual(['logs', 'logs', 'metrics', 'metrics', 'uncategorized']);
   });
 
   it('treats a journey as a path', () => {

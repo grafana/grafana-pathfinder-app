@@ -38,17 +38,6 @@ it.each(['getting-started', 'cloud-getting-started'])(
   }
 );
 
-it('gives categories that share a topic label the same topic', () => {
-  const categories = ['loki', 'logs', 'metric', 'metrics', 'other'];
-  expect(categories.map((category) => catalogTopic(item('guide', { category })))).toEqual([
-    'logs',
-    'logs',
-    'metrics',
-    'metrics',
-    'uncategorized',
-  ]);
-});
-
 it('does not suggest unknown content when no curated introductions are available', () => {
   expect(catalogStarters([item('arbitrary-guide')])).toEqual([]);
 });

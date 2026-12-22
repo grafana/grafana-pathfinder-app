@@ -216,7 +216,7 @@ Open **More actions** > **Library** to see the drafts and published guides saved
 
 The menu item appears when guide storage is available. It is hidden once guide storage confirms there are no saved guides. From the library you can:
 
-- **Search** by title, description, or category, and filter by status, format, or topic. The filters reset each time you open the library.
+- **Search** by title, description, category, or resource name, and filter by status, format, or topic. The filters reset each time you open the library.
 - **Load** a guide into the editor for editing. Loading can fail if the stored copy was deleted or is invalid. Use **Refresh** to update the list.
 - **Delete** a guide permanently (you'll be asked to confirm). If you delete the guide you have open, the editor keeps your local draft.
 - **Refresh** the list to pick up changes made by other authors.
