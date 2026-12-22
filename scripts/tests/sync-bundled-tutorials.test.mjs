@@ -88,6 +88,7 @@ test('copies asset and manifest changes and adapts repository provenance', (t) =
   });
 });
 
+// Only Windows can catch a hard-coded '/': there, the asset test above fails.
 test('rejects an asset in a sibling directory that shares the tutorial name prefix', (t) => {
   const f = fixture(t);
   f.write(join(f.source, 'intro/content.json'), {

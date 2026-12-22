@@ -146,6 +146,7 @@ export function syncBundledTutorials(source, { root = appRoot, revision, validat
           join(root, 'node_modules/prettier/bin/prettier.cjs'),
           '--config',
           join(root, '.prettierrc.js'),
+          // JSON only: any other text asset keeps its upstream line endings.
           '--end-of-line',
           'lf',
           '--write',
