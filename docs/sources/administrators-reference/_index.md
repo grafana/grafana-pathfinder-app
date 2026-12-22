@@ -57,7 +57,7 @@ To keep guides available while stopping context-aware recommendation requests:
 
 Guides and learning progress are kept. For the data that Grafana stops sending, refer to [Terms and conditions](../terms-and-conditions/).
 
-This is separate from **Enable interactive learning**. Other learning surfaces still provide access to bundled guides. Explore hides public guides, bundled copies, and curated paths until recommendation consent is enabled and the first catalog request succeeds. Organization guides remain available independently. For Explore catalog behavior, refer to [Interactive learning architecture](../architecture/#explore-catalog).
+This is separate from **Enable interactive learning**. Other learning surfaces still provide access to bundled guides. Outside Explore, users can still open bundled guides, and public guides when they are online. Explore hides public guides, bundled copies, and curated paths until recommendation consent is enabled and the first catalog request succeeds. Organization guides remain available independently. For Explore catalog behavior, refer to [Interactive learning architecture](../architecture/#explore-catalog).
 
 ## Configure recommendations
 
@@ -213,6 +213,6 @@ Without a custom catalog, the kiosk shows the bundled Grafana learning catalog. 
 These features depend on additional services and might not be available on your instance.
 
 - **Sandbox terminals:** Require the separate Coda app plugin, configured and registered by an administrator. If available, **Enable Coda terminal in sidebar** on the **Configuration** tab exposes sandbox steps. Grafana Cloud can also enable terminals remotely; in that case the setting is read-only. Sandbox availability and permitted roles depend on the Coda configuration.
-- **Live sessions:** Allow a presenter to share guide actions with attendees. They are experimental and require a configured signalling service. The **Configuration** tab shows the live session settings only when dev mode is on.
+- **Live sessions:** Allow a presenter to share guide actions with attendees. They are experimental, off by default, and require a PeerJS signalling server. An administrator must turn them on. The **Configuration** tab shows the live session settings only when dev mode is on.
 
 For changes affecting existing sandbox installations, refer to [Upgrade notes](../upgrade-notes/).

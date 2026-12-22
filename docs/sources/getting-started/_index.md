@@ -16,11 +16,11 @@ The plugin is in public preview. Available features depend on your Grafana versi
 
 ## Grafana Cloud
 
-On a Grafana Cloud stack where interactive learning is available, select **Help** in the top navigation bar to open the sidebar. You do not need to edit a configuration file or install the plugin yourself. If **Help** opens the classic menu instead, use the steps in [Check availability](#check-availability).
+On a Grafana Cloud stack where interactive learning is available, select **Help** in the top navigation bar to open the sidebar. You do not need to edit a configuration file or install the plugin yourself. If **Help** opens the classic menu instead, follow [Check availability](#check-availability).
 
 ### Check availability
 
-Use these steps if **Help** opens the classic menu instead of the sidebar:
+To check availability when **Help** opens the classic menu instead of the sidebar:
 
 1. Ask an administrator to open the [Interactive learning settings](../administrators-reference/#disable-interactive-learning-in-grafana-cloud) and check that **Enable interactive learning** is on.
 1. If the settings page shows **Interactive learning is disabled remotely**, the feature isn't available on your stack yet. An administrator can't change this.
@@ -108,7 +108,7 @@ Use a path's milestone controls to move between guides. Within a learning path, 
 
 A path can provide multiple tracks for different approaches or environments. Choose the track that matches your goal before starting its milestones.
 
-Open guides remain in tabs so you can switch between them. Closing the sidebar does not reset your progress. To start a guide over, select **More actions** > **Reset guide** next to the guide's title. This clears all of the guide's interactive steps, and it appears for interactive guides and for guides where you have made progress. Some working state is stored in your browser; do not assume every unfinished step follows you to another browser.
+Open guides remain in tabs so you can switch between them. Closing the sidebar does not reset your progress. To start a guide over, select **More actions** > **Reset guide** next to the guide's title. This clears all of the guide's interactive steps, and it appears for interactive guides and for guides where you have made progress. Your progress, including finished steps in an unfinished guide, is saved to your Grafana user, with a copy in your browser. It follows you to another computer when you sign in to the same Grafana instance as the same user. Open tabs and panel layout stay in the browser.
 
 ## Give a guide more space
 

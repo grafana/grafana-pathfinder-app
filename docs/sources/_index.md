@@ -61,9 +61,9 @@ hero:
 
 This feature is called **Interactive learning**. It is the plugin that brings Grafana Learn, the learning experience on the web and in Grafana, into your Grafana instance. To find it, select **Help** in the top navigation bar. It opens in a sidebar. A guide can highlight a control with **Show me** or perform a step with **Do it**.
 
-- **Grafana Cloud** users have nothing to install. If **Help** opens the classic menu, [check availability](getting-started/#check-availability).
+- **Grafana Cloud** users have nothing to install. If **Help** opens the classic menu, follow [Check availability](getting-started/#check-availability).
 - **Self-managed Grafana** users can [install the plugin](getting-started/#self-managed-grafana). Search for **Interactive learning** in the plugin catalog.
-- **Without signing in**, you can read [Grafana Learn on the web](https://grafana.com/docs/learning-hub/), or select **Help** on [Grafana Play](https://play.grafana.org/), a public Grafana instance, to use it in the product.
+- **Without signing in**, you can read [Grafana Learn on the web](https://grafana.com/docs/learning-hub/). Interactive steps don't run on the web, because they need a Grafana instance. To try them without signing in, select **Help** on [Grafana Play](https://play.grafana.org/), a public Grafana instance.
 
 ## What you can do with interactive learning
 
@@ -119,6 +119,8 @@ This feature is called **Interactive learning**. It is the plugin that brings Gr
 - It doesn't limit a published guide to one team. Everyone in the organization can open it.
 - It doesn't share custom guides between stacks or organizations. A guide published in one organization isn't visible anywhere else.
 - It doesn't keep a version history of guides or roll them back. To keep versions, refer to [Keep earlier versions](block-editor/#keep-earlier-versions).
+- It doesn't load guides from your own web server. Guides come from Grafana's sites or from guide storage in your Grafana instance.
+- It doesn't run your own JavaScript in a guide. HTML in guides is sanitized, which removes scripts.
 - It doesn't publish your custom guides to the public documentation site.
 - It doesn't run on Grafana versions before 13.3.0.
 

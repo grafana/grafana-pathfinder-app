@@ -89,7 +89,7 @@ For procedures and storage limitations, refer to the [Block editor guide](../blo
 
 The plugin tracks step progress, guide completion, and learning-path milestones. **My learning** brings together learning paths, completed content, and earned badges. Paths can offer alternative tracks and a sequence of milestones.
 
-Browser storage retains working state such as open tabs and in-progress steps. Some learning state also uses Grafana user storage, and installations with the completion service can save completion records on the server. Do not assume that every in-progress step or local draft follows you to another browser. Clearing browser storage can remove local state.
+Progress, including finished steps in an unfinished guide, is written to the browser first and then to Grafana user storage. It syncs to another browser when you sign in as the same user. If user storage isn't available, progress stays in the browser. Open tabs, panel layout, and local guide drafts stay in the browser, so clearing browser storage removes them. Installations with the completion service can also save completion records on the server.
 
 Closing the sidebar does not reset learning progress. The **Enable interactive learning** administrator setting also preserves existing progress when disabled. To repeat a guide from the beginning, select **More actions** > **Reset guide** next to the guide's title. This clears the guide's interactive steps.
 

@@ -61,6 +61,16 @@ The repository includes [`upsert-guide.sh`](https://github.com/grafana/grafana-p
 
 **Check that it worked:** a `GET` request for `<NAME>` returns the guide. A published guide also appears in the custom guide catalog in the sidebar.
 
+### Check guide files in CI
+
+The `pathfinder-cli validate` command checks guide JSON files without a Grafana instance. Run it before you publish:
+
+```bash
+docker run --rm --platform linux/amd64 -v "$PWD:/guides" ghcr.io/grafana/pathfinder-cli:latest validate /guides/intro-to-loki.json
+```
+
+The command exits with an error if a guide isn't valid.
+
 ## Manage guides with Terraform
 
 The Grafana Terraform provider's `grafana_apps_generic_resource` resource can manage `InteractiveGuide` resources on Grafana Cloud, and on self-managed Grafana with [guide storage set up](../administrators-reference/#set-up-guide-storage). Use version 4.46 or later of the provider, and a service account token with the Editor role.
@@ -117,7 +127,7 @@ To open a kiosk with a catalog of guides instead, refer to [Open a kiosk from a 
 The authoring MCP server is experimental. Its tools, their names, and their responses can change between releases.
 {{< /admonition >}}
 
-The `pathfinder-cli` image includes a Model Context Protocol (MCP) server. An MCP client, such as Cursor or Claude Desktop, can use it to write a guide through tool calls and check it against the guide schema. The server doesn't connect to Grafana and holds no credentials. Your agent publishes the finished guide itself, for example with the [API](#publish-guides-with-the-api).
+The `pathfinder-cli` image includes a Model Context Protocol (MCP) server. An MCP client, such as Cursor or Claude Desktop, can use it to write a guide through tool calls and check it against the guide schema. The server doesn't connect to Grafana and holds no credentials. It returns the validated guide, ready for the API, and a local export you can save as a file. Your agent then publishes the guide itself, for example with the [API](#publish-guides-with-the-api).
 
 **What you need:** Docker and an MCP client that can start a local server. The image is built for `linux/amd64` only. On an ARM computer, such as a Mac with Apple silicon, add `--platform linux/amd64` after `docker run`, or as two more `args` after `"run"`.
 
@@ -137,6 +147,8 @@ Add the server to your MCP client's configuration:
 Then tell your agent what the guide should teach. The agent starts with the `pathfinder_authoring_start` tool, which explains the rest of the workflow, including how to check the finished guide.
 
 **Check that it worked:** the server's final check reports the guide as ready to publish.
+
+The server can also run over HTTP with `mcp --transport http`. The HTTP server has no authentication: it doesn't check a password or token. It listens only on localhost by default, so add your own protection before you expose it to a network.
 
 ## Find guides and steps for an AI agent
 

@@ -117,6 +117,10 @@ Click **Pick element**, then click the Grafana element you want the guide to tar
 
 For automated sequences, use a **Multistep** block (the system performs each step in order when the user clicks **Do it**). For sequences the user must perform themselves, use a **Guided** block (the system highlights each step and waits for the user to act). A guided block's step actions are narrower than a multistep's: `navigate` and `popout` aren't offered, because neither gives the reader anything to do.
 
+To limit a step to some users, enter a condition in its **Requirements** field, such as `is-admin` or `has-role:editor`. The step stays blocked for users who don't meet it. If you mark the step as skippable, they can skip it.
+
+HTML in a guide is sanitized before display. Scripts are removed, so you can't add your own JavaScript.
+
 ### 4. Group steps with sections
 
 When you have several related steps, wrap them in a **Section** block. Sections give the user a single **Do section** button that runs the entire sequence and adds clear visual structure to your guide.
