@@ -19,27 +19,31 @@ export interface ConfigAutoOpenContext {
   pluginConfig: { openPanelOnLaunch?: boolean };
 }
 
+export function tryAutoOpenNow(shouldOpen: () => boolean): boolean {
+  if (!shouldOpen()) {
+    return false;
+  }
+  const params = parsePathfinderDeepLink(window.location.search);
+  if (kioskState.getSnapshot() || (params.pathfinderKiosk && !params.doc && !params.controller)) {
+    return false;
+  }
+  try {
+    getAppEvents().publish({
+      type: 'open-extension-sidebar',
+      payload: {
+        pluginId: pluginJson.id,
+        componentTitle: 'Interactive learning',
+      },
+    });
+    return true;
+  } catch (error) {
+    logger.error('Failed to auto-open Interactive learning panel', { error });
+    return false;
+  }
+}
+
 export function attemptAutoOpen(delay = 200, shouldOpen: () => boolean = () => true): () => void {
-  const open = () => {
-    if (!shouldOpen()) {
-      return;
-    }
-    const params = parsePathfinderDeepLink(window.location.search);
-    if (kioskState.getSnapshot() || (params.pathfinderKiosk && !params.doc && !params.controller)) {
-      return;
-    }
-    try {
-      getAppEvents().publish({
-        type: 'open-extension-sidebar',
-        payload: {
-          pluginId: pluginJson.id,
-          componentTitle: 'Interactive learning',
-        },
-      });
-    } catch (error) {
-      logger.error('Failed to auto-open Interactive learning panel', { error });
-    }
-  };
+  const open = () => tryAutoOpenNow(shouldOpen);
   if (delay === 0) {
     open();
     return () => {};

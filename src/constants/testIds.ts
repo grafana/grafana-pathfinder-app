@@ -62,7 +62,6 @@ export const testIds = {
     container: 'context-panel-container',
     scrollContainer: 'context-panel-scroll-container',
     errorAlert: 'context-panel-error-alert',
-    interactiveLearningBanner: 'context-panel-interactive-learning-banner',
   },
 
   // Dev Tools / Block Editor

@@ -9,6 +9,7 @@ export interface AutoLaunchTutorialDetail {
   title: string;
   type?: string;
   source?: string;
+  delivery?: { claim(): boolean; complete(delivered: boolean): void };
 }
 
 // Shared channel carrying auto-launch-tutorial requests from producers (the

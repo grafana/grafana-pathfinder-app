@@ -104,9 +104,6 @@ jest.mock('../../hooks', () => ({
   useAutoLaunchTutorial: jest.fn(),
   usePublishSurfaceContentKey: jest.fn(),
 }));
-jest.mock('../../utils/experiments/interactive-learning-banner', () => ({
-  enrollInteractiveLearningBannerExperiment: jest.fn(),
-}));
 jest.mock('../../global-state/panel-mode', () => ({
   panelModeManager: { getMode: () => 'fullscreen', getPriorPath: () => null, setModeTransient: jest.fn() },
 }));
@@ -127,7 +124,6 @@ jest.mock('../content-renderer/content-renderer', () => ({
   ),
 }));
 jest.mock('../reader-assistant/ReaderAssistant', () => ({ ReaderAssistant: () => <button>Ask Assistant</button> }));
-jest.mock('../InteractiveLearningBanner', () => ({ InteractiveLearningBanner: () => null }));
 jest.mock('../guide-progress', () => ({
   GuideProgressBar: ({ inToolbar }: { inToolbar?: boolean }) => <div role="progressbar" data-in-toolbar={inToolbar} />,
 }));

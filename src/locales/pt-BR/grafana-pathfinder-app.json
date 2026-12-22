@@ -126,10 +126,6 @@
     "body": "Este guia foi escrito para o Grafana {{required}} ou posterior, e esta instância está executando {{current}}. Algumas etapas podem não corresponder ao que você vê.",
     "title": "Este guia precisa de um Grafana mais recente"
   },
-  "interactiveLearningBanner": {
-    "body": "Os guias interativos mostram o Grafana passo a passo. \"Show me\" destaca o controle a ser usado e \"Do it\" executa o passo para você.",
-    "title": "Aprenda fazendo"
-  },
   "learnJourney": {
     "diagramSource": "",
     "sectionFallbackTitle": "",

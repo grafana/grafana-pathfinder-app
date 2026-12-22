@@ -51,8 +51,6 @@ export enum UserInteraction {
   HelpButtonClickedToolbar = 'help_button_clicked_toolbar',
   HelpButtonDismissedHint = 'help_button_dismissed_hint',
   HelpButtonSkippedSmallScreen = 'help_button_skipped_small_screen',
-  AutoOpenGuideEligible = 'auto_open_guide_eligible',
-  CohortAutoOpenEligible = 'cohort_auto_open_eligible',
   OnboardingExploringEligible = 'onboarding_exploring_auto_open_eligible',
   SpotlightPopOutOpened = 'spotlight_pop_out_opened',
   PanelScroll = 'panel_scroll',
@@ -113,9 +111,6 @@ export enum UserInteraction {
   GuideCompleted = 'guide_completed',
   JourneyCompleted = 'journey_completed',
 
-  // Feature Flag Tracking
-  FeatureFlagEvaluated = 'feature_flag_evaluated',
-
   // Input Block Interactions
   InputBlockSubmit = 'input_block_submit',
 
@@ -156,10 +151,6 @@ export enum UserInteraction {
   AiFixAccepted = 'ai_fix_accepted',
   AiFixApplied = 'ai_fix_applied',
   AiFixFailed = 'ai_fix_failed',
-
-  // Interactive-learning banner experiment
-  InteractiveLearningBannerShown = 'interactive_learning_banner_shown',
-  InteractiveLearningBannerDismissed = 'interactive_learning_banner_dismissed',
 
   // Guide declares a minGrafanaVersion the running instance does not meet.
   // No acted/dismissed pair — the notice offers nothing to act on.
@@ -309,9 +300,7 @@ export function reportAppInteraction(
       checkValueCasing(interactionName, properties);
     }
 
-    // Evaluating experiments while reporting their evaluation would recurse.
-    const shouldEnrichWithExperiments = type !== UserInteraction.FeatureFlagEvaluated;
-    const activeExperiments = shouldEnrichWithExperiments ? getExperimentsForAnalytics() : null;
+    const activeExperiments = getExperimentsForAnalytics();
     const experiments = activeExperiments && activeExperiments.length > 0 ? activeExperiments : null;
     const variant = experiments ? rollUpVariant(experiments) : null;
 

@@ -148,10 +148,6 @@
       "toggleViewMode": "Ansichtsmodus umschalten"
     }
   },
-  "interactiveLearningBanner": {
-    "body": "",
-    "title": ""
-  },
   "learnJourney": {
     "diagramSource": "",
     "sectionFallbackTitle": "",
