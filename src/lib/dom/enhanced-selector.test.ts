@@ -70,6 +70,17 @@ describe('Enhanced Selector', () => {
   });
 
   describe('Complex selectors', () => {
+    it('keeps a native miss for a nested :has selector', () => {
+      const empty = document.querySelectorAll('.missing');
+      jest.spyOn(document, 'querySelectorAll').mockReturnValueOnce(empty);
+      expect(querySelectorAllEnhanced('body:not(:has(button))')).toEqual({
+        elements: [],
+        usedFallback: false,
+        originalSelector: 'body:not(:has(button))',
+      });
+      jest.restoreAllMocks();
+    });
+
     it('should handle :contains() selector', () => {
       document.body.innerHTML = `
         <div data-testid="container">
@@ -455,3 +466,10 @@ describe('Enhanced Selector', () => {
     });
   });
 });
+
+it.each(['body:has([)', '.missing:has([)', '[:nth-match(1)', 'body:nth-match(1) ['])(
+  'propagates invalid nested selector %s',
+  (selector) => {
+    expect(querySelectorAllEnhanced(selector)).toMatchObject({ elements: [], invalid: true });
+  }
+);

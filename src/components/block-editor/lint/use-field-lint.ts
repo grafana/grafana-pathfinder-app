@@ -21,7 +21,7 @@ export interface UseFieldLintOptions {
 
 const EMPTY: Diagnostic[] = [];
 
-export function useFieldLint(value: string, options: UseFieldLintOptions = {}): Diagnostic[] {
+export function useFieldLint(value: string | string[], options: UseFieldLintOptions = {}): Diagnostic[] {
   const { debounceMs = 150, suppressInProgress = true } = options;
   const debounced = useDebouncedValue(value, debounceMs);
   return useMemo(() => {

@@ -12,7 +12,11 @@
  * strict prefix of a known parameterized prefix or fixed type.
  */
 
-import { validateConditionString, type ConditionIssue } from '../../../validation/condition-validator';
+import {
+  validateConditionExpressions,
+  validateConditionString,
+  type ConditionIssue,
+} from '../../../validation/condition-validator';
 import {
   FIXED_REQUIREMENTS,
   PARAMETERIZED_REQUIREMENT_PREFIXES,
@@ -58,26 +62,31 @@ function issueToDiagnostic(issue: ConditionIssue): Diagnostic {
 /**
  * Lint a single condition field's raw text value.
  *
- * @param value - The raw text from the input (comma-separated)
+ * @param value - Ordinary field text or an array of conditional expressions
  * @param options.suppressInProgress - If true (default), tokens that look
  *   like an in-flight prefix do not produce diagnostics. Set false in tests
  *   that want to assert on the unfiltered output.
  */
-export function lintConditionField(value: string, options: { suppressInProgress?: boolean } = {}): FieldLintResult {
+export function lintConditionField(
+  value: string | string[],
+  options: { suppressInProgress?: boolean } = {}
+): FieldLintResult {
   const suppress = options.suppressInProgress ?? true;
 
-  if (!value || !value.trim()) {
-    return { diagnostics: [] };
-  }
-
-  const issues = validateConditionString(value, []);
+  const entries = Array.isArray(value) ? value.filter((entry) => entry.trim()) : undefined;
+  const issues =
+    typeof value === 'string' ? validateConditionString(value, []) : validateConditionExpressions(entries, []);
   const diagnostics: Diagnostic[] = [];
 
   for (const issue of issues) {
     if (suppress && issue.code === 'unknown_type' && isInProgressToken(issue.condition)) {
       continue;
     }
-    diagnostics.push(issueToDiagnostic(issue));
+    const diagnostic = issueToDiagnostic(issue);
+    if (entries && entries[Number(issue.path[0])] !== issue.condition) {
+      diagnostic.tokenAtFault = undefined;
+    }
+    diagnostics.push(diagnostic);
   }
 
   return { diagnostics };

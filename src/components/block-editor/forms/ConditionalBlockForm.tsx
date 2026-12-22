@@ -120,7 +120,7 @@ export function ConditionalBlockForm({
 
   // Initialize from existing data or defaults
   const initial = initialData && isConditionalBlock(initialData) ? initialData : null;
-  const [conditions, setConditions] = useState(initial?.conditions?.join(', ') ?? '');
+  const [conditions, setConditions] = useState(initial?.conditions ?? []);
   const [description, setDescription] = useState(initial?.description ?? '');
   const [displayMode, setDisplayMode] = useState<ConditionalDisplayMode>(initial?.display ?? 'inline');
   const [reftarget, setReftarget] = useState(initial?.reftarget ?? '');
@@ -181,7 +181,7 @@ export function ConditionalBlockForm({
       return Object.keys(config).length > 0 ? config : undefined;
     };
 
-    const conditionsArray = parseArray(conditions);
+    const conditionsArray = conditions.filter((entry) => entry.trim());
 
     const block: JsonConditionalBlock = {
       ...carryOverUnownedFields(initial, CONDITIONAL_OWNED_FIELDS),
@@ -244,7 +244,7 @@ export function ConditionalBlockForm({
   const whenFalseObjectivesLint = useFieldLint(whenFalseObjectives);
 
   const fixConditionsToken = useCallback((bad: string, good: string) => {
-    setConditions((prev) => replaceTokenInConditionField(prev, bad, good));
+    setConditions((prev) => prev.map((entry, i) => (i === prev.indexOf(bad) ? good : entry)));
   }, []);
   const fixWhenTrueRequirementsToken = useCallback((bad: string, good: string) => {
     setWhenTrueRequirements((prev) => replaceTokenInConditionField(prev, bad, good));
@@ -259,7 +259,7 @@ export function ConditionalBlockForm({
     setWhenFalseObjectives((prev) => replaceTokenInConditionField(prev, bad, good));
   }, []);
   const removeConditionsToken = useCallback((bad: string) => {
-    setConditions((prev) => removeTokenFromConditionField(prev, bad));
+    setConditions((prev) => prev.filter((_, i) => i !== prev.indexOf(bad)));
   }, []);
   const removeWhenTrueRequirementsToken = useCallback((bad: string) => {
     setWhenTrueRequirements((prev) => removeTokenFromConditionField(prev, bad));
@@ -275,7 +275,7 @@ export function ConditionalBlockForm({
   }, []);
 
   // Parse conditions to check validity
-  const conditionsArray = parseArray(conditions);
+  const conditionsArray = conditions.filter((entry) => entry.trim());
   const isValid = conditionsArray.length > 0;
 
   return (
@@ -283,7 +283,7 @@ export function ConditionalBlockForm({
       {/* Conditions */}
       <Field
         label="Conditions"
-        description="Conditions that determine which branch to show. All conditions must pass to show the 'true' branch."
+        description="All conditions must pass to show the true branch. Each field holds one condition, which can span multiple lines."
         required
       >
         <ConditionChipsField

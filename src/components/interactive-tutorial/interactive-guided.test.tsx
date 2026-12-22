@@ -359,6 +359,7 @@ describe('InteractiveGuided — double skip button (issue #786)', () => {
       />
     );
 
+    expect(screen.getByTestId('interactive-step-test-step-1')).toHaveAttribute('data-test-skippable', 'true');
     // Idle state: exactly one skip button (block-level)
     expect(screen.getByTestId('interactive-skip-test-step-1')).toBeInTheDocument();
 

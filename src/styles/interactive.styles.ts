@@ -351,6 +351,12 @@ const getInteractiveComponentStyles = (theme: GrafanaTheme2) => ({
     '&[hidden]': { display: 'none' },
   },
 
+  // Newly authored sections have no items yet and must stay visible in preview.
+  [`.interactive-section:has(> .interactive-section-body > ol.interactive-section-content > li):not(:has(> .interactive-section-body > ol.interactive-section-content > li > ${visibleStepContent}))`]:
+    {
+      display: 'none',
+    },
+
   'ol.interactive-section-content': {
     padding: 0,
     margin: 0,

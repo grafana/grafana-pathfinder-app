@@ -148,3 +148,9 @@ describe('JSON guide format reference', () => {
     });
   });
 });
+
+it('warns that older readers may accept an alternative as a single path', () => {
+  const warning = doc.split('\n').find((line) => line.includes('on-page:/explore || on-page:/dashboards'));
+  expect(warning).toMatch(/reject/i);
+  expect(warning).toMatch(/wrong branch/i);
+});

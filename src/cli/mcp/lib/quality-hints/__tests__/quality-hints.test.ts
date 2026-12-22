@@ -150,6 +150,34 @@ describe('block rules', () => {
       section('S', md('Enter this query in the editor:\n\n```sql\nSELECT 1\n```')),
       section('S', md('Example output:\n\n```sql\nSELECT 1\n```')),
     ],
+    [
+      'CONDITIONAL_NO_REFTARGET',
+      {
+        type: 'conditional',
+        id: 'c',
+        conditions: ['is-admin || !exists-reftarget'],
+        whenTrue: [md('a')],
+        whenFalse: [],
+      },
+      {
+        type: 'conditional',
+        id: 'c',
+        conditions: ['exists-reftarget'],
+        reftarget: '[data-testid="x"]',
+        whenTrue: [md('a')],
+        whenFalse: [],
+      },
+    ],
+    [
+      'CONDITIONAL_NO_REFTARGET',
+      { type: 'conditional', id: 'c', conditions: ['exists-reftarget'], whenTrue: [md('a')], whenFalse: [] },
+      { type: 'conditional', id: 'c', conditions: ['exists:[data-testid="x"]'], whenTrue: [md('a')], whenFalse: [] },
+    ],
+    [
+      'CONDITIONAL_EMPTY_BRANCHES',
+      { type: 'conditional', id: 'c', conditions: ['is-admin'], whenTrue: [], whenFalse: [] },
+      { type: 'conditional', id: 'c', conditions: ['is-admin'], whenTrue: [], whenFalse: [md('a')] },
+    ],
     ['ADJACENT_SECTIONS', section('A'), section('A')],
     ['ADJACENT_VISUALS', { type: 'divider', id: 'd1' } as JsonBlock, { type: 'divider', id: 'd1' } as JsonBlock],
   ];
