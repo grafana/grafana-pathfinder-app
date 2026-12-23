@@ -94,6 +94,8 @@ helper, rejection, or `true` all fall through, since it does not itself check *e
 Use `workspaceStatus` to distinguish restricted access, confirmed unavailability and
 failed discovery. Only `available` permits a connection.
 
+Check `isTerminalRegistered` before waiting for a connection. The provider mounts even when the panel is disabled.
+
 ## Key files
 
 | File | Purpose |
@@ -118,9 +120,8 @@ Pathfinder keeps exactly one Coda setting:
 |-----|---------|-------------|
 | `enableCodaTerminal` | `false` | Whether Pathfinder shows terminal UI at all |
 
-Everything else — API URL, relay URL, enrollment key, refresh token, registration state — belongs to
-`grafana-coda-app` and is configured at `/plugins/grafana-coda-app`. **Secure settings cannot be
-migrated across plugins**, so operators must re-enter their enrollment key there.
+Workspace provisioning and access are managed by Grafana and Coda. Pathfinder
+does not enroll a stack or store service credentials.
 
 ## Guide block types
 
