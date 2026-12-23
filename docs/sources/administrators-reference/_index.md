@@ -73,7 +73,7 @@ The following settings are on the **Configuration** tab. Select **Save configura
 
 ### Auto-launch a guide
 
-Set **Auto-launch tutorial URL** to the URL of a guide or documentation page to open when the sidebar opens. For example, use `https://grafana.com/tutorials/grafana-fundamentals/` for introductory material. Clear the field to stop automatically selecting that content.
+Set **Auto-launch tutorial URL** to the URL of a guide or documentation page to open the first time the sidebar opens in a browser session. For example, use `https://grafana.com/tutorials/grafana-fundamentals/` for introductory material. The value can also be a `bundled:` or `api:` guide reference. The guide opens once per browser session, and it waits when the page was opened with a `?doc=` link or in kiosk mode. Clear the field to stop automatically selecting that content.
 
 ### Open documentation links in the sidebar
 
