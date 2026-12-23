@@ -551,6 +551,15 @@ export function validateTutorialUrl(url: string): UrlValidation {
     };
   }
 
+  // A guide reference, not a fetchable URL: `bundled:` names a guide shipped in
+  // this plugin and `api:` names one stored in the Pathfinder backend. Both are
+  // resolved by `findDocPage`, never fetched by URL.
+  if (/^(?:bundled|api):\S+$/.test(url)) {
+    return {
+      isValid: true,
+    };
+  }
+
   // Check for valid URL format early
   const parsedUrl = parseUrlSafely(url);
   if (!parsedUrl) {
@@ -592,6 +601,6 @@ export function validateTutorialUrl(url: string): UrlValidation {
   return {
     isValid: false,
     errorMessage:
-      'URL must be a Grafana docs URL or interactive learning URL. In dev mode, localhost and GitHub raw URLs are also allowed.',
+      'URL must be a Grafana docs URL, an interactive learning URL, or a bundled: or api: guide reference. In dev mode, localhost and GitHub raw URLs are also allowed.',
   };
 }
