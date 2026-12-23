@@ -32,15 +32,12 @@ function dispatchAutoLaunch(detail: Partial<AutoLaunchTutorialDetail> = {}) {
 }
 
 describe('useAutoLaunchTutorial', () => {
-  it('focuses a tab that already shows the guide instead of appending a duplicate', () => {
-    const panel = { ...makePanel(), focusTabByUrl: jest.fn(() => true) };
-    const onLaunched = jest.fn();
-    renderHook(() => useAutoLaunchTutorial(panel as unknown as AutoLaunchPanel, { onLaunched }));
+  it('asks the panel to reuse a tab that already shows the guide', () => {
+    const panel = makePanel();
+    renderHook(() => useAutoLaunchTutorial(asPanel(panel)));
     const detail = { url: 'bundled:first-dashboard', title: 'Your first dashboard' };
     dispatchAutoLaunch(detail);
-    expect(panel.focusTabByUrl).toHaveBeenCalledWith(detail.url);
-    expect(panel.openDocsPage).not.toHaveBeenCalled();
-    expect(onLaunched).toHaveBeenCalledWith(detail, false);
+    expect(panel.openDocsPage).toHaveBeenCalledWith(detail.url, detail.title, expect.objectContaining({ reuseExisting: true }));
   });
 
   afterEach(() => {
@@ -166,7 +163,10 @@ describe('useAutoLaunchTutorial', () => {
 
     // The hook calls `coerceLaunchSource` which returns null for unknown
     // literals; the hook then converts that to undefined before passing on.
-    expect(panel.openDocsPage).toHaveBeenCalledWith('bundled:foo', 'Foo', { source: undefined });
+    expect(panel.openDocsPage).toHaveBeenCalledWith('bundled:foo', 'Foo', {
+      source: undefined,
+      reuseExisting: true,
+    });
   });
 
   it('skips the panel call when url/title are missing but still fires onIncoming', () => {
