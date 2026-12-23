@@ -1101,6 +1101,21 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     this.saveTabsToStorage();
   }
 
+  /**
+   * Focus the tab that already shows `url`, if any. An auto-launch reuses it
+   * instead of appending a second tab for the same guide.
+   */
+  public focusTabByUrl(url: string): boolean {
+    const tab = this.state.tabs.find((candidate) => candidate.baseUrl === url);
+    if (!tab) {
+      return false;
+    }
+    if (this.state.activeTabId !== tab.id) {
+      this.setActiveTab(tab.id);
+    }
+    return true;
+  }
+
   public async openDocsPage(url: string, title?: string, options?: OpenDocsOptions): Promise<string> {
     if (this._tabRestorePromise) {
       await this._tabRestorePromise.catch(() => undefined);
