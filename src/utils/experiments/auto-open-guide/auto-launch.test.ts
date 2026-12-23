@@ -104,6 +104,16 @@ describe('installAutoLaunchOnMount', () => {
     jest.runAllTimers();
     expect(handler).not.toHaveBeenCalled();
   });
+  it('reports the launch once, only when the guide is delivered', () => {
+    const handler = capture();
+    const onLaunch = jest.fn();
+    installAutoLaunchOnMount(DOC_PAGE, () => true, onLaunch);
+    mount('sidebar');
+    expect(onLaunch).not.toHaveBeenCalled();
+    jest.runAllTimers();
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(onLaunch).toHaveBeenCalledTimes(1);
+  });
   it('rechecks eligibility after the surface mounts, before guide delivery', () => {
     const handler = capture();
     let eligible = true;
