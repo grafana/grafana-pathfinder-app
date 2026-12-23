@@ -3,12 +3,20 @@ import { sidebarState } from '../../../global-state/sidebar';
 import { onPathfinderSurfaceChange } from '../../../lib/telemetry/surface';
 import type { DocPage } from '../../find-doc-page';
 
+export interface AutoLaunchOnMountOptions {
+  /** Called once, only when the guide is actually delivered. */
+  onLaunch?: () => void;
+  /** Launch source recorded on the delivery; defaults to the experiment's. */
+  source?: string;
+}
+
 // Emits once on whichever surface mounts first: the floating panel can race the sidebar.
 export function installAutoLaunchOnMount(
   docPage: DocPage,
   isStillEligible: () => boolean = () => true,
-  onLaunch: () => void = () => {}
+  options: AutoLaunchOnMountOptions = {}
 ): () => void {
+  const { onLaunch = () => {}, source = 'auto_open_guide_experiment' } = options;
   let autoLaunched = false;
   let mounted = false;
   let unsubscribeSurface = () => {};
@@ -49,7 +57,7 @@ export function installAutoLaunchOnMount(
         url: docPage.url,
         title: docPage.title,
         type: docPage.type,
-        source: 'auto_open_guide_experiment',
+        source,
       });
     }, 500);
   };
