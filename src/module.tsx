@@ -85,6 +85,7 @@ const { createExperimentDebugger, enrollInteractiveLearningBannerExperiment, sub
   await import('./utils/experiments');
 const { attemptAutoOpen, getAutoOpenFeatureFlag, getCurrentPath, setupConfigAutoOpen } =
   await import('./utils/sidebar-auto-open');
+const { setupConfigGuideAutoLaunch, markConfigGuideSessionUsed } = await import('./utils/config-guide-auto-launch');
 const { getFeatureFlagValue } = await import('./utils/openfeature');
 
 const [
@@ -237,6 +238,10 @@ plugin.init = function () {
     controllerMilestone,
     controllerTrack,
   } = parsePathfinderDeepLink(window.location.search);
+  // A ?doc= link owns this browser session's one configured-guide opening.
+  if (docsParam) {
+    markConfigGuideSessionUsed();
+  }
   const controllerPairing = parseControllerPairingHash(window.location.hash);
   if (controllerPairing && window.location.hash) {
     const cleanUrl = new URL(window.location.href);
@@ -334,6 +339,7 @@ plugin.init = function () {
           featureFlagEnabled: getAutoOpenFeatureFlag(),
           pluginConfig: config,
         });
+        setupConfigGuideAutoLaunch({ tutorialUrl: config.tutorialUrl });
         retryChunkImport(() => import('./utils/spotlight-pop-out'))
           .then(({ startSpotlightPopOut }) => {
             window.addEventListener('pagehide', startSpotlightPopOut(config), { once: true });
