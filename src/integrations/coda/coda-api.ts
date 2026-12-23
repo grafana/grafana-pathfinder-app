@@ -10,10 +10,8 @@ import {
   isNotReady,
   isUnavailable,
   CODA_PLUGIN_ID,
-  V1_DEFAULTS,
   isCodaUsable,
   codaSupports,
-  codaSessionEligibility,
   type CatalogueItem,
   type CodaErrorCode,
   type CodaCapabilities,
@@ -24,17 +22,7 @@ import {
   type VM,
 } from '@grafana/coda-client';
 
-export {
-  CodaError,
-  toCodaError,
-  isNotReady,
-  isUnavailable,
-  CODA_PLUGIN_ID,
-  V1_DEFAULTS,
-  isCodaUsable,
-  codaSupports,
-  codaSessionEligibility,
-};
+export { CodaError, toCodaError, isNotReady, isUnavailable, CODA_PLUGIN_ID, isCodaUsable, codaSupports };
 export type { CatalogueItem, CodaErrorCode, CodaCapabilities, CodaSessionRole };
 
 export type TerminalVMOptions = CreateSessionOptions;
@@ -54,29 +42,12 @@ export type ExecResponse = ExecResult;
  */
 export const PATHFINDER_READY_FILE = '/tmp/pathfinder-ready';
 
-/**
- * The user's Grafana role is too low to spend VM quota. Distinct from
- * unavailable: Coda is working, this person may not use it. An operator can
- * lower the floor with `minimumSessionRole` on the Coda plugin.
- *
- * Not exported by the package — kept here rather than upstreamed for a
- * single-caller predicate.
- */
 export function isRoleForbidden(err: unknown): boolean {
   return toCodaError(err).code === 'role_forbidden';
 }
 
-/**
- * The one refusal sentence for a role too low to spend VM quota.
- *
- * `minimumSessionRole` is the only actionable fact in it — without the floor
- * named, a learner on Viewer cannot tell whether to ask for Editor or for the
- * plugin setting to be lowered. It is optional because only `/capabilities`
- * carries it: an error-code path has the refusal but not the floor.
- */
-export function codaRoleForbiddenMessage(minimumSessionRole?: CodaSessionRole): string {
-  const floor = minimumSessionRole ? `it needs ${minimumSessionRole} or above` : 'it needs a higher role';
-  return `Your Grafana role does not allow starting a sandbox — ${floor}. Ask an administrator for that role, or to lower minimumSessionRole on the Coda plugin.`;
+export function codaRoleForbiddenMessage(): string {
+  return 'Sandbox access is restricted. Editor and Admin roles have access by default. Ask your Grafana administrator to check your workspace permissions.';
 }
 
 /** Shared learner-facing messages; unknown codes retain the backend sentence. */
@@ -84,10 +55,6 @@ export function codaErrorCodeMessage(code: CodaErrorCode | undefined, fallback: 
   switch (code) {
     case 'plugin_not_installed':
       return 'The Coda app plugin is not installed or not enabled in this Grafana instance.';
-    case 'coda_not_registered':
-      return 'Coda is not registered. An administrator must complete registration.';
-    case 'coda_auth_failed':
-      return 'Coda rejected the Coda app plugin’s credential. An administrator must register it again.';
     case 'role_forbidden':
       return codaRoleForbiddenMessage();
     case 'vm_quota_exceeded':
@@ -111,6 +78,12 @@ export function codaErrorCodeMessage(code: CodaErrorCode | undefined, fallback: 
     case 'vm_attached':
     case 'vm_unreachable':
     case 'workspace_unavailable':
+    case 'workspace_busy':
+      return 'The workspace is busy. Try again when the current operation finishes.';
+    case 'allocation_ended':
+      return 'This workspace has ended. Start a new attempt.';
+    case 'coda_auth_failed':
+    case 'coda_not_registered':
     case 'file_timeout':
     case 'too_many_sessions':
     case 'host_identity_unverified':
@@ -177,11 +150,7 @@ export function listVMs(): Promise<VM[]> {
 }
 
 export function deleteVM(vmId: string) {
-  return client.deleteVM(vmId, true);
-}
-
-export function deleteSession(sessionId: string) {
-  return client.deleteSession(sessionId);
+  return client.deleteVM(vmId);
 }
 
 /** Re-joins `req.command` with the rest of the options for `CodaClient.exec`. */
@@ -196,21 +165,8 @@ export function codaWorkspaceUrl(vmId: string, path?: string, line?: number): st
   return `${url.pathname}${url.search}`;
 }
 
-// Additive wire types keep this PR compatible with the currently published SDK.
-export interface SandboxLifetime {
-  extensionMinutes: number;
-  extensionsUsed: number;
-  extensionsRemaining: number;
-  eligibleAt: string | null;
-  maxExpiresAt: string | null;
-  canExtend: boolean;
-  unavailableReason: string | null;
-}
-export type LifetimeVM = VM & { lifetime?: SandboxLifetime };
-// Both calls go through the shared client, which sends a legacy VM to the
-// plugin's `/v1/vms` routes and an SDK workspace to its own lifecycle route.
-// Calling `/v1/vms/{id}/extend` directly answered an SDK workspace with
-// "Upstream Coda request failed": that route only knows legacy VMs.
+export type LifetimeVM = VM;
+export type SandboxLifetime = NonNullable<VM['lifetime']>;
 export const lifetimeClient = {
   getVM: (vmId: string): Promise<LifetimeVM> => client.getVM(vmId),
   extendVM: async (
