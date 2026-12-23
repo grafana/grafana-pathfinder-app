@@ -21,6 +21,12 @@ export interface AutoLaunchPanel {
   restoreReaderPosition?(position: ReaderPosition): Promise<void>;
   openLearningJourney(url: string, title: string, opts?: { source?: LaunchSource }): void;
   openDocsPage(url: string, title: string, opts?: { source?: LaunchSource }): void;
+  /**
+   * Focus a tab that already shows `url` and return true, so a launch that
+   * matches an open or restored tab reuses it. Both open methods append
+   * unconditionally.
+   */
+  focusTabByUrl?(url: string): boolean;
 }
 
 export interface UseAutoLaunchTutorialOptions {
@@ -67,6 +73,11 @@ export function useAutoLaunchTutorial(panel: AutoLaunchPanel, options?: UseAutoL
 
       const { url, title, type, source } = detail;
       if (!url || !title) {
+        return;
+      }
+
+      if (panel.focusTabByUrl?.(url)) {
+        onLaunched?.(detail, false);
         return;
       }
 
