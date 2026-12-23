@@ -9,8 +9,10 @@
 import { kioskState } from '../global-state/kiosk';
 import { logger } from '../lib/logging';
 import { StorageKeys } from '../lib/storage-keys';
+import { normalizeTelemetryUrl } from '../lib/telemetry';
 import { validateTutorialUrl } from '../security/url-validator';
 import { installAutoLaunchOnMount } from './experiments/auto-open-guide/auto-launch';
+import { getAutoOpenGuideEnrollment } from './experiments/auto-open-guide/state';
 import { findDocPage, type DocPage } from './find-doc-page';
 import { parsePathfinderDeepLink } from './pathfinder-search-params';
 
@@ -25,7 +27,9 @@ export function resolveConfiguredGuide(url: string | undefined): DocPage | null 
     return null;
   }
   if (!validateTutorialUrl(trimmed).isValid) {
-    logger.info('Configured auto-launch guide ignored: the URL is not allowed', { url: trimmed });
+    logger.info('Configured auto-launch guide ignored: the URL is not allowed', {
+      url: normalizeTelemetryUrl(trimmed),
+    });
     return null;
   }
   return findDocPage(trimmed);
@@ -82,5 +86,24 @@ export function setupConfigGuideAutoLaunch(options: ConfigGuideAutoLaunchOptions
     return noop;
   }
 
-  return installAutoLaunchOnMount(guide, () => true, markConfigGuideSessionUsed);
+  // The auto-open guide experiment installs the same launcher on the same
+  // channel. It picks the page and the guide, so it wins over a configured one.
+  if (getAutoOpenGuideEnrollment()) {
+    return noop;
+  }
+
+  // Re-checked at delivery: kiosk mode mounts asynchronously, and an in-app
+  // navigation can add a `?doc=` link after this runs.
+  const isStillEligible = () => {
+    if (kioskState.getSnapshot()) {
+      return false;
+    }
+    const current = parsePathfinderDeepLink(window.location.search);
+    return !current.doc && !current.controller && !current.pathfinderKiosk;
+  };
+
+  return installAutoLaunchOnMount(guide, isStillEligible, {
+    onLaunch: markConfigGuideSessionUsed,
+    source: 'config_auto_launch',
+  });
 }
