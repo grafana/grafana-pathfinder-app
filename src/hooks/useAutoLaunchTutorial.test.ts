@@ -32,6 +32,17 @@ function dispatchAutoLaunch(detail: Partial<AutoLaunchTutorialDetail> = {}) {
 }
 
 describe('useAutoLaunchTutorial', () => {
+  it('focuses a tab that already shows the guide instead of appending a duplicate', () => {
+    const panel = { ...makePanel(), focusTabByUrl: jest.fn(() => true) };
+    const onLaunched = jest.fn();
+    renderHook(() => useAutoLaunchTutorial(panel as unknown as AutoLaunchPanel, { onLaunched }));
+    const detail = { url: 'bundled:first-dashboard', title: 'Your first dashboard' };
+    dispatchAutoLaunch(detail);
+    expect(panel.focusTabByUrl).toHaveBeenCalledWith(detail.url);
+    expect(panel.openDocsPage).not.toHaveBeenCalled();
+    expect(onLaunched).toHaveBeenCalledWith(detail, false);
+  });
+
   afterEach(() => {
     // Drain any value latched by a test that emitted while unsubscribed so it
     // cannot leak into the next test's mount.
