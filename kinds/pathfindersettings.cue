@@ -70,8 +70,8 @@ pathfindersettingsv1alpha1: pathfinderSettingsKind & {
 			// validates this against ALLOWED_RECOMMENDER_DOMAINS before use — an
 			// arbitrary string here must not become an arbitrary fetch target.
 			recommenderServiceUrl?: string
-			// tutorialUrl is an optional override for the bundled tutorial index.
-			// Empty string means "use the built-in default".
+			// tutorialUrl is the guide or documentation page the panel opens the first
+			// time it opens in a browser session. Empty means no auto-launch.
 			tutorialUrl?: string
 
 			// acceptedTermsAndConditions records acceptance or refusal of the
