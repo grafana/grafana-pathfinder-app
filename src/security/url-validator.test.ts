@@ -308,6 +308,17 @@ describe('Localhost URL validators', () => {
       expect(result.isValid).toBe(true);
     });
 
+    it.each(['bundled:first-dashboard', 'api:my-private-guide'])('should accept the guide reference %s', (url) => {
+      expect(validateTutorialUrl(url).isValid).toBe(true);
+    });
+
+    it.each(['bundled:', 'api: ', 'bundled:two words', 'private-cdn:abc'])(
+      'should reject the guide reference %p',
+      (url) => {
+        expect(validateTutorialUrl(url).isValid).toBe(false);
+      }
+    );
+
     it('should reject localhost URLs in production', () => {
       const result = validateTutorialUrl('http://localhost:5500/tutorial/unstyled.html');
       expect(result.isValid).toBe(false);
