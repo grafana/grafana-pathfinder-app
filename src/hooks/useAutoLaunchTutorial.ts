@@ -20,13 +20,7 @@ export type { AutoLaunchTutorialDetail };
 export interface AutoLaunchPanel {
   restoreReaderPosition?(position: ReaderPosition): Promise<void>;
   openLearningJourney(url: string, title: string, opts?: { source?: LaunchSource }): void;
-  openDocsPage(url: string, title: string, opts?: { source?: LaunchSource }): void;
-  /**
-   * Focus a tab that already shows `url` and return true, so a launch that
-   * matches an open or restored tab reuses it. Both open methods append
-   * unconditionally.
-   */
-  focusTabByUrl?(url: string): boolean;
+  openDocsPage(url: string, title: string, opts?: { source?: LaunchSource; reuseExisting?: boolean }): void;
 }
 
 export interface UseAutoLaunchTutorialOptions {
@@ -76,11 +70,6 @@ export function useAutoLaunchTutorial(panel: AutoLaunchPanel, options?: UseAutoL
         return;
       }
 
-      if (panel.focusTabByUrl?.(url)) {
-        onLaunched?.(detail, false);
-        return;
-      }
-
       // Coerce the untrusted detail.source to a typed LaunchSource at the
       // boundary. Unknown literals fall through to undefined ("needs check"),
       // which is the safer default than passing typo'd strings into the model.
@@ -89,7 +78,7 @@ export function useAutoLaunchTutorial(panel: AutoLaunchPanel, options?: UseAutoL
       if (openedAsLearningJourney) {
         panel.openLearningJourney(url, title, { source: typedSource });
       } else {
-        panel.openDocsPage(url, title, { source: typedSource });
+        panel.openDocsPage(url, title, { source: typedSource, reuseExisting: true });
       }
 
       reportAuthoringGuideOpened(url, 'direct_link');
