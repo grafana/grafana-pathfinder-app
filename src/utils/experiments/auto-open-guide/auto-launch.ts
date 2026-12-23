@@ -4,7 +4,11 @@ import { onPathfinderSurfaceChange } from '../../../lib/telemetry/surface';
 import type { DocPage } from '../../find-doc-page';
 
 // Emits once on whichever surface mounts first: the floating panel can race the sidebar.
-export function installAutoLaunchOnMount(docPage: DocPage, isStillEligible: () => boolean = () => true): () => void {
+export function installAutoLaunchOnMount(
+  docPage: DocPage,
+  isStillEligible: () => boolean = () => true,
+  onLaunch: () => void = () => {}
+): () => void {
   let autoLaunched = false;
   let mounted = false;
   let unsubscribeSurface = () => {};
@@ -40,6 +44,7 @@ export function installAutoLaunchOnMount(docPage: DocPage, isStillEligible: () =
       if (!sidebarState.getIsSidebarMounted() || !isStillEligible()) {
         return;
       }
+      onLaunch();
       autoLaunchChannel.emit({
         url: docPage.url,
         title: docPage.title,
