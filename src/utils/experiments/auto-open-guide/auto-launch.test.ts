@@ -107,7 +107,7 @@ describe('installAutoLaunchOnMount', () => {
   it('reports the launch once, only when the guide is delivered', () => {
     const handler = capture();
     const onLaunch = jest.fn();
-    installAutoLaunchOnMount(DOC_PAGE, () => true, onLaunch);
+    installAutoLaunchOnMount(DOC_PAGE, () => true, { onLaunch });
     mount('sidebar');
     expect(onLaunch).not.toHaveBeenCalled();
     jest.runAllTimers();
