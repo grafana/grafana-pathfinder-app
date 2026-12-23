@@ -19,6 +19,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebglAddon } from '@xterm/addon-webgl';
 import '@xterm/xterm/css/xterm.css';
 
+import { useCodaSessionEligibility, workspaceAccessMessage } from './useCodaAvailability.hook';
 import { useTerminalLive, ConnectionStatus } from './useTerminalLive.hook';
 import { useTerminalContext } from './TerminalContext';
 import { getTerminalPanelStyles } from './terminal-panel.styles';
@@ -156,6 +157,9 @@ export function TerminalPanel({ onClose }: TerminalPanelProps) {
   // Keep brief transport blips out of the status UI; actions still use real status.
   const displayStatus = isRecovering && !showReconnecting ? 'connected' : status;
 
+  const access = useCodaSessionEligibility(true);
+  const accessMessage = workspaceAccessMessage(access);
+
   // Auto-reconnect on mount if user was previously connected (page refresh).
   // Restores the previous VM template/app/scenario so the correct VM type is used.
   // Routes through context so activeVmOptsRef stays in sync.
@@ -164,7 +168,7 @@ export function TerminalPanel({ onClose }: TerminalPanelProps) {
     const hasTerminal = !!terminalInstanceRef.current;
     const alreadyAttempted = autoReconnectAttemptedRef.current;
     const savedOpts = getLastVmOpts();
-    if (!alreadyAttempted && wasConn && hasTerminal && status === 'disconnected') {
+    if (!accessMessage && !alreadyAttempted && wasConn && hasTerminal && status === 'disconnected') {
       autoReconnectAttemptedRef.current = true;
       const timer = setTimeout(() => {
         if (terminalCtx) {
@@ -176,7 +180,7 @@ export function TerminalPanel({ onClose }: TerminalPanelProps) {
       return () => clearTimeout(timer);
     }
     return undefined;
-  }, [connect, status, terminalCtx]);
+  }, [accessMessage, connect, status, terminalCtx]);
 
   // Initialize terminal once on mount - keep alive across collapse/expand
   useEffect(() => {
@@ -596,7 +600,8 @@ export function TerminalPanel({ onClose }: TerminalPanelProps) {
             {isExpanded && renderVmExpiry()}
           </div>
           <div className={styles.headerRight}>
-            {canConnect && (
+            {canConnect && accessMessage && <span role="status">{accessMessage}</span>}
+            {canConnect && !accessMessage && (
               <Button
                 size="sm"
                 variant="primary"

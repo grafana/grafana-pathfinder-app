@@ -8,10 +8,8 @@
  * work" the instant the terminal connects, before the environment has been
  * broken.
  *
- * A UI-race guard, not a security boundary, and not an unconditional one: a
- * backend predating `exec.readyFile` ignores the field and runs the command
- * ungated. That is an accepted degradation — the challenge state machine only
- * offers "Check my work" after the sentinel write returns exit 0.
+ * The ready file prevents premature checks. Learners can also write it
+ * from the shell, so it cannot enforce access control.
  *
  * Use `grep -q`, `jq -e`, `test -f`, or any unix tool that returns 0 on
  * success to express richer matchers — the check is intentionally restricted

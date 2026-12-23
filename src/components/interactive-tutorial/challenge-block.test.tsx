@@ -1028,42 +1028,17 @@ describe('ChallengeBlock', () => {
       expect(screen.queryByRole('button', { name: /start challenge/i })).not.toBeInTheDocument();
     });
 
-    // Before `caller.canCreateSessions`, the only way to learn the role floor
-    // was a reactive 403 after a Start click had already spent a session
-    // request and a VM connect attempt.
-    it('says why instead of offering Start when the backend says the role is too low', () => {
-      mockedUseCodaSessionEligibility.mockReturnValue({ state: 'role_forbidden', minimumSessionRole: 'Editor' });
-      mockTerminalCtx();
-
-      render(<ChallengeBlock {...baseProps} />);
-
-      expect(screen.getByText(/needs Editor or above/i)).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /start challenge/i })).not.toBeInTheDocument();
-    });
-
-    it('names the floor the backend reported rather than assuming Editor', () => {
-      mockedUseCodaSessionEligibility.mockReturnValue({ state: 'role_forbidden', minimumSessionRole: 'Admin' });
-      mockTerminalCtx();
-
-      render(<ChallengeBlock {...baseProps} />);
-
-      expect(screen.getByText(/needs Admin or above/i)).toBeInTheDocument();
-    });
-
-    // A Coda plugin older than the field cannot answer, and the probe is async.
-    // Neither may hide the sandbox from a learner who is entitled to it — the
-    // reactive 403 path still covers being wrong.
     it.each([
-      ['the backend cannot answer', { state: 'unknown' } as const],
-      ['the probe has not resolved', { state: 'checking' } as const],
-      ['the caller is eligible', { state: 'eligible' } as const],
-    ])('still offers Start when %s', (_name, eligibility) => {
-      mockedUseCodaSessionEligibility.mockReturnValue(eligibility);
+      ['role_forbidden', /sandbox access is restricted/i],
+      ['unknown', /could not verify workspace access/i],
+      ['checking', /checking sandbox access/i],
+      ['unavailable', /workspaces are unavailable/i],
+    ] as const)('withholds Start when discovery reports %s', (state, message) => {
+      mockedUseCodaSessionEligibility.mockReturnValue({ state });
       mockTerminalCtx();
-
       render(<ChallengeBlock {...baseProps} />);
-
-      expect(screen.getByRole('button', { name: /start challenge/i })).toBeInTheDocument();
+      expect(screen.getByText(message)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /start challenge/i })).not.toBeInTheDocument();
     });
 
     it('leaves standard mode alone when Coda is unavailable', () => {

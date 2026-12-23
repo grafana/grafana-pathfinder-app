@@ -17,79 +17,19 @@ globs:
 
 ## Ownership boundary
 
-**Pathfinder owns the terminal UI. It does not own the backend.** VM provisioning, SSH, the relay
-handshake, quota, and the Coda credentials all live in the **`grafana-coda-app`** plugin. Pathfinder
-is its first API consumer.
-
-```
-Pathfinder frontend (React / xterm.js)
-    │  POST /api/plugins/grafana-coda-app/resources/v1/sessions   → { sessionId, channel }
-    │  Grafana Live subscribe + publish on the returned channel
-    ↓
-grafana-coda-app backend (Go)
-    ├─ REST ──→ Coda server  (VM CRUD, catalogues, auth)
-    └─ WSS  ──→ Relay ──→ SSH ──→ EC2 VM
-```
-
-There is **no Go code in this repo for Coda**. `pkg/` holds only the Pathfinder SDK backend (tenant routes and the public recommendations feed). If a task
-mentions `CodaClient`, `RunStream`, `ConnectSSHViaRelay`, or `WSConn`, that work belongs in the
-`grafana-coda-app` repo, not here.
-
-## The session handshake
-
-VM resolution takes up to ~3 minutes, so the REST call only reserves intent and returns immediately;
-provisioning happens after the client subscribes, where status frames can drive the progress bar.
-
-1. `createSession(vmOpts)` → `POST /v1/sessions` with `{ template?, app?, scenario? }`.
-2. The response carries `sessionId` and a fully-formed `channel` string.
-3. `sessionChannelAddress(channel)` splits it into a `LiveChannelAddress`; the path is **opaque** —
-   never construct or parse it by hand.
-4. Subscribe. The backend provisions, connects SSH, and streams.
-5. Publish `{ type: 'input' | 'resize' }` back over the same channel with `{ useSocket: true }`.
-
-A scenario ID containing slashes (e.g. `otel-examples/cost-control`) travels in the JSON body. The
-old channel-path grammar had to spread it across trailing segments; do not reintroduce that.
-
-## Live frame shape
-
-One shape only. `parseTerminalOutput` unwraps a single string field holding JSON:
-
-```
-frame name: "coda.session.v1"
-fields:     [ { name: "event", type: string } ]
-```
-
-`SessionEvent.type` is one of `output`, `error`, `connected`, `disconnected`, `status`, `heartbeat`. An
-`error` frame also carries a `code` from the same closed set as the REST errors — branch on that, and
-fall back to the `error` sentence for a code this build does not recognise or a backend that sends
-none. New codes are additive within v1; an unknown one is never fatal.
+Pathfinder owns the terminal UI and guide logic. Client 2.0 discovers Wingbox through
+the Grafana App SDK and connects through the authenticated terminal proxy. Keep
+workspace handles opaque. Let the client own reservation, socket and recovery.
 
 ## Exec is session-scoped
 
-`coda-exit-zero:<command>` and the challenge block's setup both call
-`execInSession(sessionId, { command, readyFile, timeoutMs })`. There is no "current session"
-fallback — a missing session id is a "not ready" state, not an error to surface raw.
-
-Knowing when a session has died is the **consumer's** job now: `cleanup()` in
-`useTerminalLive.hook.ts` clears `sessionId`, and every terminating path that does not call it clears
-the id itself. `getTerminalSessionId()` additionally returns `null` unless the status is `connected`.
-Do not reintroduce a retained id — exec reuses the stream's SSH client, so it can only be spent on a
-session the backend has forgotten.
-
-`readyFile` gates the command behind that file existing. That is a **UI-race guard, not a security
-boundary** — the learner has full shell access to the same VM. Use `PATHFINDER_READY_FILE` from
-`coda-api.ts` rather than writing the literal: the setup write and the check must agree.
-
-Classify failures with `isNotReady` / `isRoleForbidden` / `isUnavailable`, never by matching on the
-message. Several distinct failures share a status.
-
-## Legacy GCX metadata
-
-Published terminal-connect blocks may contain `credentials: [{ "tool": "gcx" }]`. Preserve the field when editing a block. Connection completes the step. The toolbar, guide runner, and editor have no credential setup flow.
+Use `getTerminalSessionId()` and `execInSession` for the connected workspace. Write
+`PATHFINDER_READY_FILE` only after setup succeeds. Run checks on explicit learner
+actions and keep command output separate from the interactive shell.
 
 ## Terminal recovery and output
 
-**Recovery belongs to the SDK.** `CodaTerminalLink` in SDK 1.13.2 owns bounded retries and
+**Recovery belongs to the SDK.** `CodaTerminalLink` in SDK 2.0 owns bounded retries and
 the absolute five-minute outage deadline, including in-flight reservation and provisioning.
 The terminal hook fails initial connection errors immediately, rejects stale callbacks,
 and temporarily intercepts `vm_unreachable` to keep replacement an explicit user action.
@@ -151,36 +91,14 @@ tracking. `isAppPluginInstalled` answers the same question without ever touching
 `pluginsUseMTPlugins` — so it runs first and only a definite "not installed" short-circuits. Missing
 helper, rejection, or `true` all fall through, since it does not itself check *enabled*.
 
-**The terminal needs Grafana 13.1**, and only because of that second gate: `isAppPluginEnabled` is
-served by core's own `@grafana/runtime` and does not exist before 13.1, where it throws synchronously
-rather than rejecting. Nothing else in the path needs it — the SDK uses only `getBackendSrv().fetch`
-and `getGrafanaLiveSrv` — so the sandbox would otherwise work on 12.3–13.0. Pathfinder itself needs
-Grafana 13.3.0 or later, and `grafanaDependency` in `src/plugin.json` is `>=13.3.0-0`, above this floor. `isCodaProbeSupported()` is the
-one place that distinguishes "cannot ask" from "plugin absent"; anything that explains unavailability
-to an operator must call it, or it reports a missing plugin on a stack where the plugin is fine.
-
-Two questions the backend answers on `GET /v1/capabilities`, both absent on a Coda plugin older than
-1.2.0, and absent must always mean "no evidence of a problem":
-
-- **Is Coda usable?** `isCodaUsable(capabilities)`, not `registered` — which stays true for a refresh
-  token that expired 90 days ago while every call 401s. `CodaBackendStatus` reads it, and surfaces
-  `configErrors` because those name what stops registration.
-- **May *this* user start one?** `useCodaSessionEligibility()` → `checking` / `eligible` /
-  `role_forbidden` / `unknown`. Four states, not a boolean: on `unknown` and `checking`, attempt the
-  call and keep handling `403 role_forbidden`. Use `caller.minimumSessionRole` for the message only —
-  never rank the user's role against it, since the plugin context carries only the basic role and RBAC
-  cannot grant past it.
-
-**`useTerminalContext()` returning non-null does not mean there is a terminal.** `TerminalProvider`
-mounts unconditionally; `TerminalPanel` registers the real `connect` only behind the three gates, so
-an unregistered context has `connect === null` and `openTerminal` silently no-ops. Anything that waits
-on a connection must check `isTerminalRegistered` or it hangs (issue #1541).
+Use `workspaceStatus` to distinguish restricted access, confirmed unavailability and
+failed discovery. Only `available` permits a connection.
 
 ## Key files
 
 | File | Purpose |
 |------|---------|
-| `src/integrations/coda/coda-api.ts` | The only module that knows the Coda plugin id. `createSession`, `execInSession`, `getCapabilities`, `sessionChannelAddress` |
+| `src/integrations/coda/coda-api.ts` | The only module that knows the Coda plugin id. `createSession`, `execInSession`, `getCapabilities` |
 | `src/integrations/coda/useTerminalLive.hook.ts` | SDK recovery coordinator, input gating and provisioning progress |
 | `src/integrations/coda/TerminalContext.tsx` | Shared context (`isTerminalRegistered`, `error`) + module-level `getTerminalConnectionStatus()` / `getTerminalSessionId()` for the requirements checker |
 | `src/integrations/coda/TerminalPanel.tsx` | xterm.js panel: fit/resize, scrollback persistence, WebGL renderer, auto-reconnect |
@@ -230,6 +148,6 @@ migrated across plugins**, so operators must re-enter their enrollment key there
 - Credentials (private key, VM IP) are never exposed to the frontend — only the Coda plugin's
   backend touches SSH.
 - Never hardcode `grafana-coda-app` outside `coda-api.ts`.
-- Never construct a Live channel path by hand; use the `channel` the backend returned.
+- Use the SDK transport for interactive input and guide checks.
 - The requirements checker runs outside React — reach session state through the module-level getters,
   not the context.

@@ -28,6 +28,8 @@ const STEPS: Record<CodaScenarioStep, string> = {
 };
 
 const FAILURES: Record<CodaScenarioFailure, string> = {
+  startup_missing: 'The package startup script is missing.',
+  startup_timeout: 'The package took too long to start.',
   fetch_failed: 'The scenario could not be downloaded.',
   scenario_not_found: 'That commit has no such scenario directory.',
   manifest_invalid: 'The scenario has no Compose file, or its coda-scenario.json is not valid.',
