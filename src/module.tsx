@@ -237,9 +237,12 @@ plugin.init = function () {
     controller: controllerParam,
     controllerMilestone,
     controllerTrack,
+    pathfinderKiosk,
   } = parsePathfinderDeepLink(window.location.search);
-  // A ?doc= link owns this browser session's one configured-guide opening.
-  if (docsParam) {
+  // A ?doc= link, a controller request or kiosk mode owns this browser session's
+  // one configured-guide opening. Configured surfaces skip auto-open for these,
+  // so the mark has to happen here rather than inside the auto-launch setup.
+  if (docsParam || controllerParam || pathfinderKiosk) {
     markConfigGuideSessionUsed();
   }
   const controllerPairing = parseControllerPairingHash(window.location.hash);
