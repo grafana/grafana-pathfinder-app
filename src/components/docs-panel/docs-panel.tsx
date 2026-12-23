@@ -1101,26 +1101,22 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     this.saveTabsToStorage();
   }
 
-  /**
-   * Focus the tab that already shows `url`, if any. An auto-launch reuses it
-   * instead of appending a second tab for the same guide.
-   */
-  public focusTabByUrl(url: string): boolean {
-    const tab = this.state.tabs.find((candidate) => candidate.baseUrl === url);
-    if (!tab) {
-      return false;
-    }
-    if (this.state.activeTabId !== tab.id) {
-      this.setActiveTab(tab.id);
-    }
-    return true;
-  }
-
   public async openDocsPage(url: string, title?: string, options?: OpenDocsOptions): Promise<string> {
     if (this._tabRestorePromise) {
       await this._tabRestorePromise.catch(() => undefined);
     }
-    const { source, skipReadyToBegin, packageInfo, preparedContent, explicitGuideId } = options ?? {};
+    const { source, skipReadyToBegin, packageInfo, preparedContent, explicitGuideId, reuseExisting } = options ?? {};
+
+    // One guide, one tab: an auto-launch that matches an open or restored tab
+    // focuses it. The restore await above is why this check lives here — a
+    // launch can arrive before the stored tabs are back.
+    const existing = reuseExisting ? this.state.tabs.find((tab) => tab.baseUrl === url) : undefined;
+    if (existing) {
+      if (this.state.activeTabId !== existing.id) {
+        this.setActiveTab(existing.id);
+      }
+      return existing.id;
+    }
 
     // Make the launch source explicit at the call site if provided. This
     // narrows the surface area of the legacy `_recordAutoLaunchSource` flag —
