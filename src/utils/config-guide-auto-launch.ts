@@ -87,19 +87,30 @@ export function setupConfigGuideAutoLaunch(options: ConfigGuideAutoLaunchOptions
   }
 
   // The auto-open guide experiment installs the same launcher on the same
-  // channel. It picks the page and the guide, so it wins over a configured one.
-  if (getAutoOpenGuideEnrollment()) {
+  // channel. Only a treatment arm actually opens a guide, and it picks the page
+  // and the guide, so it wins over a configured one.
+  const experimentOpensAGuide = () => getAutoOpenGuideEnrollment()?.variant === 'treatment';
+  if (experimentOpensAGuide()) {
     return noop;
   }
 
-  // Re-checked at delivery: kiosk mode mounts asynchronously, and an in-app
-  // navigation can add a `?doc=` link after this runs.
+  // Re-checked at delivery: enrollment resolves asynchronously, kiosk mode
+  // mounts asynchronously, and an in-app navigation can add a `?doc=` link after
+  // this runs. Any of them taking over spends the session's one opening.
   const isStillEligible = () => {
+    if (experimentOpensAGuide()) {
+      return false;
+    }
     if (kioskState.getSnapshot()) {
+      markConfigGuideSessionUsed();
       return false;
     }
     const current = parsePathfinderDeepLink(window.location.search);
-    return !current.doc && !current.controller && !current.pathfinderKiosk;
+    if (current.doc || current.controller || current.pathfinderKiosk) {
+      markConfigGuideSessionUsed();
+      return false;
+    }
+    return true;
   };
 
   return installAutoLaunchOnMount(guide, isStillEligible, {
