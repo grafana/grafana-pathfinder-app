@@ -12,7 +12,6 @@ import { StorageKeys } from '../lib/storage-keys';
 import { normalizeTelemetryUrl } from '../lib/telemetry';
 import { validateTutorialUrl } from '../security/url-validator';
 import { installAutoLaunchOnMount } from './experiments/auto-open-guide/auto-launch';
-import { getAutoOpenGuideEnrollment } from './experiments/auto-open-guide/state';
 import { findDocPage, type DocPage } from './find-doc-page';
 import { parsePathfinderDeepLink } from './pathfinder-search-params';
 
@@ -86,21 +85,11 @@ export function setupConfigGuideAutoLaunch(options: ConfigGuideAutoLaunchOptions
     return noop;
   }
 
-  // The auto-open guide experiment installs the same launcher on the same
-  // channel. Only a treatment arm actually opens a guide, and it picks the page
-  // and the guide, so it wins over a configured one.
-  const experimentOpensAGuide = () => getAutoOpenGuideEnrollment()?.variant === 'treatment';
-  if (experimentOpensAGuide()) {
-    return noop;
-  }
-
-  // Re-checked at delivery: enrollment resolves asynchronously, kiosk mode
-  // mounts asynchronously, and an in-app navigation can add a `?doc=` link after
-  // this runs. Any of them taking over spends the session's one opening.
+  // Re-checked at delivery: kiosk mode mounts asynchronously, and an in-app
+  // navigation can add a `?doc=` link after this runs. Either taking over spends
+  // the session's one opening. A guide the auto-open experiment already
+  // delivered this page load also wins; the shared channel enforces that.
   const isStillEligible = () => {
-    if (experimentOpensAGuide()) {
-      return false;
-    }
     if (kioskState.getSnapshot()) {
       markConfigGuideSessionUsed();
       return false;
