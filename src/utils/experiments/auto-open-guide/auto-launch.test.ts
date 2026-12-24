@@ -105,6 +105,28 @@ describe('installAutoLaunchOnMount', () => {
     jest.runAllTimers();
     expect(handler).not.toHaveBeenCalled();
   });
+  it('yields to a guide another producer delivered moments earlier, and not to an older one', () => {
+    const first = capture();
+    installAutoLaunchOnMount(DOC_PAGE);
+    mount('sidebar');
+    jest.runAllTimers();
+    expect(first).toHaveBeenCalledTimes(1);
+
+    const second = capture();
+    installAutoLaunchOnMount({ ...DOC_PAGE, url: 'bundled:second' });
+    mount('panel');
+    jest.runAllTimers();
+    expect(second).not.toHaveBeenCalled();
+
+    // Past the debounce window the channel accepts a later launch again.
+    jest.setSystemTime(Date.now() + 5000);
+    const third = capture();
+    installAutoLaunchOnMount({ ...DOC_PAGE, url: 'bundled:third' });
+    mockGetIsSidebarMounted.mockReturnValue(true);
+    window.dispatchEvent(new Event('pathfinder-sidebar-mounted'));
+    jest.advanceTimersByTime(600);
+    expect(third).toHaveBeenCalledTimes(1);
+  });
   it('yields to a guide another producer already delivered on this page load', () => {
     const first = capture();
     installAutoLaunchOnMount(DOC_PAGE);
