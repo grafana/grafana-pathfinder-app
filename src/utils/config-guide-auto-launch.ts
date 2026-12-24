@@ -12,6 +12,7 @@ import { StorageKeys } from '../lib/storage-keys';
 import { normalizeTelemetryUrl } from '../lib/telemetry';
 import { validateTutorialUrl } from '../security/url-validator';
 import { installAutoLaunchOnMount } from './experiments/auto-open-guide/auto-launch';
+import { getAutoOpenGuideEnrollment } from './experiments/auto-open-guide/state';
 import { findDocPage, type DocPage } from './find-doc-page';
 import { parsePathfinderDeepLink } from './pathfinder-search-params';
 
@@ -85,11 +86,22 @@ export function setupConfigGuideAutoLaunch(options: ConfigGuideAutoLaunchOptions
     return noop;
   }
 
+  // The auto-open guide experiment picks the page and the guide, so an offer it
+  // has actually made for this visit wins. A bare enrollment does not: only a
+  // treatment arm with an offer opens a guide, and enrollment resolves later
+  // than this call, so the check runs again at delivery.
+  const experimentOffersAGuide = () => Boolean(getAutoOpenGuideEnrollment()?.offeredGuide);
+  if (experimentOffersAGuide()) {
+    return noop;
+  }
+
   // Re-checked at delivery: kiosk mode mounts asynchronously, and an in-app
   // navigation can add a `?doc=` link after this runs. Either taking over spends
-  // the session's one opening. A guide the auto-open experiment already
-  // delivered this page load also wins; the shared channel enforces that.
+  // the session's one opening.
   const isStillEligible = () => {
+    if (experimentOffersAGuide()) {
+      return false;
+    }
     if (kioskState.getSnapshot()) {
       markConfigGuideSessionUsed();
       return false;
