@@ -56,10 +56,15 @@ describe('setupConfigGuideAutoLaunch', () => {
     });
   });
 
-  it('leaves the launch to the auto-open guide experiment when it is enrolled', () => {
+  it('leaves the launch to the auto-open guide experiment only when it can open a guide', () => {
     jest.mocked(getAutoOpenGuideEnrollment).mockReturnValue({ variant: 'treatment', experiences: [] });
     setup();
     expect(installAutoLaunchOnMount).not.toHaveBeenCalled();
+
+    jest.clearAllMocks();
+    jest.mocked(getAutoOpenGuideEnrollment).mockReturnValue({ variant: 'control', experiences: [] });
+    setup();
+    expect(installAutoLaunchOnMount).toHaveBeenCalledTimes(1);
   });
 
   it('does not deliver once kiosk mode or a ?doc= link takes over the page', () => {
