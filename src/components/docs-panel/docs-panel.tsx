@@ -518,6 +518,17 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     if (this._tabRestorePromise) {
       await this._tabRestorePromise.catch(() => undefined);
     }
+
+    // Same reuse rule as openDocsPage: an auto-launch that matches an open or
+    // restored journey focuses it instead of appending a second tab.
+    const existing = options?.reuseExisting ? this.state.tabs.find((tab) => tab.baseUrl === url) : undefined;
+    if (existing) {
+      if (this.state.activeTabId !== existing.id) {
+        this.setActiveTab(existing.id);
+      }
+      return existing.id;
+    }
+
     // Honour an explicit options.source by recording it first, so any
     // legacy stash is overwritten and we have a single source of truth for
     // the drain below.
