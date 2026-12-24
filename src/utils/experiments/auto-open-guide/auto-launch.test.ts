@@ -10,7 +10,7 @@ jest.mock('../../../global-state/sidebar', () => ({
   sidebarState: { getIsSidebarMounted: () => mockGetIsSidebarMounted() },
 }));
 
-import { autoLaunchChannel } from '../../../global-state/auto-launch';
+import { autoLaunchChannel, resetAutoLaunchDelivered } from '../../../global-state/auto-launch';
 import { installAutoLaunchOnMount } from './auto-launch';
 
 const DOC_PAGE = { url: 'bundled:onboarding', title: 'Onboarding', type: 'docs-page' as const };
@@ -19,6 +19,7 @@ describe('installAutoLaunchOnMount', () => {
   const unsubscribers: Array<() => void> = [];
 
   beforeEach(() => {
+    resetAutoLaunchDelivered();
     jest.useFakeTimers();
     // Drain mount listeners and latched values left by earlier tests.
     window.dispatchEvent(new Event('pathfinder-sidebar-mounted'));
@@ -103,6 +104,21 @@ describe('installAutoLaunchOnMount', () => {
     mount('sidebar');
     jest.runAllTimers();
     expect(handler).not.toHaveBeenCalled();
+  });
+  it('yields to a guide another producer already delivered on this page load', () => {
+    const first = capture();
+    installAutoLaunchOnMount(DOC_PAGE);
+    mount('sidebar');
+    jest.runAllTimers();
+    expect(first).toHaveBeenCalledTimes(1);
+
+    const second = capture();
+    const onLaunch = jest.fn();
+    installAutoLaunchOnMount({ ...DOC_PAGE, url: 'bundled:second' }, () => true, { onLaunch });
+    mount('panel');
+    jest.runAllTimers();
+    expect(second).not.toHaveBeenCalled();
+    expect(onLaunch).not.toHaveBeenCalled();
   });
   it('reports the launch once, only when the guide is delivered', () => {
     const handler = capture();
