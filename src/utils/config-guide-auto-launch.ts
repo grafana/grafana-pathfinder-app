@@ -6,6 +6,7 @@
 // the session's one opening, so the configured guide never opens on top of a
 // page the user asked for.
 
+import { markConfigGuideLaunched } from '../global-state/auto-launch';
 import { kioskState } from '../global-state/kiosk';
 import { logger } from '../lib/logging';
 import { StorageKeys } from '../lib/storage-keys';
@@ -92,6 +93,8 @@ export function setupConfigGuideAutoLaunch(options: ConfigGuideAutoLaunchOptions
   // than this call, so the check runs again at delivery.
   const experimentOffersAGuide = () => Boolean(getAutoOpenGuideEnrollment()?.offeredGuide);
   if (experimentOffersAGuide()) {
+    // The experiment's guide owns this session's opening; do not reopen ours later.
+    markConfigGuideSessionUsed();
     return noop;
   }
 
@@ -100,6 +103,7 @@ export function setupConfigGuideAutoLaunch(options: ConfigGuideAutoLaunchOptions
   // the session's one opening.
   const isStillEligible = () => {
     if (experimentOffersAGuide()) {
+      markConfigGuideSessionUsed();
       return false;
     }
     if (kioskState.getSnapshot()) {
@@ -114,8 +118,10 @@ export function setupConfigGuideAutoLaunch(options: ConfigGuideAutoLaunchOptions
     return true;
   };
 
-  return installAutoLaunchOnMount(guide, isStillEligible, {
-    onLaunch: markConfigGuideSessionUsed,
-    source: 'config_auto_launch',
-  });
+  const onLaunch = () => {
+    markConfigGuideSessionUsed();
+    markConfigGuideLaunched();
+  };
+
+  return installAutoLaunchOnMount(guide, isStillEligible, { onLaunch, source: 'config_auto_launch' });
 }
