@@ -13,12 +13,16 @@
   "provides": ["loki-configured"],
   "targeting": {
     "match": {
-      "and": [
+      "or": [
         {
-          "urlPrefix": "/connections"
-        },
-        {
-          "targetPlatform": "oss"
+          "and": [
+            {
+              "urlPrefix": "/connections"
+            },
+            {
+              "targetPlatform": "oss"
+            }
+          ]
         }
       ]
     }
@@ -29,9 +33,9 @@
   },
   "stats": {
     "version": 2,
-    "blockCount": 26,
+    "blockCount": 27,
     "sectionCount": 2,
-    "completableBlockCount": 21,
-    "finalCompletablePosition": 25
+    "completableBlockCount": 22,
+    "finalCompletablePosition": 26
   }
 }
