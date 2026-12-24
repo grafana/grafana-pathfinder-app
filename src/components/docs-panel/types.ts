@@ -26,6 +26,12 @@ import type { LaunchSource } from '../../recovery';
  */
 export interface OpenDocsOptions {
   source?: LaunchSource;
+  /**
+   * Focus a tab that already shows this URL instead of appending a second one.
+   * Auto-launch uses it so a launch that matches an open or restored tab
+   * reuses that tab; other callers keep the append behavior.
+   */
+  reuseExisting?: boolean;
   /** Skip the "Ready to begin?" gate (devtools / dev-mode preview). */
   skipReadyToBegin?: boolean;
   /** Optional package context for bundled or remote package guides. */
@@ -54,6 +60,8 @@ export interface OpenDocsOptions {
 /** @see OpenDocsOptions */
 export interface OpenLearningJourneyOptions {
   source?: LaunchSource;
+  /** @see OpenDocsOptions.reuseExisting */
+  reuseExisting?: boolean;
   /** @see OpenDocsOptions.preparedContent */
   preparedContent?: PreparedRawContent;
   /** @see OpenDocsOptions.packageInfo */

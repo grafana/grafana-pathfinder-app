@@ -19,8 +19,8 @@ export type { AutoLaunchTutorialDetail };
  */
 export interface AutoLaunchPanel {
   restoreReaderPosition?(position: ReaderPosition): Promise<void>;
-  openLearningJourney(url: string, title: string, opts?: { source?: LaunchSource }): void;
-  openDocsPage(url: string, title: string, opts?: { source?: LaunchSource }): void;
+  openLearningJourney(url: string, title: string, opts?: { source?: LaunchSource; reuseExisting?: boolean }): void;
+  openDocsPage(url: string, title: string, opts?: { source?: LaunchSource; reuseExisting?: boolean }): void;
 }
 
 export interface UseAutoLaunchTutorialOptions {
@@ -76,9 +76,9 @@ export function useAutoLaunchTutorial(panel: AutoLaunchPanel, options?: UseAutoL
       const typedSource = coerceLaunchSource(source) ?? undefined;
       const openedAsLearningJourney = shouldOpenAsLearningJourney(type, source);
       if (openedAsLearningJourney) {
-        panel.openLearningJourney(url, title, { source: typedSource });
+        panel.openLearningJourney(url, title, { source: typedSource, reuseExisting: true });
       } else {
-        panel.openDocsPage(url, title, { source: typedSource });
+        panel.openDocsPage(url, title, { source: typedSource, reuseExisting: true });
       }
 
       reportAuthoringGuideOpened(url, 'direct_link');

@@ -68,6 +68,9 @@ export const StorageKeys = {
   // The auto-open guide visit already offered in this tab (sessionStorage, hostname suffix), so a
   // reload on the same matched pages does not offer an overlapping experience.
   AUTO_OPEN_GUIDE_VISIT_PREFIX: 'grafana-pathfinder-auto-open-guide-visit-',
+  // The configured "Auto-launch tutorial URL" guide already opened in this browser tab
+  // (sessionStorage), so it opens at most once per session.
+  CONFIG_GUIDE_AUTO_LAUNCHED: 'grafana-pathfinder-config-guide-auto-launched',
   // Spotlight pop-out markers (localStorage, `{hostname}:{spotlight id}` suffix). Holds the last
   // popOutVersion this browser popped out for, so a higher published version re-opens the sidebar.
   SPOTLIGHT_POP_OUT_SEEN_PREFIX: 'grafana-pathfinder-spotlight-pop-out-seen-',

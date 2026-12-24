@@ -324,7 +324,7 @@ const ConfigurationForm = ({ plugin }: ConfigurationFormProps) => {
         )}
         <Field
           label="Auto-launch tutorial URL"
-          description="Optional: URL of a learning path or documentation page to automatically open when the Interactive learning panel opens. Useful for demo scenarios. Can be set via environment variable GRAFANA_INTERACTIVE_LEARNING_TUTORIAL_URL"
+          description="Optional: URL of a learning path, documentation page, or bundled: or api: guide to open the first time the Interactive learning panel opens in a browser session. Useful for demo scenarios."
           className={s.marginTop}
         >
           <Input

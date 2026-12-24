@@ -44,7 +44,7 @@ The plugin configuration interface that allows administrators to set up the docu
 
 **General Settings:**
 
-- `tutorialUrl` - Override for the bundled tutorial index (optional)
+- `tutorialUrl` - Guide or documentation page the panel opens the first time it opens in a browser session (optional)
 - `enableCodaTerminal` - Show the Coda terminal UI
 - `enableLiveSessions`, `peerjsHost`, `peerjsPort`, `peerjsKey`, `peerjsSecure` - Collaborative sessions
 

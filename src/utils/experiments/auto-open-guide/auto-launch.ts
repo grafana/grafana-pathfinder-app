@@ -1,10 +1,22 @@
-import { autoLaunchChannel } from '../../../global-state/auto-launch';
+import { autoLaunchChannel, hasRecentAutoLaunch, markAutoLaunchDelivered } from '../../../global-state/auto-launch';
 import { sidebarState } from '../../../global-state/sidebar';
 import { onPathfinderSurfaceChange } from '../../../lib/telemetry/surface';
 import type { DocPage } from '../../find-doc-page';
 
+export interface AutoLaunchOnMountOptions {
+  /** Called once, only when the guide is actually delivered. */
+  onLaunch?: () => void;
+  /** Launch source recorded on the delivery; defaults to the experiment's. */
+  source?: string;
+}
+
 // Emits once on whichever surface mounts first: the floating panel can race the sidebar.
-export function installAutoLaunchOnMount(docPage: DocPage, isStillEligible: () => boolean = () => true): () => void {
+export function installAutoLaunchOnMount(
+  docPage: DocPage,
+  isStillEligible: () => boolean = () => true,
+  options: AutoLaunchOnMountOptions = {}
+): () => void {
+  const { onLaunch = () => {}, source = 'auto_open_guide_experiment' } = options;
   let autoLaunched = false;
   let mounted = false;
   let unsubscribeSurface = () => {};
@@ -37,14 +49,16 @@ export function installAutoLaunchOnMount(docPage: DocPage, isStillEligible: () =
     timer = setTimeout(() => {
       unsubscribeSurface();
       // The channel latches, so an emit after unmount would replay on a later manual open.
-      if (!sidebarState.getIsSidebarMounted() || !isStillEligible()) {
+      if (!sidebarState.getIsSidebarMounted() || !isStillEligible() || hasRecentAutoLaunch()) {
         return;
       }
+      markAutoLaunchDelivered();
+      onLaunch();
       autoLaunchChannel.emit({
         url: docPage.url,
         title: docPage.title,
         type: docPage.type,
-        source: 'auto_open_guide_experiment',
+        source,
       });
     }, 500);
   };

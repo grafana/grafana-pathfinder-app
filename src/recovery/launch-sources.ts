@@ -57,7 +57,10 @@ export type LaunchSource =
   | 'content_link'
   // Editor authoring (also needs alignment check)
   | 'block_editor_preview'
-  | 'custom_guide';
+  | 'custom_guide'
+  // The guide an administrator configured as "Auto-launch tutorial URL". It can
+  // open from any page, so the guide's own starting location still needs a check.
+  | 'config_auto_launch';
 
 /**
  * Sources whose launch surface guarantees the user is already on the right page,
@@ -118,6 +121,7 @@ export const NEEDS_ALIGNMENT_CHECK_SOURCES: ReadonlySet<LaunchSource> = new Set<
   'link_interception',
   'queued_link',
   'content_link',
+  'config_auto_launch',
   'block_editor_preview',
   'custom_guide',
 ]);
