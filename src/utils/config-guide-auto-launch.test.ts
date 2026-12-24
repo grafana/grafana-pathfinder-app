@@ -1,22 +1,30 @@
 jest.mock('./find-doc-page', () => ({ findDocPage: jest.fn() }));
 jest.mock('../security/url-validator', () => ({ validateTutorialUrl: jest.fn() }));
 jest.mock('./experiments/auto-open-guide/auto-launch', () => ({ installAutoLaunchOnMount: jest.fn(() => jest.fn()) }));
+jest.mock('./experiments/auto-open-guide/state', () => ({ getAutoOpenGuideEnrollment: jest.fn(() => null) }));
 jest.mock('../global-state/kiosk', () => ({ kioskState: { getSnapshot: jest.fn(() => null) } }));
 jest.mock('../lib/telemetry', () => ({ normalizeTelemetryUrl: (url: string) => url }));
-jest.mock('./experiments/auto-open-guide/state', () => ({ getAutoOpenGuideEnrollment: jest.fn(() => null) }));
 
+import { hasConfigGuideLaunched, resetConfigGuideLaunched } from '../global-state/auto-launch';
 import { kioskState } from '../global-state/kiosk';
 import { StorageKeys } from '../lib/storage-keys';
 import { validateTutorialUrl } from '../security/url-validator';
 import { installAutoLaunchOnMount } from './experiments/auto-open-guide/auto-launch';
 import { getAutoOpenGuideEnrollment } from './experiments/auto-open-guide/state';
 import { findDocPage } from './find-doc-page';
-import { markConfigGuideSessionUsed, resolveConfiguredGuide, setupConfigGuideAutoLaunch } from './config-guide-auto-launch';
+import {
+  markConfigGuideSessionUsed,
+  resolveConfiguredGuide,
+  setupConfigGuideAutoLaunch,
+} from './config-guide-auto-launch';
 
 const GUIDE = { url: 'bundled:first-dashboard', title: 'Your first dashboard', type: 'docs-page' as const };
+const OFFER = { variant: 'treatment' as const, experiences: [], offeredGuide: 'bundled:billing' };
+const SESSION_USED = () => sessionStorage.getItem(StorageKeys.CONFIG_GUIDE_AUTO_LAUNCHED) === 'true';
 
 beforeEach(() => {
   sessionStorage.clear();
+  resetConfigGuideLaunched();
   jest.clearAllMocks();
   jest.mocked(kioskState.getSnapshot).mockReturnValue(null);
   jest.mocked(getAutoOpenGuideEnrollment).mockReturnValue(null);
@@ -48,6 +56,12 @@ describe('setupConfigGuideAutoLaunch', () => {
   const setup = (overrides = {}) =>
     setupConfigGuideAutoLaunch({ tutorialUrl: 'bundled:first-dashboard', search: '', ...overrides });
 
+  const eligibilityOfLastInstall = () =>
+    jest.mocked(installAutoLaunchOnMount).mock.calls[0][1] as unknown as () => boolean;
+
+  const launchOfLastInstall = () =>
+    (jest.mocked(installAutoLaunchOnMount).mock.calls[0][2] as { onLaunch: () => void }).onLaunch;
+
   it('installs the launch for the configured guide', () => {
     setup();
     expect(installAutoLaunchOnMount).toHaveBeenCalledWith(GUIDE, expect.any(Function), {
@@ -56,27 +70,16 @@ describe('setupConfigGuideAutoLaunch', () => {
     });
   });
 
-  it('does not deliver once kiosk mode or a ?doc= link takes over the page', () => {
+  it('records the launch and spends the session when the guide is delivered', () => {
     setup();
-    const [, isStillEligible] = jest.mocked(installAutoLaunchOnMount).mock.calls[0];
-    const eligible = isStillEligible as () => boolean;
-    expect(eligible()).toBe(true);
-    jest.mocked(kioskState.getSnapshot).mockReturnValue({ rules: [] } as never);
-    expect(eligible()).toBe(false);
-    jest.mocked(kioskState.getSnapshot).mockReturnValue(null);
-  jest.mocked(getAutoOpenGuideEnrollment).mockReturnValue(null);
-    window.history.replaceState({}, '', '/?doc=bundled:first-dashboard');
-    expect(eligible()).toBe(false);
-    window.history.replaceState({}, '', '/');
+    launchOfLastInstall()();
+    expect(hasConfigGuideLaunched()).toBe(true);
+    expect(SESSION_USED()).toBe(true);
   });
 
   it('opens once per session and again in a new session', () => {
     setup();
-    const { onLaunch } = jest.mocked(installAutoLaunchOnMount).mock.calls[0][2] as { onLaunch: () => void };
-    expect(installAutoLaunchOnMount).toHaveBeenCalledTimes(1);
-
-    (onLaunch as () => void)();
-    expect(sessionStorage.getItem(StorageKeys.CONFIG_GUIDE_AUTO_LAUNCHED)).toBe('true');
+    launchOfLastInstall()();
     setup();
     expect(installAutoLaunchOnMount).toHaveBeenCalledTimes(1);
 
@@ -94,14 +97,51 @@ describe('setupConfigGuideAutoLaunch', () => {
     jest.mocked(kioskState.getSnapshot).mockReturnValue(kiosk as never);
     setup({ search });
     expect(installAutoLaunchOnMount).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem(StorageKeys.CONFIG_GUIDE_AUTO_LAUNCHED)).toBe('true');
+    expect(SESSION_USED()).toBe(true);
+  });
+
+  it('leaves the opening to an experiment offer, and does not reopen ours later', () => {
+    jest.mocked(getAutoOpenGuideEnrollment).mockReturnValue(OFFER);
+    setup();
+    expect(installAutoLaunchOnMount).not.toHaveBeenCalled();
+    expect(SESSION_USED()).toBe(true);
+  });
+
+  it('does not defer to a bare enrollment with no offer', () => {
+    jest.mocked(getAutoOpenGuideEnrollment).mockReturnValue({ variant: 'treatment', experiences: [] });
+    setup();
+    expect(installAutoLaunchOnMount).toHaveBeenCalledTimes(1);
+  });
+
+  it('spends the session when a takeover or an offer arrives after setup', () => {
+    setup();
+    const eligible = eligibilityOfLastInstall();
+    expect(eligible()).toBe(true);
+    expect(SESSION_USED()).toBe(false);
+
+    jest.mocked(kioskState.getSnapshot).mockReturnValue({ rules: [] } as never);
+    expect(eligible()).toBe(false);
+    expect(SESSION_USED()).toBe(true);
+
+    sessionStorage.clear();
+    jest.mocked(kioskState.getSnapshot).mockReturnValue(null);
+    window.history.replaceState({}, '', '/?doc=bundled:first-dashboard');
+    expect(eligible()).toBe(false);
+    expect(SESSION_USED()).toBe(true);
+
+    sessionStorage.clear();
+    window.history.replaceState({}, '', '/');
+    expect(eligible()).toBe(true);
+    jest.mocked(getAutoOpenGuideEnrollment).mockReturnValue(OFFER);
+    expect(eligible()).toBe(false);
+    expect(SESSION_USED()).toBe(true);
   });
 
   it('does not spend the session when nothing can be launched', () => {
     jest.mocked(findDocPage).mockReturnValue(null);
     setup();
     expect(installAutoLaunchOnMount).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem(StorageKeys.CONFIG_GUIDE_AUTO_LAUNCHED)).toBeNull();
+    expect(SESSION_USED()).toBe(false);
   });
 
   it('marks the session used on request, for a deep link handled elsewhere', () => {
