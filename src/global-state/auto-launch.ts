@@ -18,4 +18,20 @@ export interface AutoLaunchTutorialDetail {
 // delivered once the listener mounts.
 export const autoLaunchChannel = createLatchedBroadcast<AutoLaunchTutorialDetail>({ ttlMs: 30_000 });
 
+// One auto-launch per page load: the auto-open guide experiment and the
+// configured "Auto-launch tutorial URL" guide can both be eligible on the same
+// mount, and a second delivery would replace the first guide the user just saw.
+let autoLaunchDelivered = false;
+
+export const hasAutoLaunchDelivered = (): boolean => autoLaunchDelivered;
+
+export const markAutoLaunchDelivered = (): void => {
+  autoLaunchDelivered = true;
+};
+
+/** Test seam: a fresh page load starts with no delivery. */
+export const resetAutoLaunchDelivered = (): void => {
+  autoLaunchDelivered = false;
+};
+
 export const readerReturnChannel = createLatchedBroadcast<ReaderPosition>();
