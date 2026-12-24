@@ -60,6 +60,8 @@ export interface OpenDocsOptions {
 /** @see OpenDocsOptions */
 export interface OpenLearningJourneyOptions {
   source?: LaunchSource;
+  /** @see OpenDocsOptions.reuseExisting */
+  reuseExisting?: boolean;
   /** @see OpenDocsOptions.preparedContent */
   preparedContent?: PreparedRawContent;
   /** @see OpenDocsOptions.packageInfo */
