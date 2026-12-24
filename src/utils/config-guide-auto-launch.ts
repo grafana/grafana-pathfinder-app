@@ -6,14 +6,12 @@
 // the session's one opening, so the configured guide never opens on top of a
 // page the user asked for.
 
-import { markConfigGuideLaunched } from '../global-state/auto-launch';
 import { kioskState } from '../global-state/kiosk';
 import { logger } from '../lib/logging';
 import { StorageKeys } from '../lib/storage-keys';
 import { normalizeTelemetryUrl } from '../lib/telemetry';
 import { validateTutorialUrl } from '../security/url-validator';
 import { installAutoLaunchOnMount } from './experiments/auto-open-guide/auto-launch';
-import { getAutoOpenGuideEnrollment } from './experiments/auto-open-guide/state';
 import { findDocPage, type DocPage } from './find-doc-page';
 import { parsePathfinderDeepLink } from './pathfinder-search-params';
 
@@ -87,25 +85,15 @@ export function setupConfigGuideAutoLaunch(options: ConfigGuideAutoLaunchOptions
     return noop;
   }
 
-  // The auto-open guide experiment picks the page and the guide, so an offer it
-  // has actually made for this visit wins. A bare enrollment does not: only a
-  // treatment arm with an offer opens a guide, and enrollment resolves later
-  // than this call, so the check runs again at delivery.
-  const experimentOffersAGuide = () => Boolean(getAutoOpenGuideEnrollment()?.offeredGuide);
-  if (experimentOffersAGuide()) {
-    // The experiment's guide owns this session's opening; do not reopen ours later.
-    markConfigGuideSessionUsed();
-    return noop;
-  }
-
   // Re-checked at delivery: kiosk mode mounts asynchronously, and an in-app
   // navigation can add a `?doc=` link after this runs. Either taking over spends
   // the session's one opening.
+  //
+  // The auto-open guide experiment is deliberately not consulted: the issue puts
+  // it out of scope. The channel debounces simultaneous deliveries, so the two
+  // cannot open a tab in the same beat; precedence between them is a product
+  // decision for a follow-up.
   const isStillEligible = () => {
-    if (experimentOffersAGuide()) {
-      markConfigGuideSessionUsed();
-      return false;
-    }
     if (kioskState.getSnapshot()) {
       markConfigGuideSessionUsed();
       return false;
@@ -118,10 +106,8 @@ export function setupConfigGuideAutoLaunch(options: ConfigGuideAutoLaunchOptions
     return true;
   };
 
-  const onLaunch = () => {
-    markConfigGuideSessionUsed();
-    markConfigGuideLaunched();
-  };
-
-  return installAutoLaunchOnMount(guide, isStillEligible, { onLaunch, source: 'config_auto_launch' });
+  return installAutoLaunchOnMount(guide, isStillEligible, {
+    onLaunch: markConfigGuideSessionUsed,
+    source: 'config_auto_launch',
+  });
 }
