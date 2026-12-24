@@ -30,6 +30,7 @@ import { findDocPage } from '../../find-doc-page';
 import { getFeatureFlagClient, warnExperimentRejection } from '../../openfeature';
 import { attemptAutoOpen, getCurrentPath } from '../../sidebar-auto-open';
 import { notifyEnrollment } from '../enrollment-notifier';
+import { hasConfigGuideLaunched } from '../../../global-state/auto-launch';
 import { installAutoLaunchOnMount } from './auto-launch';
 import { isAutoOpenGuideConfig, matchesExperience, type AutoOpenGuideConfig } from './config';
 import { hasAutoOpenGuideShown, markAutoOpenGuideShown, readConsumedVisit, writeConsumedVisit } from './markers';
@@ -255,6 +256,7 @@ export async function startAutoOpenGuideExperiment(): Promise<() => void> {
         () =>
           openRequested &&
           !stopped &&
+          !hasConfigGuideLaunched() &&
           contextKey === getOnboardingIntentContextKey() &&
           intentEligible() &&
           experienceEligible(targeting.experiences[offer.index]!) &&
