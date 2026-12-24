@@ -39,20 +39,4 @@ export const resetAutoLaunchDelivered = (): void => {
   autoLaunchDeliveredAt = 0;
 };
 
-// The configured "Auto-launch tutorial URL" guide opens at most once per
-// session, but the experiment resolves its enrollment asynchronously and can
-// otherwise deliver a second guide after the administrator's has opened.
-let configGuideLaunched = false;
-
-export const hasConfigGuideLaunched = (): boolean => configGuideLaunched;
-
-export const markConfigGuideLaunched = (): void => {
-  configGuideLaunched = true;
-};
-
-/** Test seam. */
-export const resetConfigGuideLaunched = (): void => {
-  configGuideLaunched = false;
-};
-
 export const readerReturnChannel = createLatchedBroadcast<ReaderPosition>();
