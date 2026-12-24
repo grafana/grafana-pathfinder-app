@@ -3,11 +3,13 @@ jest.mock('../security/url-validator', () => ({ validateTutorialUrl: jest.fn() }
 jest.mock('./experiments/auto-open-guide/auto-launch', () => ({ installAutoLaunchOnMount: jest.fn(() => jest.fn()) }));
 jest.mock('../global-state/kiosk', () => ({ kioskState: { getSnapshot: jest.fn(() => null) } }));
 jest.mock('../lib/telemetry', () => ({ normalizeTelemetryUrl: (url: string) => url }));
+jest.mock('./experiments/auto-open-guide/state', () => ({ getAutoOpenGuideEnrollment: jest.fn(() => null) }));
 
 import { kioskState } from '../global-state/kiosk';
 import { StorageKeys } from '../lib/storage-keys';
 import { validateTutorialUrl } from '../security/url-validator';
 import { installAutoLaunchOnMount } from './experiments/auto-open-guide/auto-launch';
+import { getAutoOpenGuideEnrollment } from './experiments/auto-open-guide/state';
 import { findDocPage } from './find-doc-page';
 import { markConfigGuideSessionUsed, resolveConfiguredGuide, setupConfigGuideAutoLaunch } from './config-guide-auto-launch';
 
@@ -17,6 +19,7 @@ beforeEach(() => {
   sessionStorage.clear();
   jest.clearAllMocks();
   jest.mocked(kioskState.getSnapshot).mockReturnValue(null);
+  jest.mocked(getAutoOpenGuideEnrollment).mockReturnValue(null);
   jest.mocked(validateTutorialUrl).mockReturnValue({ isValid: true });
   jest.mocked(findDocPage).mockReturnValue(GUIDE);
   jest.mocked(installAutoLaunchOnMount).mockReturnValue(jest.fn());
@@ -61,6 +64,7 @@ describe('setupConfigGuideAutoLaunch', () => {
     jest.mocked(kioskState.getSnapshot).mockReturnValue({ rules: [] } as never);
     expect(eligible()).toBe(false);
     jest.mocked(kioskState.getSnapshot).mockReturnValue(null);
+  jest.mocked(getAutoOpenGuideEnrollment).mockReturnValue(null);
     window.history.replaceState({}, '', '/?doc=bundled:first-dashboard');
     expect(eligible()).toBe(false);
     window.history.replaceState({}, '', '/');
