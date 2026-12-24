@@ -32,6 +32,18 @@ function dispatchAutoLaunch(detail: Partial<AutoLaunchTutorialDetail> = {}) {
 }
 
 describe('useAutoLaunchTutorial', () => {
+  it('asks the panel to reuse a tab for a learning journey launch too', () => {
+    const panel = makePanel();
+    renderHook(() => useAutoLaunchTutorial(asPanel(panel)));
+    const detail = { url: 'https://interactive-learning.grafana.net/tutorial/x', title: 'Journey', type: 'learning-journey' };
+    dispatchAutoLaunch(detail);
+    expect(panel.openLearningJourney).toHaveBeenCalledWith(
+      detail.url,
+      detail.title,
+      expect.objectContaining({ reuseExisting: true })
+    );
+  });
+
   it('asks the panel to reuse a tab that already shows the guide', () => {
     const panel = makePanel();
     renderHook(() => useAutoLaunchTutorial(asPanel(panel)));
