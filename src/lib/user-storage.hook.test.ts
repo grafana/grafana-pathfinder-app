@@ -38,7 +38,10 @@ import {
   interactiveStepStorage,
   journeyCompletionStorage,
   learningProgressStorage,
+  learnJourneyRecordStorage,
+  milestoneCompletionStorage,
   sectionAcknowledgementStorage,
+  sectionCollapseStorage,
   sectionDoneStorage,
   setGlobalStorage,
   tabStorage,
@@ -188,7 +191,7 @@ describe('useUserStorage — legacy mirror boundary', () => {
     jest.useRealTimers();
   });
 
-  it('mirrors live domain writes broadly, then restores only the five compatibility records', async () => {
+  it('mirrors only the five records that startup restores', async () => {
     const grafana = makeFunctionalGrafanaStorage();
     usePluginUserStorageMock.mockReturnValue(grafana);
 
@@ -207,6 +210,8 @@ describe('useUserStorage — legacy mirror boundary', () => {
       await sectionAcknowledgementStorage.set(CONTENT_KEY, SECTION_ID, true);
       await sectionDoneStorage.set(CONTENT_KEY, SECTION_ID, true);
       await guideCompletionMarkStorage.set(CONTENT_KEY, true);
+      await sectionCollapseStorage.set(CONTENT_KEY, SECTION_ID, true);
+      await learnJourneyRecordStorage.set('journey-1', 100);
     });
 
     expect(grafana.setItem).not.toHaveBeenCalled();
@@ -216,38 +221,29 @@ describe('useUserStorage — legacy mirror boundary', () => {
 
     await jest.advanceTimersByTimeAsync(500);
 
-    const sectionStepKey = buildVersionedSectionStorageKey(
-      StorageKeys.INTERACTIVE_STEPS_PREFIX,
-      CONTENT_KEY,
-      SECTION_ID
-    );
-    const sectionAcknowledgedKey = buildVersionedSectionStorageKey(
-      StorageKeys.SECTION_ACKNOWLEDGED_PREFIX,
-      CONTENT_KEY,
-      SECTION_ID
-    );
-    const sectionDoneKey = buildVersionedSectionStorageKey(StorageKeys.SECTION_DONE_PREFIX, CONTENT_KEY, SECTION_ID);
-    const guideMarkKey = buildVersionedContentStorageKey(StorageKeys.GUIDE_COMPLETION_MARK_PREFIX, CONTENT_KEY);
-    const intendedMirroredKeys: ReadonlySet<string> = new Set(LEGACY_RESTORE_KEYS);
-    const currentOnlyMirroredKeys = [
-      StorageKeys.INTERACTIVE_COMPLETION,
-      sectionStepKey,
-      sectionAcknowledgedKey,
-      sectionDoneKey,
-      guideMarkKey,
-    ];
-    const currentMirroredKeys = [
+    const mirroredKeys = [
       StorageKeys.TABS,
       StorageKeys.ACTIVE_TAB,
       StorageKeys.LEARNING_PROGRESS,
       StorageKeys.GUIDE_RESPONSES,
       StorageKeys.JOURNEY_COMPLETION,
-      ...currentOnlyMirroredKeys,
     ];
-    expect(grafana.setItem.mock.calls.map(([key]) => key)).toEqual(currentMirroredKeys);
-    expect([...grafana.store.keys()]).toEqual(currentMirroredKeys);
-    expect(currentMirroredKeys.filter((key) => intendedMirroredKeys.has(key))).toHaveLength(intendedMirroredKeys.size);
-    expect(currentMirroredKeys.filter((key) => !intendedMirroredKeys.has(key))).toEqual(currentOnlyMirroredKeys);
+    expect(grafana.setItem.mock.calls.map(([key]) => key)).toEqual(mirroredKeys);
+    expect([...grafana.store.keys()].sort()).toEqual([...LEGACY_RESTORE_KEYS].sort());
+
+    const localOnlyKeys = [
+      StorageKeys.INTERACTIVE_COMPLETION,
+      buildVersionedSectionStorageKey(StorageKeys.INTERACTIVE_STEPS_PREFIX, CONTENT_KEY, SECTION_ID),
+      buildVersionedSectionStorageKey(StorageKeys.SECTION_ACKNOWLEDGED_PREFIX, CONTENT_KEY, SECTION_ID),
+      buildVersionedSectionStorageKey(StorageKeys.SECTION_DONE_PREFIX, CONTENT_KEY, SECTION_ID),
+      buildVersionedContentStorageKey(StorageKeys.GUIDE_COMPLETION_MARK_PREFIX, CONTENT_KEY),
+      buildVersionedSectionStorageKey(StorageKeys.SECTION_COLLAPSE_PREFIX, CONTENT_KEY, SECTION_ID),
+      StorageKeys.LEARN_JOURNEY_RECORDED,
+    ];
+    for (const key of localOnlyKeys) {
+      expect([key, localStorage.getItem(key) !== null]).toEqual([key, true]);
+      expect([key, localStorage.getItem(`${key}__timestamp`)]).toEqual([key, null]);
+    }
 
     firstMount.unmount();
     localStorage.clear();
@@ -265,6 +261,34 @@ describe('useUserStorage — legacy mirror boundary', () => {
     expect(await sectionAcknowledgementStorage.get(CONTENT_KEY, SECTION_ID)).toBeNull();
     expect(await sectionDoneStorage.get(CONTENT_KEY, SECTION_ID)).toBeNull();
     expect(await guideCompletionMarkStorage.get(CONTENT_KEY)).toBeNull();
+  });
+
+  it('sends nothing to Grafana when local-only records are reset', async () => {
+    const grafana = makeFunctionalGrafanaStorage();
+    usePluginUserStorageMock.mockReturnValue(grafana);
+    localStorage.setItem(StorageKeys.MILESTONE_COMPLETION, JSON.stringify({ 'https://example.com/journey/': ['one'] }));
+
+    renderHook(() => useUserStorage());
+    await act(flushMicrotasks);
+    await act(async () => {
+      await interactiveCompletionStorage.set(CONTENT_KEY, 75);
+      await interactiveStepStorage.setCompleted(CONTENT_KEY, SECTION_ID, new Set(['step-1']));
+      await guideCompletionMarkStorage.set(CONTENT_KEY, true);
+    });
+    grafana.setItem.mockClear();
+
+    await act(async () => {
+      await interactiveCompletionStorage.clear(CONTENT_KEY);
+      await interactiveStepStorage.clearAllForContent(CONTENT_KEY);
+      await guideCompletionMarkStorage.clear(CONTENT_KEY);
+      await milestoneCompletionStorage.clear('https://example.com/journey/');
+      await milestoneCompletionStorage.clearAll();
+    });
+    await jest.runAllTimersAsync();
+
+    expect(grafana.setItem).not.toHaveBeenCalled();
+    expect(localStorage.getItem(StorageKeys.MILESTONE_COMPLETION)).toBeNull();
+    expect(Object.keys(localStorage).filter((key) => key.endsWith('__timestamp'))).toEqual([]);
   });
 });
 
