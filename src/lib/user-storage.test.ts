@@ -1180,11 +1180,11 @@ describe('interactiveStepStorage.clearAllForContent — a reset that cannot comp
     await completionEmittedStorage.clearAll();
   });
 
-  it('writes no record of its own — only the backend timestamp companions of records it removed', async () => {
+  it('writes no record of its own, and sends nothing to Grafana', async () => {
     // The interim scheme completed a reset by writing a per-content marker, so
     // a refused write left the old progress live and still read. Nothing is
-    // written on the reset's own behalf now — the only writes are the backend's
-    // own deletion companions, one beside each record it removed.
+    // written now: progress records are local-only, so their removal leaves no
+    // deletion companion and queues no remote tombstone either.
     jest.useFakeTimers();
     const grafanaStorage = {
       getItem: jest.fn(async () => null),
@@ -1195,10 +1195,11 @@ describe('interactiveStepStorage.clearAllForContent — a reset that cannot comp
     try {
       await interactiveStepStorage.setCompleted(SHORT_GUIDE, 'section-1', new Set(['step-1']));
       await sectionDoneStorage.set(SHORT_GUIDE, 'section-1', true);
-      const removedKeys = [
+      const progressKeys = [
         buildVersionedSectionStorageKey(StorageKeys.INTERACTIVE_STEPS_PREFIX, SHORT_GUIDE, 'section-1'),
         buildVersionedSectionStorageKey(StorageKeys.SECTION_DONE_PREFIX, SHORT_GUIDE, 'section-1'),
       ];
+      expect(progressKeys.map((key) => localStorage.getItem(key))).not.toContain(null);
       const setItem = jest.spyOn(Storage.prototype, 'setItem');
 
       await expect(interactiveStepStorage.clearAllForContent(SHORT_GUIDE)).resolves.toBeUndefined();
@@ -1208,9 +1209,10 @@ describe('interactiveStepStorage.clearAllForContent — a reset that cannot comp
         .filter((key): key is string => typeof key === 'string' && key.startsWith('grafana-pathfinder-app-'));
       setItem.mockRestore();
 
-      // Every write is a deletion companion the backend put beside a record
-      // this reset had just removed — no marker, no key of the reset's own.
-      expect(writtenKeys).toEqual(removedKeys.map((key) => `${key}__timestamp`));
+      expect(progressKeys.map((key) => localStorage.getItem(key))).toEqual([null, null]);
+      expect(writtenKeys).toEqual([]);
+      await jest.runAllTimersAsync();
+      expect(grafanaStorage.setItem).not.toHaveBeenCalled();
       expect(Object.keys(localStorage).filter((key) => key.startsWith(StorageKeys.CONTENT_PROGRESS_V2_PREFIX))).toEqual(
         []
       );
