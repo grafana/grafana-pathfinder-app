@@ -114,8 +114,8 @@ The special `sequence` action type (handled directly in `interactive.hook.ts`) e
 **Highlight Features**:
 
 - Supports both outline highlights (for visible elements) and dot indicators (for small/obscure elements)
-- Active drift detection in guided mode using requestAnimationFrame to keep highlights synchronized with element position
-- Automatic cleanup via IntersectionObserver when elements scroll out of view
+- Active drift detection using requestAnimationFrame to keep highlights synchronized with element position
+- "Show me" highlights stay until the reader clicks outside them or starts another action. The tooltip's close button removes only the tooltip. Timers and scrolling never remove either
 - Position tracking handles sticky headers, scrolling containers, and viewport changes
 - Comment boxes with Pathfinder branding, sanitized HTML content, and smart positioning
 
