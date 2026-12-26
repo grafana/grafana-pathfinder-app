@@ -32,14 +32,11 @@ import {
   useLearningPaths,
   useDiscoverMore,
   useCatalogProgress,
-  selectContinueLearning,
-  pathCatalogIdentities,
   useMyAssignments,
   BADGES,
   getPathsData,
   getAssignmentGuideState,
   getPathAssignment,
-  type DiscoverMoreItem,
 } from '../../learning-paths';
 import { testIds } from '../../constants/testIds';
 import { SkeletonLoader } from '../SkeletonLoader';
@@ -69,20 +66,14 @@ import { getBadgeProgress, type BadgeProgressInfo } from './badge-utils';
 import { getMyLearningStyles } from './MyLearningTab.styles';
 import { BadgeDetailCard } from './BadgeDetailCard';
 import { HeroStats } from './sections/HeroStats';
-import { MyCoursesSection } from './sections/MyCoursesSection';
-import { PrivatePathsSection } from './sections/PrivatePathsSection';
-import { BadgesSection } from './sections/BadgesSection';
-import { AchievementsSection, HomeAchievementsShelf } from '../Achievements/AchievementsSection';
+import { HomeAchievementsShelf } from '../Achievements/AchievementsSection';
 import { useLegacyBadgesHidden } from '../Achievements/useLegacyBadgesHidden';
 import { HomeBadgesSummary } from './sections/HomeBadgesSummary';
-import { DiscoverMoreSection } from './sections/DiscoverMoreSection';
 import { useCatalogLaunch } from './useCatalogLaunch';
-import { ContinueLearningSection } from './sections/ContinueLearningSection';
 import { CompletedSection } from './sections/CompletedSection';
 import { useCompletedLearnJourneys } from './useCompletedLearnJourneys';
 
 interface MyLearningTabProps {
-  homepage?: boolean;
   header?: React.ComponentType<{ children: React.ReactNode }>;
   /** Opens the prepared guide without fetching it again. */
   onOpenGuide: (launch: PreparedGuideLaunch) => void;
@@ -98,9 +89,10 @@ function notifyGuideLaunchError() {
   });
 }
 
-export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }: MyLearningTabProps) {
-  const getStyles = useCallback((theme: GrafanaTheme2) => getMyLearningStyles(theme, homepage), [homepage]);
-  const styles = useStyles2(getStyles);
+const getHomeStyles = (theme: GrafanaTheme2) => getMyLearningStyles(theme, true);
+
+export function MyLearningTab({ onOpenGuide, header: Header }: MyLearningTabProps) {
+  const styles = useStyles2(getHomeStyles);
   const exploreStyles = useStyles2(getPackageBrowserStyles);
   const browseEnabled = useBooleanFlag('pathfinder.package-browser', true);
   // Guards against a second launch while the first is still fetching/classifying.
@@ -131,7 +123,6 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
     getPathProgressRollup,
     isPathCompleted,
     getGuideUrlForPath,
-    resetPath,
     resetPathGuides,
     streakInfo,
     isLoading,
@@ -154,46 +145,10 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
     resolveNavLinks: resolvePackageNavLinks,
   });
 
-  // Outstanding assignments stay visible even when local progress reaches 100%.
-  const inProgress = useMemo(() => {
-    const local = paths.filter((path) => {
-      const assignment = getPathAssignment(assignmentByTargetId, path);
-      const hasOutstandingAssignment = Boolean(assignment && !assignment.satisfied);
-      return hasOutstandingAssignment || getPathProgress(path.id, path) < 100;
-    });
-    const online = onlinePaths.filter((path) => !getPathAssignment(assignmentByTargetId, path)?.satisfied);
-    return [...local, ...online].sort(
-      (a, b) =>
-        (getPathAssignment(assignmentByTargetId, b)?.progress ?? getPathProgress(b.id, b)) -
-        (getPathAssignment(assignmentByTargetId, a)?.progress ?? getPathProgress(a.id, a))
-    );
-  }, [paths, onlinePaths, getPathProgress, assignmentByTargetId]);
-
-  const privatePaths = useMemo(() => inProgress.filter((path) => path.isPrivate), [inProgress]);
-  // Assigned private paths also appear in My paths.
-  const courses = useMemo(
-    () => inProgress.filter((path) => !path.isPrivate || getPathAssignment(assignmentByTargetId, path)),
-    [inProgress, assignmentByTargetId]
-  );
-
-  const completedPaths = useMemo(() => {
-    const local = paths.filter((path) => isPathCompleted(path.id, path));
-    const online = onlinePaths.filter((path) => getPathAssignment(assignmentByTargetId, path)?.satisfied);
-    return [...local, ...online];
-  }, [paths, onlinePaths, isPathCompleted, assignmentByTargetId]);
-
   const learnJourneysEnabled = useBooleanFlag(LEARN_JOURNEY_MODE_FLAG, false);
   const completedLearnJourneys = useCompletedLearnJourneys(learnJourneysEnabled);
 
-  const excludeIdentities = useMemo(
-    () => pathCatalogIdentities([...inProgress, ...completedPaths]),
-    [inProgress, completedPaths]
-  );
-  const {
-    items: discoverCandidates,
-    isLoading: discoverLoading,
-    catalog,
-  } = useDiscoverMore({ excludeIdentities, count: Number.MAX_SAFE_INTEGER });
+  const { catalog } = useDiscoverMore();
   const homeTopics = useMemo(() => catalogTopicShortcuts(withoutPathMembers(catalog.items)), [catalog.items]);
   const catalogProgress = useCatalogProgress(catalog.items, catalog.scope);
   const { selectedCardKey, selectCard } = useLearningCardSelection(catalog.scope);
@@ -211,6 +166,7 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
       }),
     [paths, onlinePaths, assignmentByTargetId, catalog.items, catalogProgress, getPathProgressRollup, getPathGuides]
   );
+  // Entries are keyed by path identity, so a path in both `paths` and `onlinePaths` is counted once.
   const homeCompletedPaths = allHomePathEntries
     .filter(
       (entry) =>
@@ -218,8 +174,6 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
         (!entry.assignment || (entry.assignment.satisfied && isPathCompleted(entry.path.id, entry.path)))
     )
     .map((entry) => entry.path);
-  // Entries are keyed by path identity, so a path in both `paths` and `onlinePaths` is counted once.
-  const displayedCompletedPaths = learnJourneysEnabled ? homeCompletedPaths : completedPaths;
   const homePathEntries = allHomePathEntries.filter(
     (entry) => entry.percent < 100 || (entry.assignment && !entry.assignment.satisfied)
   );
@@ -254,7 +208,7 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
   const homeAvailablePaths = homeUnassignedPaths.filter((entry) => !(entry.percent > 0 && entry.percent < 100));
   const catalogLaunch = useCatalogLaunch(catalog.items, catalog.scope, catalogProgress, {
     launchLock: launchInFlightRef,
-    onOpenGuide: homepage ? onOpenGuide : undefined,
+    onOpenGuide,
     onAcceptedLaunch: (item) => selectCard(catalogIdentity(item)),
   });
   const homeLaunchDisabled = launchingId !== null || catalogLaunch.launchingKey !== null;
@@ -266,20 +220,6 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
       ? { ...catalogLaunch.launchError, key: failedCatalogItem ? catalogIdentity(failedCatalogItem) : '' }
       : null,
   };
-  const continueItems = useMemo(
-    () =>
-      selectContinueLearning(
-        catalog.items,
-        catalogProgress,
-        homepage ? pathCatalogIdentities(completedPaths) : excludeIdentities
-      ),
-    [catalog.items, catalogProgress, excludeIdentities, homepage, completedPaths]
-  );
-  const discoverItems = useMemo(
-    () => discoverCandidates.filter((item) => (catalogProgress.get(item.key ?? '')?.percent ?? 0) === 0).slice(0, 5),
-    [discoverCandidates, catalogProgress]
-  );
-
   const performLaunch = useCallback(
     async (url: string, title: string, packageInfo?: PackageOpenInfo) => {
       if (!mountedRef.current) {
@@ -517,22 +457,6 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
     }
   };
 
-  const handleDiscoverStart = (item: DiscoverMoreItem) => {
-    const entry = item.catalogPackage ?? {
-      key: item.key ?? `online-cdn:${item.id}`,
-      id: item.id,
-      title: item.title,
-      description: item.description,
-      format: 'path' as const,
-      source: 'grafana' as const,
-      url: item.contentUrl,
-      packageInfo: item.manifest
-        ? { packageId: item.id, packageManifest: { ...item.manifest, id: item.id } }
-        : undefined,
-    };
-    return catalogLaunch.launch(entry, 'my_learning_discover_more');
-  };
-
   const handleResetProgress = useCallback(async () => {
     if (window.confirm('Reset all learning progress? This will clear completed guides, badges, and streaks.')) {
       // Before any await, so a drain scheduled earlier cannot send these for the guides being reset.
@@ -581,9 +505,6 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
   }, []);
 
   const totalGuidesCompleted = useMemo(() => {
-    if (!homepage) {
-      return progress.completedGuides.length;
-    }
     const completed = new Set(progress.completedGuides.map((id) => `grafana:${id}`));
     for (const item of catalog.items) {
       if (item.format === 'guide' && (catalogProgress.get(item.key)?.percent ?? 0) >= 100) {
@@ -591,11 +512,10 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
       }
     }
     return completed.size;
-  }, [homepage, progress.completedGuides, catalog.items, catalogProgress]);
+  }, [progress.completedGuides, catalog.items, catalogProgress]);
   const totalPathsCompleted = learnJourneysEnabled
-    ? displayedCompletedPaths.length + completedLearnJourneys.length
+    ? homeCompletedPaths.length + completedLearnJourneys.length
     : allHomePathEntries.filter((entry) => entry.percent >= 100).length;
-  const totalBadgesEarned = progress.earnedBadges.length;
   const legacyBadgesHidden = useLegacyBadgesHidden();
 
   const pathsForProgress = useMemo(() => paths.map((p) => ({ id: p.id, guides: p.guides })), [paths]);
@@ -639,19 +559,7 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
     return values;
   }, [progress.completedGuides, progress.streakDays, pathsForProgress]);
 
-  const selectedBadgeProgress = useMemo(() => {
-    if (!selectedBadge) {
-      return null;
-    }
-    const baseBadge = BADGES.find((b) => b.id === selectedBadge.id);
-    if (!baseBadge) {
-      return null;
-    }
-    if (homepage) {
-      return homeBadgeProgress.get(baseBadge.id) ?? null;
-    }
-    return getBadgeProgress(baseBadge, progress.completedGuides, progress.streakDays, pathsForProgress);
-  }, [selectedBadge, progress.completedGuides, progress.streakDays, pathsForProgress, homepage, homeBadgeProgress]);
+  const selectedBadgeProgress = selectedBadge ? (homeBadgeProgress.get(selectedBadge.id) ?? null) : null;
 
   if (isLoading) {
     return (
@@ -677,10 +585,8 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
 
   const summary = (
     <HeroStats
-      narrative={homepage}
       guidesCompleted={totalGuidesCompleted}
       pathsCompleted={totalPathsCompleted}
-      badgesEarned={legacyBadgesHidden ? null : totalBadgesEarned}
       streakDays={streakInfo.days}
       styles={styles}
     />
@@ -691,141 +597,94 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
       <div className={styles.intro}>
         {Header ? <Header>{summary}</Header> : summary}
 
-        {homepage && (legacyBadgesHidden ? <HomeAchievementsShelf styles={styles} /> : homeBadges)}
+        {legacyBadgesHidden ? <HomeAchievementsShelf styles={styles} /> : homeBadges}
       </div>
 
-      {homepage && (
-        <HomeLearningPathsSection
-          presentation="assigned"
-          title={t('myLearning.yourAssignments', 'Your assignments')}
-          description={t('myLearning.assignmentsDescription', 'Guides and learning paths assigned to you.')}
-          icon="user"
-          entries={homeAssignedPaths}
-          {...homeLaunchState}
-          launchingKey={
-            homeAssignedPaths.find((entry) => entry.assignedGuide?.key === catalogLaunch.launchingKey)?.key ??
-            homeLaunchState.launchingKey
-          }
-          launchError={
-            catalogLaunch.launchError
-              ? {
-                  ...catalogLaunch.launchError,
-                  key:
-                    homeAssignedPaths.find((entry) => entry.assignedGuide?.key === catalogLaunch.launchError?.key)
-                      ?.key ??
-                    homeLaunchState.launchError?.key ??
-                    '',
-                }
-              : homeLaunchState.launchError
-          }
-          selectedCardKey={selectedCardKey}
-          assignmentsLoading={assignmentsLoading}
-          assignmentsError={assignmentsError}
-          onRetryAssignments={retryAssignments}
-          onView={handleHomePathView}
-          styles={styles}
-        />
-      )}
-
-      {!homepage && (
-        <ContinueLearningSection
-          items={continueItems}
-          catalogItems={catalog.items}
-          scope={catalog.scope}
-          progress={catalogProgress}
-          onContinue={catalogLaunch.launch}
-          launchingKey={catalogLaunch.launchingKey}
-          launchDisabled={launchingId !== null || catalogLaunch.launchingKey !== null}
-          launchError={catalogLaunch.launchError}
-          styles={styles}
-        />
-      )}
-      {homepage && (
-        <HomeLearningPathsSection
-          presentation="continue"
-          title={t('myLearning.pickUpLearning', 'Pick up where you left off')}
-          description={t('myLearning.pickUpLearningDescription', 'Your guides and learning paths in progress.')}
-          icon="play"
-          entries={homeContinuePaths}
-          {...homeLaunchState}
-          selectedCardKey={selectedCardKey}
-          onView={handleHomePathView}
-          styles={styles}
-        >
-          {homeContinueGuides.map((item, index) => (
-            <LearningContentCard
-              key={item.key}
-              tile
-              selected={selectedCardKey === catalogIdentity(item) && catalogLaunch.launchError?.key !== item.key}
-              presentation={homeContinuePaths.length + index === 0 ? 'resume' : 'compact'}
-              title={item.title}
-              description={item.description}
-              kind="guide"
-              preview={item.source === 'grafana' ? getLearningPreview(item.id) : undefined}
-              topic={catalogTopic(item)}
-              organization={item.source === 'organization' || item.source === 'private-cdn'}
-              progress={catalogProgress.get(item.key)?.percent}
-              estimatedMinutes={item.estimatedMinutes}
-              effort={
-                typeof item.activityCount === 'number' && item.activityCount > 0
-                  ? t('packageBrowser.activities', '{{count}} activities', { count: item.activityCount })
-                  : undefined
+      <HomeLearningPathsSection
+        presentation="assigned"
+        title={t('myLearning.yourAssignments', 'Your assignments')}
+        description={t('myLearning.assignmentsDescription', 'Guides and learning paths assigned to you.')}
+        icon="user"
+        entries={homeAssignedPaths}
+        {...homeLaunchState}
+        launchingKey={
+          homeAssignedPaths.find((entry) => entry.assignedGuide?.key === catalogLaunch.launchingKey)?.key ??
+          homeLaunchState.launchingKey
+        }
+        launchError={
+          catalogLaunch.launchError
+            ? {
+                ...catalogLaunch.launchError,
+                key:
+                  homeAssignedPaths.find((entry) => entry.assignedGuide?.key === catalogLaunch.launchError?.key)?.key ??
+                  homeLaunchState.launchError?.key ??
+                  '',
               }
-              onViewPath={() => catalogLaunch.launch(item)}
-              onLaunch={() => catalogLaunch.launch(item)}
-              launching={catalogLaunch.launchingKey === item.key}
-              launchDisabled={
-                launchingId !== null || (catalogLaunch.launchingKey !== null && catalogLaunch.launchingKey !== item.key)
-              }
-              launchError={catalogLaunch.launchError?.key === item.key ? catalogLaunch.launchError.message : undefined}
-            />
-          ))}
-        </HomeLearningPathsSection>
-      )}
+            : homeLaunchState.launchError
+        }
+        selectedCardKey={selectedCardKey}
+        assignmentsLoading={assignmentsLoading}
+        assignmentsError={assignmentsError}
+        onRetryAssignments={retryAssignments}
+        onView={handleHomePathView}
+        styles={styles}
+      />
 
-      {!homepage && (
-        <PrivatePathsSection
-          paths={privatePaths}
-          getPathGuides={(id, path) => getPathGuides(id, false, path)}
-          getPathProgress={getPathProgress}
-          onContinue={handleOpenGuide}
-          onReset={resetPath}
-          launchingPathId={launchingId}
-          launchDisabled={launchingId !== null || catalogLaunch.launchingKey !== null}
-          styles={styles}
-        />
-      )}
+      <HomeLearningPathsSection
+        presentation="continue"
+        title={t('myLearning.pickUpLearning', 'Pick up where you left off')}
+        description={t('myLearning.pickUpLearningDescription', 'Your guides and learning paths in progress.')}
+        icon="play"
+        entries={homeContinuePaths}
+        {...homeLaunchState}
+        selectedCardKey={selectedCardKey}
+        onView={handleHomePathView}
+        styles={styles}
+      >
+        {homeContinueGuides.map((item, index) => (
+          <LearningContentCard
+            key={item.key}
+            tile
+            selected={selectedCardKey === catalogIdentity(item) && catalogLaunch.launchError?.key !== item.key}
+            presentation={homeContinuePaths.length + index === 0 ? 'resume' : 'compact'}
+            title={item.title}
+            description={item.description}
+            kind="guide"
+            preview={item.source === 'grafana' ? getLearningPreview(item.id) : undefined}
+            topic={catalogTopic(item)}
+            organization={item.source === 'organization' || item.source === 'private-cdn'}
+            progress={catalogProgress.get(item.key)?.percent}
+            estimatedMinutes={item.estimatedMinutes}
+            effort={
+              typeof item.activityCount === 'number' && item.activityCount > 0
+                ? t('packageBrowser.activities', '{{count}} activities', { count: item.activityCount })
+                : undefined
+            }
+            onViewPath={() => catalogLaunch.launch(item)}
+            onLaunch={() => catalogLaunch.launch(item)}
+            launching={catalogLaunch.launchingKey === item.key}
+            launchDisabled={
+              launchingId !== null || (catalogLaunch.launchingKey !== null && catalogLaunch.launchingKey !== item.key)
+            }
+            launchError={catalogLaunch.launchError?.key === item.key ? catalogLaunch.launchError.message : undefined}
+          />
+        ))}
+      </HomeLearningPathsSection>
 
       <div className={styles.columnsContainer}>
         <div className={styles.columnsRow}>
-          {!homepage && (
-            <MyCoursesSection
-              courses={courses}
-              assignmentByTargetId={assignmentByTargetId}
-              getPathGuides={(id, path) => getPathGuides(id, false, path)}
-              getPathProgress={getPathProgress}
-              onContinue={handleOpenGuide}
-              onReset={resetPath}
-              onResetGuides={resetPathGuides}
-              launchingPathId={launchingId}
-              launchDisabled={launchingId !== null || catalogLaunch.launchingKey !== null}
-              styles={styles}
-            />
-          )}
-          {homepage && (
-            <HomeLearningPathsSection
-              title={t('myLearning.findNextPath', 'Find your next learning path')}
-              description={t('myLearning.findNextPathDescription', 'Build your Grafana skills, one step at a time.')}
-              icon="book-open"
-              entries={homeAvailablePaths}
-              {...homeLaunchState}
-              selectedCardKey={selectedCardKey}
-              onView={handleHomePathView}
-              styles={styles}
-            />
-          )}
+          <HomeLearningPathsSection
+            title={t('myLearning.findNextPath', 'Find your next learning path')}
+            description={t('myLearning.findNextPathDescription', 'Build your Grafana skills, one step at a time.')}
+            icon="book-open"
+            entries={homeAvailablePaths}
+            {...homeLaunchState}
+            selectedCardKey={selectedCardKey}
+            onView={handleHomePathView}
+            styles={styles}
+          />
 
-          {homepage && browseEnabled && (
+          {browseEnabled && (
             <section className={styles.openSection}>
               <div className={styles.sectionHeader}>
                 <span className={styles.sectionIcon}>
@@ -865,44 +724,11 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
               {catalog.loading && homeTopics.length === 0 && <SkeletonLoader type="recommendations" />}
             </section>
           )}
-
-          {!homepage &&
-            (legacyBadgesHidden ? (
-              <AchievementsSection styles={styles} />
-            ) : (
-              <BadgesSection
-                badges={sortedBadges}
-                selectedBadgeId={selectedBadge?.id}
-                completedGuides={progress.completedGuides}
-                streakDays={progress.streakDays}
-                paths={pathsForProgress}
-                onSelect={setSelectedBadge}
-                styles={styles}
-              />
-            ))}
         </div>
       </div>
 
-      {!homepage && (
-        <DiscoverMoreSection
-          items={discoverItems}
-          isLoading={discoverLoading}
-          onStart={handleDiscoverStart}
-          startingId={catalogLaunch.launchingKey}
-          startDisabled={launchingId !== null || catalogLaunch.launchingKey !== null}
-          catalogItems={catalog.items}
-          scope={catalog.scope}
-          progress={catalogProgress}
-          launchError={catalogLaunch.launchError}
-          styles={styles}
-        />
-      )}
-
-      {!homepage && (
-        <CompletedSection completed={displayedCompletedPaths} learnJourneys={completedLearnJourneys} styles={styles} />
-      )}
-      {learnJourneysEnabled && homepage && totalPathsCompleted > 0 && (
-        <CompletedSection completed={displayedCompletedPaths} learnJourneys={completedLearnJourneys} styles={styles} />
+      {learnJourneysEnabled && totalPathsCompleted > 0 && (
+        <CompletedSection completed={homeCompletedPaths} learnJourneys={completedLearnJourneys} styles={styles} />
       )}
 
       {/* Preview Notice - at bottom to not distract from main content */}

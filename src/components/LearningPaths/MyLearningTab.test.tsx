@@ -5,7 +5,7 @@ jest.mock('../../utils/openfeature', () => ({ useBooleanFlag: jest.fn(() => true
  *  - the launch flow: the pending affordance while `prepareGuideLaunch` runs,
  *    and the unmount guard that stops a resolved launch from navigating the
  *    user after they've left the page;
- *  - the My Courses / Completed repartition and Discover More launching;
+ *  - which paths show as cards and which under Completed;
  *  - guide-open URL resolution — App Platform path members (RFC
  *    CUSTOM-GUIDE-PACKAGES.md §6.11) launch via their `backend-guide:` URL
  *    (resolved through getGuideUrlForPath), falling through to `bundled:<id>`
@@ -23,11 +23,10 @@ import { MyLearningTab } from './MyLearningTab';
 import { prepareGuideLaunch, type PrepareGuideLaunchResult } from '../docs-panel/utils/prepare-guide-launch';
 import { pushFaroLog } from '../../lib/telemetry/bridge';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
-import { openGuideInSidebar, openPreparedGuide } from '../docs-panel/utils/open-prepared-guide';
+import { openPreparedGuide } from '../docs-panel/utils/open-prepared-guide';
 import { panelModeManager } from '../../global-state/panel-mode';
 import { guideLaunchStore } from '../../global-state/guide-launch';
 import { locationService } from '@grafana/runtime';
-import { openCatalogBrowser } from '../docs-panel/utils/open-catalog-browser';
 import type { CatalogPackage } from '../../types/package-catalog.types';
 import type { Badge } from '../../types';
 import { testIds } from '../../constants/testIds';
@@ -72,8 +71,6 @@ jest.mock('../../global-state/sidebar', () => ({
 jest.mock('../../global-state/guide-launch', () => ({ guideLaunchStore: { stage: jest.fn(() => 'launch-key') } }));
 jest.mock('../../global-state/link-interception', () => ({ linkInterceptionState: { addToQueue: jest.fn() } }));
 jest.mock('../../lib/storage/extension-sidebar', () => ({ isExtensionSidebarOwnedByOther: jest.fn(() => false) }));
-jest.mock('../docs-panel/utils/open-catalog-browser', () => ({ openCatalogBrowser: jest.fn() }));
-jest.mock('../PackageBrowser/CatalogDetails', () => ({ CatalogDetails: () => <p>Module list</p> }));
 jest.mock('../../package-engine', () => ({ AppPlatformPackageResolver: jest.fn() }));
 
 jest.mock('../docs-panel/utils/prepare-guide-launch', () => ({
@@ -183,16 +180,6 @@ const mockGetGuideUrlForPath = jest.fn();
 const mockResetPathGuides = jest.fn();
 let mockCatalogItems: CatalogPackage[] = [];
 let mockCatalogProgress = new Map<string, { percent: number }>();
-let mockDiscoverItems: Array<{
-  id: string;
-  title: string;
-  contentUrl: string;
-  milestoneCount?: number;
-  description?: string;
-  manifest?: Record<string, unknown>;
-  catalogPackage?: CatalogPackage;
-}> = [];
-let mockDiscoverExcludeIdentities: Set<string> | undefined;
 type MockAssignment = {
   ruleId?: string;
   targetSource?: string;
@@ -228,14 +215,9 @@ jest.mock('../../learning-paths', () => ({
   get BADGES() {
     return mockBadgeDefinitions;
   },
-  pathCatalogIdentities: jest.requireActual('../../learning-paths/catalog-learning-core').pathCatalogIdentities,
-  selectContinueLearning: jest.requireActual('../../learning-paths/catalog-learning-core').selectContinueLearning,
   useCatalogProgress: () => mockCatalogProgress,
   getPathsData: () => ({ guideMetadata: mockGuideMetadata }),
-  useDiscoverMore: ({ excludeIdentities }: { excludeIdentities?: Set<string> }) => {
-    mockDiscoverExcludeIdentities = excludeIdentities;
-    return { items: mockDiscoverItems, isLoading: false, catalog: { items: mockCatalogItems, scope: 'test' } };
-  },
+  useDiscoverMore: () => ({ catalog: { items: mockCatalogItems, scope: 'test' } }),
   useLearningPaths: () => ({
     paths: mockPaths,
     badgesWithStatus: mockBadges,
@@ -300,7 +282,6 @@ jest.mock('../../global-state/completion-store', () => ({ evictAllContentCaches:
 const mockLegacyBadgesHidden = jest.fn(() => false);
 jest.mock('../Achievements/useLegacyBadgesHidden', () => ({ useLegacyBadgesHidden: () => mockLegacyBadgesHidden() }));
 jest.mock('../Achievements/AchievementsSection', () => ({
-  AchievementsSection: () => <section data-testid="my-learning-achievements-section" />,
   HomeAchievementsShelf: () => <aside data-testid="home-achievements-shelf" />,
 }));
 
@@ -370,10 +351,8 @@ beforeEach(() => {
   mockCompletedGuides = ['guide-2'];
   mockBadges = [];
   mockBadgeDefinitions = [];
-  mockDiscoverItems = [];
   mockCatalogItems = [];
   mockCatalogProgress = new Map();
-  mockDiscoverExcludeIdentities = undefined;
   mockAssignments = [];
   mockGuideAssignments = [];
   mockAssignedCompleted = [];
@@ -409,17 +388,18 @@ describe('MyLearningTab launch flow', () => {
     const onOpenGuide = jest.fn();
 
     render(<MyLearningTab onOpenGuide={onOpenGuide} />);
-    const continueButton = screen.getByTestId(testIds.learningPaths.continueButton('path-1'));
-    fireEvent.click(continueButton);
+    const title = screen.getByRole('button', { name: 'Started path' });
+    const card = title.closest('[data-learning-card]');
+    fireEvent.click(title);
 
-    expect(continueButton).toBeDisabled();
-    expect(continueButton).toHaveTextContent('Opening…');
+    expect(title).toBeDisabled();
+    expect(card).toHaveTextContent('Opening…');
 
     await act(async () => resolve(okResult));
 
     await waitFor(() => expect(onOpenGuide).toHaveBeenCalledTimes(1));
-    expect(continueButton).not.toBeDisabled();
-    expect(continueButton).not.toHaveTextContent('Opening…');
+    expect(title).toBeEnabled();
+    expect(card).not.toHaveTextContent('Opening…');
   });
 
   it('cancels an unmounted launch before preparation resolves and suppresses late outcomes', async () => {
@@ -429,7 +409,7 @@ describe('MyLearningTab launch flow', () => {
     const onOpenGuide = jest.fn();
 
     const { unmount } = render(<MyLearningTab onOpenGuide={onOpenGuide} />);
-    fireEvent.click(screen.getByTestId(testIds.learningPaths.continueButton('path-1')));
+    fireEvent.click(screen.getByRole('button', { name: 'Started path' }));
     const loadContext = prepareMock.mock.calls[0]![1].loadContext;
     unmount();
     expect(recordGuideRender).toHaveBeenCalledWith(loadContext, 'cancelled', expect.any(Number), undefined);
@@ -448,7 +428,7 @@ describe('MyLearningTab launch flow', () => {
     prepareMock.mockReturnValue(promise);
     const onOpenGuide = jest.fn();
     const { unmount } = render(<MyLearningTab onOpenGuide={onOpenGuide} />);
-    fireEvent.click(screen.getByTestId(testIds.learningPaths.continueButton('path-1')));
+    fireEvent.click(screen.getByRole('button', { name: 'Started path' }));
     const loadContext = prepareMock.mock.calls[0]![1].loadContext;
     if (!okResult.ok) {
       throw new Error('Expected successful fixture');
@@ -467,16 +447,16 @@ describe('MyLearningTab launch flow', () => {
     const onOpenGuide = jest.fn();
 
     render(<MyLearningTab onOpenGuide={onOpenGuide} />);
-    const continueButton = screen.getByTestId(testIds.learningPaths.continueButton('path-1'));
-    fireEvent.click(continueButton);
+    const title = screen.getByRole('button', { name: 'Started path' });
+    fireEvent.click(title);
 
     await waitFor(() => expect(publishMock).toHaveBeenCalledTimes(1));
     expect(publishMock).toHaveBeenCalledWith(expect.objectContaining({ type: 'alert-error' }));
     expect(onOpenGuide).not.toHaveBeenCalled();
     // The alert replaces the pending pill: a dead click that only cleared the
     // pending state is the failure this path exists to rule out.
-    expect(continueButton).not.toBeDisabled();
-    expect(continueButton).not.toHaveTextContent('Opening…');
+    expect(title).toBeEnabled();
+    expect(screen.queryByText('Opening…')).not.toBeInTheDocument();
   });
 
   it('keeps launch-URL secrets and forwarded error text out of logger and Faro context', async () => {
@@ -499,7 +479,7 @@ describe('MyLearningTab launch flow', () => {
 
     try {
       render(<MyLearningTab onOpenGuide={jest.fn()} />);
-      fireEvent.click(screen.getByTestId(testIds.learningPaths.continueButton('path-1')));
+      fireEvent.click(screen.getByRole('button', { name: 'Started path' }));
 
       await waitFor(() => expect(publishMock).toHaveBeenCalledTimes(1));
       const expectedContext = {
@@ -522,159 +502,23 @@ describe('MyLearningTab launch flow', () => {
     }
   });
 
-  it('keeps every not-yet-complete path in My Courses and only 100% in Completed', () => {
+  it('offers every not-yet-complete path as a card and lists only 100% under Completed', () => {
     render(<MyLearningTab onOpenGuide={jest.fn()} />);
 
-    const myCourses = screen.getByTestId(testIds.learningPaths.myCoursesSection);
+    // Not-started (0%), boundary (1%/99%), and mid-progress (50%) all stay
+    // available, so a first-time user's bundled onboarding paths never disappear.
+    for (const title of ['New path', 'Barely started', 'Started path', 'Almost done']) {
+      expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole('heading', { name: 'Done path' })).not.toBeInTheDocument();
+
     const completed = screen.getByTestId(testIds.learningPaths.completedSection);
-
-    // Not-started (0%), boundary (1%/99%), and mid-progress (50%) all stay in My
-    // Courses so a first-time user's bundled onboarding paths never disappear.
-    expect(myCourses).toHaveTextContent('New path');
-    expect(myCourses).toHaveTextContent('Barely started');
-    expect(myCourses).toHaveTextContent('Started path');
-    expect(myCourses).toHaveTextContent('Almost done');
-    expect(myCourses).not.toHaveTextContent('Done path');
-
     expect(completed).toHaveTextContent('Done path');
-    expect(completed).toHaveTextContent('Done');
     expect(completed).not.toHaveTextContent('New path');
     expect(completed).not.toHaveTextContent('Almost done');
-
-    // Everything shown in My Courses / Completed is suppressed from Discover
-    // More, so a bundled path never double-lists.
-    expect(mockDiscoverExcludeIdentities).toEqual(
-      new Set(['grafana:path-new', 'grafana:edge-low', 'grafana:path-1', 'grafana:edge-high', 'grafana:path-done'])
-    );
   });
 
-  it('keeps an unsatisfied assigned path in My Courses even at 100% local progress, alongside Completed', () => {
-    // Without the Learn journeys flag the sidebar keeps its original Completed definition.
-    jest
-      .requireMock('../../utils/openfeature')
-      .useBooleanFlag.mockImplementation((flag: string) => flag !== 'pathfinder.learn-journey-mode');
-    // An outstanding assignment stays visible regardless of local-progress drift.
-    mockAssignments = [
-      {
-        targetType: 'path',
-        targetId: 'path-done',
-        title: 'Done path',
-        overdue: false,
-        satisfied: false,
-        progress: 100,
-      },
-    ];
-
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-
-    const myCourses = screen.getByTestId(testIds.learningPaths.myCoursesSection);
-    const completed = screen.getByTestId(testIds.learningPaths.completedSection);
-    expect(myCourses).toHaveTextContent('Done path');
-    expect(completed).toHaveTextContent('Done path');
-  });
-
-  it('lists an unsatisfied assigned path only in My Courses under the Learn journeys flag, as the Learn home does', () => {
-    mockAssignments = [
-      {
-        targetType: 'path',
-        targetId: 'path-done',
-        title: 'Done path',
-        overdue: false,
-        satisfied: false,
-        progress: 100,
-      },
-    ];
-
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-
-    expect(screen.getByTestId(testIds.learningPaths.myCoursesSection)).toHaveTextContent('Done path');
-    expect(screen.getByTestId(testIds.learningPaths.completedSection)).not.toHaveTextContent('Done path');
-  });
-
-  it("sources a card's guide breakout and progress from the assignment's own guides, not local completion", async () => {
-    // Local and assignment guide lists disagree; the card must follow the assignment.
-    // path-new (not URL-based) so Continue resolves a per-guide title.
-    mockGetPathGuides.mockImplementation((id: string) =>
-      id === 'path-new'
-        ? [
-            { id: 'guide-1', title: 'Guide one', completed: true, isCurrent: false },
-            { id: 'guide-2', title: 'Guide two', completed: false, isCurrent: true },
-          ]
-        : []
-    );
-    mockAssignments = [
-      {
-        targetType: 'path',
-        targetId: 'path-new',
-        title: 'New path',
-        overdue: false,
-        satisfied: false,
-        progress: 50,
-        guides: [
-          { guideId: 'guide-1', completed: false },
-          { guideId: 'guide-2', completed: true },
-        ],
-      },
-    ];
-    prepareMock.mockResolvedValue(okResult);
-
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-
-    const card = screen.getByTestId(testIds.learningPaths.card('path-new'));
-    expect(card).toHaveTextContent('2 modules');
-    // guide-1 is locally done but not credited; Continue must warn before resetting it.
-    fireEvent.click(within(card).getByTestId(testIds.learningPaths.continueButton('path-new')));
-    expect(prepareMock).not.toHaveBeenCalled();
-    const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveTextContent('Guide one');
-
-    fireEvent.click(within(dialog).getByText('Reset and continue'));
-    await waitFor(() =>
-      expect(mockResetPathGuides).toHaveBeenCalledWith('path-new', [expect.objectContaining({ id: 'guide-1' })])
-    );
-    // After reset, guide-1 (outstanding) is current, not guide-2.
-    await waitFor(() =>
-      expect(prepareMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ title: 'Guide one' }))
-    );
-  });
-
-  it('cancels the assignment reset dialog without launching or resetting anything', () => {
-    mockGetPathGuides.mockImplementation((id: string) =>
-      id === 'path-new'
-        ? [
-            { id: 'guide-1', title: 'Guide one', completed: true, isCurrent: false },
-            { id: 'guide-2', title: 'Guide two', completed: false, isCurrent: true },
-          ]
-        : []
-    );
-    mockAssignments = [
-      {
-        targetType: 'path',
-        targetId: 'path-new',
-        title: 'New path',
-        overdue: false,
-        satisfied: false,
-        progress: 50,
-        guides: [
-          { guideId: 'guide-1', completed: false },
-          { guideId: 'guide-2', completed: true },
-        ],
-      },
-    ];
-
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-
-    const card = screen.getByTestId(testIds.learningPaths.card('path-new'));
-    fireEvent.click(within(card).getByTestId(testIds.learningPaths.continueButton('path-new')));
-    const dialog = screen.getByRole('dialog');
-    fireEvent.click(within(dialog).getByText('Cancel'));
-
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(mockResetPathGuides).not.toHaveBeenCalled();
-    expect(prepareMock).not.toHaveBeenCalled();
-  });
-
-  it('leaves a satisfied assignment out of My Courses once local progress also says done', () => {
+  it('moves a satisfied assignment to Completed once local progress also says done', () => {
     mockAssignedCompleted = [
       {
         targetType: 'path',
@@ -688,43 +532,13 @@ describe('MyLearningTab launch flow', () => {
 
     render(<MyLearningTab onOpenGuide={jest.fn()} />);
 
-    const myCourses = screen.getByTestId(testIds.learningPaths.myCoursesSection);
-    const completed = screen.getByTestId(testIds.learningPaths.completedSection);
-    expect(myCourses).not.toHaveTextContent('Done path');
-    expect(completed).toHaveTextContent('Done path');
-  });
-
-  it('renders the stable My Learning section landmarks', () => {
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-
-    expect(screen.getByTestId(testIds.learningPaths.myCoursesSection)).toBeInTheDocument();
-    expect(screen.getByTestId(testIds.learningPaths.badgesSection)).toBeInTheDocument();
-    expect(screen.getByTestId(testIds.learningPaths.discoverMoreSection)).toBeInTheDocument();
-    expect(screen.getByTestId(testIds.learningPaths.completedSection)).toBeInTheDocument();
-  });
-
-  it('keeps the legacy badges and shows no achievements while achievements are not available', () => {
-    mockLegacyBadgesHidden.mockReturnValue(false);
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-
-    expect(screen.getByTestId(testIds.learningPaths.badgesSection)).toBeInTheDocument();
-    expect(screen.getByText('Badges earned')).toBeInTheDocument();
-    expect(screen.queryByTestId(testIds.achievements.hubSection)).not.toBeInTheDocument();
-  });
-
-  it('replaces the legacy badges section and badge count with achievements once they are available', () => {
-    mockLegacyBadgesHidden.mockReturnValue(true);
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-
-    expect(screen.queryByTestId(testIds.learningPaths.badgesSection)).not.toBeInTheDocument();
-    expect(screen.queryByText('Badges earned')).not.toBeInTheDocument();
-    expect(screen.getByTestId(testIds.achievements.hubSection)).toBeInTheDocument();
-    mockLegacyBadgesHidden.mockReturnValue(false);
+    expect(screen.getByRole('region', { name: 'Your assignments' })).not.toHaveTextContent('Done path');
+    expect(screen.getByTestId(testIds.learningPaths.completedSection)).toHaveTextContent('Done path');
   });
 
   it('keeps the legacy badge shelf on the Learn home while achievements are not available', () => {
     mockLegacyBadgesHidden.mockReturnValue(false);
-    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
 
     expect(screen.getByTestId(testIds.learningPaths.badgesSection)).toBeInTheDocument();
     expect(screen.queryByTestId(testIds.achievements.homeShelf)).not.toBeInTheDocument();
@@ -732,7 +546,7 @@ describe('MyLearningTab launch flow', () => {
 
   it('puts the achievements shelf in the badge shelf slot on the Learn home once achievements are available', () => {
     mockLegacyBadgesHidden.mockReturnValue(true);
-    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
 
     expect(screen.queryByTestId(testIds.learningPaths.badgesSection)).not.toBeInTheDocument();
     expect(screen.getByTestId(testIds.achievements.homeShelf)).toBeInTheDocument();
@@ -740,110 +554,7 @@ describe('MyLearningTab launch flow', () => {
     mockLegacyBadgesHidden.mockReturnValue(false);
   });
 
-  it('shows the assigned track, counts guides over it, and launches the cover on that track', async () => {
-    mockPaths = [
-      {
-        id: 'path-track',
-        isPrivate: true,
-        title: 'Track path',
-        guides: ['g-foundation', 'g-ops-1', 'g-ops-2'],
-        manifest: { type: 'path', milestones: ['g-foundation'] },
-      },
-    ];
-    mockGetPathGuides.mockImplementation((id: string) =>
-      id === 'path-track'
-        ? [
-            { id: 'g-ops-1', title: 'Ops one', completed: true, isCurrent: false },
-            { id: 'g-ops-2', title: 'Ops two', completed: false, isCurrent: true },
-          ]
-        : []
-    );
-    mockAssignments = [
-      {
-        targetType: 'path',
-        targetId: 'path-track',
-        title: 'Track path',
-        trackId: 'ops',
-        trackLabel: 'Ops engineers',
-        overdue: false,
-        satisfied: false,
-        progress: 50,
-        guides: [
-          { guideId: 'g-ops-1', completed: true },
-          { guideId: 'g-ops-2', completed: false },
-        ],
-      },
-    ];
-    resolvePackageNavLinksMock.mockResolvedValue([
-      { packageId: 'path-track', title: 'Track path', contentUrl: 'backend-guide:path-track' },
-    ]);
-    prepareMock.mockResolvedValue(okResult);
-
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-
-    const card = within(screen.getByTestId(testIds.learningPaths.myCoursesSection)).getByTestId(
-      testIds.learningPaths.card('path-track')
-    );
-    expect(card).toHaveTextContent('2 modules');
-    expect(card.querySelector('.expandable')).toHaveTextContent('Track Ops engineers');
-
-    fireEvent.click(within(card).getByTestId(testIds.learningPaths.continueButton('path-track')));
-
-    await waitFor(() =>
-      expect(prepareMock).toHaveBeenCalledWith(
-        'backend-guide:path-track',
-        expect.objectContaining({ packageInfo: expect.objectContaining({ packageId: 'path-track', trackId: 'ops' }) })
-      )
-    );
-  });
-
-  it('puts the due badge on the header meta and assigned-by in the expanded details', () => {
-    mockPaths = [
-      {
-        id: 'path-1',
-        title: 'Started path',
-        guides: ['guide-1'],
-        estimatedMinutes: 20,
-      },
-      { id: 'path-new', title: 'New path', guides: ['guide-new'] },
-    ];
-    mockAssignments = [
-      {
-        targetType: 'path',
-        targetId: 'path-1',
-        title: 'Started path',
-        assignedBy: 'Org Admin',
-        dueAt: '2099-01-15T00:00:00Z',
-        overdue: false,
-        satisfied: false,
-        progress: 50,
-      },
-    ];
-
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-
-    const assigned = screen.getByTestId(testIds.learningPaths.card('path-1'));
-    const header = assigned.querySelector('.header');
-    const details = assigned.querySelector('.expandable');
-
-    expect(header).toHaveTextContent('Assigned');
-    expect(header).toHaveTextContent(/\d+ days/);
-    expect(header).not.toHaveTextContent('left');
-    expect(header).toHaveTextContent('1 module');
-    expect(header).not.toHaveTextContent('min');
-    expect(header).not.toHaveTextContent('Assigned by');
-    expect(details).toHaveTextContent('Assigned by');
-    expect(details).toHaveTextContent('Org Admin');
-    expect(details).toHaveTextContent(/Due .+ — \d+ days left/);
-    expect(assigned).not.toHaveTextContent('Next:');
-
-    const unassigned = screen.getByTestId(testIds.learningPaths.card('path-new'));
-    expect(unassigned).not.toHaveTextContent('Started by you');
-    expect(unassigned).not.toHaveTextContent('Assigned by');
-    expect(unassigned).not.toHaveTextContent('Next:');
-  });
-
-  it('paints today yellow, overdue red, and later dates as the default badge', () => {
+  it('flags assignments due today and overdue ones, and shows later dates plainly', () => {
     const dueAt = (daysFromToday: number) => {
       const date = new Date();
       date.setHours(12, 0, 0, 0);
@@ -896,373 +607,47 @@ describe('MyLearningTab launch flow', () => {
 
     render(<MyLearningTab onOpenGuide={jest.fn()} />);
 
-    const today = screen.getByTestId(testIds.learningPaths.card('path-new'));
-    const tomorrow = screen.getByTestId(testIds.learningPaths.card('edge-low'));
-    const overdue = screen.getByTestId(testIds.learningPaths.card('path-1'));
-    const later = screen.getByTestId(testIds.learningPaths.card('edge-high'));
-
-    expect(today).toHaveTextContent('Assigned');
-    expect(today).toHaveTextContent('Today');
-    expect(today.className).toContain('cardUpcoming');
-    expect(tomorrow).toHaveTextContent('1 day');
-    expect(tomorrow).toHaveTextContent('1 day left');
-    expect(tomorrow.className).not.toContain('cardUpcoming');
-    expect(overdue).toHaveTextContent('Overdue');
-    expect(overdue.className).toContain('cardOverdue');
-    expect(overdue.className).not.toContain('cardUpcoming');
-    expect(later).toHaveTextContent('7 days');
-    expect(later).toHaveTextContent('7 days left');
-    expect(later.className).not.toContain('cardUpcoming');
-    expect(later.className).not.toContain('cardOverdue');
-  });
-
-  it('lifts assigned courses above unassigned ones, soonest due first', () => {
-    mockAssignments = [
-      {
-        targetType: 'path',
-        targetId: 'path-new',
-        title: 'New path',
-        assignedBy: 'Org Admin',
-        dueAt: '2099-06-01T00:00:00Z',
-        overdue: false,
-        satisfied: false,
-        progress: 0,
-      },
-      {
-        targetType: 'path',
-        targetId: 'path-1',
-        title: 'Started path',
-        assignedBy: 'Org Admin',
-        dueAt: '2099-01-15T00:00:00Z',
-        overdue: false,
-        satisfied: false,
-        progress: 50,
-      },
-    ];
-
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-
-    const cards = [
-      ...screen
-        .getByTestId(testIds.learningPaths.myCoursesSection)
-        .querySelectorAll('[data-testid^="learning-path-card-"]'),
-    ].map((el) => el.getAttribute('data-testid'));
-
-    expect(cards.slice(0, 2)).toEqual(['learning-path-card-path-1', 'learning-path-card-path-new']);
-    expect(cards).toContain('learning-path-card-edge-low');
-    expect(cards.indexOf('learning-path-card-path-new')).toBeLessThan(cards.indexOf('learning-path-card-edge-low'));
-  });
-
-  it('shows the more urgent assignment when two active rules target the same path', () => {
-    // The backend keeps two rows for one path; the due-dated row must win.
-    mockAssignments = [
-      {
-        targetType: 'path',
-        targetId: 'path-1',
-        title: 'Started path',
-        assignedBy: 'Onboarding',
-        dueAt: '2099-01-15T00:00:00Z',
-        overdue: false,
-        satisfied: false,
-        progress: 50,
-      },
-      {
-        targetType: 'path',
-        targetId: 'path-1',
-        title: 'Started path',
-        assignedBy: 'Seller Track',
-        overdue: false,
-        satisfied: false,
-        progress: 50,
-      },
-    ];
-
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-
-    const card = screen.getByTestId('learning-path-card-path-1');
-    expect(card).toHaveTextContent('Onboarding');
-    expect(card).not.toHaveTextContent('Seller Track');
-  });
-
-  it('labels Discover more path contents consistently as modules', () => {
-    mockDiscoverItems = [
-      { id: 'pkg-1', title: 'Package one', contentUrl: 'https://cdn.example/pkg-1/content.json', milestoneCount: 1 },
-      { id: 'pkg-2', title: 'Package two', contentUrl: 'https://cdn.example/pkg-2/content.json', milestoneCount: 2 },
-    ];
-
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-
-    const firstCard = screen.getByTestId(testIds.learningPaths.discoverMoreCard('pkg-1'));
-    const secondCard = screen.getByTestId(testIds.learningPaths.discoverMoreCard('pkg-2'));
-    expect(firstCard).toHaveTextContent('1 module');
-    expect(secondCard).toHaveTextContent('2 modules');
-    expect(firstCard).not.toHaveTextContent('guide');
-    expect(secondCard).not.toHaveTextContent('guide');
-  });
-
-  it('lists every course and badge inline instead of behind a view-all toggle', () => {
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-
-    // Four in-progress paths, all rendered: the sections scroll rather than
-    // truncate, so a fifth path can never hide behind an expand affordance.
-    const myCourses = screen.getByTestId(testIds.learningPaths.myCoursesSection);
-    expect(myCourses.querySelectorAll('[data-testid^="learning-path-card-"]')).toHaveLength(4);
-    expect(screen.queryByText('View all (4)')).not.toBeInTheDocument();
-    expect(screen.queryByText('Show less')).not.toBeInTheDocument();
-  });
-
-  it('describes what Discover more offers under its title', () => {
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-
-    expect(screen.getByTestId(testIds.learningPaths.discoverMoreSection)).toHaveTextContent(
-      'Structured paths to help you master Grafana step by step'
-    );
-  });
-
-  it('shows short Discover descriptions directly without an empty disclosure', () => {
-    mockDiscoverItems = [
-      {
-        id: 'pkg-described',
-        title: 'Package one',
-        contentUrl: 'https://cdn.example/pkg-1/content.json',
-        description: 'Ship your first dashboard',
-      },
-    ];
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-    expect(screen.getByTestId(testIds.learningPaths.discoverMoreCard('pkg-described'))).toHaveTextContent(
-      'Ship your first dashboard'
-    );
-    expect(screen.queryByTestId(testIds.learningPaths.discoverMoreExpand('pkg-described'))).not.toBeInTheDocument();
-  });
-
-  it.each([false, true])(
-    'keeps badge details outside the page layout and supports dismissal (homepage=%s)',
-    (homepage) => {
-      mockBadges = [
-        {
-          id: 'first-steps',
-          title: 'First steps',
-          description: 'Complete a guide',
-          earnedAt: 1,
-          trigger: { type: 'guide-completed' },
-        },
-      ];
-      const { container } = render(<MyLearningTab homepage={homepage} onOpenGuide={jest.fn()} />);
-      expect(screen.getByTestId(testIds.learningPaths.badgesSection)).toBeInTheDocument();
-      fireEvent.click(screen.getByTestId(testIds.learningPaths.badgeItem('first-steps')));
-      const details = screen.getByTestId(testIds.learningPaths.badgesModal);
-      expect(details).toHaveTextContent('First steps');
-      expect(container).not.toContainElement(details);
-      fireEvent.click(screen.getByTestId(testIds.learningPaths.badgesModalClose));
-      expect(screen.queryByTestId(testIds.learningPaths.badgesModal)).not.toBeInTheDocument();
+    const due = (title: string) => screen.getByRole('button', { name: title }).closest('tr')!;
+    expect(due('New path')).toHaveTextContent('Today');
+    expect(due('Started path')).toHaveTextContent('Overdue');
+    for (const title of ['Barely started', 'Almost done']) {
+      expect(due(title).querySelector('time')).toBeInTheDocument();
+      expect(due(title)).not.toHaveTextContent(/Today|Overdue/);
     }
-  );
-
-  it('toggles a My paths card from the keyboard without firing its actions', () => {
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-
-    // 'path-new' is collapsed by default (only the first in-progress path auto-expands).
-    const chevron = screen.getByTestId(testIds.learningPaths.expandButton('path-new'));
-    expect(chevron).toHaveAttribute('aria-expanded', 'false');
-
-    // Enter on the chevron used to toggle twice — once from the keydown bubbling
-    // to the header, once from the button's activation click — cancelling out.
-    fireEvent.keyDown(chevron, { key: 'Enter' });
-    fireEvent.click(chevron);
-    expect(chevron).toHaveAttribute('aria-expanded', 'true');
-
-    // Enter on Continue must launch only, never also collapse the card.
-    fireEvent.keyDown(screen.getByTestId(testIds.learningPaths.continueButton('path-new')), { key: 'Enter' });
-    expect(chevron).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('exposes the My paths card actions to assistive tech', () => {
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-    const card = screen.getByTestId(testIds.learningPaths.card('path-new'));
-
-    // `role="button"` on the header would be Children Presentational, hiding the
-    // nested Continue and chevron controls.
-    expect(card.querySelector('[role="button"]')).toBeNull();
-
-    const chevron = screen.getByTestId(testIds.learningPaths.expandButton('path-new'));
-    const region = card.querySelector(`#${CSS.escape(chevron.getAttribute('aria-controls')!)}`);
-    expect(region).toHaveAttribute('aria-hidden', 'true');
-
-    fireEvent.click(chevron);
-    expect(region).toHaveAttribute('aria-hidden', 'false');
-  });
-
-  it('expands modules in place without launching and keeps Start accessible', () => {
-    mockDiscoverItems = [
+  it('keeps badge details outside the page layout and supports dismissal', () => {
+    mockBadges = [
       {
-        id: 'pkg-1',
-        title: 'Package one',
-        contentUrl: 'https://cdn.example/pkg-1/content.json',
-        catalogPackage: {
-          id: 'pkg-1',
-          key: 'online-cdn:pkg-1',
-          title: 'Package one',
-          source: 'grafana',
-          format: 'path',
-          url: 'https://cdn.example/pkg-1/content.json',
-          memberIds: ['module-1'],
-        },
+        id: 'first-steps',
+        title: 'First steps',
+        description: 'Complete a guide',
+        earnedAt: 1,
+        trigger: { type: 'guide-completed' },
       },
     ];
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-    const card = screen.getByTestId(testIds.learningPaths.discoverMoreCard('pkg-1'));
-    const expand = within(card).getByRole('button', { name: /Show modules/ });
-    expect(expand).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(expand);
-    expect(expand).toHaveAttribute('aria-expanded', 'true');
-    expect(card).toHaveTextContent('Module list');
-    expect(within(card).getByRole('button', { name: 'Start path' })).toBeInTheDocument();
-    expect(prepareMock).not.toHaveBeenCalled();
-  });
-
-  it('hides the Discover Browse entry point when the browser flag is off', () => {
-    jest.requireMock('../../utils/openfeature').useBooleanFlag.mockReturnValue(false);
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-    expect(screen.queryByRole('button', { name: 'Browse all' })).not.toBeInTheDocument();
-    expect(openCatalogBrowser).not.toHaveBeenCalled();
-  });
-
-  it('opens Browse all in the sidebar', () => {
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Browse all' }));
-    expect(openCatalogBrowser).toHaveBeenCalledWith({ source: 'my_learning_discover_more' });
-  });
-
-  it('surfaces arbitrary incomplete official content without duplicating courses or minting attempts', async () => {
-    const entry = (
-      id: string,
-      format: 'guide' | 'path',
-      source: 'grafana' | 'organization' = 'grafana'
-    ): CatalogPackage => ({
-      id,
-      key: `${source}:${id}`,
-      title: `Catalog ${id}`,
-      source,
-      format,
-      url: `https://cdn.example/${id}/content.json`,
-    });
-    mockCatalogItems = [
-      entry('new-guide', 'guide'),
-      entry('new-path', 'path'),
-      entry('third-guide', 'guide'),
-      entry('path-1', 'path'),
-      entry('done', 'guide'),
-      entry('untouched', 'path'),
-      entry('private', 'guide', 'organization'),
-    ];
-    mockCatalogProgress = new Map([
-      ['grafana:new-guide', { percent: 20 }],
-      ['grafana:new-path', { percent: 40 }],
-      ['grafana:third-guide', { percent: 30 }],
-      ['grafana:path-1', { percent: 50 }],
-      ['grafana:done', { percent: 100 }],
-      ['organization:private', { percent: 60 }],
-    ]);
-    prepareMock.mockResolvedValue(okResult);
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-    const shelf = screen.getByTestId('continue-learning-section');
-    expect(shelf).toHaveTextContent('Catalog new-guide');
-    expect(shelf).toHaveTextContent('Catalog new-path');
-    expect(shelf).toHaveTextContent('Catalog third-guide');
-    expect(shelf.querySelector('.scrollRegion')).toContainElement(within(shelf).getAllByRole('article')[2]!);
-    expect(within(shelf).getAllByRole('article')).toHaveLength(3);
-    expect(shelf).not.toHaveTextContent('Catalog path-1');
-    expect(shelf).not.toHaveTextContent('Catalog done');
-    expect(shelf).not.toHaveTextContent('Catalog untouched');
-    expect(shelf).not.toHaveTextContent('Catalog private');
-    expect(prepareMock).not.toHaveBeenCalled();
-    fireEvent.click(within(shelf).getAllByRole('button', { name: 'Resume' })[0]!);
-    await waitFor(() => expect(openGuideInSidebar).toHaveBeenCalledWith(okResult.ok ? okResult.launch : undefined));
-  });
-
-  it('launches a Discover More item through prepareGuideLaunch', async () => {
-    mockDiscoverItems = [{ id: 'pkg-1', title: 'Package one', contentUrl: 'https://cdn.example/pkg-1/content.json' }];
-    prepareMock.mockResolvedValue(okResult);
-    const onOpenGuide = jest.fn();
-
-    render(<MyLearningTab onOpenGuide={onOpenGuide} />);
-    fireEvent.click(screen.getByTestId(testIds.learningPaths.discoverMoreStart('pkg-1')));
-
-    await waitFor(() => expect(prepareMock).toHaveBeenCalledTimes(1));
-    expect(prepareMock).toHaveBeenCalledWith(
-      'https://cdn.example/pkg-1/content.json',
-      expect.objectContaining({ title: 'Package one', packageInfo: undefined, source: 'package_browser' })
-    );
-    expect(reportAppInteraction).toHaveBeenCalledWith(UserInteraction.OpenResourceClick, {
-      content_title: 'Package one',
-      content_url: 'https://cdn.example/pkg-1/content.json',
-      content_type: 'LearningJourney',
-      interaction_location: 'my_learning_discover_more',
-    });
-  });
-
-  it('threads the inlined manifest through as packageInfo so the item resolves its milestone context', async () => {
-    mockDiscoverItems = [
-      {
-        id: 'pkg-1',
-        title: 'Package one',
-        contentUrl: 'https://cdn.example/pkg-1/content.json',
-        manifest: { type: 'path', milestones: ['m1', 'm2'] },
-      },
-    ];
-    prepareMock.mockResolvedValue(okResult);
-
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-    fireEvent.click(screen.getByTestId(testIds.learningPaths.discoverMoreStart('pkg-1')));
-
-    await waitFor(() => expect(prepareMock).toHaveBeenCalledTimes(1));
-    expect(prepareMock).toHaveBeenCalledWith(
-      'https://cdn.example/pkg-1/content.json',
-      expect.objectContaining({
-        packageInfo: {
-          packageId: 'pkg-1',
-          packageManifest: { type: 'path', milestones: ['m1', 'm2'], id: 'pkg-1' },
-        },
-      })
-    );
+    const { container } = render(<MyLearningTab onOpenGuide={jest.fn()} />);
+    expect(screen.getByTestId(testIds.learningPaths.badgesSection)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId(testIds.learningPaths.badgeItem('first-steps')));
+    const details = screen.getByTestId(testIds.learningPaths.badgesModal);
+    expect(details).toHaveTextContent('First steps');
+    expect(container).not.toContainElement(details);
+    fireEvent.click(screen.getByTestId(testIds.learningPaths.badgesModalClose));
+    expect(screen.queryByTestId(testIds.learningPaths.badgesModal)).not.toBeInTheDocument();
   });
 });
 
-describe('MyLearningTab — private paths split', () => {
+describe('MyLearningTab — private paths', () => {
   const privatePath = { id: 'ap-path', title: 'Alerting enablement', guides: ['fe-alerting-01'], isPrivate: true };
 
-  it('omits the Private paths section entirely when the namespace has none', () => {
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-
-    expect(screen.queryByTestId(testIds.learningPaths.privatePathsSection)).not.toBeInTheDocument();
-  });
-
-  it('routes an in-progress private path to Private paths and out of My paths', () => {
-    mockPaths = [...mockPaths, privatePath];
-
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
-
-    const privateSection = screen.getByTestId(testIds.learningPaths.privatePathsSection);
-    expect(privateSection).toHaveTextContent('Alerting enablement');
-    expect(privateSection).toHaveTextContent('Paths published for your organization');
-
-    const myCourses = screen.getByTestId(testIds.learningPaths.myCoursesSection);
-    expect(myCourses).not.toHaveTextContent('Alerting enablement');
-    expect(myCourses).toHaveTextContent('Started path');
-
-    // Still suppressed from Discover more — the split must not reopen the
-    // double-listing the exclude set exists to prevent.
-    expect(mockDiscoverExcludeIdentities).toContain('organization:ap-path');
-  });
-
-  it('moves a completed private path to Completed rather than keeping it in Private paths', () => {
+  it('moves a completed private path to Completed', () => {
     mockPaths = [...mockPaths, privatePath];
     mockGetPathProgress.mockImplementation((id: string) => (id === 'ap-path' || id === 'path-done' ? 100 : 0));
     mockIsPathCompleted.mockImplementation((id: string) => id === 'ap-path' || id === 'path-done');
 
     render(<MyLearningTab onOpenGuide={jest.fn()} />);
 
-    expect(screen.queryByTestId(testIds.learningPaths.privatePathsSection)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Alerting enablement' })).not.toBeInTheDocument();
     expect(screen.getByTestId(testIds.learningPaths.completedSection)).toHaveTextContent('Alerting enablement');
   });
 });
@@ -1288,7 +673,7 @@ describe('MyLearningTab — online course package cover launch', () => {
     prepareMock.mockResolvedValue(okResult);
 
     render(<MyLearningTab onOpenGuide={jest.fn()} />);
-    fireEvent.click(screen.getByTestId(testIds.learningPaths.continueButton('core-grafana-concepts-lj')));
+    fireEvent.click(screen.getByRole('button', { name: 'Core Grafana concepts' }));
 
     await waitFor(() => expect(prepareMock).toHaveBeenCalled());
     expect(resolvePackageNavLinksMock).toHaveBeenCalledWith(['core-grafana-concepts-lj']);
@@ -1333,7 +718,7 @@ describe('MyLearningTab — online course package cover launch', () => {
     prepareMock.mockResolvedValue(okResult);
 
     render(<MyLearningTab onOpenGuide={jest.fn()} />);
-    fireEvent.click(screen.getByTestId(testIds.learningPaths.continueButton('core-grafana-concepts-lj')));
+    fireEvent.click(screen.getByRole('button', { name: 'Core Grafana concepts' }));
 
     await waitFor(() => expect(prepareMock).toHaveBeenCalled());
     expect(resolvePackageNavLinksMock).toHaveBeenCalledWith(['core-grafana-concepts-lj']);
@@ -1377,7 +762,7 @@ describe('MyLearningTab — online course package cover launch', () => {
     prepareMock.mockResolvedValue(okResult);
 
     render(<MyLearningTab onOpenGuide={jest.fn()} />);
-    const continueButton = screen.getByTestId(testIds.learningPaths.continueButton('core-grafana-concepts-lj'));
+    const continueButton = screen.getByRole('button', { name: 'Core Grafana concepts' });
     fireEvent.click(continueButton);
     await waitFor(() => expect(resolvePackageNavLinksMock).toHaveBeenCalledTimes(1));
 
@@ -1416,7 +801,7 @@ describe('MyLearningTab — online course package cover launch', () => {
     prepareMock.mockResolvedValue(okResult);
 
     render(<MyLearningTab onOpenGuide={jest.fn()} />);
-    fireEvent.click(screen.getByTestId(testIds.learningPaths.continueButton('core-grafana-concepts-lj')));
+    fireEvent.click(screen.getByRole('button', { name: 'Core Grafana concepts' }));
 
     await waitFor(() => expect(prepareMock).toHaveBeenCalled());
     expect(mockGetGuideUrlForPath).toHaveBeenCalledWith(
@@ -1456,7 +841,7 @@ describe('MyLearningTab — App Platform guide launch', () => {
     prepareMock.mockResolvedValue(okResult);
 
     render(<MyLearningTab onOpenGuide={jest.fn()} />);
-    fireEvent.click(screen.getByTestId(testIds.learningPaths.continueButton('ap-path')));
+    fireEvent.click(screen.getByRole('button', { name: 'Alerting enablement' }));
 
     await waitFor(() => expect(prepareMock).toHaveBeenCalled());
     expect(resolvePackageNavLinksMock).not.toHaveBeenCalled();
@@ -1493,7 +878,7 @@ describe('MyLearningTab — App Platform guide launch', () => {
     prepareMock.mockResolvedValue(okResult);
 
     render(<MyLearningTab onOpenGuide={jest.fn()} />);
-    fireEvent.click(screen.getByTestId(testIds.learningPaths.continueButton('ap-path')));
+    fireEvent.click(screen.getByRole('button', { name: 'Alerting enablement' }));
 
     await waitFor(() => expect(prepareMock).toHaveBeenCalled());
     // Same cover-launch outcome as the fresh case above — the cover's own CTA
@@ -1525,7 +910,7 @@ describe('MyLearningTab — App Platform guide launch', () => {
     prepareMock.mockResolvedValue(okResult);
 
     render(<MyLearningTab onOpenGuide={jest.fn()} />);
-    fireEvent.click(screen.getByTestId(testIds.learningPaths.continueButton('bundled-path')));
+    fireEvent.click(screen.getByRole('button', { name: 'Bundled path' }));
 
     await waitFor(() => expect(prepareMock).toHaveBeenCalled());
     expect(prepareMock).toHaveBeenCalledWith('bundled:bundled-guide', {
@@ -1702,7 +1087,7 @@ describe('homepage path launches', () => {
             }
           : okResult
       );
-      render(<MyLearningTab homepage onOpenGuide={openPreparedGuide} />);
+      render(<MyLearningTab onOpenGuide={openPreparedGuide} />);
 
       fireEvent.click(screen.getByRole('button', { name: title }));
 
@@ -1760,7 +1145,7 @@ describe('homepage path launches', () => {
       prepareMock.mockResolvedValueOnce({ ok: false, error: 'private preparation details', errorCode: 'fetch-failed' });
     }
     const onOpenGuide = jest.fn();
-    render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+    render(<MyLearningTab onOpenGuide={onOpenGuide} />);
     const title = screen.getByRole('button', { name: 'Catalogue path' });
 
     fireEvent.click(title);
@@ -1786,7 +1171,7 @@ describe('homepage path launches', () => {
     const pending = deferred();
     prepareMock.mockReturnValueOnce(pending.promise);
     const onOpenGuide = jest.fn();
-    render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+    render(<MyLearningTab onOpenGuide={onOpenGuide} />);
     const assigned = within(screen.getByRole('region', { name: 'Your assignments' }));
     const first = assigned.getByRole('button', { name: 'Started path' });
     const other = assigned.getByRole('button', { name: 'New path' });
@@ -1859,7 +1244,7 @@ describe('homepage path launches', () => {
         })
       );
       const onOpenGuide = jest.fn();
-      render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+      render(<MyLearningTab onOpenGuide={onOpenGuide} />);
       const secondTitle = firstTitle === 'Known path' ? 'Catalogue path' : 'Known path';
 
       fireEvent.click(screen.getByRole('button', { name: firstTitle }));
@@ -1888,7 +1273,7 @@ describe('homepage path launches', () => {
     ]);
     mockGetGuideUrlForPath.mockImplementation((id: string) => `bundled:${id}`);
     const onOpenGuide = jest.fn();
-    render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+    render(<MyLearningTab onOpenGuide={onOpenGuide} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
 
@@ -1901,7 +1286,7 @@ describe('homepage path launches', () => {
     const url = 'https://grafana.com/docs/learning-paths/path-1/';
     mockPaths = [{ id: 'path-1', title: 'Started path', guides: ['guide-1'], url }];
     const onOpenGuide = jest.fn();
-    render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+    render(<MyLearningTab onOpenGuide={onOpenGuide} />);
 
     fireEvent.click(screen.getByRole('button', { name: target === 'title' ? 'Started path' : 'Resume' }));
 
@@ -1934,7 +1319,7 @@ describe('homepage path launches', () => {
   it('does not track or open a duplicate click while a Home launch is pending', async () => {
     mockPaths = [mockPaths[0]];
     const onOpenGuide = jest.fn();
-    render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+    render(<MyLearningTab onOpenGuide={onOpenGuide} />);
     const title = screen.getByRole('button', { name: 'Started path' });
 
     await act(async () => {
@@ -1948,11 +1333,29 @@ describe('homepage path launches', () => {
     ).toHaveLength(1);
   });
 
+  it('lands a fresh URL-based path on its cover page', async () => {
+    const url = 'https://grafana.com/docs/learning-paths/path-1/';
+    mockPaths = [{ id: 'path-1', title: 'Fresh path', guides: ['guide-1'], url }];
+    mockGetPathProgress.mockReturnValue(0);
+    const onOpenGuide = jest.fn();
+    render(<MyLearningTab onOpenGuide={onOpenGuide} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fresh path' }));
+
+    await waitFor(() =>
+      expect(onOpenGuide).toHaveBeenCalledWith(expect.objectContaining({ url, title: 'Fresh path' }))
+    );
+    expect(reportAppInteraction).toHaveBeenCalledWith(
+      UserInteraction.OpenResourceClick,
+      expect.objectContaining({ content_url: url, launch_target: 'cover_page' })
+    );
+  });
+
   it('prepares the first bundled guide when the path has no cover', async () => {
     mockPaths = [{ id: 'path-new', title: 'New path', guides: ['guide-new'] }];
     mockGetGuideUrlForPath.mockReturnValue(undefined);
     const onOpenGuide = jest.fn();
-    render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+    render(<MyLearningTab onOpenGuide={onOpenGuide} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'New path' }));
 
@@ -1976,7 +1379,7 @@ describe('homepage path launches', () => {
     mockPaths = [{ id: 'empty-path', title: 'Empty path', guides: [] }];
     mockGetPathGuides.mockReturnValue([]);
     const onOpenGuide = jest.fn();
-    render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+    render(<MyLearningTab onOpenGuide={onOpenGuide} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Empty path' }));
 
@@ -1995,7 +1398,7 @@ describe('homepage path launches', () => {
     mockPaths = [{ id: 'path-1', title: 'Started path', guides: [], url }];
     mockGetPathGuides.mockReturnValue([]);
     const onOpenGuide = jest.fn();
-    render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+    render(<MyLearningTab onOpenGuide={onOpenGuide} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Started path' }));
 
@@ -2020,7 +1423,7 @@ describe('homepage path launches', () => {
       { packageId: 'path-1', title: 'Organization path', contentUrl: 'backend-guide:path-1' },
     ]);
     const onOpenGuide = jest.fn();
-    render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+    render(<MyLearningTab onOpenGuide={onOpenGuide} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Organization path' }));
 
@@ -2062,7 +1465,7 @@ describe('homepage assignment progress mismatch', () => {
 
   it('lets the learner cancel without resetting or opening anything', () => {
     const onOpenGuide = jest.fn();
-    render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+    render(<MyLearningTab onOpenGuide={onOpenGuide} />);
     fireEvent.click(screen.getByRole('button', { name: 'Assigned path' }));
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent('Guide one');
@@ -2083,7 +1486,7 @@ describe('homepage assignment progress mismatch', () => {
       })
     );
     const onOpenGuide = jest.fn();
-    render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+    render(<MyLearningTab onOpenGuide={onOpenGuide} />);
     fireEvent.click(screen.getByRole('button', { name: 'Assigned path' }));
     const confirm = within(screen.getByRole('dialog')).getByRole('button', { name: 'Reset and continue' });
     fireEvent.click(confirm);
@@ -2103,7 +1506,7 @@ describe('homepage assignment progress mismatch', () => {
   it('keeps the confirmation open and does not launch when reset fails', async () => {
     mockResetPathGuides.mockRejectedValue(new Error('Reset failed'));
     const onOpenGuide = jest.fn();
-    render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+    render(<MyLearningTab onOpenGuide={onOpenGuide} />);
     fireEvent.click(screen.getByRole('button', { name: 'Assigned path' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reset and continue' }));
 
@@ -2115,7 +1518,7 @@ describe('homepage assignment progress mismatch', () => {
 
 it('homepage separates started paths from the restored available path list', () => {
   mockPaths.push({ id: 'private-new', title: 'Private new', guides: [], isPrivate: true });
-  render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  render(<MyLearningTab onOpenGuide={jest.fn()} />);
   expect(screen.getByRole('heading', { name: 'Find your next learning path' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Started path' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'New path' })).toBeInTheDocument();
@@ -2140,7 +1543,7 @@ it('homepage keeps badges above topics and updates Explore links with the browsi
       url: 'bundled:topic-guide',
     },
   ];
-  const { rerender } = render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  const { rerender } = render(<MyLearningTab onOpenGuide={jest.fn()} />);
   const topic = screen.getByRole('link', { name: /Dashboards 1 guides and learning paths/ });
   expect(topic).toHaveAttribute('href', expect.stringContaining('topic=dashboards'));
   const explore = screen.getByRole('heading', { name: 'What would you like to learn?' });
@@ -2148,7 +1551,7 @@ it('homepage keeps badges above topics and updates Explore links with the browsi
   expect(badges.compareDocumentPosition(explore) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
   jest.requireMock('../../utils/openfeature').useBooleanFlag.mockReturnValue(false);
-  rerender(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  rerender(<MyLearningTab onOpenGuide={jest.fn()} />);
   expect(screen.getByRole('heading', { name: 'Your assignments' })).toBeInTheDocument();
   expect(screen.getByRole('region', { name: 'Badges' })).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'What would you like to learn?' })).not.toBeInTheDocument();
@@ -2160,7 +1563,7 @@ it('homepage retains an unstarted assigned path alongside started paths', () => 
   mockAssignments = [
     { targetType: 'path', targetId: 'path-new', title: 'New path', overdue: false, satisfied: false, progress: 0 },
   ];
-  render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  render(<MyLearningTab onOpenGuide={jest.fn()} />);
   expect(screen.getByRole('heading', { name: 'Started path' })).toBeInTheDocument();
   expect(
     within(screen.getByRole('region', { name: 'Your assignments' })).getByRole('button', { name: 'New path' })
@@ -2193,7 +1596,7 @@ it('homepage puts outstanding assignments first, ordered by urgency, without rep
       progress: 50,
     },
   ];
-  render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  render(<MyLearningTab onOpenGuide={jest.fn()} />);
   const assigned = screen.getByRole('region', { name: 'Your assignments' });
   const continuation = screen.getByRole('heading', { name: 'Pick up where you left off' }).closest('section')!;
   const available = screen.getByRole('region', { name: 'Find your next learning path' });
@@ -2224,7 +1627,7 @@ it('homepage omits missing assignment details and shows an empty state when ther
   mockAssignments = [
     { targetType: 'path', targetId: 'path-new', title: 'New path', overdue: false, satisfied: false, progress: 0 },
   ];
-  const { rerender } = render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  const { rerender } = render(<MyLearningTab onOpenGuide={jest.fn()} />);
   const assigned = screen.getByRole('region', { name: 'Your assignments' });
   const cells = within(assigned).getAllByRole('cell');
   expect(cells[4]).toHaveTextContent('—');
@@ -2233,7 +1636,7 @@ it('homepage omits missing assignment details and shows an empty state when ther
   expect(assigned.querySelector('time')).not.toBeInTheDocument();
   mockAssignedCompleted = [{ ...mockAssignments[0]!, satisfied: true, progress: 100 }];
   mockAssignments = [];
-  rerender(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  rerender(<MyLearningTab onOpenGuide={jest.fn()} />);
   expect(screen.getByRole('heading', { name: 'Your assignments' })).toBeInTheDocument();
   expect(screen.getByText('You’re all clear!')).toBeInTheDocument();
   const emptyTable = within(screen.getByRole('region', { name: 'Your assignments' })).getByRole('table');
@@ -2249,18 +1652,18 @@ it('homepage omits missing assignment details and shows an empty state when ther
 
 it('waits for assignments and shows a retryable failure instead of claiming the user is all clear', () => {
   mockAssignmentsLoading = true;
-  const { rerender } = render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  const { rerender } = render(<MyLearningTab onOpenGuide={jest.fn()} />);
   expect(screen.getByRole('status', { name: 'Loading assignments…' })).toBeInTheDocument();
   expect(screen.queryByText('You’re all clear!')).not.toBeInTheDocument();
   mockAssignmentsLoading = false;
   mockAssignmentsError = true;
-  rerender(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  rerender(<MyLearningTab onOpenGuide={jest.fn()} />);
   expect(screen.getByRole('alert')).toHaveTextContent('Assignments couldn’t be loaded.');
   expect(screen.queryByText('You’re all clear!')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(mockRetryAssignments).toHaveBeenCalledTimes(1);
   mockAssignmentsError = false;
-  rerender(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  rerender(<MyLearningTab onOpenGuide={jest.fn()} />);
   expect(screen.getByText('You’re all clear!')).toBeInTheDocument();
 });
 
@@ -2269,7 +1672,7 @@ it('keeps the last assignments visible when a refresh fails', () => {
     { targetType: 'path', targetId: 'path-1', title: 'Started path', overdue: false, satisfied: false, progress: 50 },
   ];
   mockAssignmentsError = true;
-  render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  render(<MyLearningTab onOpenGuide={jest.fn()} />);
   const assigned = within(screen.getByRole('region', { name: 'Your assignments' }));
   expect(assigned.getByRole('button', { name: 'Started path' })).toBeInTheDocument();
   expect(assigned.getByRole('alert')).toHaveTextContent('Assignments couldn’t be loaded.');
@@ -2306,7 +1709,7 @@ it('opens the assigned path from any row cell, preserves its track, and clears s
   const coverUrl = 'backend-guide:path-1';
   resolvePackageNavLinksMock.mockResolvedValue([{ packageId: 'path-1', title: 'Started path', contentUrl: coverUrl }]);
   const onOpenGuide = jest.fn();
-  render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+  render(<MyLearningTab onOpenGuide={onOpenGuide} />);
   const assigned = within(screen.getByRole('region', { name: 'Your assignments' }));
   const title = assigned.getByRole('button', { name: 'Started path' });
   fireEvent.click(assigned.getAllByRole('cell')[2]!);
@@ -2344,7 +1747,7 @@ it('transfers selection between assignments and learning cards while the panel s
   ];
   mockCatalogProgress = new Map([['bundled:other', { percent: 25 }]]);
   const onOpenGuide = jest.fn();
-  render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+  render(<MyLearningTab onOpenGuide={onOpenGuide} />);
   const assignment = within(screen.getByRole('region', { name: 'Your assignments' })).getByRole('button', {
     name: 'Started path',
   });
@@ -2380,11 +1783,11 @@ it('uses completed guides for badge progress instead of partial course progress'
     { id: 'first', title: 'First guide', completed: false, isCurrent: true },
     { id: 'second', title: 'Second guide', completed: false, isCurrent: false },
   ]);
-  const { rerender } = render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  const { rerender } = render(<MyLearningTab onOpenGuide={jest.fn()} />);
   expect(screen.queryByRole('progressbar', { name: 'Course badge' })).not.toBeInTheDocument();
   mockCompletedGuides = ['first'];
   mockGetPathProgress.mockReturnValue(75);
-  rerender(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  rerender(<MyLearningTab onOpenGuide={jest.fn()} />);
   const progress = screen.getByRole('progressbar', { name: 'Course badge' });
   expect(progress).toHaveAttribute('aria-valuenow', '1');
   expect(progress).toHaveAttribute('aria-valuemax', '2');
@@ -2393,7 +1796,7 @@ it('uses completed guides for badge progress instead of partial course progress'
 
 it.each(['production', 'development'])('uses only real assignments in %s', (mode) => {
   const environment = jest.replaceProperty(process.env, 'NODE_ENV', mode);
-  const { rerender } = render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  const { rerender } = render(<MyLearningTab onOpenGuide={jest.fn()} />);
   expect(screen.getByText('You’re all clear!')).toBeInTheDocument();
   mockAssignments = [
     {
@@ -2406,7 +1809,7 @@ it.each(['production', 'development'])('uses only real assignments in %s', (mode
       progress: 0,
     },
   ];
-  rerender(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  rerender(<MyLearningTab onOpenGuide={jest.fn()} />);
   const assigned = within(screen.getByRole('region', { name: 'Your assignments' }));
   expect(assigned.getByText('Real assigning team')).toBeInTheDocument();
   expect(assigned.getAllByRole('button')).toHaveLength(1);
@@ -2447,7 +1850,7 @@ it('homepage puts started catalogue paths from both sources in Continue without 
     ['org:remote', { percent: 20 }],
     ['curated:path-1', { percent: 50 }],
   ]);
-  render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  render(<MyLearningTab onOpenGuide={jest.fn()} />);
   const continued = screen.getByRole('heading', { name: 'Pick up where you left off' }).closest('section')!;
   expect(within(continued).getByRole('heading', { name: 'Started public catalogue path' })).toBeInTheDocument();
   expect(within(continued).getByRole('heading', { name: 'Started organisation catalogue path' })).toBeInTheDocument();
@@ -2467,7 +1870,7 @@ it('homepage includes in-progress guides from both sources in Continue learning'
     url: 'bundled:guide',
   }));
   mockCatalogProgress = new Map(mockCatalogItems.map((item) => [item.key, { percent: 16 }]));
-  render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  render(<MyLearningTab onOpenGuide={jest.fn()} />);
   const continued = screen.getByRole('heading', { name: 'Pick up where you left off' }).closest('section')!;
   for (const item of mockCatalogItems) {
     expect(within(continued).getByRole('heading', { name: item.title })).toBeInTheDocument();
@@ -2503,7 +1906,7 @@ it('homepage counts completed catalogue guides without duplicating legacy comple
     },
   ];
   mockCatalogProgress = new Map(mockCatalogItems.map((item) => [item.key, { percent: 100 }]));
-  render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  render(<MyLearningTab onOpenGuide={jest.fn()} />);
   const calls = jest.requireMock('@grafana/i18n').Trans.mock.calls;
   expect(calls[calls.length - 1][0].values.guidesCompleted).toBe(3);
 });
@@ -2531,7 +1934,7 @@ it('homepage reports completed learning paths separately without duplicate catal
     },
   ];
   mockCatalogProgress = new Map(mockCatalogItems.map((item) => [item.key, { percent: 100 }]));
-  render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  render(<MyLearningTab onOpenGuide={jest.fn()} />);
   const calls = jest.requireMock('@grafana/i18n').Trans.mock.calls;
   expect(calls[calls.length - 1][0].values.pathsCompleted).toBe(1);
 });
@@ -2555,7 +1958,7 @@ it('homepage gives one active course a Resume action and keeps every other cours
     url: 'bundled:guide',
   }));
   mockCatalogProgress = new Map(mockCatalogItems.map((item) => [item.key, { percent: 25 }]));
-  render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  render(<MyLearningTab onOpenGuide={jest.fn()} />);
   const section = screen.getByRole('heading', { name: 'Pick up where you left off' }).closest('section')!;
   const resumed = within(section);
   expect(resumed.getAllByRole('button', { name: 'Resume' })).toHaveLength(1);
@@ -2606,7 +2009,7 @@ it('homepage only hides member guides when their path is shown in Continue', () 
     },
   ];
   mockCatalogProgress = new Map(mockCatalogItems.map((item) => [item.key, { percent: 25 }]));
-  render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  render(<MyLearningTab onOpenGuide={jest.fn()} />);
   expect(screen.getByRole('heading', { name: 'Started path' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Standalone guide' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Revisited guide' })).toBeInTheDocument();
@@ -2645,7 +2048,7 @@ it.each([false, true])(
     }));
     mockCatalogProgress = new Map(guideProgress.map(({ id, percent }) => [`bundled:${id}`, { percent }]));
 
-    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
     const continuation = screen.getByRole('heading', { name: 'Pick up where you left off' }).closest('section')!;
     const expectedOrder = [
       ...(hasStartedPath ? ['Active path'] : []),
@@ -2690,7 +2093,7 @@ it('homepage displays and opens a directly assigned guide through its catalogue 
       url: 'backend-guide:private-guide',
     },
   ];
-  render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+  render(<MyLearningTab onOpenGuide={onOpenGuide} />);
   const assigned = within(screen.getByRole('region', { name: 'Your assignments' }));
   expect(assigned.getByText('0%')).toBeInTheDocument();
   fireEvent.click(assigned.getByRole('button', { name: 'Assigned private guide' }));
@@ -2741,7 +2144,7 @@ describe('direct guide assignment re-completion', () => {
           })
         );
       }
-      render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+      render(<MyLearningTab onOpenGuide={onOpenGuide} />);
       fireEvent.click(
         within(screen.getByRole('region', { name: 'Your assignments' })).getByRole('button', {
           name: 'Assigned private guide',
@@ -2802,7 +2205,7 @@ it('homepage retains an unavailable assigned guide without borrowing local progr
       url: 'bundled:missing-guide',
     },
   ];
-  render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  render(<MyLearningTab onOpenGuide={jest.fn()} />);
   const assigned = within(screen.getByRole('region', { name: 'Your assignments' }));
   expect(assigned.getByRole('button', { name: 'missing-guide' })).toBeDisabled();
   expect(assigned.getByText('Guide unavailable')).toBeInTheDocument();
@@ -2841,7 +2244,7 @@ it('homepage retains unavailable paths and distinct rules for the same path', ()
     },
   ];
   const onOpenGuide = jest.fn();
-  render(<MyLearningTab homepage onOpenGuide={onOpenGuide} />);
+  render(<MyLearningTab onOpenGuide={onOpenGuide} />);
   const section = within(screen.getByRole('region', { name: 'Your assignments' }));
   expect(section.getAllByRole('button', { name: 'New path' })).toHaveLength(2);
   const unavailable = section.getByRole('button', { name: 'missing-private' });
@@ -2877,7 +2280,7 @@ it('launches an assigned organization path directly despite a same-ID public cov
   resolvePackageNavLinksMock.mockResolvedValue([
     { packageId: 'collision', contentUrl: 'https://interactive-learning.grafana.net/packages/collision/content.json' },
   ]);
-  render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+  render(<MyLearningTab onOpenGuide={jest.fn()} />);
   fireEvent.click(
     within(screen.getByRole('region', { name: 'Your assignments' })).getByRole('button', { name: 'Private path' })
   );
@@ -2899,7 +2302,7 @@ it('does not launch an organization cover returned for a public path', async () 
     { packageId: 'public-collision', contentUrl: 'backend-guide:public-collision' },
   ]);
   render(<MyLearningTab onOpenGuide={jest.fn()} />);
-  fireEvent.click(screen.getByTestId(testIds.learningPaths.continueButton('public-collision')));
+  fireEvent.click(screen.getByRole('button', { name: 'Public collision' }));
   await waitFor(() => expect(resolvePackageNavLinksMock).toHaveBeenCalled());
   expect(prepareMock).not.toHaveBeenCalled();
 });
@@ -2935,7 +2338,7 @@ describe('without the Learn journeys flag', () => {
     mockCatalogProgress = new Map([['cdn:path', { percent: 100 }]]);
     listCompletedLearnJourneysMock.mockResolvedValue([alerting]);
 
-    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
 
     expect(pathsCompleted()).toBe(1);
     expect(listCompletedLearnJourneysMock).not.toHaveBeenCalled();
@@ -2946,7 +2349,7 @@ describe('without the Learn journeys flag', () => {
       { targetType: 'path', targetId: 'path-new', title: 'New path', overdue: false, satisfied: false, progress: 100 },
     ];
 
-    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
 
     expect(pathsCompleted()).toBe(2);
   });
@@ -2956,20 +2359,9 @@ describe('without the Learn journeys flag', () => {
     mockCatalogItems = [finishedCatalogPath];
     mockCatalogProgress = new Map([['cdn:path', { percent: 100 }]]);
 
-    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
-
-    expect(screen.queryByTestId(testIds.learningPaths.completedSection)).not.toBeInTheDocument();
-  });
-
-  it('keeps the sidebar Completed section without finished Learn journeys', async () => {
-    listCompletedLearnJourneysMock.mockResolvedValue([alerting]);
-
     render(<MyLearningTab onOpenGuide={jest.fn()} />);
 
-    const completed = screen.getByTestId(testIds.learningPaths.completedSection);
-    expect(completed).toHaveTextContent('Done path');
-    expect(completed).not.toHaveTextContent('Basic Alerting');
-    expect(listCompletedLearnJourneysMock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId(testIds.learningPaths.completedSection)).not.toBeInTheDocument();
   });
 });
 
@@ -2985,7 +2377,7 @@ describe('finished Grafana Learn journeys', () => {
     mockCatalogProgress = new Map();
     listCompletedLearnJourneysMock.mockResolvedValue([alerting]);
 
-    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
 
     await waitFor(() => {
       const calls = jest.requireMock('@grafana/i18n').Trans.mock.calls;
@@ -3012,7 +2404,7 @@ describe('finished Grafana Learn journeys', () => {
     listCompletedLearnJourneysMock.mockResolvedValue([alerting]);
     resolveLearnJourneyTitleMock.mockResolvedValue('Introduction to Grafana Alerting');
 
-    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
 
     const completed = await screen.findByTestId(testIds.learningPaths.completedSection);
     await waitFor(() => expect(completed).toHaveTextContent('Introduction to Grafana Alerting'));
@@ -3036,7 +2428,7 @@ describe('finished Grafana Learn journeys', () => {
     listCompletedLearnJourneysMock.mockResolvedValue([alerting]);
     resolveLearnJourneyTitleMock.mockResolvedValue('Introduction to Grafana Alerting');
 
-    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
 
     const completed = await screen.findByTestId(testIds.learningPaths.completedSection);
     await waitFor(() => expect(completed).toHaveTextContent('Introduction to Grafana Alerting'));
@@ -3065,7 +2457,7 @@ describe('finished Grafana Learn journeys', () => {
     it('does not list or count an assignment that rounds to 100 while it is still unsatisfied', async () => {
       mockAssignments = [assignedNew({ satisfied: false, progress: 100 })];
 
-      render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+      render(<MyLearningTab onOpenGuide={jest.fn()} />);
 
       const completed = await screen.findByTestId(testIds.learningPaths.completedSection);
       expect(completed).toHaveTextContent('Done path');
@@ -3076,7 +2468,7 @@ describe('finished Grafana Learn journeys', () => {
     it('does not list or count a satisfied assignment for a track when the full path is not complete', async () => {
       mockAssignedCompleted = [assignedNew({ satisfied: true, progress: 100, trackId: 'basics' })];
 
-      render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+      render(<MyLearningTab onOpenGuide={jest.fn()} />);
 
       const completed = await screen.findByTestId(testIds.learningPaths.completedSection);
       expect(completed).not.toHaveTextContent('New path');
@@ -3087,7 +2479,7 @@ describe('finished Grafana Learn journeys', () => {
       mockAssignedCompleted = [assignedNew({ satisfied: true, progress: 100 })];
       mockIsPathCompleted.mockImplementation((id: string) => id === 'path-done' || id === 'path-new');
 
-      render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+      render(<MyLearningTab onOpenGuide={jest.fn()} />);
 
       const completed = await screen.findByTestId(testIds.learningPaths.completedSection);
       expect(completed).toHaveTextContent('New path');
@@ -3100,7 +2492,7 @@ describe('finished Grafana Learn journeys', () => {
     mockCatalogItems = [];
     mockCatalogProgress = new Map();
 
-    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
 
     await waitFor(() => expect(listCompletedLearnJourneysMock).toHaveBeenCalled());
     expect(screen.queryByTestId(testIds.learningPaths.completedSection)).not.toBeInTheDocument();
@@ -3121,7 +2513,7 @@ describe('finished Grafana Learn journeys', () => {
     mockCatalogItems = [];
     mockCatalogProgress = new Map();
 
-    render(<MyLearningTab homepage onOpenGuide={jest.fn()} />);
+    render(<MyLearningTab onOpenGuide={jest.fn()} />);
 
     await waitFor(() => expect(listCompletedLearnJourneysMock).toHaveBeenCalled());
     const calls = jest.requireMock('@grafana/i18n').Trans.mock.calls;

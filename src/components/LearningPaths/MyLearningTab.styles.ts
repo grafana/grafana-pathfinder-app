@@ -14,7 +14,6 @@ const SCROLL_FADE_HEIGHT = 40;
 // legible once fully scrolled, while the uncovered remainder lets the next item
 // peek through the gradient so "there is more below" stays visible.
 const SCROLL_FADE_PADDING = 12;
-// Height cap for the Discover more list.
 
 export const getMyLearningStyles = (theme: GrafanaTheme2, hideSectionIcons = false) => {
   const isDark = theme.isDark;
@@ -113,11 +112,6 @@ export const getMyLearningStyles = (theme: GrafanaTheme2, hideSectionIcons = fal
         whiteSpace: 'nowrap',
       },
     }),
-    heroSection: css({
-      containerType: 'inline-size',
-      paddingBottom: theme.spacing(1),
-      flexShrink: 0,
-    }),
     previewNotice: css({
       display: 'flex',
       alignItems: 'center',
@@ -133,59 +127,6 @@ export const getMyLearningStyles = (theme: GrafanaTheme2, hideSectionIcons = fal
         color: theme.colors.text.disabled,
         flexShrink: 0,
       },
-    }),
-    statsRow: css({
-      display: 'grid',
-      gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-      gap: theme.spacing(2),
-      '@container (min-width: 960px)': {
-        gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-      },
-      '@container (max-width: 399px)': {
-        gridTemplateColumns: '1fr',
-      },
-    }),
-    statItem: css({
-      display: 'flex',
-      alignItems: 'center',
-      gap: theme.spacing(2),
-      padding: theme.spacing(1.5),
-      minWidth: 0,
-      backgroundColor: theme.colors.background.primary,
-      border: `1px solid ${theme.colors.border.weak}`,
-      borderRadius: theme.shape.radius.md,
-    }),
-    statIcon: getLearningIconTileStyle(theme, 5),
-    statIconCompleted: getLearningIconTileStyle(theme, 5, { tint: theme.colors.success.text }),
-    statIconBadges: getLearningIconTileStyle(theme, 5, { tint: theme.colors.info.text }),
-    statIconStreak: getLearningIconTileStyle(theme, 5, { tint: theme.visualization.getColorByName('red') }),
-    statIconAltitude: getLearningIconTileStyle(theme, 5, { tint: theme.visualization.getColorByName('purple') }),
-    statContent: css({
-      minWidth: 0,
-    }),
-    statValue: css({
-      ...theme.typography.lg,
-      color: theme.colors.text.primary,
-      fontVariantNumeric: 'tabular-nums',
-    }),
-    statValueBadges: css({
-      ...theme.typography.lg,
-      color: theme.colors.text.primary,
-      fontVariantNumeric: 'tabular-nums',
-    }),
-    statValueStreak: css({
-      ...theme.typography.lg,
-      color: theme.colors.text.primary,
-      fontVariantNumeric: 'tabular-nums',
-    }),
-    statValueAltitude: css({
-      ...theme.typography.md,
-      color: theme.colors.text.primary,
-      overflowWrap: 'anywhere',
-    }),
-    statLabel: css({
-      ...theme.typography.sm,
-      color: theme.colors.text.secondary,
     }),
 
     // Sections
@@ -412,14 +353,6 @@ export const getMyLearningStyles = (theme: GrafanaTheme2, hideSectionIcons = fal
       flexDirection: 'column',
       gap: theme.spacing(1.5),
     }),
-    pathsGrid: css({
-      display: 'grid',
-      gridTemplateColumns: hideSectionIcons
-        ? 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))'
-        : 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))',
-      alignItems: 'stretch',
-      gap: theme.spacing(1.5),
-    }),
 
     // Badges Grid - centered-icon tiles.
     // `min-content` rows are load-bearing: as a flex child the grid gets a
@@ -478,12 +411,6 @@ export const getMyLearningStyles = (theme: GrafanaTheme2, hideSectionIcons = fal
       background: `linear-gradient(90deg, ${accentColor}, ${theme.colors.primary.main})`,
       transition: 'width 0.3s ease',
       minWidth: 0,
-    }),
-    discoverList: css({
-      display: 'grid',
-      gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))',
-      alignItems: 'start',
-      gap: theme.spacing(1.5),
     }),
 
     // Completed list

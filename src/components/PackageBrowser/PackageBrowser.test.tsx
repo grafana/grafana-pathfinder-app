@@ -13,7 +13,6 @@ import { panelModeManager } from '../../global-state/panel-mode';
 import { locationService } from '@grafana/runtime';
 import { createPreparedContent } from '../../lib/guide-counting-source';
 import { organizationCatalog } from '../../lib/package-catalog';
-import { DiscoverMoreCard } from '../LearningPaths/DiscoverMoreCard';
 
 jest.mock('../docs-panel/utils/open-prepared-guide', () => ({
   ...jest.requireActual('../docs-panel/utils/open-prepared-guide'),
@@ -236,7 +235,7 @@ it('searches and filters sparse organization content without readiness badges', 
   expect(screen.getByText('Build a dashboard')).toBeInTheDocument();
 });
 
-it('shows four available modules in Discover more and Browse when a fifth is unpublished', () => {
+it('shows four available modules in Browse when a fifth is unpublished', () => {
   const availableIds = ['intro', 'setup', 'practice', 'review'];
   const [course, ...guides] = organizationCatalog([
     {
@@ -251,23 +250,11 @@ it('shows four available modules in Discover more and Browse when a fifth is unp
   ]);
   mockItems.push(course!, ...guides);
 
-  render(
-    <>
-      <DiscoverMoreCard
-        item={{ id: course!.id, title: course!.title, contentUrl: course!.url, catalogPackage: course }}
-        items={mockItems}
-        onStart={jest.fn()}
-        isStarting={false}
-        startDisabled={false}
-      />
-      <PackageBrowser onOpenGuide={jest.fn()} />
-    </>
-  );
+  render(<PackageBrowser onOpenGuide={jest.fn()} />);
 
   const browse = within(screen.getByTestId('package-browser'));
   fireEvent.change(browse.getByLabelText('Search guides and learning paths'), { target: { value: 'Team training' } });
   expect(browse.getByText('4 modules')).toBeInTheDocument();
-  expect(screen.getAllByText('4 modules')).toHaveLength(2);
   expect(screen.queryByText('5 modules')).not.toBeInTheDocument();
 });
 
