@@ -10,25 +10,8 @@ export const addGlobalInteractiveStyles = () => {
   const style = document.createElement('style');
   style.id = interactiveStyleId;
 
-  // ============================================================
-  // ANIMATION TIMING CONSTANTS
-  // ============================================================
-  // These must stay synchronized with INTERACTIVE_CONFIG.highlighting in interactive-config.ts
-  // See that file for the authoritative timing documentation.
-  //
-  // DOT INDICATOR:
-  //   CSS: breatheCycleMs × breatheCount (3.0s) + fadeMs (0.5s) = 3.5s total
-  //   JS:  dotDurationMs = 4000ms (500ms buffer for cleanup)
-  //
-  // BOUNDING BOX OUTLINE:
-  //   drawMs = Math.max(500, Math.round(highlightMs * 0.65)) = 1625ms (when highlightMs = 2500)
-  //   CSS: drawMs (1625ms) + breatheCycleMs × breatheCount (3.0s) + fadeMs (0.5s) = 5.125s total
-  //   JS:  outlineDurationMs = 5625ms (500ms buffer for cleanup)
-  // ============================================================
   const breatheCycleMs = 1500;
   const breatheCount = 2;
-  const fadeMs = 500;
-  const breatheTotalMs = breatheCycleMs * breatheCount; // 3000ms
 
   // Align highlight animation timing with configured technical highlight delay
   const highlightMs = INTERACTIVE_CONFIG.delays.technical.highlight;
@@ -121,14 +104,10 @@ export const addGlobalInteractiveStyles = () => {
         linear-gradient(var(--hl-color) 0 0) bottom right / 0 var(--hl-thickness) no-repeat,
         linear-gradient(var(--hl-color) 0 0) bottom left / var(--hl-thickness) 0 no-repeat;
       opacity: 0.95;
-      /* Draw border animation, then breathing glow (2 cycles), then fade out
-       * Total: 1625ms draw + 3s breathe + 0.5s fade = 5.125s
-       * JS cleanup at 5625ms (500ms buffer after CSS completes)
-       */
+      /* The ring stays after the animation, until the reader dismisses it */
       animation:
         interactive-draw-border ${drawMs}ms cubic-bezier(0.18, 0.6, 0.2, 1) forwards,
-        interactive-glow-breathe ${breatheCycleMs}ms ease-in-out ${drawMs}ms ${breatheCount},
-        interactive-outline-fade ${fadeMs}ms ease-out ${drawMs + breatheTotalMs}ms forwards;
+        interactive-glow-breathe ${breatheCycleMs}ms ease-in-out ${drawMs}ms ${breatheCount};
     }
 
     /* Subtle variant to reuse animation cadence for blocked areas */
@@ -189,25 +168,10 @@ export const addGlobalInteractiveStyles = () => {
       }
     }
 
-    /* Fade out animation for bounding box after breathing completes */
-    @keyframes interactive-outline-fade {
-      from {
-        opacity: 0.95;
-        box-shadow: 0 0 8px 2px var(--hl-glow-soft);
-      }
-      to {
-        opacity: 0;
-        box-shadow: 0 0 4px 1px transparent;
-      }
-    }
-
-    /* Instant highlight - no draw animation, just breathing glow then fade
-     * Instant: 2 breathe cycles (3s) + 0.5s fade = 3.5s
-     */
+    /* Instant highlight - no draw animation, just breathing glow */
     .interactive-highlight-outline--instant {
       animation: 
-        interactive-glow-breathe ${breatheCycleMs}ms ease-in-out ${breatheCount},
-        interactive-outline-fade ${fadeMs}ms ease-out ${breatheTotalMs}ms forwards !important;
+        interactive-glow-breathe ${breatheCycleMs}ms ease-in-out ${breatheCount} !important;
       background-size: 100% var(--hl-thickness), var(--hl-thickness) 100%, 100% var(--hl-thickness), var(--hl-thickness) 100% !important;
     }
 
@@ -226,12 +190,8 @@ export const addGlobalInteractiveStyles = () => {
       z-index: ${INTERACTIVE_Z_INDEX.HIGHLIGHT_OUTLINE};
       transform: translate(-50%, -50%); /* Center on the point */
       box-shadow: 0 0 12px 4px var(--hl-glow);
-      /* Finite animation: 2 pulse cycles (3s) then fade out (0.5s) = 3.5s total
-       * JS cleanup at 4000ms (500ms buffer after CSS completes)
-       */
       animation: 
-        interactive-dot-pulse ${breatheCycleMs}ms ease-in-out ${breatheCount},
-        interactive-dot-fade ${fadeMs}ms ease-out ${breatheTotalMs}ms forwards;
+        interactive-dot-pulse ${breatheCycleMs}ms ease-in-out ${breatheCount};
     }
 
     @keyframes interactive-dot-pulse {
@@ -242,17 +202,6 @@ export const addGlobalInteractiveStyles = () => {
       50% {
         transform: translate(-50%, -50%) scale(1.3);
         opacity: 1;
-      }
-    }
-
-    @keyframes interactive-dot-fade {
-      from {
-        opacity: 0.9;
-        transform: translate(-50%, -50%) scale(1);
-      }
-      to {
-        opacity: 0;
-        transform: translate(-50%, -50%) scale(0.8);
       }
     }
 
@@ -267,7 +216,7 @@ export const addGlobalInteractiveStyles = () => {
       opacity: 0.95;
     }
 
-    /* Every variant drops the draw, breathe and pulse. The static ring stays until JS cleanup removes it. */
+    /* Every variant drops the draw, breathe and pulse. The static ring stays. */
     @media (prefers-reduced-motion: reduce) {
       .interactive-highlight-outline,
       .interactive-highlight-dot {

@@ -225,9 +225,8 @@ export class NavigationManager {
   }
 
   /**
-   * Start active drift detection for guided mode
+   * Start active drift detection
    * Uses requestAnimationFrame with throttling to check if highlight has drifted from element
-   * Only runs during guided interactions where auto-cleanup is disabled
    */
   private startDriftDetection(
     element: HTMLElement,
@@ -378,14 +377,12 @@ export class NavigationManager {
    * @param element - The target element being highlighted
    * @param highlightElement - The highlight element (outline or dot)
    * @param commentBox - Optional comment box element
-   * @param enableDriftDetection - Enable active drift detection (for guided mode)
    * @param isDotMode - Whether the highlight is using dot indicator (skip dimension validation)
    */
   private setupPositionTracking(
     element: HTMLElement,
     highlightElement: HTMLElement,
     commentBox: HTMLElement | null,
-    enableDriftDetection = false,
     isDotMode = false
   ): void {
     let updateTimeout: NodeJS.Timeout | null = null;
@@ -488,72 +485,18 @@ export class NavigationManager {
 
     this.activeCleanupHandlers.push(trackingCleanup);
 
-    // Start drift detection for guided mode (more responsive than event-based tracking alone)
-    // This catches slow DOM renders and position changes that don't trigger resize/scroll events
-    if (enableDriftDetection) {
-      this.startDriftDetection(element, highlightElement, commentBox, isDotMode);
-    }
+    // Catches slow DOM renders and position changes that don't trigger resize/scroll events
+    this.startDriftDetection(element, highlightElement, commentBox, isDotMode);
   }
 
   /**
-   * Set up smart auto-cleanup for highlights
-   * Clears highlights when user scrolls or clicks outside
+   * Clear the highlight when the user clicks away from it. Scrolling doesn't clear it:
+   * a page that loads content scrolls on its own, before the user has read the tooltip.
    */
-  private setupAutoCleanup(element: HTMLElement): void {
-    let hasTriggeredCleanup = false; // Flag to prevent double-cleanup
-    // FIX: Grace period to ignore scroll events from ensureElementVisible's scrollIntoView
-    // Without this, leftover scroll events immediately clear the highlight
-    let isInGracePeriod = true;
-    setTimeout(() => {
-      isInGracePeriod = false;
-    }, 150); // 150ms grace period for scroll events to settle
-
-    const cleanup = () => {
-      if (hasTriggeredCleanup) {
-        return; // Already cleaned up
-      }
-      hasTriggeredCleanup = true;
-
-      // Remove this handler from active list before clearing
-      const handlerIndex = this.activeCleanupHandlers.indexOf(cleanupHandler);
-      if (handlerIndex > -1) {
-        this.activeCleanupHandlers.splice(handlerIndex, 1);
-      }
-
-      this.clearAllHighlights();
-    };
-
-    // 1. Simple scroll detection - clear on any scroll (unless section is running)
-    const scrollHandler = () => {
-      // FIX: Ignore scroll events during grace period (leftover from scrollIntoView)
-      if (isInGracePeriod) {
-        return;
-      }
-
-      // Check if section blocking is active - if so, don't clear on scroll
-      // This allows users to scroll during section execution without losing highlights
-      const sectionBlocker = document.getElementById('interactive-blocking-overlay');
-      if (sectionBlocker) {
-        return; // Section running - don't clear
-      }
-
-      cleanup();
-    };
-
-    // Add scroll listeners to both window and document (catches all scrolling)
-    window.addEventListener('scroll', scrollHandler, { passive: true, capture: true });
-    document.addEventListener('scroll', scrollHandler, { passive: true, capture: true });
-
-    // 2. Click outside - clear if user clicks away from highlight area
+  private setupClickOutsideCleanup(element: HTMLElement): void {
     const clickOutsideHandler = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
 
-      // Don't clear if clicking:
-      // - The highlight outline itself
-      // - The comment box
-      // - The close buttons
-      // - Inside the highlighted element
-      // - The Pathfinder floating panel
       if (
         target.closest('.interactive-highlight-outline') ||
         target.closest('.interactive-comment-box') ||
@@ -564,7 +507,7 @@ export class NavigationManager {
         return;
       }
 
-      cleanup();
+      this.clearAllHighlights();
     };
 
     // Delay adding click listener to avoid immediate trigger from the "Show me" click
@@ -572,15 +515,10 @@ export class NavigationManager {
       document.addEventListener('click', clickOutsideHandler, { capture: true });
     }, INTERACTIVE_CONFIG.cleanup.clickOutsideDelay);
 
-    // Store cleanup function
-    const cleanupHandler = () => {
-      window.removeEventListener('scroll', scrollHandler, { capture: true });
-      document.removeEventListener('scroll', scrollHandler, { capture: true });
+    this.activeCleanupHandlers.push(() => {
       clearTimeout(clickListenerTimeout);
       document.removeEventListener('click', clickOutsideHandler, { capture: true });
-    };
-
-    this.activeCleanupHandlers.push(cleanupHandler);
+    });
   }
 
   /**
@@ -811,35 +749,10 @@ export class NavigationManager {
       this.ownedHighlights.add(commentBox);
     }
 
-    if (useDotIndicator && enableAutoCleanup) {
-      const dotRemovalTimeout = setTimeout(() => {
-        if (highlightElement.isConnected) {
-          highlightElement.remove();
-        }
-        if (commentBox?.isConnected) {
-          commentBox.remove();
-        }
-      }, INTERACTIVE_CONFIG.highlighting.dotDurationMs);
-
-      this.activeCleanupHandlers.push(() => clearTimeout(dotRemovalTimeout));
-    } else if (!useDotIndicator && enableAutoCleanup) {
-      const outlineRemovalTimeout = setTimeout(() => {
-        if (highlightElement.isConnected) {
-          highlightElement.remove();
-        }
-        if (commentBox?.isConnected) {
-          commentBox.remove();
-        }
-      }, INTERACTIVE_CONFIG.highlighting.outlineDurationMs);
-
-      this.activeCleanupHandlers.push(() => clearTimeout(outlineRemovalTimeout));
-    }
-
-    const enableDriftDetection = !enableAutoCleanup;
-    this.setupPositionTracking(highlightTarget, highlightElement, commentBox, enableDriftDetection, useDotIndicator);
+    this.setupPositionTracking(highlightTarget, highlightElement, commentBox, useDotIndicator);
 
     if (enableAutoCleanup) {
-      this.setupAutoCleanup(highlightTarget);
+      this.setupClickOutsideCleanup(highlightTarget);
     }
 
     return element;
@@ -889,7 +802,8 @@ export class NavigationManager {
       if (onCancelCallback) {
         onCancelCallback();
       } else {
-        this.clearAllHighlights();
+        commentBox.remove();
+        this.ownedHighlights.delete(commentBox);
       }
     };
     closeButton.addEventListener('click', closeHandler);

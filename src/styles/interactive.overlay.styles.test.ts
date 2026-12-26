@@ -117,6 +117,13 @@ describe('guided highlight visibility', () => {
     expect(animation).toContain('interactive-glow-breathe');
   });
 
+  it.each(GUIDED_VARIANTS)('never fades the %s out', (_name, className) => {
+    const { animation, opacity } = getComputedStyle(highlight(className));
+
+    expect(animation).not.toContain('fade');
+    expect(opacity).not.toBe('0');
+  });
+
   it.each(GUIDED_VARIANTS)('stops animating the %s under reduced motion', (_name, className) => {
     expect(reducedMotionStyle(highlight(className)).get('animation')).toBe('none');
   });
