@@ -1,8 +1,3 @@
-/**
- * Tests for the hero stat row: badges earned reads as a single earned count,
- * not an earned/total fraction (issue #1462).
- */
-
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 
@@ -10,30 +5,21 @@ import { HeroStats } from './HeroStats';
 import type { getMyLearningStyles } from '../MyLearningTab.styles';
 
 jest.mock('@grafana/i18n', () => ({
-  t: (_key: string, fallback: string) => fallback,
+  t: (_key: string, fallback: string, vars?: Record<string, unknown>) =>
+    fallback.replace(/\{\{(\w+)\}\}/g, (_, name) => String(vars?.[name])),
+  Trans: ({ values }: { values: Record<string, unknown> }) => (
+    <>{`${values.guidesLabel}, ${values.pathsLabel}, ${values.streakDays}`}</>
+  ),
 }));
 
 const styles = new Proxy({}, { get: (_t, prop) => String(prop) }) as ReturnType<typeof getMyLearningStyles>;
 
-describe('HeroStats', () => {
-  it('shows badges earned as a single number', () => {
-    render(<HeroStats guidesCompleted={4} badgesEarned={2} streakDays={3} styles={styles} />);
-
-    const badgesStat = screen.getByText('Badges earned').parentElement!;
-    expect(badgesStat).toHaveTextContent(/^Badges earned2$/);
-  });
-
-  it('gives the badge count its own accent treatment, distinct from guides completed', () => {
-    render(<HeroStats guidesCompleted={4} badgesEarned={2} streakDays={3} styles={styles} />);
-
-    expect(screen.getByText('2')).toHaveClass('statValueBadges');
-    expect(screen.getByText('4')).toHaveClass('statValue');
-  });
-
-  it('hides the badge count when it is null', () => {
-    render(<HeroStats guidesCompleted={4} badgesEarned={null} streakDays={3} styles={styles} />);
-
-    expect(screen.queryByText('Badges earned')).not.toBeInTheDocument();
-    expect(screen.getByText('Guides completed')).toBeInTheDocument();
-  });
+it.each([
+  { guidesCompleted: 1, pathsCompleted: 1, summary: '1 guide, 1 learning path, 3' },
+  { guidesCompleted: 4, pathsCompleted: 0, summary: '4 guides, 0 learning paths, 3' },
+])('summarizes $guidesCompleted guides and $pathsCompleted paths', ({ guidesCompleted, pathsCompleted, summary }) => {
+  render(
+    <HeroStats guidesCompleted={guidesCompleted} pathsCompleted={pathsCompleted} streakDays={3} styles={styles} />
+  );
+  expect(screen.getByText(summary)).toBeInTheDocument();
 });

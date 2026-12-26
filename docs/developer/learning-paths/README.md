@@ -16,7 +16,7 @@ The `src/learning-paths/` module provides the business logic layer for the gamif
 | `learning-paths.hook.ts`                       | Main `useLearningPaths()` hook — unified state management                                               |
 | `streak-tracker.ts`                            | Streak calculation, milestones, and display helpers                                                     |
 | `fetch-path-guides.ts`                         | Fetches guide lists from remote `index.json` for URL-based paths                                        |
-| `useDiscoverMore.ts`                           | `useDiscoverMore()` hook — surfaces external learning paths for the My Learning "Discover more" section |
+| `useDiscoverMore.ts`                           | `useDiscoverMore()` hook — loads the package catalogue that Learn Home builds its cards and topics from |
 | `hub-learning.ts`                              | Selectors for the sidebar hub: the path to resume and the tile counts                                   |
 | `learning-paths.test.ts`                       | Data-integrity tests for path, badge, and guide metadata definitions                                    |
 | `fetch-path-guides.test.ts`                    | Tests for remote guide fetching                                                                         |
@@ -69,7 +69,7 @@ The `useLearningPaths()` hook merges these dynamically fetched guides into the p
 
 `fetchAppPlatformLearningPaths()` reads the stack's private custom-guide catalogue through `fetchCustomGuideRepository()`. It includes only published packages whose manifest type is `path` or `journey`, and includes every published member returned by `getManifestMemberIds()` — `milestones` plus any guide referenced only by a `tracks[].guides` entry (Path Tracks RFC) — in each synthesized path. The adapter marks every synthesized path with `isPrivate: true` and builds metadata for every published catalogue entry, using `backend-guide:{id}` URLs so path members launch through the App Platform content resolver.
 
-These paths are fetched when `config.namespace` is available and appended after the bundled and URL-based paths. Their package manifest is carried on the `LearningPath` so the My Learning launch flow can preserve milestone context. Learn Home places outstanding assignments first, then started guides and paths, available paths, and topic links. Completed paths are excluded from Home and can be found with Explore’s Completed filter. The separate **Private paths**, **Completed**, and **Discover more** sections remain in the legacy `MyLearningTab` layout (`homepage=false`).
+These paths are fetched when `config.namespace` is available and appended after the bundled and URL-based paths. Their package manifest is carried on the `LearningPath` so the My Learning launch flow can preserve milestone context. Learn Home places outstanding assignments first, then started guides and paths, available paths, and topic links. Completed paths are excluded from Home and can be found with Explore’s Completed filter.
 
 ## Platform selection
 
@@ -217,7 +217,7 @@ A convenience hook that wraps `useLearningPaths()` and returns only `{ markGuide
 
 ### `useDiscoverMore()`
 
-Supplies catalogue data to Learn Home and the legacy My Learning "Discover more" section. It deliberately bypasses the context recommender's path-targeting — which returns few or zero packages on the home surface — and instead pulls the full upstream package index (`repository.json`, proxied by the backend) via `fetchOnlinePackageRecommendations`. It keeps only `path`-typed entries (whole learning paths, not individual guides), mapping each to a `DiscoverMoreItem` whose `contentUrl` points at the package's `content.json`. When an entry has an inlined manifest, the hook validates it with `ManifestJsonObjectSchema` and carries the valid result on the item. The legacy layout passes that manifest to `prepareGuideLaunch()` as `packageInfo`, avoiding a redundant manifest fetch while preserving milestone context; when it is absent or invalid, launch preparation can derive package context from the content URL. The hook returns up to `count` items (default 5), skipping any whose title is already shown elsewhere on the page (via `excludeTitles`). It fails soft: the client never throws and yields an empty index when offline, so the UI renders an empty state rather than an error.
+Supplies catalogue data to Learn Home. It deliberately bypasses the context recommender's path-targeting — which returns few or zero packages on the home surface — and instead pulls the full upstream package index (`repository.json`, proxied by the backend) via `fetchOnlinePackageRecommendations`. It keeps only `path`-typed entries (whole learning paths, not individual guides), mapping each to a `DiscoverMoreItem` whose `contentUrl` points at the package's `content.json`. When an entry has an inlined manifest, the hook validates it with `ManifestJsonObjectSchema` and carries the valid result on the item. The hook returns up to `count` items (default 5), skipping any whose title is already shown elsewhere on the page (via `excludeTitles`). It fails soft: the client never throws and yields an empty index when offline, so the UI renders an empty state rather than an error.
 
 ## Integration points
 
@@ -236,7 +236,7 @@ Static guide completion flows through `markGuideCompleted()` in `badge-coordinat
 
 ### UI components (`src/components/LearningPaths/`)
 
-The components consume these hooks to render Learn Home, full-page Explore, and the Badges page. Home places assignments first and hides member guides when their parent path is already shown. Badge details render outside the page layout through a portal. Home and full-page Explore prepare content before choosing where it opens. Reading-only content opens full screen. Content that needs the live Grafana UI opens beside Grafana in the sidebar or popout. The legacy `MyLearningTab` layout still renders `PrivatePathsSection` for incomplete organization paths. The components use the module’s data and actions to render the UI and handle interactions.
+The components consume these hooks to render Learn Home, full-page Explore, and the Badges page. Home places assignments first and hides member guides when their parent path is already shown. Badge details render outside the page layout through a portal. Home and full-page Explore prepare content before choosing where it opens. Reading-only content opens full screen. Content that needs the live Grafana UI opens beside Grafana in the sidebar or popout. The components use the module’s data and actions to render the UI and handle interactions.
 
 ### Content system (`src/docs-retrieval/`)
 
