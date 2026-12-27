@@ -143,6 +143,24 @@ describe('validate --stdin', () => {
       expect(Object.keys(parsed).sort()).toEqual(['errors', 'isValid', 'warnings']);
     });
 
+    it.each([[[]], [['--strict']]])('reports a toggle without targetstate and exits cleanly with %j', (flags) => {
+      const input = JSON.stringify({
+        id: 'toggle-guide',
+        title: 'Toggle guide',
+        blocks: [
+          {
+            type: 'interactive',
+            action: 'button',
+            reftarget: 'button[aria-expanded="false"]',
+            content: 'Open the row',
+          },
+        ],
+      });
+      const parsed = JSON.parse(runCli(['validate', '--stdin', '--format', 'json', ...flags], input));
+      expect(parsed.isValid).toBe(true);
+      expect(parsed.warnings).toEqual([expect.stringContaining('blocks[0].targetstate')]);
+    });
+
     it('honors --format json placed before the subcommand (global position)', () => {
       const input = JSON.stringify({
         id: 'json-guide',

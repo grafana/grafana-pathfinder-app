@@ -186,7 +186,8 @@ export function lintGuide(guide: JsonGuide | null | undefined): GuideLintResult 
 
   // We never want unknown-field warnings in the editor: those exist for
   // detecting forward-incompatible additions, not for nudging authors.
-  const result: ValidationResult = validateGuide(guide, { skipUnknownFieldCheck: true });
+  // The toggle check runs below as a cross-block check, so skip it here.
+  const result: ValidationResult = validateGuide(guide, { skipUnknownFieldCheck: true, skipToggleStateCheck: true });
 
   const allDiagnostics: Diagnostic[] = [
     ...result.errors.map(errorToDiagnostic),
