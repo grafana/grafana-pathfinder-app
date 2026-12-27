@@ -13,7 +13,6 @@ The Interactive Engine provides the core automation and interaction capabilities
 - **`interactive.hook.ts`** - Main React hook (`useInteractiveElements`) that orchestrates all interactive functionality
 - **`action-handlers/`** - Specialized handlers for each action type (highlight, button, formfill, navigate, hover, guided)
 - **`navigation-manager.ts`** - Manages element visibility, scrolling, navigation menu state, and highlight rendering
-- **`sequence-manager.ts`** - Coordinates sequential multi-step execution with retry logic
 - **`interactive-state-manager.ts`** - Tracks execution state and dispatches completion events
 - **`global-interaction-blocker.ts`** - Singleton that blocks user interactions during section execution using overlays
 - **`auto-completion/`** - Passive matchers that let the completion coordinator observe the reader's own actions, plus form value matching and validation
@@ -32,7 +31,7 @@ The Interactive Engine provides the core automation and interaction capabilities
 - Initializes and coordinates all action handlers (focus, button, formfill, navigate, hover, guided)
 - Provides high-level `executeInteractiveAction()` method for direct action execution without DOM elements
 - Manages requirements checking (pre-conditions) and post-conditions verification
-- Coordinates sequence execution for multi-step interactive sections
+- Runs one action at a time; the block components own the order of a section, multistep, or guided block (see [Multi-step execution](#multi-step-execution))
 - Integrates with state manager for completion tracking
 - Supports section-level blocking to prevent user interference during automation
 - Provides emergency unblock method for safety
@@ -55,7 +54,6 @@ The Interactive Engine provides the core automation and interaction capabilities
 - `interactiveButton()` - Directly execute a button click action
 - `interactiveFormFill()` - Directly execute a form fill action
 - `interactiveNavigate()` - Directly execute a navigation action
-- `interactiveSequence()` - Directly execute a sequence of actions
 
 ## Action Handlers
 
@@ -85,13 +83,6 @@ Each handler follows a consistent execution pattern:
 
 Live-tab `InteractiveStep` controls with `doIt: false` complete only after the Show me action succeeds. Discovery or execution failures leave the step incomplete and expose the error state so the action can be retried. Controller-mode simple steps remain optimistic because the cross-tab command channel has no live acknowledgement.
 
-### Action Type: Sequence
-
-The special `sequence` action type (handled directly in `interactive.hook.ts`) executes multiple child actions sequentially. It supports two modes:
-
-- **Show-only mode**: Shows each step in sequence without executing
-- **Full mode**: Executes do action, then show action for each step with retry logic
-
 ## Navigation Manager
 
 **Location**: `src/interactive-engine/navigation-manager.ts`
@@ -119,23 +110,36 @@ The special `sequence` action type (handled directly in `interactive.hook.ts`) e
 - Position tracking handles sticky headers, scrolling containers, and viewport changes
 - Comment boxes with Pathfinder branding, sanitized HTML content, and smart positioning
 
-## Sequence Manager
+## Multi-step execution
 
-**Location**: `src/interactive-engine/sequence-manager.ts`
+**Location**: `src/components/interactive-tutorial/`
 
-**Purpose**: Coordinates sequential execution of multiple interactive steps with automatic retry logic and failure handling.
+The engine executes single actions. The component that renders a block decides which action runs next and when to stop, so each kind of block has its own loop:
 
-**Key Features**:
+| Block     | Component                                                         | How it runs                                                                       |
+| --------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Section   | `interactive-section.tsx` (`handleDoSection`)                     | "Do section" runs the child steps in order, starting at the first incomplete step |
+| Multistep | `interactive-multi-step.tsx` (`executeStep`)                      | Shows, then does, each internal action                                            |
+| Guided    | `interactive-guided.tsx` with `action-handlers/guided-handler.ts` | Highlights each target and waits for the reader to act on it                      |
 
-- Executes child interactive elements within a sequence container in order
-- Built-in retry logic with configurable max retries and delays
-- Two execution modes:
-  - `runInteractiveSequence()` - Show or do mode for all steps
-  - `runStepByStepSequence()` - Do each step, verify, then show (full automation)
-- Pre-action requirements validation using requirements checker
-- Post-action verification to ensure step succeeded before proceeding
-- Graceful failure handling - stops sequence on persistent failures after retries
-- Integrates with state manager for completion tracking
+**Section**:
+
+- Checks the section requirements first. If one is fixable, it tries the fix once and checks again
+- Blocks the page through `startSectionBlocking()` for the run, and stops when the reader cancels
+- Checks each step's requirements before it runs. If a fix attempt does not help, a `skippable` step is skipped and any other step stops the run
+- Shows a single-action step (unless `showMe` is `false`), then does it. A multistep child runs its own loop through its ref
+- Pauses at a guided step, or any other step only the reader can perform. The reader completes it and resumes the section
+
+**Multistep**:
+
+- Checks each action's requirements just before it runs. It attempts no fix beyond scrolling for `lazyRender` targets
+- Stops at the first action that fails and reports which one it was
+- Starts its own blocking only when it is not already inside a running section
+
+**Guided**:
+
+- Calls `GuidedHandler.executeGuidedStep()` for each action, and tries one fix if the action's requirements are not met
+- Moves on when the reader completes or skips the action, and shows a timeout state when neither happens in time
 
 ## State Management
 
@@ -250,9 +254,8 @@ The Interactive Engine supports the following action types via the `targetAction
 - **formfill** - Fills form fields with specified values
 - **navigate** - Navigates to internal routes or external URLs
 - **hover** - Simulates hover interactions
-- **guided** - Guided mode where user manually performs actions
-- **sequence** - Executes multiple child actions sequentially
-- **multistep** - Executes an authored list of actions as one automated step
+- **guided** - Guided mode where user manually performs actions. `InteractiveGuided` runs it; `executeInteractiveAction()` returns an error for this type
+- **multistep** - Executes an authored list of actions as one automated step. `InteractiveMultiStep` runs it; `executeInteractiveAction()` returns an error for this type
 - **popout** - Moves Pathfinder between sidebar and floating-panel modes
 - **noop** - Informational step with no interaction (displays comment only)
 
