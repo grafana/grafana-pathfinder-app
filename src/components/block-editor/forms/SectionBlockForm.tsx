@@ -57,7 +57,7 @@ export function SectionBlockForm({
   const [title, setTitle] = useState(initial?.title ?? '');
   const [requirements, setRequirements] = useState(initial?.requirements?.join(', ') ?? '');
   const [objectives, setObjectives] = useState(initial?.objectives?.join(', ') ?? '');
-  const [autoCollapse, setAutoCollapse] = useState(initial?.autoCollapse ?? true);
+  const [autoCollapse, setAutoCollapse] = useState(initial?.autoCollapse ?? false);
   const [whenRequirementsUnmet, setWhenRequirementsUnmet] = useState<
     NonNullable<JsonSectionBlock['whenRequirementsUnmet']>
   >(initial?.whenRequirementsUnmet ?? 'disable');
@@ -82,7 +82,7 @@ export function SectionBlockForm({
       ...(title.trim() && { title: title.trim() }),
       ...(reqArray.length > 0 && { requirements: reqArray }),
       ...(objArray.length > 0 && { objectives: objArray }),
-      ...(autoCollapse === false && { autoCollapse: false }),
+      ...(autoCollapse && { autoCollapse: true }),
       ...(whenRequirementsUnmet !== 'disable' && { whenRequirementsUnmet }),
     };
   }, [initial, sectionId, title, requirements, objectives, autoCollapse, whenRequirementsUnmet]);
@@ -218,7 +218,7 @@ export function SectionBlockForm({
       {/* Auto-collapse on completion */}
       <Field
         label="Auto-collapse on completion"
-        description="When enabled, the section automatically collapses when all steps are completed. Disable to keep the section expanded for reference."
+        description="When enabled, the section collapses as soon as all its steps are completed. Leave this off to keep it open until the reader closes it."
       >
         <Switch
           value={autoCollapse}

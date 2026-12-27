@@ -132,14 +132,32 @@ describe('useSectionAutoCollapse', () => {
   });
 
   describe('auto-collapse-on-completion (precedence ladder)', () => {
-    it('auto-collapses when isCompleted goes true and persists', async () => {
+    it.each([undefined, false])('stays open on completion when autoCollapse is %s', async (autoCollapse) => {
       const { result, rerender } = renderHook(
         ({ isCompleted }) =>
           useSectionAutoCollapse({
             sectionId: SECTION_ID,
             isCompleted,
             isPreviewMode: false,
-            autoCollapse: undefined,
+            autoCollapse,
+            disableAutoCollapse: undefined,
+          }),
+        { initialProps: { isCompleted: false } }
+      );
+      rerender({ isCompleted: true });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(result.current.isCollapsed).toBe(false);
+      expect(memoryStore.has(collapseKey(NON_PREVIEW_KEY, SECTION_ID))).toBe(false);
+    });
+
+    it('author opt-in autoCollapse=true: collapses when isCompleted goes true and persists', async () => {
+      const { result, rerender } = renderHook(
+        ({ isCompleted }) =>
+          useSectionAutoCollapse({
+            sectionId: SECTION_ID,
+            isCompleted,
+            isPreviewMode: false,
+            autoCollapse: true,
             disableAutoCollapse: undefined,
           }),
         { initialProps: { isCompleted: false } }
@@ -162,7 +180,7 @@ describe('useSectionAutoCollapse', () => {
             sectionId: SECTION_ID,
             isCompleted,
             isPreviewMode: false,
-            autoCollapse: undefined,
+            autoCollapse: true,
             disableAutoCollapse: undefined,
           }),
         { initialProps: { isCompleted: false } }
@@ -197,7 +215,7 @@ describe('useSectionAutoCollapse', () => {
             sectionId: SECTION_ID,
             isCompleted,
             isPreviewMode: true,
-            autoCollapse: undefined,
+            autoCollapse: true,
             disableAutoCollapse: undefined,
           }),
         { initialProps: { isCompleted: false } }
@@ -207,31 +225,14 @@ describe('useSectionAutoCollapse', () => {
       expect(result.current.isCollapsed).toBe(false);
     });
 
-    it('author override autoCollapse=false: never auto-collapses', async () => {
+    it('user config disableAutoCollapse=true: wins over the author opt-in', async () => {
       const { result, rerender } = renderHook(
         ({ isCompleted }) =>
           useSectionAutoCollapse({
             sectionId: SECTION_ID,
             isCompleted,
             isPreviewMode: false,
-            autoCollapse: false,
-            disableAutoCollapse: undefined,
-          }),
-        { initialProps: { isCompleted: false } }
-      );
-      rerender({ isCompleted: true });
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(result.current.isCollapsed).toBe(false);
-    });
-
-    it('user config disableAutoCollapse=true: never auto-collapses', async () => {
-      const { result, rerender } = renderHook(
-        ({ isCompleted }) =>
-          useSectionAutoCollapse({
-            sectionId: SECTION_ID,
-            isCompleted,
-            isPreviewMode: false,
-            autoCollapse: undefined,
+            autoCollapse: true,
             disableAutoCollapse: true,
           }),
         { initialProps: { isCompleted: false } }
@@ -250,7 +251,7 @@ describe('useSectionAutoCollapse', () => {
             sectionId: SECTION_ID,
             isCompleted,
             isPreviewMode: false,
-            autoCollapse: undefined,
+            autoCollapse: true,
             disableAutoCollapse: undefined,
           }),
         { initialProps: { isCompleted: true } }

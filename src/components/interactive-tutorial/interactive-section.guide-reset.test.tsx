@@ -128,7 +128,7 @@ const STEP = `${SECTION}-step-1`;
 
 function renderGatedSection() {
   return render(
-    <InteractiveSection id="gated" title="Gated section">
+    <InteractiveSection id="gated" title="Gated section" autoCollapse>
       <InteractiveStep targetAction="highlight" refTarget=".a">
         The interactive bit
       </InteractiveStep>

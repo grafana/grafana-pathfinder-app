@@ -225,6 +225,23 @@ describe('InteractiveSection state machine — #842 acknowledgement gate', () =>
       );
       expect(screen.queryByTestId(markButton(SECTION_NOGATE))).not.toBeInTheDocument();
     });
+
+    it('marks a section without autoCollapse done and leaves it open', async () => {
+      render(
+        <InteractiveSection id="nogate" title="No-gate section">
+          <InteractiveStep targetAction="highlight" refTarget=".a">
+            Step
+          </InteractiveStep>
+        </InteractiveSection>
+      );
+
+      await click(complete(STEP_NOGATE));
+
+      await waitFor(() =>
+        expect(screen.getByTestId(testIds.interactive.section(SECTION_NOGATE))).toHaveClass('completed')
+      );
+      expect(screen.getByTestId(testIds.interactive.section(SECTION_NOGATE))).not.toHaveClass('collapsed');
+    });
   });
 
   describe('trailing-passive gate sections', () => {

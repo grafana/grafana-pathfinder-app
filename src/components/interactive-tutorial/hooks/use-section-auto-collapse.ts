@@ -6,15 +6,14 @@
  *   1. Manual toggle via `toggleCollapse` (with storage persistence
  *      gated by preview mode).
  *   2. Restore-from-storage on mount (skipped in preview mode).
- *   3. Auto-collapse-once-on-completion, with an internal
+ *   3. Auto-collapse-once-on-completion for sections whose author
+ *      set `autoCollapse: true`, with an internal
  *      `hasAutoCollapsedRef` guard so a manual expand isn't fought
  *      by the effect on the next render.
  *
- * Precedence order for auto-collapse (matching the pre-extraction
- * behaviour exactly):
- *   preview mode > author `autoCollapse: false` > user
- *   `disableAutoCollapse` config > default auto-collapse on
- *   completion.
+ * Any other completed section stays open until the reader closes it.
+ * Preview mode and the `disableAutoCollapse` config both win over the
+ * author's opt-in.
  *
  * `resetCollapse()` is exposed for `handleResetSection`'s
  * "expand-and-re-arm" use case. It mirrors the two-line gesture from
@@ -36,7 +35,7 @@ export interface UseSectionAutoCollapseArgs {
   /** Block-editor preview key — disables all storage writes and
    *  forces the section to start expanded. */
   isPreviewMode: boolean;
-  /** Author opt-out: `autoCollapse={false}` on the section JSX. */
+  /** Author opt-in: `autoCollapse={true}` on the section JSX. */
   autoCollapse: boolean | undefined;
   /** User config opt-out via plugin settings. */
   disableAutoCollapse: boolean | undefined;
@@ -89,13 +88,12 @@ export function useSectionAutoCollapse({
   }, [sectionId, isPreviewMode, getContentKey]);
 
   // Auto-collapse section when it becomes complete (but only once,
-  // don't override manual expansion). Precedence: preview mode >
-  // author autoCollapse > user disableAutoCollapse > default.
+  // don't override manual expansion).
   useEffect(() => {
     if (isPreviewMode) {
       return;
     }
-    if (autoCollapse === false) {
+    if (autoCollapse !== true) {
       return;
     }
     if (disableAutoCollapse) {

@@ -86,7 +86,7 @@ export interface AcknowledgementAnalysis {
  * - Trailing passive content after the last interactive child
  *   (e.g. `interactive, interactive, markdown`) requires acknowledgement —
  *   otherwise the section auto-completes the moment the last interactive
- *   finishes and the trailing content is hidden by auto-collapse.
+ *   finishes and the trailing content can be hidden by auto-collapse.
  * - A section with zero interactive children (100% passive) is treated as
  *   "all trailing" — the only available action is acknowledgement.
  * - `'ignore'` entries (whitespace, nulls) are skipped — they neither

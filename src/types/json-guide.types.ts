@@ -209,7 +209,7 @@ export interface JsonSectionBlock extends AuthorAnnotated {
   requirements?: string[];
   /** Objectives tracked for completion of this section */
   objectives?: string[];
-  /** Whether to auto-collapse this section on completion. Defaults to true. */
+  /** Whether to auto-collapse this section on completion. Defaults to false. */
   autoCollapse?: boolean;
   whenRequirementsUnmet?: 'disable' | 'heading-only' | 'hide';
 }

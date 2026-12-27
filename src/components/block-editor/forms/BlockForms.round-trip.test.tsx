@@ -186,7 +186,12 @@ const cases: RoundTripCase[] = [
   {
     name: 'section',
     Form: SectionBlockForm,
-    block: { type: 'section', id: 'setup', title: 'Setup', blocks: [], authorNote },
+    block: { type: 'section', id: 'setup', title: 'Setup', blocks: [], autoCollapse: true, authorNote },
+  },
+  {
+    name: 'section (autoCollapse unset)',
+    Form: SectionBlockForm,
+    block: { type: 'section', id: 'setup', title: 'Setup', blocks: [] },
   },
   {
     name: 'collapsible',

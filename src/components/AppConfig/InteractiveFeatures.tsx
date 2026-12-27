@@ -208,8 +208,8 @@ const InteractiveFeatures = ({ plugin }: InteractiveFeaturesProps) => {
                 Disable auto-collapse on section completion
               </Text>
               <Text variant="body" color="secondary">
-                When enabled, completed sections remain expanded. You can still collapse them manually using the toggle
-                button.
+                Completed sections stay expanded unless the guide author chose to collapse them. When enabled, those
+                sections stay expanded too. You can still collapse any section manually using the toggle button.
               </Text>
             </div>
           </div>

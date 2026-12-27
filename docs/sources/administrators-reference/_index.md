@@ -96,7 +96,7 @@ Use the **Interactive features** tab to adjust how steps behave. Select **Save c
 | Setting                                       | Behavior                                                                                                                      | Default   |
 | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------- |
 | Enable automatic step completion              | Detects supported actions you perform yourself and marks their steps complete after checking requirements. Experimental.      | On        |
-| Disable auto-collapse on section completion   | Keeps completed sections expanded. Readers can still collapse them manually.                                                  | Off       |
+| Disable auto-collapse on section completion   | Keeps sections expanded even if the guide author set them to collapse. Readers can still collapse them manually.              | Off       |
 | Requirements check timeout                    | Time allowed for requirement validation, from 1,000 to 10,000 ms.                                                             | 3,000 ms  |
 | Guided step timeout                           | Time allowed to complete a guided step, from 5,000 to 120,000 ms.                                                             | 30,000 ms |
 | Enable AI-powered "Fix this" on failing steps | Offers Grafana Assistant help when a target cannot be found and built-in recovery is unavailable. Requires Grafana Assistant. | On        |

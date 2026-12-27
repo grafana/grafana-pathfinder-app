@@ -1016,7 +1016,12 @@ const SectionProps = {
   title: z.string().optional().describe('Section heading'),
   requirements: z.array(RequirementTokenSchema).optional().describe('Prerequisite conditions'),
   objectives: z.array(ObjectiveTokenSchema).optional().describe(objectivesDescription('section')),
-  autoCollapse: z.boolean().optional().describe('Collapse the section after the user completes its contents'),
+  autoCollapse: z
+    .boolean()
+    .optional()
+    .describe(
+      'Collapse the section as soon as the user completes its contents. Off by default: a completed section stays open'
+    ),
   whenRequirementsUnmet: z.enum(['disable', 'heading-only', 'hide']).optional(),
 };
 
