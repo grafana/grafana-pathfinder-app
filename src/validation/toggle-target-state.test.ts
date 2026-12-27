@@ -1,6 +1,8 @@
-import { validateGuide } from './validate-guide';
+import { validateGuide as validate, type ValidationOptions } from './validate-guide';
 import { looksLikeToggleTarget } from './toggle-target-state';
 
+const validateGuide = (guide: unknown, options: ValidationOptions = {}) =>
+  validate(guide, { adviseToggleState: true, ...options });
 const guideWith = (blocks: unknown[]) => ({ id: 'test', title: 'Test', blocks });
 const step = (fields: Record<string, unknown>) => ({ type: 'interactive', content: 'Open it', ...fields });
 
@@ -49,10 +51,8 @@ describe('toggle without targetstate', () => {
     expect(validateGuide(guideWith([step(fields)])).warnings).toEqual([]);
   });
 
-  it('is left to the block editor lint when the caller asks', () => {
-    const guide = guideWith([step({ action: 'button', reftarget: TOGGLE })]);
-
-    expect(validateGuide(guide, { skipToggleStateCheck: true }).warnings).toEqual([]);
+  it('says nothing unless the caller asks for it', () => {
+    expect(validate(guideWith([step({ action: 'button', reftarget: TOGGLE })])).warnings).toEqual([]);
   });
 
   it('exposes the matcher for the selector health badge', () => {

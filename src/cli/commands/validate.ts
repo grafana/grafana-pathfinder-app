@@ -76,6 +76,7 @@ function validateGuides(guides: LoadedGuide[], options: ValidateOptions): Valida
     const result = validateGuideFromString(guide.content, {
       strict: options.strict,
       snippetCatalogIds: options.snippetCatalogIds,
+      adviseToggleState: true,
     });
 
     const legacy = toLegacyResult(result);
@@ -350,6 +351,7 @@ function runStdinValidation(input: string, options: ValidateOptions): CommandOut
   const result = validateGuideFromString(input, {
     strict: options.strict,
     snippetCatalogIds: options.snippetCatalogIds,
+    adviseToggleState: true,
   });
   const legacy = toLegacyResult(result);
 

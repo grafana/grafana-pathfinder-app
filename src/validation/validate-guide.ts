@@ -39,8 +39,11 @@ export interface LegacyValidationResult {
 export interface ValidationOptions {
   strict?: boolean;
   skipUnknownFieldCheck?: boolean;
-  /** Set by the block editor, which reports toggles without `targetstate` through its own lint. */
-  skipToggleStateCheck?: boolean;
+  /**
+   * Advise on toggle-shaped steps without `targetstate`. Only CLI validation sets this: guide loaders treat any
+   * warning as a degraded load, and the block editor reports these steps through its own lint.
+   */
+  adviseToggleState?: boolean;
   snippetCatalogIds?: ReadonlySet<string>;
   /**
    * When true, a leading heading in blocks[0] that duplicates the guide title
@@ -177,7 +180,7 @@ export function validateGuide(data: unknown, options: ValidationOptions = {}): V
   }
 
   // An advisory, so strict mode never turns it into a failure: the selector only looks like a toggle.
-  if (!options.skipToggleStateCheck) {
+  if (options.adviseToggleState) {
     advisories.push(
       ...findTogglesWithoutTargetState(result.data as JsonGuide).map(({ message, path }): ValidationWarning => ({
         message: `${formatPath(path)}: ${message}`,

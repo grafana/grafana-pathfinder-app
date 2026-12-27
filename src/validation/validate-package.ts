@@ -130,6 +130,7 @@ export function validatePackage(packageDir: string, options: PackageValidationOp
     strict: options.strict,
     skipUnknownFieldCheck: false,
     snippetCatalogIds: options.snippetCatalogIds,
+    adviseToggleState: true,
   });
 
   if (!contentResult.isValid) {
