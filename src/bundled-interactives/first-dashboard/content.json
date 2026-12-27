@@ -91,17 +91,12 @@
       "blocks": [
         {
           "type": "multistep",
-          "content": "Use the **Add** button to send your queries to a new dashboard.",
+          "content": "Use the **Add to dashboard** button to send your queries to a new dashboard.",
           "requirements": ["section-completed:section-explore-tutorial"],
           "steps": [
             {
               "action": "highlight",
-              "reftarget": "button[aria-label=\"Add\"]",
-              "requirements": ["exists-reftarget"]
-            },
-            {
-              "action": "highlight",
-              "reftarget": "button:contains(\"Add to dashboard\")",
+              "reftarget": "grafana:pages.Explore.toolbar.addToDashboardButton",
               "requirements": ["exists-reftarget"]
             },
             {
