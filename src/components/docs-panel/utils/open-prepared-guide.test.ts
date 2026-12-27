@@ -15,6 +15,7 @@ jest.mock('../../../global-state/panel-mode', () => ({
     setModeTransient: jest.fn(),
     setPendingGuide: jest.fn(),
     capturePriorPath: jest.fn(),
+    consumePriorPath: jest.fn(),
   },
 }));
 jest.mock('../../../global-state/sidebar', () => ({
@@ -105,6 +106,45 @@ it('floats a guide that drives Grafana when another app owns the sidebar', () =>
 
   expect(panelModeManager.setModeTransient).toHaveBeenCalledWith('floating');
   expect(sidebarState.openSidebar).not.toHaveBeenCalled();
+});
+
+describe('leaving the full-screen page for a guide that drives Grafana', () => {
+  beforeEach(() => {
+    jest.mocked(panelModeManager.getMode).mockReturnValue('fullscreen');
+    atPage('/a/grafana-pathfinder-app/fullscreen', '?doc=bundled%3Aother');
+  });
+
+  it.each([
+    ['the page the reader came from', '/d/abc?from=now-1h', '/d/abc?from=now-1h'],
+    ['Learn when there is none', null, '/a/grafana-pathfinder-app'],
+  ])('goes to %s, after full screen has given up the reader', (_name, priorPath, destination) => {
+    jest.mocked(panelModeManager.consumePriorPath).mockReturnValueOnce(priorPath);
+
+    openPreparedGuide(grafanaGuide);
+
+    expect(locationService.push).toHaveBeenCalledTimes(1);
+    expect(locationService.push).toHaveBeenCalledWith(destination);
+    const modeOrder = jest.mocked(panelModeManager.setModeTransient).mock.invocationCallOrder[0]!;
+    expect(modeOrder).toBeLessThan(jest.mocked(locationService.push).mock.invocationCallOrder[0]!);
+  });
+
+  it('also leaves when the guide has to float', () => {
+    jest.mocked(isExtensionSidebarOwnedByOther).mockReturnValue(true);
+    jest.mocked(panelModeManager.consumePriorPath).mockReturnValueOnce('/d/abc');
+
+    openPreparedGuide(grafanaGuide);
+
+    expect(panelModeManager.setModeTransient).toHaveBeenCalledWith('floating');
+    expect(locationService.push).toHaveBeenCalledWith('/d/abc');
+  });
+
+  it('stays on any other page', () => {
+    atPage('/d/abc');
+
+    openPreparedGuide(grafanaGuide);
+
+    expect(locationService.push).not.toHaveBeenCalled();
+  });
 });
 
 describe('the page a full-screen launch returns to', () => {

@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 import { getPathsData } from '../../learning-paths';
 import type { EarnedBadge } from '../../types';
+import { testIds } from '../../constants/testIds';
 import { panelModeManager } from '../../global-state/panel-mode';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
 import { prepareGuideLaunch, type PreparedGuideLaunch } from '../docs-panel/utils/prepare-guide-launch';
@@ -137,12 +138,10 @@ it('keeps the details open and says so when the path cannot be loaded', async ()
 
 it('does not open the path after the learner closes the details', async () => {
   prepareAs(false);
-  const { unmount } = render(<BadgeDetailCard badge={badge} progress={null} onClose={jest.fn()} />, {
-    wrapper: MemoryRouter,
-  });
+  render(<BadgeDetailCard badge={badge} progress={null} onClose={jest.fn()} />, { wrapper: MemoryRouter });
 
   fireEvent.click(screen.getByRole('link', { name: 'Monitor a Linux server' }));
-  unmount();
+  fireEvent.click(screen.getByTestId(testIds.learningPaths.badgesModalClose));
   await act(async () => {});
 
   expect(panelModeManager.setModeTransient).not.toHaveBeenCalled();

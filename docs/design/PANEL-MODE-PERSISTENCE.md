@@ -30,7 +30,8 @@ browser, recommendations, completion suggestions, and badge links all call
 and then `openPreparedGuide`, which picks the surface.
 
 "Beside Grafana" means the sidebar. It means the floating panel when the learner
-is already using it, or when another app owns the sidebar.
+is already using it, or when another app owns the sidebar. A launch from full screen
+also leaves that page, because it has no Grafana UI for the guide to use.
 
 The launch uses `setModeTransient`, so it preserves the stored surface
 preference. Readers can still move the guide to another surface after opening it.

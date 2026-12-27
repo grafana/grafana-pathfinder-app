@@ -22,13 +22,13 @@ interface BadgeDetailCardProps {
 
 export function BadgeDetailCard({ badge, progress, onClose }: BadgeDetailCardProps) {
   const styles = useStyles2(getBadgeDetailStyles);
-  const mountedRef = useRef(true);
+  const closedRef = useRef(false);
   const launchingRef = useRef(false);
   const [launchFailed, setLaunchFailed] = useState(false);
   useEffect(() => {
-    mountedRef.current = true;
+    closedRef.current = false;
     return () => {
-      mountedRef.current = false;
+      closedRef.current = true;
     };
   }, []);
   const isEarned = !!badge.earnedAt;
@@ -50,6 +50,11 @@ export function BadgeDetailCard({ badge, progress, onClose }: BadgeDetailCardPro
     ? 'This badge was earned in a previous version of interactive learning'
     : getBadgeRequirementText(badge);
 
+  const close = () => {
+    closedRef.current = true;
+    onClose();
+  };
+
   const launchPath = async (url: string, title: string) => {
     if (launchingRef.current) {
       return;
@@ -58,26 +63,26 @@ export function BadgeDetailCard({ badge, progress, onClose }: BadgeDetailCardPro
     setLaunchFailed(false);
     const result = await prepareGuideLaunch(url, { title, source: 'content_link' });
     launchingRef.current = false;
-    if (!mountedRef.current) {
+    if (closedRef.current) {
       return;
     }
     if (!result.ok) {
       setLaunchFailed(true);
       return;
     }
-    onClose();
+    close();
     openPreparedGuide(result.launch);
   };
 
   return (
     <Portal>
-      <div className={styles.overlay} onClick={onClose}>
+      <div className={styles.overlay} onClick={close}>
         <div
           className={styles.card}
           onClick={(e) => e.stopPropagation()}
           data-testid={testIds.learningPaths.badgesModal}
         >
-          <button className={styles.closeButton} onClick={onClose} data-testid={testIds.learningPaths.badgesModalClose}>
+          <button className={styles.closeButton} onClick={close} data-testid={testIds.learningPaths.badgesModalClose}>
             <Icon name="times" size="lg" />
           </button>
 

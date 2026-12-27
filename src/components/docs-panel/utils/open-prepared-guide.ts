@@ -71,12 +71,24 @@ function pendingGuideFrom(launch: PreparedGuideLaunch): PendingGuide {
   };
 }
 
+function isOnFullScreenPage(): boolean {
+  return locationService.getLocation().pathname === `${PLUGIN_BASE_URL}/${ROUTES.FullScreen}`;
+}
+
+/** The full-screen page has no Grafana UI beside it, so go back to the page the reader came from. */
+function leaveFullScreenPage(): void {
+  if (isOnFullScreenPage()) {
+    locationService.push(panelModeManager.consumePriorPath() ?? PLUGIN_BASE_URL);
+  }
+}
+
 function openBesideGrafana(launch: PreparedGuideLaunch): void {
   if (isExtensionSidebarOwnedByOther(pluginJson.id) || panelModeManager.getMode() === 'floating') {
     reportSurfaceChoice('floating', launch);
     panelModeManager.setPendingGuide(pendingGuideFrom(launch));
     panelModeManager.setModeTransient('floating');
     document.dispatchEvent(new CustomEvent(REQUEST_FLOATING_GUIDE_EVENT));
+    leaveFullScreenPage();
     return;
   }
 
@@ -110,14 +122,15 @@ function openBesideGrafana(launch: PreparedGuideLaunch): void {
       launchKey,
     });
   }
+  leaveFullScreenPage();
 }
 
 /** Remembers the page and reader surface to return to. A launch from full screen keeps the first one. */
 function captureFullScreenOrigin(): void {
-  const { pathname, search, hash } = locationService.getLocation();
-  if (pathname === `${PLUGIN_BASE_URL}/${ROUTES.FullScreen}`) {
+  if (isOnFullScreenPage()) {
     return;
   }
+  const { pathname, search, hash } = locationService.getLocation();
   const mode = panelModeManager.getMode();
   const isReaderOpen = mode === 'floating' || (mode === 'sidebar' && sidebarState.getIsSidebarMounted());
   panelModeManager.capturePriorPath(pathname + search + hash, isReaderOpen ? mode : undefined);
