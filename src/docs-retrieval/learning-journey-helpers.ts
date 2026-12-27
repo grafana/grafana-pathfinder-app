@@ -247,8 +247,14 @@ export function resetMilestoneBackfillGuardForTests(): void {
  */
 let milestoneCompletionWriteQueue: Promise<unknown> = Promise.resolve();
 
-function queueMilestoneCompletionWrite(contentKey: string, percentage: number): Promise<void> {
-  const write = milestoneCompletionWriteQueue.then(() => interactiveCompletionStorage.set(contentKey, percentage));
+function queueMilestoneCompletionWrite(
+  contentKey: string,
+  percentage: number,
+  isCurrent: () => boolean
+): Promise<void> {
+  const write = milestoneCompletionWriteQueue.then(() =>
+    interactiveCompletionStorage.set(contentKey, percentage, isCurrent)
+  );
   // Swallow so one failed write doesn't poison the queue for writes queued
   // after it; interactiveCompletionStorage.set already logs its own errors.
   milestoneCompletionWriteQueue = write.catch(() => undefined);
@@ -275,9 +281,13 @@ function backfillLegacyMilestoneCompletion(contentKey: string, alreadyPersisted:
     return;
   }
   backfillQueuedKeys.add(contentKey);
-  void queueMilestoneCompletionWrite(contentKey, 100).then(
+  const isCurrent = interactiveCompletionStorage.trackResets([contentKey]);
+  void queueMilestoneCompletionWrite(contentKey, 100, isCurrent).then(
     () => {
       backfillQueuedKeys.delete(contentKey);
+      if (!isCurrent()) {
+        return;
+      }
       backfilledMilestoneKeys.add(contentKey);
       dispatchProgress({ kind: 'guide', contentKey, percentage: 100, hasProgress: true });
     },
@@ -1125,10 +1135,12 @@ async function completeLearnMilestone(
   if (!journey || !expectedMilestoneUrls || expectedMilestoneUrls.length === 0) {
     return;
   }
+  const recordKey = journeyBaseUrl.replace(/\/+$/, '');
+  const stepKeys = expectedMilestoneUrls.map((url) => resolveMilestoneContentKey(url, expectedMilestoneUrls));
+  const stepsAreCurrent = interactiveCompletionStorage.trackResets(stepKeys);
+  const recordIsCurrent = learnJourneyRecordStorage.trackResets([recordKey]);
   const completions = await interactiveCompletionStorage.getAll();
-  const allStepsDone = expectedMilestoneUrls.every(
-    (url) => (completions[resolveMilestoneContentKey(url, expectedMilestoneUrls)] ?? 0) >= 100
-  );
+  const allStepsDone = stepKeys.every((key) => (completions[key] ?? 0) >= 100);
   if (!allStepsDone) {
     return;
   }
@@ -1145,7 +1157,9 @@ async function completeLearnMilestone(
       completedAt: new Date().toISOString(),
     },
     () => {
-      void learnJourneyRecordStorage.set(journeyBaseUrl.replace(/\/+$/, ''), 100).then(announceGuideProgressChanged);
+      void learnJourneyRecordStorage
+        .set(recordKey, 100, () => stepsAreCurrent() && recordIsCurrent())
+        .then(announceGuideProgressChanged);
     }
   );
 }
@@ -1162,8 +1176,11 @@ export async function markMilestoneDone(
   }
   const contentKey = resolveMilestoneContentKey(milestoneUrl, expectedMilestoneUrls);
   // Order terminal writes after queued legacy backfills.
-  await queueMilestoneCompletionWrite(contentKey, 100);
-  dispatchProgress({ kind: 'guide', contentKey, percentage: 100, hasProgress: true });
+  const isCurrent = interactiveCompletionStorage.trackResets([contentKey]);
+  await queueMilestoneCompletionWrite(contentKey, 100, isCurrent);
+  if (isCurrent()) {
+    dispatchProgress({ kind: 'guide', contentKey, percentage: 100, hasProgress: true });
+  }
   // PR-tester progress stays in the per-fetch content key; the writes below are slug-keyed and real.
   if (isPrTestUrl(milestoneUrl) || isPrTestUrl(journeyBaseUrl)) {
     return;

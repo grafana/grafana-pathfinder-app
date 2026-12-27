@@ -25,7 +25,9 @@ describe('StorageKeys — stable string contract', () => {
       // Core learner / progress state
       JOURNEY_COMPLETION: 'grafana-pathfinder-app-journey-completion',
       LEARN_JOURNEY_RECORDED: 'grafana-pathfinder-app-learn-journey-recorded',
+      LEARN_JOURNEY_RESETS: 'grafana-pathfinder-app-learn-journey-resets',
       INTERACTIVE_COMPLETION: 'grafana-pathfinder-app-interactive-completion',
+      INTERACTIVE_COMPLETION_RESETS: 'grafana-pathfinder-app-interactive-completion-resets',
       TABS: 'grafana-pathfinder-app-tabs',
       ACTIVE_TAB: 'grafana-pathfinder-app-active-tab',
       GUIDE_ACTION_USED_PREFIX: 'grafana-pathfinder-app-guide-action-used:',

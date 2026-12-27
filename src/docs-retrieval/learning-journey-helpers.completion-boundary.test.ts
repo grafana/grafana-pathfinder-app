@@ -74,7 +74,8 @@ jest.mock('../lib/user-storage', () => ({
   guideCompletionMarkStorage: { clear: jest.fn().mockResolvedValue(undefined) },
   interactiveCompletionStorage: {
     clear: jest.fn().mockResolvedValue(undefined),
-    set: (...a: [string, number]) => interactiveCompletionSetMock(...a),
+    set: (key: string, percentage: number) => interactiveCompletionSetMock(key, percentage),
+    trackResets: () => () => true,
     getAll: () => Promise.resolve(interactiveCompletionGetAllMock()),
     peekAll: () => interactiveCompletionPeekAllMock(),
   },

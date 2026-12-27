@@ -210,6 +210,8 @@ export function createUserStorageMock() {
       }),
     },
     interactiveCompletionStorage: {
+      trackResets: () => () => true,
+      resetToken: () => '',
       set: jest.fn(async (contentKey: string, value: number) => {
         memoryStore.set(completionKey(contentKey), value);
       }),

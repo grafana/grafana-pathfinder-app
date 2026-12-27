@@ -819,6 +819,7 @@ export const journeyCompletionStorage = createBoundedRecordStorage({
 /** Learn journeys whose durable journey record was confirmed, by journey URL; progress writes never touch it. */
 export const learnJourneyRecordStorage = createBoundedRecordStorage({
   storageKey: StorageKeys.LEARN_JOURNEY_RECORDED,
+  resetsKey: StorageKeys.LEARN_JOURNEY_RESETS,
   limit: LIMITS.MAX_JOURNEY_COMPLETIONS,
   label: 'learn journey record',
   createStorage: createUserStorage,
@@ -956,6 +957,7 @@ export const milestoneCompletionStorage = {
 export const interactiveCompletionStorage = createBoundedRecordStorage({
   normalizeKey: bundledTutorialContentKey,
   storageKey: StorageKeys.INTERACTIVE_COMPLETION,
+  resetsKey: StorageKeys.INTERACTIVE_COMPLETION_RESETS,
   limit: LIMITS.MAX_INTERACTIVE_COMPLETIONS,
   label: 'interactive completion',
   createStorage: createUserStorage,

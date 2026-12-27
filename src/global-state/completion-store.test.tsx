@@ -112,6 +112,8 @@ jest.mock('../lib/user-storage', () => ({
     set: jest.fn(async (contentKey: string, percentage: number) => {
       guidePercentages.set(contentKey, percentage);
     }),
+    trackResets: () => () => true,
+    resetToken: () => '',
     peekAll: jest.fn(() => Object.fromEntries(guidePercentages)),
   },
   guideCompletionMarkStorage: {

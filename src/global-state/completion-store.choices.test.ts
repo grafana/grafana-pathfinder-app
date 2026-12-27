@@ -66,7 +66,7 @@ it('does not persist or announce optional-choice completion before saved respons
     refreshAndNotifyGuideProgress(key);
     await Promise.resolve();
     expect(peekGuidePercentage(key)).toBeLessThan(100);
-    expect(set).toHaveBeenCalledWith(key, 66);
+    expect(set).toHaveBeenCalledWith(key, 66, expect.any(Function));
     expect(events.mock.calls.some(([event]) => event.percentage === 100)).toBe(false);
   } finally {
     unsubscribe();

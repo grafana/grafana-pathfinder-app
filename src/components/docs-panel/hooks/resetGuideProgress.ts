@@ -71,11 +71,12 @@ async function clearLearnJourneyRecordOfStep(identity?: ResetGuideProgressIdenti
 
 export async function resetGuideProgress(contentKey: string, identity?: ResetGuideProgressIdentity): Promise<void> {
   await interactiveStepStorage.clearAllForContent(contentKey);
-  await interactiveCompletionStorage.clear(contentKey);
   await guideCompletionMarkStorage.clear(contentKey);
   if (!isPrTestUrl(contentKey) && identity?.milestoneSlug && identity.journeyBaseUrl) {
     await milestoneCompletionStorage.removeCompleted(identity.journeyBaseUrl, identity.milestoneSlug, [contentKey]);
   }
+  // After everything a percentage is computed from: this stamps the reset that other tabs check.
+  await interactiveCompletionStorage.clear(contentKey);
   await clearLearnJourneyRecordOfStep(identity);
   // Storage removal does not invalidate mounted completion-store subscribers.
   evictContentCache(contentKey);

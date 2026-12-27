@@ -1,0 +1,194 @@
+/**
+ * Restarting a Learn journey while a second tab of the same browser profile is open (#2760).
+ *
+ * Each tab is its own copy of the modules over one shared localStorage. jsdom sends no `storage`
+ * event to the window that wrote, so tab B only learns of a restart if it checks for one itself:
+ * the late-event case these tests are about.
+ */
+import type { UserStorage } from '../types/storage.types';
+import { StorageKeys } from '../lib/storage-keys';
+
+jest.mock('@grafana/runtime', () => ({
+  config: { namespace: 'stacks-123' },
+  usePluginUserStorage: jest.fn(),
+  getAppEvents: jest.fn(() => ({ publish: jest.fn() })),
+  reportInteraction: jest.fn(),
+}));
+
+const JOURNEY = 'https://grafana.com/docs/learning-hub/get-started-grafana-cloud';
+const STEP_URLS = [`${JOURNEY}/01-intro/01-course-overview/`, `${JOURNEY}/01-intro/02-sign-up/`];
+
+interface Tab {
+  store: typeof import('../global-state/completion-store');
+  index: typeof import('../global-state/active-guide-index');
+  stats: typeof import('../lib/guide-stats');
+  storage: typeof import('../lib/user-storage');
+  progress: typeof import('./learn-journey-progress');
+  helpers: typeof import('./learning-journey-helpers');
+  recorder: typeof import('../completion-records');
+  keys: string[];
+}
+
+function loadTab(): Tab {
+  let tab!: Tab;
+  jest.isolateModules(() => {
+    const { sanitizeContentKey } =
+      require('../global-state/content-key') as typeof import('../global-state/content-key');
+    tab = {
+      store: require('../global-state/completion-store'),
+      index: require('../global-state/active-guide-index'),
+      stats: require('../lib/guide-stats'),
+      storage: require('../lib/user-storage'),
+      progress: require('./learn-journey-progress'),
+      helpers: require('./learning-journey-helpers'),
+      recorder: require('../completion-records'),
+      keys: STEP_URLS.map((url) => sanitizeContentKey(url)),
+    };
+  });
+  return tab;
+}
+
+/** Opens each step the way the renderer does: publish its index, then recompute from what is stored. */
+function openSteps(tab: Tab): void {
+  for (const contentKey of tab.keys) {
+    tab.index.publishGuideIndex({
+      contentKey,
+      index: tab.stats.computeGuideBlockIndex([{ type: 'quiz', id: 'check' } as never]),
+      denominatorSource: 'live-pre-inlining',
+    });
+    tab.store.refreshGuidePercentageOnLoad(contentKey);
+  }
+}
+
+function finishStep(tab: Tab, step: number): void {
+  tab.store.markStepCompleted('check', undefined, 'manual', tab.keys[step]);
+}
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 5; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+async function percentages(tab: Tab): Promise<number[]> {
+  return Promise.all(tab.keys.map((key) => tab.storage.interactiveCompletionStorage.get(key)));
+}
+
+/** Holds a tab's write to one record after it has read it, until released. */
+function holdWrites(tab: Tab, heldKey: string): () => void {
+  const local = tab.storage.createLocalStorage();
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const held: UserStorage = {
+    ...local,
+    async getItem<T>(key: string) {
+      const value = await local.getItem<T>(key);
+      if (key === heldKey) {
+        await released;
+      }
+      return value;
+    },
+  };
+  tab.storage.setGlobalStorage(held);
+  return release;
+}
+
+let tabA: Tab;
+let tabB: Tab;
+
+// The first load compiles every module, which can outlast the default hook timeout.
+beforeAll(() => {
+  loadTab();
+}, 60_000);
+
+beforeEach(async () => {
+  localStorage.clear();
+  tabA = loadTab();
+  tabB = loadTab();
+  openSteps(tabA);
+  finishStep(tabA, 0);
+  finishStep(tabA, 1);
+  await settle();
+  openSteps(tabB);
+  await settle();
+  expect(await percentages(tabB)).toEqual([100, 100]);
+});
+
+async function expectStepsAtZeroEverywhere(): Promise<void> {
+  expect(await percentages(tabA)).toEqual([0, 0]);
+  expect(await percentages(tabB)).toEqual([0, 0]);
+
+  const reloaded = [loadTab(), loadTab()];
+  reloaded.forEach(openSteps);
+  await settle();
+  for (const tab of reloaded) {
+    expect(await percentages(tab)).toEqual([0, 0]);
+    expect(await tab.progress.listCompletedLearnJourneys()).toEqual([]);
+  }
+}
+
+it('drops a percentage write that the other tab started before the restart', async () => {
+  const release = holdWrites(tabB, StorageKeys.INTERACTIVE_COMPLETION);
+  tabB.store.refreshAndNotifyGuideProgress(tabB.keys[0]!);
+  await settle();
+
+  await tabA.progress.restartLearnJourney(JOURNEY, STEP_URLS);
+  release();
+  await settle();
+
+  await expectStepsAtZeroEverywhere();
+});
+
+it('does not write back a percentage computed from steps the other tab had cached', async () => {
+  await tabA.progress.restartLearnJourney(JOURNEY, STEP_URLS);
+
+  tabB.store.refreshAndNotifyGuideProgress(tabB.keys[0]!);
+  tabB.store.refreshAndNotifyGuideProgress(tabB.keys[1]!);
+  await settle();
+
+  await expectStepsAtZeroEverywhere();
+});
+
+it('does not restore cleared steps when the other tab writes an unrelated guide', async () => {
+  const release = holdWrites(tabB, StorageKeys.INTERACTIVE_COMPLETION);
+  const write = tabB.storage.interactiveCompletionStorage.set('https://grafana.com/docs/other/', 40);
+  await settle();
+
+  await tabA.progress.restartLearnJourney(JOURNEY, STEP_URLS);
+  release();
+  await write;
+
+  expect(await percentages(tabA)).toEqual([0, 0]);
+  expect(await tabA.storage.interactiveCompletionStorage.get('https://grafana.com/docs/other/')).toBe(40);
+});
+
+it.each([
+  ['the tab that restarted', () => tabA],
+  ['the other tab', () => tabB],
+])('keeps a step completed after the restart in %s', async (_name, pick) => {
+  await tabA.progress.restartLearnJourney(JOURNEY, STEP_URLS);
+  openSteps(tabA);
+
+  finishStep(pick(), 1);
+  await settle();
+
+  expect(await percentages(tabA)).toEqual([0, 100]);
+  expect(await percentages(tabB)).toEqual([0, 100]);
+});
+
+it('does not write the completed marker for a journey restarted while its record was being saved', async () => {
+  tabB.recorder.onCompletionRecorded(() => true);
+  const release = holdWrites(tabB, StorageKeys.LEARN_JOURNEY_RECORDED);
+  const completed = tabB.helpers.markMilestoneDone(JOURNEY, '02-sign-up', STEP_URLS[1]!, STEP_URLS);
+  await settle();
+
+  await tabA.progress.restartLearnJourney(JOURNEY, STEP_URLS);
+  release();
+  await completed;
+  await settle();
+
+  expect(await tabA.progress.listCompletedLearnJourneys()).toEqual([]);
+  expect(await tabB.progress.listCompletedLearnJourneys()).toEqual([]);
+});

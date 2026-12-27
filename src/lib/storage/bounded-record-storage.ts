@@ -1,5 +1,6 @@
 import { logger } from '../logging';
 import type { UserStorage } from '../../types/storage.types';
+import { createResetTokens } from './reset-tokens';
 
 export interface BoundedRecordStorage {
   get(key: string): Promise<number>;
@@ -21,8 +22,18 @@ export interface BoundedRecordStorage {
    * nothing), then the least recently written of the rest. Writing a key
    * counts as touching it, so a guide the reader keeps returning to outlives
    * one they opened earlier and abandoned.
+   *
+   * Pass `isCurrent` from {@link BoundedRecordStorage.trackResets} to drop the write if the key was
+   * cleared after the value was read.
    */
-  set(key: string, percentage: number): Promise<void>;
+  set(key: string, percentage: number, isCurrent?: () => boolean): Promise<void>;
+  /**
+   * Call this before reading what a value is based on. The result says whether none of the keys has
+   * been cleared since, in this tab or another one. Always true for a store without `resetsKey`.
+   */
+  trackResets(keys: readonly string[]): () => boolean;
+  /** Changes whenever the key is cleared, so a cache built from older progress can tell it is stale. */
+  resetToken(key: string): string;
   clear(key: string): Promise<void>;
   /** Deletes every key in one read-modify-write. Concurrent `clear` calls share one record, so each write restores the keys its siblings deleted. */
   clearMany(keys: string[]): Promise<void>;
@@ -39,6 +50,8 @@ export interface BoundedRecordStorage {
 export interface BoundedRecordStorageConfig {
   normalizeKey?: (key: string) => string;
   storageKey: string;
+  /** localStorage key for reset tokens. Set it when another tab may write back a value that was just cleared. */
+  resetsKey?: string;
   limit: number;
   /** Short label used in diagnostic console messages, e.g. `'journey completion'`. */
   label: string;
@@ -57,6 +70,7 @@ export interface BoundedRecordStorageConfig {
 export function createBoundedRecordStorage(config: BoundedRecordStorageConfig): BoundedRecordStorage {
   const { storageKey, limit, label, createStorage, onQuotaExceeded } = config;
   const normalizeKey = config.normalizeKey ?? ((key: string) => key);
+  const resets = config.resetsKey ? createResetTokens(config.resetsKey) : undefined;
   const normalizeRecord = (data: Record<string, number>): Record<string, number> => {
     if (!config.normalizeKey) {
       return data;
@@ -135,15 +149,29 @@ export function createBoundedRecordStorage(config: BoundedRecordStorageConfig): 
     }
   };
 
-  const setInternal = async (key: string, percentage: number, hasRetried: boolean): Promise<void> => {
+  const setInternal = async (
+    key: string,
+    percentage: number,
+    hasRetried: boolean,
+    isCurrent: () => boolean
+  ): Promise<void> => {
     key = normalizeKey(key);
     try {
       const storage = createStorage();
+      const resetsAtRead = resets?.snapshot();
       const data = normalizeRecord((await storage.getItem<Record<string, number>>(storageKey)) || {});
       // Delete before re-adding so the key moves to the end of the record's
       // key order, which is what `trimToLimit` reads as write recency.
       delete data[normalizeKey(key)];
       data[key] = Math.max(0, Math.min(100, percentage));
+      if (!isCurrent()) {
+        return;
+      }
+      // Another tab cleared some key after this record was read, so writing it back would restore that key.
+      if (resets?.snapshot() !== resetsAtRead) {
+        await setInternal(key, percentage, hasRetried, isCurrent);
+        return;
+      }
       await writeWithCap(data);
     } catch (error) {
       if (error instanceof Error && error.name === 'QuotaExceededError') {
@@ -156,7 +184,7 @@ export function createBoundedRecordStorage(config: BoundedRecordStorageConfig): 
         logger.warn(`Storage quota exceeded, clearing old ${label} data`);
         onQuotaExceeded();
         await cleanupInternal();
-        await setInternal(key, percentage, true);
+        await setInternal(key, percentage, true, isCurrent);
       } else {
         logger.warn(`Failed to save ${label} percentage`, { error });
       }
@@ -187,13 +215,23 @@ export function createBoundedRecordStorage(config: BoundedRecordStorageConfig): 
       }
     },
 
-    async set(key: string, percentage: number): Promise<void> {
-      await serialize(() => setInternal(key, percentage, false));
+    async set(key: string, percentage: number, isCurrent: () => boolean = () => true): Promise<void> {
+      await serialize(() => setInternal(key, percentage, false, isCurrent));
+    },
+
+    trackResets(keys: readonly string[]): () => boolean {
+      const noted = keys.map((key) => [key, api.resetToken(key)] as const);
+      return () => noted.every(([key, token]) => api.resetToken(key) === token);
+    },
+
+    resetToken(key: string): string {
+      return resets?.tokenFor(normalizeKey(key)) ?? '';
     },
 
     async clear(key: string): Promise<void> {
       await serialize(async () => {
         try {
+          resets?.stamp([normalizeKey(key)]);
           const storage = createStorage();
           const data = normalizeRecord((await storage.getItem<Record<string, number>>(storageKey)) || {});
           delete data[normalizeKey(key)];
@@ -207,6 +245,7 @@ export function createBoundedRecordStorage(config: BoundedRecordStorageConfig): 
     async clearMany(keys: string[]): Promise<void> {
       await serialize(async () => {
         try {
+          resets?.stamp(keys.map(normalizeKey));
           const storage = createStorage();
           const data = normalizeRecord((await storage.getItem<Record<string, number>>(storageKey)) || {});
           for (const key of keys) {
@@ -235,6 +274,7 @@ export function createBoundedRecordStorage(config: BoundedRecordStorageConfig): 
     async clearAll(): Promise<void> {
       await serialize(async () => {
         try {
+          resets?.stamp('all');
           const storage = createStorage();
           await storage.removeItem(storageKey);
         } catch (error) {
