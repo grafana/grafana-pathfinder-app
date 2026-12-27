@@ -25,6 +25,7 @@
  * `user-storage.plumbing.test.ts`; the boundary test here covers their
  * observable behavior through live domain helpers.
  */
+import { StrictMode } from 'react';
 import { renderHook, act } from '@testing-library/react';
 
 import type { GrafanaUserStorage } from '../types/storage.types';
@@ -176,6 +177,24 @@ describe('useUserStorage — global-storage bridge', () => {
 
     // Hybrid writes localStorage synchronously.
     expect(localStorage.getItem('standalone-key')).not.toBeNull();
+  });
+});
+
+describe('useUserStorage — startup reconciliation', () => {
+  it('reads each restored key once under Strict Mode and across a remount', async () => {
+    const grafana = makeFunctionalGrafanaStorage(
+      Object.fromEntries(LEGACY_RESTORE_KEYS.map((key) => [key, wrapEnvelope('"remote"', 200)]))
+    );
+    usePluginUserStorageMock.mockReturnValue(grafana);
+
+    const first = renderHook(() => useUserStorage(), { wrapper: StrictMode });
+    await act(flushMicrotasks);
+    first.unmount();
+    renderHook(() => useUserStorage(), { wrapper: StrictMode });
+    await act(flushMicrotasks);
+
+    expect(grafana.getItem.mock.calls.map(([key]) => key)).toEqual([...LEGACY_RESTORE_KEYS]);
+    LEGACY_RESTORE_KEYS.forEach((key) => expect(localStorage.getItem(key)).toBe('"remote"'));
   });
 });
 
