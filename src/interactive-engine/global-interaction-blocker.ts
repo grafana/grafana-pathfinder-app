@@ -2,6 +2,7 @@ import { InteractiveElementData } from '../types/interactive.types';
 import { INTERACTIVE_CONFIG } from '../constants/interactive-config';
 import { INTERACTIVE_Z_INDEX } from '../constants/interactive-z-index';
 import { TimeoutManager } from '../utils/timeout-manager';
+import { AUTOMATED_RUN_ENDED_EVENT } from '../lib/event-names';
 import { logger } from '../lib/logging';
 import { detectModalActive } from './modal-watcher';
 
@@ -564,6 +565,7 @@ class GlobalInteractionBlocker {
     this.sectionBlockingActive = false;
     this.cancelCallback = null;
     this.removeBlockingOverlay();
+    document.dispatchEvent(new CustomEvent(AUTOMATED_RUN_ENDED_EVENT));
     this.statusMessage = 'Interactive step running...';
   }
 
@@ -587,6 +589,7 @@ class GlobalInteractionBlocker {
     this.sectionBlockingActive = false;
     this.cancelCallback = null;
     this.removeBlockingOverlay();
+    document.dispatchEvent(new CustomEvent(AUTOMATED_RUN_ENDED_EVENT));
     this.statusMessage = 'Interactive step running...';
   }
 
@@ -616,6 +619,7 @@ class GlobalInteractionBlocker {
     this.sectionBlockingActive = false;
     this.cancelCallback = null;
     this.removeBlockingOverlay(); // This now handles all cleanup including timers
+    document.dispatchEvent(new CustomEvent(AUTOMATED_RUN_ENDED_EVENT));
   }
 
   /**

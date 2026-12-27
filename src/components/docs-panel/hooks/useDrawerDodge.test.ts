@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { useDrawerDodge } from './useDrawerDodge';
 import { panelModeManager } from '../../../global-state/panel-mode';
 import { clearDrawerPopOut, getDrawerPopOutDock } from '../../../global-state/drawer-pop-out';
-import { stopModalWatch } from '../../../interactive-engine';
+import { GlobalInteractionBlocker, stopModalWatch } from '../../../interactive-engine';
 
 const VIEWPORT_WIDTH = 1200;
 const DOCK = { left: 800, top: 40, width: 400, height: 760 };
@@ -77,6 +77,7 @@ describe('useDrawerDodge', () => {
   });
 
   afterEach(() => {
+    GlobalInteractionBlocker.getInstance().forceUnblock();
     jest.restoreAllMocks();
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: innerWidth });
     for (let i = 0; i < 5; i++) {
@@ -98,6 +99,43 @@ describe('useDrawerDodge', () => {
     expect(panelModeManager.setModePersisted).not.toHaveBeenCalled();
     expect(panelModeManager.setPanelGeometry).not.toHaveBeenCalled();
     expect(getDrawerPopOutDock()).toEqual({ left: 800, top: 40, right: 1200, bottom: 800 });
+  });
+
+  describe('while a step runs by itself', () => {
+    const blocker = GlobalInteractionBlocker.getInstance();
+    const startRun = () => blocker.startSectionBlocking('save', { targetAction: 'multistep' } as never);
+    const endRun = () =>
+      act(async () => {
+        blocker.stopSectionBlocking('save');
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+    it('leaves the guide in place, so the step can finish in the drawer it opened', async () => {
+      const { model } = makeModel(GUIDE_TAB);
+      renderDock(model);
+      startRun();
+
+      const drawer = addOverlay(400, 800);
+      await signalModalChange();
+      drawer.remove();
+      await endRun();
+
+      expect(setModeTransient).not.toHaveBeenCalled();
+    });
+
+    it('pops the guide out when the run ends with the drawer still open', async () => {
+      const { model } = makeModel(GUIDE_TAB);
+      renderDock(model);
+      startRun();
+      addOverlay(400, 800);
+      await signalModalChange();
+      expect(setModeTransient).not.toHaveBeenCalled();
+
+      await endRun();
+
+      expect(setModeTransient).toHaveBeenCalledWith('floating');
+    });
   });
 
   it('ignores a centered dialog that overlaps the dock', async () => {
