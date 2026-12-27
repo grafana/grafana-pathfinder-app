@@ -279,6 +279,19 @@ describe('FloatingPanelContent guide language slots', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('keeps the notice slot mounted while the same guide reloads', () => {
+    const { rerender } = render(
+      <FloatingPanelContent content={content()} activeTab={activeTab()} model={panelModel()} />
+    );
+    const slot = screen.getByTestId('translation-notice-slot');
+
+    rerender(
+      <FloatingPanelContent content={content()} activeTab={{ ...activeTab(), isLoading: true }} model={panelModel()} />
+    );
+
+    expect(screen.getByTestId('translation-notice-slot')).toBe(slot);
+  });
+
   it('does not mount them when no guide is open', () => {
     render(<FloatingPanelContent content={null} activeTab={activeTab()} model={panelModel()} />);
 
