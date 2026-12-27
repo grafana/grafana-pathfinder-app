@@ -11,11 +11,9 @@ import React from 'react';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import { MyLearningTab } from './MyLearningTab';
 import { prepareGuideLaunch, type PrepareGuideLaunchResult } from '../docs-panel/utils/prepare-guide-launch';
-import { openGuideInSidebar } from '../docs-panel/utils/open-prepared-guide';
 import { testIds } from '../../constants/testIds';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
 
-jest.mock('../docs-panel/utils/open-prepared-guide', () => ({ openGuideInSidebar: jest.fn() }));
 jest.mock('../docs-panel/utils/open-catalog-browser', () => ({ openCatalogBrowser: jest.fn() }));
 jest.mock('../../package-engine', () => ({ AppPlatformPackageResolver: jest.fn() }));
 
@@ -130,14 +128,15 @@ describe('MyLearningTab cover-page launch routing', () => {
     pathProgress = 0;
     prepareMock.mockResolvedValue(okResult);
 
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
+    const onOpenGuide = jest.fn();
+    render(<MyLearningTab onOpenGuide={onOpenGuide} />);
     await act(async () => {
       fireEvent.click(screen.getByTestId(testIds.learningPaths.discoverMoreStart('discover-path-1')));
     });
 
     await waitFor(() => expect(prepareMock).toHaveBeenCalledTimes(1));
     expect(prepareMock).toHaveBeenCalledWith(pathBaseUrl, expect.objectContaining({ title: 'First path' }));
-    expect(openGuideInSidebar).toHaveBeenCalledWith(okResult.ok ? okResult.launch : undefined);
+    expect(onOpenGuide).toHaveBeenCalledWith(okResult.ok ? okResult.launch : undefined);
     expect(reportMock).toHaveBeenCalledWith(UserInteraction.OpenResourceClick, {
       content_title: 'First path',
       content_url: pathBaseUrl,

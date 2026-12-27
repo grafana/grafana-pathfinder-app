@@ -7,7 +7,7 @@ import { AppPlatformPackageResolver } from '../../package-engine';
 import { beginGuideLoad, finishGuideLoad } from '../../lib/telemetry/guide-load';
 import type { GuideLoadContext } from '../../types/guide-diagnostics.types';
 import { prepareGuideLaunch, type PreparedGuideLaunch } from '../docs-panel/utils/prepare-guide-launch';
-import { openGuideInSidebar } from '../docs-panel/utils/open-prepared-guide';
+import { openPreparedGuide } from '../docs-panel/utils/open-prepared-guide';
 import { AnalyticsContentType, reportAppInteraction, UserInteraction } from '../../lib/analytics';
 
 type CatalogInteractionLocation =
@@ -123,7 +123,7 @@ export function useCatalogLaunch(
       if (!result.ok) {
         throw new Error('unavailable');
       }
-      (options.onOpenGuide ?? openGuideInSidebar)(result.launch);
+      (options.onOpenGuide ?? openPreparedGuide)(result.launch);
     } catch {
       finishGuideLoad(preparingLoad.current, 'cancelled');
       preparingLoad.current = undefined;

@@ -1,11 +1,10 @@
 import { locationService } from '@grafana/runtime';
 import { reportAppInteraction, UserInteraction } from '../../../lib/analytics';
-import { openGuideInSidebar, openPreparedGuide } from './open-prepared-guide';
+import { openPreparedGuide } from './open-prepared-guide';
 import { panelModeManager } from '../../../global-state/panel-mode';
 import { sidebarState } from '../../../global-state/sidebar';
 import { guideLaunchStore } from '../../../global-state/guide-launch';
 import { linkInterceptionState } from '../../../global-state/link-interception';
-import { getPathfinderSurface } from '../../../lib/telemetry/surface';
 import { isExtensionSidebarOwnedByOther } from '../../../lib/storage/extension-sidebar';
 import { AUTO_OPEN_DOCS_EVENT } from '../../../lib/event-names';
 import type { PreparedGuideLaunch } from './prepare-guide-launch';
@@ -28,7 +27,6 @@ jest.mock('../../../global-state/sidebar', () => ({
 }));
 jest.mock('../../../global-state/guide-launch', () => ({ guideLaunchStore: { stage: jest.fn(() => 'opaque-key') } }));
 jest.mock('../../../global-state/link-interception', () => ({ linkInterceptionState: { addToQueue: jest.fn() } }));
-jest.mock('../../../lib/telemetry/surface', () => ({ getPathfinderSurface: jest.fn() }));
 jest.mock('../../../lib/storage/extension-sidebar', () => ({ isExtensionSidebarOwnedByOther: jest.fn() }));
 jest.mock('../../../lib/analytics', () => ({
   reportAppInteraction: jest.fn(),
@@ -37,7 +35,7 @@ jest.mock('../../../lib/analytics', () => ({
 jest.mock('@grafana/runtime', () => ({
   locationService: {
     push: jest.fn(),
-    getLocation: () => ({ pathname: '/a/grafana-pathfinder-app', search: '', hash: '' }),
+    getLocation: jest.fn(),
   },
 }));
 
@@ -49,107 +47,94 @@ const launch = {
   preparedContent: { content: '{}' },
   type: 'docs',
 } as PreparedGuideLaunch;
+const grafanaGuide = { ...launch, requiresGrafanaUi: true };
+
+function atPage(pathname: string, search = '') {
+  jest
+    .mocked(locationService.getLocation)
+    .mockReturnValue({ pathname, search, hash: '' } as ReturnType<typeof locationService.getLocation>);
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(isExtensionSidebarOwnedByOther).mockReturnValue(false);
+  jest.mocked(sidebarState.getIsSidebarMounted).mockReturnValue(true);
+  atPage('/a/grafana-pathfinder-app');
 });
 
-it('reuses only the actual sidebar, even for reading-only content', () => {
+it('hands a guide that drives Grafana to the mounted sidebar', () => {
   jest.mocked(panelModeManager.getMode).mockReturnValue('sidebar');
-  jest.mocked(getPathfinderSurface).mockReturnValue('sidebar');
-  const listener = jest.fn();
+  const listener = jest.fn((event: Event) => event.preventDefault());
   document.addEventListener(AUTO_OPEN_DOCS_EVENT, listener);
   try {
-    openGuideInSidebar(launch);
+    openPreparedGuide(grafanaGuide);
     expect(listener).toHaveBeenCalledTimes(1);
-    expect((listener.mock.calls[0][0] as CustomEvent).detail).toEqual({
+    expect((listener.mock.calls[0]![0] as CustomEvent).detail).toEqual({
       url: launch.url,
       title: launch.title,
       source: launch.source,
       launchKey: 'opaque-key',
     });
     expect(guideLaunchStore.stage).toHaveBeenCalledWith(
-      expect.objectContaining({ preparedContent: launch.preparedContent, source: launch.source })
+      expect.objectContaining({ preparedContent: launch.preparedContent })
     );
     expect(sidebarState.openSidebar).not.toHaveBeenCalled();
+    expect(linkInterceptionState.addToQueue).not.toHaveBeenCalled();
   } finally {
     document.removeEventListener(AUTO_OPEN_DOCS_EVENT, listener);
   }
 });
 
-it.each(['floating', 'fullscreen'] as const)('moves %s into the sidebar without persisting a preference', (surface) => {
-  jest.mocked(panelModeManager.getMode).mockReturnValue(surface);
-  jest.mocked(getPathfinderSurface).mockReturnValue(surface);
-  openGuideInSidebar(launch);
+it('opens the sidebar when only the full-screen reader is mounted', () => {
+  jest.mocked(panelModeManager.getMode).mockReturnValue('fullscreen');
+
+  openPreparedGuide(grafanaGuide);
+
   expect(panelModeManager.setModeTransient).toHaveBeenCalledWith('sidebar');
-  expect(sidebarState.setIsSidebarMounted).toHaveBeenCalledWith(false);
+  expect(sidebarState.openSidebar).toHaveBeenCalledTimes(1);
   expect(linkInterceptionState.addToQueue).toHaveBeenCalledWith(
     expect.objectContaining({ launchKey: 'opaque-key', url: launch.url })
   );
-  expect(sidebarState.openSidebar).toHaveBeenCalledWith('Interactive learning');
 });
 
-it('switches the sidebar when another app owns the slot', () => {
+it('floats a guide that drives Grafana when another app owns the sidebar', () => {
   jest.mocked(panelModeManager.getMode).mockReturnValue('sidebar');
-  jest.mocked(getPathfinderSurface).mockReturnValue('sidebar');
   jest.mocked(isExtensionSidebarOwnedByOther).mockReturnValue(true);
-  openGuideInSidebar(launch);
-  expect(sidebarState.openSidebar).toHaveBeenCalledWith('Interactive learning');
-  expect(linkInterceptionState.addToQueue).toHaveBeenCalled();
+
+  openPreparedGuide(grafanaGuide);
+
+  expect(panelModeManager.setModeTransient).toHaveBeenCalledWith('floating');
+  expect(sidebarState.openSidebar).not.toHaveBeenCalled();
 });
 
-it('reports the sidebar override and public attribution with Grafana UI requirements', () => {
-  openGuideInSidebar({ ...launch, requiresGrafanaUi: true });
-  expect(reportAppInteraction).toHaveBeenCalledWith(UserInteraction.GuideLaunchSurfaceChosen, {
-    surface: 'sidebar',
-    source: 'package_browser',
-    requires_grafana_ui: true,
-    content_url: launch.url,
-  });
-});
+describe('the page a full-screen launch returns to', () => {
+  it.each([
+    ['sidebar', true, 'sidebar'],
+    ['sidebar', false, undefined],
+    ['floating', true, 'floating'],
+  ] as const)('records the %s reader when it is open (mounted: %s)', (mode, mounted, surface) => {
+    jest.mocked(panelModeManager.getMode).mockReturnValue(mode);
+    jest.mocked(sidebarState.getIsSidebarMounted).mockReturnValue(mounted);
+    atPage('/d/abc', '?from=now-1h');
 
-it.each([
-  'backend-guide:secret',
-  'private-cdn:guide-a',
-  'https://grafana.example/apis/guides/interactiveguides/secret',
-])('omits private launch attribution for %s', (url) => {
-  openGuideInSidebar({ ...launch, url, title: 'Private title' });
-  expect(reportAppInteraction).toHaveBeenCalledWith(UserInteraction.GuideLaunchSurfaceChosen, {
-    surface: 'sidebar',
-    source: 'package_browser',
-    requires_grafana_ui: false,
-  });
-});
+    openPreparedGuide(launch);
 
-it('omits arbitrary and local authoring URLs even with a public-looking repository stamp', () => {
-  openGuideInSidebar({
-    ...launch,
-    url: 'https://custom.example/private-name?secret=token',
-    packageInfo: { repository: 'online-cdn' },
+    expect(panelModeManager.capturePriorPath).toHaveBeenCalledWith('/d/abc?from=now-1h', surface);
   });
-  expect(reportAppInteraction).toHaveBeenCalledWith(UserInteraction.GuideLaunchSurfaceChosen, {
-    surface: 'sidebar',
-    source: 'package_browser',
-    requires_grafana_ui: false,
-  });
-});
 
-it('retains official attribution without URL credentials, query, or fragment', () => {
-  openGuideInSidebar({
-    ...launch,
-    url: 'https://user:secret@interactive-learning.grafana.net/path/content.json?token=secret#private',
-  });
-  expect(reportAppInteraction).toHaveBeenCalledWith(UserInteraction.GuideLaunchSurfaceChosen, {
-    surface: 'sidebar',
-    source: 'package_browser',
-    requires_grafana_ui: false,
-    content_url: 'https://interactive-learning.grafana.net/path/content.json',
+  it('keeps the first page when the launch starts in full screen', () => {
+    jest.mocked(panelModeManager.getMode).mockReturnValue('fullscreen');
+    atPage('/a/grafana-pathfinder-app/fullscreen', '?doc=bundled%3Aother');
+
+    openPreparedGuide(launch);
+
+    expect(panelModeManager.capturePriorPath).not.toHaveBeenCalled();
+    expect(locationService.push).toHaveBeenCalledTimes(1);
   });
 });
 
 it.each(['home_page', 'package_browser'] as const)('attributes a new sidebar open to %s', (source) => {
   jest.mocked(panelModeManager.getMode).mockReturnValue('sidebar');
-  jest.mocked(sidebarState.getIsSidebarMounted).mockReturnValueOnce(false);
 
   openPreparedGuide({ ...launch, source, requiresGrafanaUi: true });
 

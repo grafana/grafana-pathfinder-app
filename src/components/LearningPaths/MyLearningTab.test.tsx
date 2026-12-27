@@ -23,7 +23,7 @@ import { MyLearningTab } from './MyLearningTab';
 import { prepareGuideLaunch, type PrepareGuideLaunchResult } from '../docs-panel/utils/prepare-guide-launch';
 import { pushFaroLog } from '../../lib/telemetry/bridge';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
-import { openGuideInSidebar, openPreparedGuide } from '../docs-panel/utils/open-prepared-guide';
+import { openPreparedGuide } from '../docs-panel/utils/open-prepared-guide';
 import { panelModeManager } from '../../global-state/panel-mode';
 import { guideLaunchStore } from '../../global-state/guide-launch';
 import { locationService } from '@grafana/runtime';
@@ -49,10 +49,6 @@ jest.mock('../../lib/telemetry/facade', () => ({
   recordGuideRequest: jest.fn(),
 }));
 
-jest.mock('../docs-panel/utils/open-prepared-guide', () => ({
-  ...jest.requireActual('../docs-panel/utils/open-prepared-guide'),
-  openGuideInSidebar: jest.fn(),
-}));
 jest.mock('../../global-state/panel-mode', () => ({
   panelModeManager: {
     getMode: jest.fn(() => 'sidebar'),
@@ -1164,7 +1160,8 @@ describe('MyLearningTab launch flow', () => {
       ['organization:private', { percent: 60 }],
     ]);
     prepareMock.mockResolvedValue(okResult);
-    render(<MyLearningTab onOpenGuide={jest.fn()} />);
+    const onOpenGuide = jest.fn();
+    render(<MyLearningTab onOpenGuide={onOpenGuide} />);
     const shelf = screen.getByTestId('continue-learning-section');
     expect(shelf).toHaveTextContent('Catalog new-guide');
     expect(shelf).toHaveTextContent('Catalog new-path');
@@ -1177,7 +1174,7 @@ describe('MyLearningTab launch flow', () => {
     expect(shelf).not.toHaveTextContent('Catalog private');
     expect(prepareMock).not.toHaveBeenCalled();
     fireEvent.click(within(shelf).getAllByRole('button', { name: 'Resume' })[0]!);
-    await waitFor(() => expect(openGuideInSidebar).toHaveBeenCalledWith(okResult.ok ? okResult.launch : undefined));
+    await waitFor(() => expect(onOpenGuide).toHaveBeenCalledWith(okResult.ok ? okResult.launch : undefined));
   });
 
   it('launches a Discover More item through prepareGuideLaunch', async () => {

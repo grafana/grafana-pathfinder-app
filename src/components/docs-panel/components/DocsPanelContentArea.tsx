@@ -1,6 +1,6 @@
 import { usePathfinderPluginConfig } from '../../../hooks';
 import { useBooleanFlag } from '../../../utils/openfeature';
-import { openGuideInSidebar } from '../utils/open-prepared-guide';
+import { openPreparedGuide } from '../utils/open-prepared-guide';
 import React, { Suspense, lazy } from 'react';
 import { Icon, IconButton } from '@grafana/ui';
 import { t } from '@grafana/i18n';
@@ -186,7 +186,7 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
               fallbackMessage={t('packageBrowser.renderError', 'Unable to load the guide browser')}
             >
               <Suspense fallback={<SkeletonLoader type="recommendations" />}>
-                <PackageBrowser onOpenGuide={openGuideInSidebar} />
+                <PackageBrowser onOpenGuide={openPreparedGuide} />
               </Suspense>
             </MyLearningErrorBoundary>
           );

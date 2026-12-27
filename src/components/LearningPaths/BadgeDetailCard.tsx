@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { t } from '@grafana/i18n';
 import { useStyles2, Icon, TextLink, Portal } from '@grafana/ui';
 
 import { testIds } from '../../constants/testIds';
@@ -6,7 +7,8 @@ import type { EarnedBadge } from '../../types';
 import { getPathsData } from '../../learning-paths';
 import { isAllowedContentUrl } from '../../security/url-validator';
 import { buildPathfinderShareUrl } from '../../utils/pathfinder-search-params';
-import { openGuideInSidebar } from '../docs-panel/utils/open-prepared-guide';
+import { openPreparedGuide } from '../docs-panel/utils/open-prepared-guide';
+import { prepareGuideLaunch } from '../docs-panel/utils/prepare-guide-launch';
 import { BadgeMedallion } from './BadgeMedallion';
 import { BadgeProgress } from './BadgeProgress';
 import { getBadgeRequirementText, type BadgeProgressInfo } from './badge-utils';
@@ -20,6 +22,15 @@ interface BadgeDetailCardProps {
 
 export function BadgeDetailCard({ badge, progress, onClose }: BadgeDetailCardProps) {
   const styles = useStyles2(getBadgeDetailStyles);
+  const mountedRef = useRef(true);
+  const launchingRef = useRef(false);
+  const [launchFailed, setLaunchFailed] = useState(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const isEarned = !!badge.earnedAt;
   const isLegacy = badge.isLegacy;
   const { trigger } = badge;
@@ -38,6 +49,25 @@ export function BadgeDetailCard({ badge, progress, onClose }: BadgeDetailCardPro
   const requirementText = isLegacy
     ? 'This badge was earned in a previous version of interactive learning'
     : getBadgeRequirementText(badge);
+
+  const launchPath = async (url: string, title: string) => {
+    if (launchingRef.current) {
+      return;
+    }
+    launchingRef.current = true;
+    setLaunchFailed(false);
+    const result = await prepareGuideLaunch(url, { title, source: 'content_link' });
+    launchingRef.current = false;
+    if (!mountedRef.current) {
+      return;
+    }
+    if (!result.ok) {
+      setLaunchFailed(true);
+      return;
+    }
+    onClose();
+    openPreparedGuide(result.launch);
+  };
 
   return (
     <Portal>
@@ -91,8 +121,7 @@ export function BadgeDetailCard({ badge, progress, onClose }: BadgeDetailCardPro
                         return;
                       }
                       event.preventDefault();
-                      onClose();
-                      openGuideInSidebar({ url: pathUrl, title: path.title, source: 'content_link' });
+                      void launchPath(pathUrl, path.title);
                     }}
                   >
                     {path.title}
@@ -103,6 +132,11 @@ export function BadgeDetailCard({ badge, progress, onClose }: BadgeDetailCardPro
                 requirementText
               )}
             </div>
+            {launchFailed && (
+              <div className={styles.requirementText} role="alert">
+                {t('myLearning.launchErrorMessage', 'Something went wrong while loading the guide. Please try again.')}
+              </div>
+            )}
           </div>
 
           {!isEarned && !isLegacy && progress && progress.total > 0 && (

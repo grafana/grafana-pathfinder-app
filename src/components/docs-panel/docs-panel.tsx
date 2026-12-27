@@ -248,17 +248,13 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     }
 
     const contextPanel = new ContextPanel(
-      (url: string, title: string) => this.openRecommendation(url, title, 'recommender', undefined, true),
+      (url: string, title: string) => this.openRecommendation(url, title, 'recommender'),
       (url: string, title: string, packageInfo?: PackageOpenInfo) =>
         this.openRecommendation(
           url,
           title,
           coerceLaunchSource(packageInfo?.launchSource) ?? 'recommender',
-          packageInfo,
-          Boolean(packageInfo?.packageManifest) ||
-            url.startsWith('bundled:') ||
-            url.startsWith('backend-guide:') ||
-            isPackageContentUrl(url)
+          packageInfo
         ),
       () => this.openEditorTab()
     );
@@ -454,8 +450,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     url: string,
     title: string,
     source: LaunchSource,
-    packageInfo: PackageOpenInfo | undefined,
-    prepare: boolean
+    packageInfo?: PackageOpenInfo
   ): Promise<void> {
     if (!isAuthoringGuideAvailable(url)) {
       return;
@@ -475,15 +470,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
       openAuthoringGuide('recommender');
       return;
     }
-    const { openGuideInSidebar } = await import('./utils/open-prepared-guide');
-    if (!prepare) {
-      if (panelModeManager.getMode() !== 'sidebar') {
-        openGuideInSidebar({ url, title, source, packageInfo });
-      } else {
-        await this.openDocsPage(url, title, { source, packageInfo });
-      }
-      return;
-    }
+    const { openPreparedGuide } = await import('./utils/open-prepared-guide');
     const scope = `${config.namespace || ''}:${config.bootData?.user?.orgId ?? ''}:${config.bootData?.user?.id ?? ''}`;
     const { prepareGuideLaunch } = await import('./utils/prepare-guide-launch');
     const loadContext = beginGuideLoad(url);
@@ -497,7 +484,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     if (!result.ok) {
       throw new Error('unavailable');
     }
-    openGuideInSidebar(result.launch);
+    openPreparedGuide(result.launch);
   }
 
   public async openLearningJourney(url: string, title?: string, options?: OpenLearningJourneyOptions): Promise<string> {

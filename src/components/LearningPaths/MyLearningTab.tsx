@@ -254,7 +254,7 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
   const homeAvailablePaths = homeUnassignedPaths.filter((entry) => !(entry.percent > 0 && entry.percent < 100));
   const catalogLaunch = useCatalogLaunch(catalog.items, catalog.scope, catalogProgress, {
     launchLock: launchInFlightRef,
-    onOpenGuide: homepage ? onOpenGuide : undefined,
+    onOpenGuide,
     onAcceptedLaunch: (item) => selectCard(catalogIdentity(item)),
   });
   const homeLaunchDisabled = launchingId !== null || catalogLaunch.launchingKey !== null;
