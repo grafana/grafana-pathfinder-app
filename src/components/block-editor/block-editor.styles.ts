@@ -794,7 +794,6 @@ export const getBlockPreviewStyles = (theme: GrafanaTheme2, fullGuide: boolean) 
     marginBottom: theme.spacing(1),
   }),
 
-
   previewBadge: css({
     marginLeft: theme.spacing(1),
   }),
