@@ -47,7 +47,7 @@ export interface LibraryGuide extends CatalogPackage {
 }
 
 export interface LibraryFilters extends Pick<CatalogFilters, 'query' | 'format'> {
-  /** Empty for every topic: any other value, 'all' included, can be a category an author typed. */
+  /** A topic's label, because several topics can share one. Empty for every topic. */
   topic: string;
   status: 'all' | LibraryGuide['status'];
 }

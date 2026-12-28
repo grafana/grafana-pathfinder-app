@@ -506,8 +506,15 @@ describe('block editor library', () => {
     },
     { id: 'untitled', name: 'untitled' },
   ]);
+  const LABELS: Record<string, string> = {
+    dashboards: 'Dashboards',
+    loki: 'Logs',
+    logs: 'Logs',
+    uncategorized: 'Other',
+  };
+  const topicLabel = (topic: string) => LABELS[topic] ?? topic;
   const names = (filters: Partial<Parameters<typeof filterLibrary>[1]>) =>
-    filterLibrary(library, { ...all, ...filters }).map((guide) => guide.resourceName);
+    filterLibrary(library, { ...all, ...filters }, topicLabel).map((guide) => guide.resourceName);
 
   it('lists drafts and guides without a status, title, or manifest', () => {
     expect(names({})).toEqual(['latency', 'onboarding-v2', 'untitled']);
@@ -531,7 +538,7 @@ describe('block editor library', () => {
     ['title', 'ONBOARDING team', ['onboarding-v2']],
     ['description', 'checklist', ['onboarding-v2']],
     ['the stored category', 'visualization', ['latency']],
-    ['the topic that category belongs to', 'dashboards', ['latency']],
+    ['the topic label its card shows', 'dashboards', ['latency']],
     ['nothing', 'kubernetes', []],
     ['nothing when only the word uncategorized would match', 'categ', []],
   ])('searches by %s', (_field, query, expected) => {
@@ -540,12 +547,12 @@ describe('block editor library', () => {
 
   it('finds a guide by the resource name its card shows', () => {
     expect(names({ query: 'onboarding-v2' })).toEqual(['onboarding-v2']);
-    expect(filterLibrary(library, { ...all, query: 'onboarding-v2' })).toEqual([library[0]]);
+    expect(filterLibrary(library, { ...all, query: 'onboarding-v2' }, topicLabel)).toEqual([library[0]]);
   });
 
   it('filters by format, topic, and status, and combines them', () => {
     expect(names({ format: 'path' })).toEqual(['onboarding-v2']);
-    expect(names({ topic: 'dashboards' })).toEqual(['latency']);
+    expect(names({ topic: 'Dashboards' })).toEqual(['latency']);
     expect(names({ status: 'draft' })).toEqual(['latency', 'untitled']);
     expect(names({ status: 'published' })).toEqual(['onboarding-v2']);
     expect(names({ status: 'draft', format: 'path' })).toEqual([]);
@@ -556,12 +563,16 @@ describe('block editor library', () => {
     expect(guide?.topic).toBe('constructor');
   });
 
-  it('gives categories that share a topic label one topic', () => {
-    const categories = ['loki', 'logs', 'metric', 'metrics', 'other'];
+  it('treats topics that share a label as one', () => {
     const guides = libraryCatalog(
-      categories.map((category) => ({ id: category, name: category, manifest: { type: 'guide', category } }))
+      ['loki', 'logs', 'k6'].map((category) => ({
+        id: category,
+        name: category,
+        manifest: { type: 'guide', category },
+      }))
     );
-    expect(guides.map(({ topic }) => topic)).toEqual(['logs', 'logs', 'metrics', 'metrics', 'uncategorized']);
+    const logs = filterLibrary(guides, { ...all, topic: 'Logs' }, topicLabel);
+    expect(logs.map((guide) => guide.resourceName)).toEqual(['logs', 'loki']);
   });
 
   it('treats a journey as a path', () => {

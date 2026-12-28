@@ -269,7 +269,7 @@ describe('GuideLibraryModal search and filters', () => {
     expect(titles()).toEqual(['Team onboarding']);
     search('dashboards');
     expect(titles()).toEqual(['Latency panels']);
-    expect(screen.getByRole('status')).toHaveTextContent(/^1 results?$/);
+    expect(screen.getByRole('status')).toHaveTextContent(/^1 result$/);
   });
 
   it('filters by status, format, and topic', async () => {
@@ -284,13 +284,13 @@ describe('GuideLibraryModal search and filters', () => {
     await choose('Format', 'Learning paths', 'path');
     expect(titles()).toEqual(['Team onboarding']);
     await choose('Format', 'All formats', 'all');
-    await choose('Topic', 'Dashboards', 'dashboards');
+    await choose('Topic', 'Dashboards', 'Dashboards');
     expect(titles()).toEqual(['Latency panels']);
   });
 
   it.each([
     ['Format', 'Learning paths', 'path', 'guides', 'guide', 'Guides'],
-    ['Topic', 'Getting started', 'getting-started', 'dash', 'dashboards', 'Dashboards'],
+    ['Topic', 'Getting started', 'Getting started', 'dash', 'Dashboards', 'Dashboards'],
   ])('replaces a chosen %s with the match being typed', async (name, first, firstValue, typed, value, label) => {
     renderLibrary({ guides });
     await choose(name, first, firstValue);
@@ -303,7 +303,7 @@ describe('GuideLibraryModal search and filters', () => {
 
   it.each([
     ['Format', 'Learning paths', 'path'],
-    ['Topic', 'Getting started', 'getting-started'],
+    ['Topic', 'Getting started', 'Getting started'],
   ])('keeps the chosen %s when nothing matches the typed text', async (name, label, value) => {
     renderLibrary({ guides });
     await choose(name, label, value);
@@ -317,10 +317,16 @@ describe('GuideLibraryModal search and filters', () => {
     expect(filter).toHaveValue(label);
   });
 
+  it('finds a guide by the topic name its card shows', () => {
+    renderLibrary({ guides: [{ ...entry('billing'), manifest: { category: 'k6' } }, ...guides] });
+    search('performance testing');
+    expect(titles()).toEqual(['billing']);
+  });
+
   it('labels an author-defined topic in sentence case', async () => {
     renderLibrary({ guides: [{ ...entry('billing'), manifest: { category: 'payments-team' } }, ...guides] });
 
-    await choose('Topic', 'payments team', 'payments-team');
+    await choose('Topic', 'payments team', 'Payments team');
     expect(titles()).toEqual(['billing']);
     expect(screen.getByRole('combobox', { name: 'Topic' })).toHaveValue('Payments team');
   });
@@ -383,7 +389,7 @@ describe('GuideLibraryModal search and filters', () => {
 
   it('shows every guide again when the topic being filtered loses its last guide', async () => {
     const { rerender } = renderLibrary({ guides });
-    await choose('Topic', 'Dashboards', 'dashboards');
+    await choose('Topic', 'Dashboards', 'Dashboards');
 
     rerender(library({ guides: guides.slice(0, 1) }));
 
@@ -392,6 +398,20 @@ describe('GuideLibraryModal search and filters', () => {
 
     rerender(library({ guides }));
     expect(titles()).toEqual(['Latency panels', 'Team onboarding']);
+  });
+
+  it('starts again from the top when a refresh removes the topic being filtered', async () => {
+    const logs = many(30).map((guide) => ({ ...guide, manifest: { category: 'logs' } }));
+    const { rerender } = renderLibrary({ guides: [...logs, ...guides] });
+    await choose('Topic', 'Logs', 'Logs');
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(titles()).toHaveLength(30);
+    const list = screen.getByRole('list').parentElement!;
+    list.scrollTop = 600;
+
+    rerender(library({ guides: many(60) }));
+    expect(titles()).toHaveLength(24);
+    expect(list.scrollTop).toBe(0);
   });
 
   it('opens unfiltered each time, so a guide saved since is not hidden by an old search', () => {
@@ -469,7 +489,9 @@ describe('GuideLibraryModal search and filters', () => {
   it('keeps focus on Load while the guide opens, so a failed load returns the author to its card', () => {
     renderLibrary({ guides: [entry('g')], readGuide: () => pendingRead().promise });
     const load = screen.getByRole<HTMLButtonElement>('button', { name: 'Load' });
+    load.focus();
     fireEvent.click(load);
+    expect(screen.getByRole('button', { name: 'Opening…' })).toHaveFocus();
     expect(loadDisabled()).toBe(true);
     // Browsers drop focus from a natively disabled button; jsdom does not.
     expect(load.disabled).toBe(false);
@@ -481,32 +503,36 @@ describe('GuideLibraryModal search and filters', () => {
 
     rerender(library({ guides: [...guides, { ...entry('billing'), manifest: { category: 'payments' } }] }));
     await act(async () => {});
+    expect(screen.getByRole('combobox', { name })).toBe(filter);
     expect(filter).toHaveValue('a');
   });
 
   it.each([
     ['loki', 'Logs', 'logs'],
+    ['_logs', 'Logs', 'logs'],
     ['metric', 'Metrics', 'metrics'],
     ['other', 'Other topics', 'uncategorized'],
-  ])('files the category %s under a single %s topic', async (category, label, topic) => {
-    const labelled = [category, topic].map((name) => ({ ...entry(name), manifest: { category: name } }));
+    ['other_topics', 'Other topics', 'uncategorized'],
+    ['__', 'Other topics', 'uncategorized'],
+  ])('files the category %s under a single %s topic', async (category, label, sibling) => {
+    const labelled = [category, sibling].map((name) => ({ ...entry(name), manifest: { category: name } }));
     renderLibrary({ guides: [...labelled, ...guides] });
 
     const filter = await typeInto('Topic', label);
     // The arrow key would move on if a second option had the same label.
     fireEvent.keyDown(filter, { key: 'ArrowDown' });
-    expect(filter).toHaveAttribute('aria-activedescendant', `combobox-option-${topic}`);
+    expect(filter).toHaveAttribute('aria-activedescendant', `combobox-option-${label}`);
     fireEvent.keyDown(filter, { key: 'ArrowDown' });
-    expect(filter).toHaveAttribute('aria-activedescendant', `combobox-option-${topic}`);
+    expect(filter).toHaveAttribute('aria-activedescendant', `combobox-option-${label}`);
     fireEvent.keyDown(filter, { key: 'Enter' });
-    expect(titles()).toEqual([category, topic].sort());
+    expect(titles().sort()).toEqual([category, sibling].sort());
   });
 
   it('tells a topic called "all" from no topic filter', async () => {
     renderLibrary({ guides: [{ ...entry('billing'), manifest: { category: 'all' } }, ...guides] });
     expect(titles()).toHaveLength(3);
 
-    await choose('Topic', 'All', 'all');
+    await choose('Topic', 'All', 'All');
     expect(titles()).toEqual(['billing']);
   });
 
@@ -517,7 +543,7 @@ describe('GuideLibraryModal search and filters', () => {
 
     search('latency');
     fireEvent.blur(searchBox());
-    await choose('Topic', 'Dashboards', 'dashboards');
+    await choose('Topic', 'Dashboards', 'Dashboards');
     fireEvent.click(screen.getByRole('button', { name: 'Load' }));
     await act(async () => {});
 

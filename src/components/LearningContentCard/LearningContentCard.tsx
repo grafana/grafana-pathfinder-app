@@ -142,7 +142,7 @@ export function LearningContentCard({
     };
   }, []);
   const isExpanded = expanded ?? localExpanded;
-  const canExpand = Boolean(!completion && (details || truncated));
+  const canExpand = Boolean(!completion && (details || (description && truncated)));
   const percent = typeof progress === 'number' && Number.isFinite(progress) ? Math.min(100, Math.max(0, progress)) : 0;
   const action = getLearningAction(kind, percent);
   const label =

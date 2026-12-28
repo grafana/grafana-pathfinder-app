@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useRef, useState } from 'react';
+import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Badge,
   Button,
@@ -95,8 +95,8 @@ const getStyles = (theme: GrafanaTheme2) => ({
 });
 
 function topicLabel(topic: string): string {
-  const name = topic.replace(/-/g, ' ');
-  return getLearningTopicMetadata(topic).label ?? name.charAt(0).toUpperCase() + name.slice(1);
+  const name = topic.replace(/-+/g, ' ').trim() || 'uncategorized';
+  return getLearningTopicMetadata(name).label ?? name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 const topicOptionCache = new Map<string, ComboboxOption>();
@@ -105,7 +105,7 @@ const topicOptionCache = new Map<string, ComboboxOption>();
 function topicOption(value: string): ComboboxOption {
   const option = topicOptionCache.get(value) ?? {
     value,
-    label: value ? topicLabel(value) : t('packageBrowser.allTopics', 'All topics'),
+    label: value || t('packageBrowser.allTopics', 'All topics'),
   };
   topicOptionCache.set(value, option);
   return option;
@@ -145,13 +145,22 @@ export function GuideLibraryBrowser({
   const resultsRef = useRef<HTMLDivElement>(null);
 
   const topics = useMemo(
-    () => [...new Set(guides.map((guide) => guide.topic))].sort((a, b) => a.localeCompare(b)),
+    () => [...new Set(guides.map((guide) => topicLabel(guide.topic)))].sort((a, b) => a.localeCompare(b)),
     [guides]
   );
+  const update = (patch: Partial<LibraryFilters>) => {
+    setFilters((current) => ({ ...current, ...patch }));
+    setVisibleCount(CATALOG_BATCH_SIZE);
+  };
   // Deleting or editing guides can empty the selected topic, which then has no option left to clear it from.
   if (filters.topic && !topics.includes(filters.topic)) {
-    setFilters({ ...filters, topic: '' });
+    update({ topic: '' });
   }
+  useLayoutEffect(() => {
+    if (resultsRef.current) {
+      resultsRef.current.scrollTop = 0;
+    }
+  }, [filters]);
   const formatOptions = useMemo(
     () =>
       selectedFirst<LibraryFilters['format']>(
@@ -168,15 +177,7 @@ export function GuideLibraryBrowser({
     () => selectedFirst(['', ...topics].map(topicOption), filters.topic),
     [topics, filters.topic]
   );
-  const results = useMemo(() => filterLibrary(guides, filters), [guides, filters]);
-
-  const update = (patch: Partial<LibraryFilters>) => {
-    setFilters((current) => ({ ...current, ...patch }));
-    setVisibleCount(CATALOG_BATCH_SIZE);
-    if (resultsRef.current) {
-      resultsRef.current.scrollTop = 0;
-    }
-  };
+  const results = useMemo(() => filterLibrary(guides, filters, topicLabel), [guides, filters]);
 
   return (
     <>
@@ -225,7 +226,11 @@ export function GuideLibraryBrowser({
       </div>
       <div className={styles.resultRow}>
         <span role="status" aria-live="polite">
-          {t('guideLibrary.results', '{{count}} results', { count: results.length })} {isLoading && <Spinner inline />}
+          {t('guideLibrary.results', '{{count}} results', {
+            count: results.length,
+            defaultValue_one: '{{count}} result',
+          })}{' '}
+          {isLoading && <Spinner inline />}
         </span>
         <Button size="sm" variant="secondary" onClick={() => update(NO_FILTERS)}>
           {t('packageBrowser.clear', 'Clear filters')}
