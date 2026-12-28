@@ -472,8 +472,8 @@ export function generateJourneyContentWithExtras(
   }
 
   // Duplicates the React cover-page hero's Resume/Start CTA and the
-  // toolbar's Next arrow — skip it on the cover page.
-  if (metadata.currentMilestone !== 0) {
+  // toolbar's Next arrow — skip it on the cover page and on Learn lessons.
+  if (metadata.currentMilestone !== 0 && !isGrafanaLearnUrl(metadata.baseUrl)) {
     enhancedContent = appendBottomNavigationToContent(
       enhancedContent,
       metadata.currentMilestone,

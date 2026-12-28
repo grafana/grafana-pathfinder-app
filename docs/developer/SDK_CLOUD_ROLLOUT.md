@@ -1,12 +1,14 @@
 # Promoting the Pathfinder App SDK backend
 
-Jay Clifford owns Cloud rollout sign-off for dev, ops and prod. Record the following evidence in the deployment PR as each environment is validated.
+**Scope** — Use this checklist for App SDK migration and promotion decisions. For a [routine plugin release](./RELEASE_PROCESS.md#release-process-steps), the release owner handles canary and production approvals. Shipping the SDK backend with the plugin does not require separate sign-off from Jay.
+
+Jay Clifford owns sign-off for App SDK promotion in dev, ops and prod. Record the following evidence in the deployment PR as each environment is validated.
 
 1. Validate the exact published release artifact in this environment, following the [release order](./RELEASE_PROCESS.md#production-release-ordering). Record the deployed frontend version, backend image digest, registration revision, observation window and traffic on each route. Keep all three revisions available for rollback.
 2. Check a real authenticated read and write through the registered routes. Verify namespace, stable caller subject and delegated identity on the upstream API, including the innermost actor role for an admin operation. Test an ordinary Viewer and an admin. A healthy discovery endpoint alone cannot verify delegation. Use caller token exchange for writes.
 3. Confirm the signing-key source and rotation procedure with the host team. Verify issuer, audience, namespace, expiry, bounded same-origin key fetches and removal of a revoked key across every replica. Remote signing keys are refreshed at least once per five minutes of use. Fetches have a five-second timeout and reject off-origin redirects. Inline keys remain tied to the process environment and require restarting every replica during rotation. Verify these controls on the deployed artifact.
 4. Agree with the backend team which manifest owns each shared kind, role and route. Compare effective Viewer grants on the live tenant, including named achievement reads and completion or assignment writes. Verify cross-user access restrictions. Confirm the public achievements definitions URL serves the intended catalogue and exercise an award write against it. Record a tested way to stop achievement writes before enabling them broadly.
-5. Exercise frontend pin, backend image and registration rollback separately. Verify existing records remain readable after each rollback, and capture route mix and failed writes. Approve production gates only after Jay records sign-off; dev/ops may reconcile asynchronously.
+5. Exercise frontend pin, backend image and registration rollback separately. Verify existing records remain readable after each rollback, and capture route mix and failed writes. For App SDK promotion, wait for Jay’s recorded sign-off before approving production gates. Dev and ops may reconcile asynchronously.
 
 ## Check assignment reads after each dev wave
 

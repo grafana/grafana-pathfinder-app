@@ -12,6 +12,7 @@ import { loadAll } from 'js-yaml';
 import { getBlockFormStyles } from '../block-editor.styles';
 import type { BlockFormProps } from '../types';
 import { isGrotGuideBlock, type JsonGrotGuideBlock } from '../../../types/json-guide.types';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 /**
  * Convert a Grot Guide YAML definition to the Pathfinder JSON block format.
@@ -115,6 +116,10 @@ const DEFAULT_BLOCK: JsonGrotGuideBlock = {
   ],
 };
 
+const GROT_GUIDE_OWNED_FIELDS = ['type', 'welcome', 'screens'] as const satisfies ReadonlyArray<
+  keyof JsonGrotGuideBlock
+>;
+
 export function GrotGuideBlockForm({ initialData, onSubmit, onCancel, isEditing = false }: BlockFormProps) {
   const styles = useStyles2(getBlockFormStyles);
   const formStyles = useStyles2(getFormStyles);
@@ -140,6 +145,7 @@ export function GrotGuideBlockForm({ initialData, onSubmit, onCancel, isEditing 
       try {
         const parsed = JSON.parse(jsonContent);
         const block: JsonGrotGuideBlock = {
+          ...carryOverUnownedFields(initial, GROT_GUIDE_OWNED_FIELDS),
           type: 'grot-guide',
           welcome: parsed.welcome,
           screens: parsed.screens,
@@ -179,7 +185,7 @@ export function GrotGuideBlockForm({ initialData, onSubmit, onCancel, isEditing 
         setError(err instanceof Error ? err.message : 'Invalid JSON');
       }
     },
-    [jsonContent, onSubmit]
+    [initial, jsonContent, onSubmit]
   );
 
   const handleYamlImport = useCallback(() => {

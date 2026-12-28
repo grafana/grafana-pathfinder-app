@@ -213,6 +213,7 @@ for (const theme of ['light', 'dark']) {
     await page.goto(`${kioskSearch(customUrl)}&theme=${theme}`);
     const overlay = page.getByTestId(testIds.kioskMode.overlay);
     const exit = page.getByRole('button', { name: 'Skip this and show all options', exact: true });
+    await expect(overlay).toBeVisible({ timeout: TIMEOUTS.UI_READY });
     await expect(exit).toBeFocused();
     await expect(page.getByRole('heading', { name: 'Learn Grafana' })).toBeVisible({ timeout: TIMEOUTS.UI_READY });
     await expect(page.getByTestId(testIds.kioskMode.tile(29))).toBeAttached();

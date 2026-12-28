@@ -253,10 +253,11 @@ describe('generateJourneyContentWithExtras — locked-milestone handling', () =>
   // it runs at fetch time, before a tab's active Path Track (if any) is
   // known, and a track can make either button correct or incorrect
   // regardless of the raw Foundations milestone sequence (see
-  // appendBottomNavigationToContent's own doc comment). Both buttons always
-  // render now; useLinkClickHandler's layout effect corrects real disabled state
+  // appendBottomNavigationToContent's own doc comment). Whenever the legacy
+  // footer is emitted (not on the cover page or Learn lessons) both buttons
+  // render; useLinkClickHandler's layout effect corrects real disabled state
   // against the live, track-aware canNavigateNext()/canNavigatePrevious().
-  it('always renders "Next →" and "← Previous" regardless of the raw milestone sequence — real disabled state is decided live, not here', () => {
+  it('renders "Next →" and "← Previous" in the legacy footer regardless of the raw milestone sequence — real disabled state is decided live, not here', () => {
     const lockedHtml = generateJourneyContentWithExtras(
       '',
       ljMetadata(2, [milestone(1), milestone(2), milestone(3, { isLocked: true, url: '' })])
@@ -278,6 +279,14 @@ describe('generateJourneyContentWithExtras — locked-milestone handling', () =>
     const metadata = ljMetadata(0, [milestone(1), milestone(2)]);
     expect(generateJourneyContentWithExtras('', metadata, false)).not.toContain('journey-bottom-navigation');
     expect(generateJourneyContentWithExtras('', metadata, true)).not.toContain('journey-bottom-navigation');
+  });
+
+  it('omits the generated bottom nav HTML on a Grafana Learn lesson', () => {
+    const metadata = {
+      ...ljMetadata(2, [milestone(1), milestone(2), milestone(3)]),
+      baseUrl: 'https://grafana.com/docs/learning-hub/intro-to-data-sources',
+    };
+    expect(generateJourneyContentWithExtras('<p>lesson</p>', metadata)).not.toContain('journey-bottom-navigation');
   });
 
   it('still renders the bottom nav on a real milestone', () => {

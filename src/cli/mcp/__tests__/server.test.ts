@@ -1389,7 +1389,7 @@ describe('pathfinder_find_steps through the server', () => {
   });
 
   it('reports an unreadable health report as an error', async () => {
-    global.fetch = mockStepIndexFetch({ healthStatus: 500 }) as unknown as typeof fetch;
+    global.fetch = mockStepIndexFetch({ healthStatus: 404 }) as unknown as typeof fetch;
     const { isError, payload } = await findSteps({ queries: ['dependent service filter'] });
     expect(isError).toBe(true);
     expect(payload.status).toBe('error');

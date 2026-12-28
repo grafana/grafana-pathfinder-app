@@ -15,6 +15,7 @@ import { dirname, join } from 'path';
 
 import type { JsonBlock } from '../../../types/json-guide.types';
 import {
+  FETCH_TIMEOUT_MS,
   fetchPackageContent,
   fetchPackageHealth,
   fetchRepositoryIndex,
@@ -26,6 +27,10 @@ import { normalizeSelector } from './normalize-selector';
 import { segmentGuide } from './segment';
 
 const RECHECK_INTERVAL_MS = 10 * 60_000;
+const FAILURE_BACKOFF_BASE_MS = 30_000;
+const FAILURE_BACKOFF_MAX_MS = 10 * 60_000;
+const FETCH_RETRY_DELAYS_MS = [1_000, 2_000];
+const FETCH_RETRY_BUDGET_MS = 22_000;
 const CONTENT_CONCURRENCY = 8;
 const LEGACY_CACHE_FILE = /^step-index-.+\.json$/;
 
@@ -74,7 +79,32 @@ interface Held {
 
 let held: Held | undefined;
 let inFlight: Promise<StepIndexResult> | undefined;
-let failed: { at: number; result: Exclude<StepIndexResult, { ok: true }> } | undefined;
+type FailedStage = 'health report' | 'catalog' | 'content';
+let failed:
+  { at: number; backoffMs: number; stage: FailedStage; result: Exclude<StepIndexResult, { ok: true }> } | undefined;
+let consecutiveFailures = 0;
+
+const backoffFor = (failures: number) =>
+  Math.min(FAILURE_BACKOFF_BASE_MS * 2 ** (failures - 1), FAILURE_BACKOFF_MAX_MS);
+
+const isTransient = (result: { code?: string; status?: number }) =>
+  result.code === 'NETWORK_ERROR' || (result.code === 'HTTP_ERROR' && result.status !== 404);
+
+/** Retries transient failures while a whole further attempt fits the budget. */
+async function fetchWithRetry<T extends { ok: boolean; code?: string; status?: number }>(
+  run: () => Promise<T>
+): Promise<T> {
+  const started = Date.now();
+  let result = await run();
+  for (const delay of FETCH_RETRY_DELAYS_MS) {
+    if (result.ok || !isTransient(result) || Date.now() - started + delay + FETCH_TIMEOUT_MS > FETCH_RETRY_BUDGET_MS) {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    result = await run();
+  }
+  return result;
+}
 
 export function cacheDirectory(): string {
   const base = process.env.XDG_CACHE_HOME || join(homedir(), platform() === 'darwin' ? 'Library/Caches' : '.cache');
@@ -85,13 +115,56 @@ export function getStepIndex(): Promise<StepIndexResult> {
   if (held && Date.now() - held.checkedAt < RECHECK_INTERVAL_MS) {
     return Promise.resolve({ ok: true, snapshot: held.snapshot });
   }
-  if (!held && failed && Date.now() - failed.at < RECHECK_INTERVAL_MS) {
+  if (!held && failed && Date.now() - failed.at < failed.backoffMs) {
     return Promise.resolve(failed.result);
   }
   inFlight ??= resolveIndex().finally(() => {
     inFlight = undefined;
   });
   return inFlight;
+}
+
+const scrubMessage = (message: string) =>
+  message.replace(/\s*Not retried before .*$/, '').replace(/https?:\/\/\S+/g, '<url>');
+
+export type StepIndexWarmLog = (entry: Record<string, unknown>) => void;
+
+const stderrLog: StepIndexWarmLog = (entry) => {
+  process.stderr.write(`${JSON.stringify(entry)}\n`);
+};
+
+/** Builds the index at startup and logs one line with the outcome; never rejects. */
+export async function warmStepIndex(log: StepIndexWarmLog = stderrLog): Promise<void> {
+  const started = Date.now();
+  try {
+    const result = await getStepIndex();
+    const durationMs = Date.now() - started;
+    if (result.ok) {
+      const { procedures, eligibleGuides, indexedGuides } = result.snapshot.stats;
+      log({ event: 'step_index_warm', outcome: 'ok', procedures, eligibleGuides, indexedGuides, durationMs });
+    } else {
+      log({
+        event: 'step_index_warm',
+        outcome: 'failed',
+        stage: failed?.stage,
+        code: result.code,
+        message: scrubMessage(result.message),
+        retryAt: failed ? new Date(failed.at + failed.backoffMs).toISOString() : undefined,
+        durationMs,
+      });
+    }
+  } catch (error) {
+    try {
+      log({
+        event: 'step_index_warm',
+        outcome: 'failed',
+        message: scrubMessage(error instanceof Error ? error.message : String(error)),
+        durationMs: Date.now() - started,
+      });
+    } catch {
+      // Logging must never take the server down.
+    }
+  }
 }
 
 const selectorSets = new WeakMap<StepIndexSnapshot, ReadonlySet<string>>();
@@ -123,27 +196,35 @@ export function __resetStepIndexForTests(): void {
   held = undefined;
   inFlight = undefined;
   failed = undefined;
+  consecutiveFailures = 0;
 }
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 async function resolveIndex(): Promise<StepIndexResult> {
-  const [health, catalog] = await Promise.all([fetchPackageHealth(), fetchRepositoryIndex()]);
   const previous = held;
+  const fetched = <T extends { ok: boolean; code?: string; status?: number }>(run: () => Promise<T>) =>
+    previous ? run() : fetchWithRetry(run);
+  const [health, catalog] = await Promise.all([
+    fetched(() => fetchPackageHealth()),
+    fetched(() => fetchRepositoryIndex()),
+  ]);
   // A failed recheck (fetch failure or an empty rebuild) keeps serving the last good index until the next interval.
   const keepHeld = (): StepIndexResult => {
     held = { ...previous!, checkedAt: Date.now() };
     return { ok: true, snapshot: previous!.snapshot };
   };
-  // With nothing held, remember the failure so repeated calls do not refetch every guide from a failing origin.
-  const fail = (result: Exclude<StepIndexResult, { ok: true }>, source?: string): StepIndexResult => {
+  // With nothing held, remember the failure with exponential backoff so calls do not hammer a failing origin.
+  const fail = (result: Exclude<StepIndexResult, { ok: true }>, stage: FailedStage): StepIndexResult => {
     if (previous) {
       return keepHeld();
     }
     const at = Date.now();
-    const retryAt = new Date(at + RECHECK_INTERVAL_MS).toISOString();
-    const message = `${source ? `${source}: ` : ''}${result.message} Not retried before ${retryAt}.`;
-    failed = { at, result: { ...result, message } };
+    consecutiveFailures += 1;
+    const backoffMs = backoffFor(consecutiveFailures);
+    const retryAt = new Date(at + backoffMs).toISOString();
+    const message = `${stage === 'content' ? '' : `${stage}: `}${result.message} Not retried before ${retryAt}.`;
+    failed = { at, backoffMs, stage, result: { ...result, message } };
     return failed.result;
   };
   if (!health.ok) {
@@ -160,7 +241,7 @@ async function resolveIndex(): Promise<StepIndexResult> {
 
   const built = await build(health, catalog);
   if (!built.ok) {
-    return fail(built);
+    return fail(built, 'content');
   }
   // A changed revision or catalog changes which guides are eligible, so even a partial build (some content fetches
   // failed) replaces the held index. For the same guides, keep whichever indexed more procedures.
@@ -170,6 +251,7 @@ async function resolveIndex(): Promise<StepIndexResult> {
   const snapshot = useBuilt ? built.snapshot : previous.snapshot;
   held = { revision: health.revision, catalogHash, checkedAt: Date.now(), snapshot };
   failed = undefined;
+  consecutiveFailures = 0;
   return { ok: true, snapshot };
 }
 
@@ -269,8 +351,7 @@ async function build(health: Health, catalog: Catalog): Promise<StepIndexResult>
       writeGuide(file, content.parsed);
       return { guide: content.parsed };
     }
-    const transient = content.code === 'NETWORK_ERROR' || (content.code === 'HTTP_ERROR' && content.status !== 404);
-    return transient ? 'failed' : 'unavailable';
+    return isTransient(content) ? 'failed' : 'unavailable';
   };
 
   const loaded = await mapConcurrently(eligible, load);

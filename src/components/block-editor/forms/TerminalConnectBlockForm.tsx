@@ -14,10 +14,21 @@ import { useCodaOptions, useCodaTemplateOptions } from './useCodaOptions';
 import { testIds } from '../../../constants/testIds';
 import type { BlockFormProps, JsonBlock } from '../types';
 import type { JsonTerminalConnectBlock } from '../../../types/json-guide.types';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 function isTerminalConnectBlock(block: JsonBlock): block is JsonTerminalConnectBlock {
   return block.type === 'terminal-connect';
 }
+
+const TERMINAL_CONNECT_OWNED_FIELDS = [
+  'type',
+  'content',
+  'buttonText',
+  'vmTemplate',
+  'vmApp',
+  'vmScenario',
+  'credentials',
+] as const satisfies ReadonlyArray<keyof JsonTerminalConnectBlock>;
 
 export function TerminalConnectBlockForm({
   initialData,
@@ -56,6 +67,7 @@ export function TerminalConnectBlockForm({
       e.preventDefault();
 
       const block: JsonTerminalConnectBlock = {
+        ...carryOverUnownedFields(initial, TERMINAL_CONNECT_OWNED_FIELDS),
         type: 'terminal-connect',
         content: content.trim(),
         ...(buttonText.trim() && { buttonText: buttonText.trim() }),
@@ -67,7 +79,7 @@ export function TerminalConnectBlockForm({
 
       onSubmit(block as JsonBlock);
     },
-    [content, buttonText, vmTemplate, vmApp, vmScenario, credentials, onSubmit]
+    [initial, content, buttonText, vmTemplate, vmApp, vmScenario, credentials, onSubmit]
   );
 
   const isValid = content.trim().length > 0;

@@ -190,6 +190,8 @@ it('offers Read more only when the rendered description is truncated', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Read more' }));
     expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.queryByText('Source: Grafana')).not.toBeInTheDocument();
+    rerender(<LearningContentCard title="A guide" kind="guide" onLaunch={jest.fn()} />);
+    expect(screen.queryByRole('button', { name: /Read more|Show less/ })).not.toBeInTheDocument();
     rerender(
       <LearningContentCard
         title="A starter path"
