@@ -484,6 +484,24 @@ describe('GuideLibraryModal search and filters', () => {
     expect(filter).toHaveValue('a');
   });
 
+  it.each([
+    ['loki', 'Logs', 'logs'],
+    ['metric', 'Metrics', 'metrics'],
+    ['other', 'Other topics', 'uncategorized'],
+  ])('files the category %s under a single %s topic', async (category, label, topic) => {
+    const labelled = [category, topic].map((name) => ({ ...entry(name), manifest: { category: name } }));
+    renderLibrary({ guides: [...labelled, ...guides] });
+
+    const filter = await typeInto('Topic', label);
+    // The arrow key would move on if a second option had the same label.
+    fireEvent.keyDown(filter, { key: 'ArrowDown' });
+    expect(filter).toHaveAttribute('aria-activedescendant', `combobox-option-${topic}`);
+    fireEvent.keyDown(filter, { key: 'ArrowDown' });
+    expect(filter).toHaveAttribute('aria-activedescendant', `combobox-option-${topic}`);
+    fireEvent.keyDown(filter, { key: 'Enter' });
+    expect(titles()).toEqual([category, topic].sort());
+  });
+
   it('tells a topic called "all" from no topic filter', async () => {
     renderLibrary({ guides: [{ ...entry('billing'), manifest: { category: 'all' } }, ...guides] });
     expect(titles()).toHaveLength(3);

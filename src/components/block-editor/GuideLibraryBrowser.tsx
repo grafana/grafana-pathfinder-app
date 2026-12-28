@@ -18,7 +18,6 @@ import { t } from '@grafana/i18n';
 import { css } from '@emotion/css';
 import { LearningContentCard } from '../LearningContentCard/LearningContentCard';
 import { getLearningTopicMetadata } from '../LearningContentCard/learning-topic-visual';
-import { catalogTopicCounts } from '../../lib/catalog-discovery';
 import { filterLibrary } from '../../lib/package-catalog';
 import { CATALOG_BATCH_SIZE, type LibraryFilters, type LibraryGuide } from '../../types/package-catalog.types';
 
@@ -145,9 +144,12 @@ export function GuideLibraryBrowser({
   const busy = isLoading || loadingGuide !== null || deletingGuide !== null;
   const resultsRef = useRef<HTMLDivElement>(null);
 
-  const topics = useMemo(() => catalogTopicCounts(guides), [guides]);
+  const topics = useMemo(
+    () => [...new Set(guides.map((guide) => guide.topic))].sort((a, b) => a.localeCompare(b)),
+    [guides]
+  );
   // Deleting or editing guides can empty the selected topic, which then has no option left to clear it from.
-  if (filters.topic && !topics.some((option) => option.id === filters.topic)) {
+  if (filters.topic && !topics.includes(filters.topic)) {
     setFilters({ ...filters, topic: '' });
   }
   const formatOptions = useMemo(
@@ -163,7 +165,7 @@ export function GuideLibraryBrowser({
     [filters.format]
   );
   const topicOptions = useMemo(
-    () => selectedFirst(['', ...topics.map((option) => option.id)].map(topicOption), filters.topic),
+    () => selectedFirst(['', ...topics].map(topicOption), filters.topic),
     [topics, filters.topic]
   );
   const results = useMemo(() => filterLibrary(guides, filters), [guides, filters]);
