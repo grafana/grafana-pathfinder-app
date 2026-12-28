@@ -21,6 +21,8 @@ env:
   # Pinned so an upstream golangci-lint release cannot redden the repo on its own.
   # `npm run lint:go` reproduces CI exactly when your local golangci-lint matches this.
   GOLANGCI_LINT_VERSION: 'v2.15.0'
+  # Avoid the Mage action's uncached release manifest lookup.
+  MAGE_VERSION: 'v1.17.2'
   # The playwright-tests matrix must list shards 1 through this number.
   E2E_SHARD_TOTAL: '2'
 
@@ -278,10 +280,9 @@ jobs:
 
       - name: Test backend
         if: steps.check-for-backend.outputs.has-backend == 'true'
-        uses: magefile/mage-action@07f03e200d4d168576899f4d31ffebfa8fb195ff
-        with:
-          version: latest
-          args: coverage
+        run: |
+          go install "github.com/magefile/mage@${MAGE_VERSION}"
+          mage coverage
 
       - name: Compare SDK behavior with frozen backend
         if: steps.check-for-backend.outputs.has-backend == 'true'
@@ -310,10 +311,9 @@ jobs:
           cache: false
 
       - name: Build backend
-        uses: magefile/mage-action@07f03e200d4d168576899f4d31ffebfa8fb195ff
-        with:
-          version: latest
-          args: build:${{ matrix.target }}
+        run: |
+          go install "github.com/magefile/mage@${MAGE_VERSION}"
+          mage build:${{ matrix.target }}
 
       - name: Upload backend binary
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -456,10 +456,9 @@ jobs:
 
       - name: Build backend
         if: steps.check-for-backend.outputs.has-backend == 'true'
-        uses: magefile/mage-action@07f03e200d4d168576899f4d31ffebfa8fb195ff
-        with:
-          version: latest
-          args: build:linux
+        run: |
+          go install "github.com/magefile/mage@${MAGE_VERSION}"
+          mage build:linux
 
       - name: Upload e2e build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

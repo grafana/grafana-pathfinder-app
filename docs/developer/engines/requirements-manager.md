@@ -362,16 +362,15 @@ The Requirements Manager integrates with:
 **Interactive Engine** (`src/interactive-engine/`):
 
 - `navigation-manager.ts` - Provides navigation fixes and parent expansion
-- `sequence-manager.ts` - Coordinates section-level sequential steps
 - `use-sequential-step-state.hook.ts` - React hook for subscribing to manager state
 - `interactive-state-manager.ts` - Global interactive state coordination
 
-**Step Components** (`src/docs-retrieval/components/interactive/`):
+**Step Components** (`src/components/interactive-tutorial/`):
 
 - `interactive-step.tsx` - Single action steps
 - `interactive-guided.tsx` - Multi-step guided workflows
-- `interactive-multi-step.tsx` - Sequential multi-step sections
-- `interactive-section.tsx` - Section containers with completion tracking
+- `interactive-multi-step.tsx` - Blocks that run a list of actions as one automated step
+- `interactive-section.tsx` - Section containers that run their child steps in order and track completion
 - `interactive-quiz.tsx` - Quiz components with validation
 
 **Context Engine** (`src/context-engine/`):
