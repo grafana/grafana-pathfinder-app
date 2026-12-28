@@ -186,6 +186,7 @@ export async function reftargetExistsCheck(
   requirement: string;
   pass: boolean;
   error?: string;
+  verdict?: 'invalid';
   canFix?: boolean;
   fixType?: string;
   targetHref?: string;
@@ -252,6 +253,9 @@ export async function reftargetExistsCheck(
   // Quick synchronous existence check — no retry. Requirement checks run frequently and must be fast.
   // The action handlers do their own retry with backoff when they actually execute.
   const existsResult = querySelectorAllEnhanced(resolvedSelector);
+  if (existsResult.invalid) {
+    return { requirement: 'exists-reftarget', pass: false, verdict: 'invalid', error: 'Invalid target selector' };
+  }
   if (existsResult.elements.length > 0) {
     return {
       requirement: 'exists-reftarget',

@@ -33,6 +33,8 @@ If the user closes the navigation after a fix, the system re-detects the change 
 
 Verifies the target element specified in `reftarget` exists on the page.
 
+If a conditional omits `reftarget`, a standalone `exists-reftarget` shows `whenFalse` for compatibility with older guides. Negating the check without a target is invalid. Supply a target or use `exists:<selector>`.
+
 ```json
 {
   "type": "interactive",
@@ -42,6 +44,21 @@ Verifies the target element specified in `reftarget` exists on the page.
   "content": "Save your dashboard changes."
 }
 ```
+
+### `exists:<selector>`
+
+Verifies an element matching the given selector exists on the page. Unlike `exists-reftarget` it carries its own selector, so a block can test an element other than its `reftarget`, or several elements. It accepts the same selector syntax as `reftarget`.
+
+```json
+{
+  "type": "conditional",
+  "conditions": ["!exists:[data-testid='checks empty-state']"],
+  "whenTrue": [{ "type": "markdown", "content": "Choose a check from the list." }],
+  "whenFalse": [{ "type": "markdown", "content": "Create a check first." }]
+}
+```
+
+A failed `exists:` check offers no automatic fix. To use commas in a selector, put the check in an array entry. In conditional expressions, pipes inside a quoted selector value are literal. For example, `exists:[data-testid='a || b'] || exists:#backup` checks two selectors.
 
 ### `form-valid`
 
@@ -623,6 +640,7 @@ The CLI validates condition syntax statically. Invalid conditions produce **warn
 | `var-<name>:*`                             | Response is present and neither empty nor null                    |
 | `var-<name>:<value>`                       | Guide variable has expected value                                 |
 | `renderer:<renderer>`                      | Rendering context matches (`pathfinder` or `website`)             |
+| `exists:<selector>`                        | An element matching the selector is on the page                   |
 
 ## Error handling and user guidance
 

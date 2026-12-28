@@ -11,7 +11,7 @@
  *
  * Adding a new requirement type means:
  *   1. Implement the check in the right `./checks/*` file (or a new one)
- *   2. Add a case to `routeUnifiedCheck`
+ *   2. Add a case to `CHECK_HANDLERS`
  *   3. Add the requirement string to `isValidRequirement` in `types/requirements.types.ts`
  */
 
@@ -24,6 +24,8 @@ import {
   type CheckResultError,
   type ConditionInput,
   type CheckVerdict,
+  conditionAlternatives,
+  isValidConditionExpression,
 } from '../types/requirements.types';
 import { INTERACTIVE_CONFIG } from '../constants/interactive-config';
 import { logger } from '../lib/logging';
@@ -108,6 +110,15 @@ const CHECK_HANDLERS: readonly CheckHandler[] = [
         scrollContainer: ctx.scrollContainer,
       }),
   },
+  {
+    id: 'exists:',
+    match: (c) => c.startsWith('exists:'),
+    // No fix is offered: the fix handlers act on the step's own reftarget, not on this selector.
+    run: async (c) => {
+      const { pass, error, verdict } = await reftargetExistsCheck(c.slice('exists:'.length).trim(), 'highlight');
+      return { requirement: c, pass, error, verdict };
+    },
+  },
   { id: 'navmenu-open', match: (c) => c === 'navmenu-open', run: () => navmenuOpenCheck() },
   { id: 'has-datasources', match: (c) => c === 'has-datasources', run: (c) => hasDatasourcesCheck(c) },
   { id: 'is-admin', match: (c) => c === 'is-admin', run: (c) => isAdminCheck(c) },
@@ -148,8 +159,68 @@ const CHECK_HANDLERS: readonly CheckHandler[] = [
 
 export { CHECK_HANDLERS };
 
-async function routeUnifiedCheck(check: string, ctx: CheckContext, mode: CheckMode): Promise<CheckResultError> {
-  // Type-safe validation with helpful developer feedback
+// Only a settled verdict can be inverted: an unknown or unanswerable check stays what it was.
+function negateCheck(result: CheckResultError, token: string): CheckResultError {
+  const verdict = checkVerdict(result);
+  if (verdict !== 'satisfied' && verdict !== 'unsatisfied') {
+    return { ...result, requirement: token };
+  }
+  const pass = verdict === 'unsatisfied';
+  return {
+    requirement: token,
+    pass,
+    verdict: pass ? 'satisfied' : 'unsatisfied',
+    error: pass ? undefined : `Condition '${token}' is not met`,
+    context: result.context,
+  };
+}
+
+async function routeConditionExpression(check: string, ctx: CheckContext, mode: CheckMode): Promise<CheckResultError> {
+  if (!isValidConditionExpression(check)) {
+    return { requirement: check, pass: false, verdict: 'invalid', error: 'Invalid conditional expression' };
+  }
+  const results: CheckResultError[] = [];
+  const alternatives = conditionAlternatives(check);
+  for (const { negated, requirement } of alternatives) {
+    if (!negated && alternatives.length === 1 && requirement.startsWith('coda-exit-zero:') && !ctx.allowCodaExecution) {
+      return { requirement, pass: false, verdict: 'unsatisfied' };
+    }
+    if (negated && requirement.startsWith('min-version:') && !/^min-version:\d+(?:\.\d+){0,2}$/.test(requirement)) {
+      return { requirement, pass: false, verdict: 'invalid' };
+    }
+    if (requirement === 'exists-reftarget' && !ctx.refTarget?.trim()) {
+      // Legacy guides fall back to whenFalse. A missing target cannot prove a negated match.
+      results.push({
+        requirement,
+        pass: false,
+        verdict: negated ? 'invalid' : 'unsatisfied',
+        error: 'Missing conditional target',
+      });
+      continue;
+    }
+    const result = await routeRequirementCheck(requirement, ctx, mode);
+    const evaluated = negated ? negateCheck(result, `!${requirement}`) : result;
+    if (checkVerdict(evaluated) === 'satisfied') {
+      return { ...evaluated, requirement: check };
+    }
+    results.push(evaluated);
+  }
+  if (results.length === 1) {
+    return results[0]!;
+  }
+  return {
+    requirement: check,
+    pass: false,
+    verdict: combineCheckVerdicts(results),
+    error: results
+      .map((result) => result.error)
+      .filter(Boolean)
+      .join('; '),
+    context: null,
+  };
+}
+
+async function routeRequirementCheck(check: string, ctx: CheckContext, mode: CheckMode): Promise<CheckResultError> {
   if (!isValidRequirement(check) || check.endsWith(':') || check === 'var-') {
     logger.warn(
       `Unknown requirement type: '${check}'. Check the requirement syntax and ensure it's supported. Allowing step to proceed.`
@@ -157,11 +228,15 @@ async function routeUnifiedCheck(check: string, ctx: CheckContext, mode: CheckMo
 
     return {
       requirement: check,
-      pass: mode === 'pre',
+      pass: mode === 'pre' && ctx.targetAction !== 'conditional',
       verdict: 'invalid',
       error: `Warning: Unknown requirement type '${check}' - ${mode === 'pre' ? 'step allowed to proceed' : 'verification refused'}`,
       context: null,
     };
+  }
+
+  if (ctx.targetAction === 'conditional' && check.startsWith('coda-exit-zero:') && !ctx.allowCodaExecution) {
+    return { requirement: check, pass: false, verdict: 'unavailable' };
   }
 
   const handler = CHECK_HANDLERS.find((h) => h.match(check));
@@ -181,7 +256,7 @@ async function routeUnifiedCheck(check: string, ctx: CheckContext, mode: CheckMo
 
   return {
     requirement: check,
-    pass: mode === 'pre',
+    pass: mode === 'pre' && ctx.targetAction !== 'conditional',
     verdict: 'invalid',
     error: `Warning: Unexpected requirement type '${check}' - ${mode === 'pre' ? 'step allowed to proceed' : 'verification refused'}`,
     context: null,
@@ -195,7 +270,8 @@ async function runUnifiedChecks(
 ): Promise<RequirementsCheckResult> {
   const checks = conditionTokens(checksString);
 
-  const results = await Promise.all(checks.map((check) => routeUnifiedCheck(check, ctx, mode)));
+  const route = ctx.targetAction === 'conditional' ? routeConditionExpression : routeRequirementCheck;
+  const results = await Promise.all(checks.map((check) => route(check, ctx, mode)));
 
   return {
     requirements: conditionLabel(checksString),
@@ -247,8 +323,7 @@ async function executeChecksWithRetry(
       scrollContainer,
     });
 
-    // If the check passes, return success
-    if (result.pass) {
+    if (result.pass || (targetAction === 'conditional' && result.verdict === 'invalid')) {
       return result;
     }
 

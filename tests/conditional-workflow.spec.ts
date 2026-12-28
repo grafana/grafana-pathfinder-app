@@ -81,7 +81,7 @@ for (const execution of ['individual', 'section'] as const) {
         button.textContent = action;
         button.onclick = () => {
           fixture.setAttribute(`data-${action}`, 'true');
-          if (action === 'save') {
+          if (action === 'fill') {
             fixture.setAttribute('data-open', 'false');
           }
         };
@@ -101,6 +101,7 @@ for (const execution of ['individual', 'section'] as const) {
     } else {
       await section.locator('[data-step-id="fill"]').getByRole('button', { name: 'Do it', exact: true }).click();
       await expect(page.locator('#fixture')).toHaveAttribute('data-fill', 'true');
+      await expect(page.locator('#fixture')).toHaveAttribute('data-open', 'false');
       await expect(progress).not.toContainText('100%');
       await expect(section.locator('[data-step-id="fill"]').getByText('Completed', { exact: true })).toBeVisible();
       await section.locator('[data-step-id="save"]').getByRole('button', { name: 'Do it', exact: true }).click();

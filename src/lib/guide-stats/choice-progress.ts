@@ -1,5 +1,6 @@
 import type { JsonBlock, JsonInputBlock } from '../../types/json-guide.types';
 import { decodeChoiceSelection, parseChoiceRequirement, evaluateChoiceConditions } from '../choice-response';
+import { conditionAlternatives } from '../../types/requirements.types';
 import type { GuideBlockIndex } from './block-index';
 import type { CompletionEvidence, GuideProgress } from './progress';
 import { sectionRuntimeId } from './section-identity';
@@ -75,7 +76,9 @@ export function createChoiceProgressModel(
         visibility,
         ...(block.type === 'conditional' &&
           block.whenFalse.length === 0 &&
-          block.conditions.every((condition) => parseChoiceRequirement(condition)) && {
+          block.conditions.every((condition) =>
+            conditionAlternatives(condition).every(({ requirement }) => parseChoiceRequirement(requirement))
+          ) && {
             hiddenConditional: block.conditions,
           }),
         ...(block.type === 'input' && block.inputType === 'checkbox-group' && { input: block }),
@@ -89,7 +92,8 @@ export function createChoiceProgressModel(
 function activePositions(
   model: ChoiceProgressModel,
   responses: Responses,
-  hiddenSections: ReadonlySet<string>
+  hiddenSections: ReadonlySet<string>,
+  started?: ReadonlySet<number>
 ): ChoicePosition[] {
   return model.positions.filter(
     (item) =>
@@ -98,10 +102,13 @@ function activePositions(
         return pass === undefined ? hiddenSections.has(section) : !pass;
       }) &&
       (!item.hiddenConditional ||
-        item.hiddenConditional.every((token) => {
-          const condition = parseChoiceRequirement(token)!;
-          return decodeChoiceSelection(responses[condition.variableName]).includes(condition.optionId);
-        }))
+        started?.has(item.position) ||
+        item.hiddenConditional.every((token) =>
+          conditionAlternatives(token).some(({ requirement, negated }) => {
+            const condition = parseChoiceRequirement(requirement)!;
+            return decodeChoiceSelection(responses[condition.variableName]).includes(condition.optionId) !== negated;
+          })
+        ))
   );
 }
 
@@ -109,10 +116,11 @@ export function activeUnmarkedChoicePositions(
   model: ChoiceProgressModel,
   responses: Responses,
   hiddenSections: ReadonlySet<string>,
-  markedKeys: readonly string[]
+  markedKeys: readonly string[],
+  started: ReadonlySet<number>
 ): ReadonlySet<number> {
   return new Set(
-    activePositions(model, responses, hiddenSections)
+    activePositions(model, responses, hiddenSections, started)
       .filter((item) => !markedKeys.includes(item.key))
       .map((item) => item.position)
   );
@@ -146,9 +154,10 @@ export function choiceGuideProgress(
   index: GuideBlockIndex,
   evidence: readonly CompletionEvidence[],
   responses: Responses,
-  hiddenSections: ReadonlySet<string>
+  hiddenSections: ReadonlySet<string>,
+  started?: ReadonlySet<number>
 ): GuideProgress {
-  const active = activePositions(model, responses, hiddenSections);
+  const active = activePositions(model, responses, hiddenSections, started);
   const byPosition = new Map(model.positions.map((item) => [item.position, item]));
   const furthestByScope = new Map<string, number>();
   const acknowledged = new Set(

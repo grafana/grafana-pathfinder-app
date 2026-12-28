@@ -1,6 +1,18 @@
 import { InteractiveModeContext } from '../../global-state/interactive-mode-context';
 import { useControllerChannel, useControllerConnected } from '../../global-state/controller-channel';
 
+const mockCompletedStepIds: string[] = [];
+jest.mock('../../global-state/completion-store', () => {
+  const actual = jest.requireActual('../../global-state/completion-store');
+  return {
+    ...actual,
+    collectGuideCompletionEvidence: (contentKey: string) => [
+      ...actual.collectGuideCompletionEvidence(contentKey),
+      ...mockCompletedStepIds.map((blockId) => ({ kind: 'do-it', blockId })),
+    ],
+  };
+});
+
 jest.mock('../../global-state/controller-channel', () => ({
   ...jest.requireActual('../../global-state/controller-channel'),
   useControllerChannel: jest.fn(() => null),
@@ -11,6 +23,7 @@ import React from 'react';
 import { createTheme } from '@grafana/data';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+import { locationService } from '@grafana/runtime';
 import { testIds } from '../../constants/testIds';
 import { ImageRenderer } from '../../docs-retrieval';
 import { getInteractiveStyles } from '../../styles/interactive.styles';
@@ -83,6 +96,7 @@ describe('InteractiveConditional', () => {
     jest.mocked(useControllerConnected).mockReturnValue(false);
     checkRequirementsFromData.mockReset();
     checkRequirementsFromData.mockResolvedValue({ pass: false, requirements: '', error: [] });
+    mockCompletedStepIds.length = 0;
   });
 
   afterEach(() => {
@@ -112,6 +126,33 @@ describe('InteractiveConditional', () => {
       />
     );
   };
+
+  it.each(['interactive', 'controller'] as const)(
+    'rejects an invalid local verdict in %s mode even when pre-checks fail open',
+    async (mode) => {
+      const requestRequirementCheck = jest.fn().mockResolvedValue({ pass: true, verdict: 'satisfied' });
+      jest.mocked(useControllerChannel).mockReturnValue({ requestRequirementCheck } as never);
+      jest.mocked(useControllerConnected).mockReturnValue(true);
+      checkRequirementsFromData.mockResolvedValue({ pass: true, verdict: 'invalid', error: [] });
+      render(
+        <InteractiveModeContext.Provider value={mode}>
+          <InteractiveConditional
+            conditions={['!var-ready:']}
+            whenTrueChildren={[{ type: 'p', props: {}, children: ['Accepted'] }]}
+            whenFalseChildren={[]}
+            renderElement={(element, key) => <p key={key}>{element.children as string[]}</p>}
+            keyPrefix="invalid-local"
+          />
+        </InteractiveModeContext.Provider>
+      );
+      await act(async () => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(screen.queryByText('Accepted')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('Unable to check');
+      expect(requestRequirementCheck).not.toHaveBeenCalled();
+    }
+  );
 
   it('checks guide state locally and DOM state on the live tab, retaining the branch on disconnect', async () => {
     const requestRequirementCheck = jest.fn().mockResolvedValue({ pass: true, verdict: 'satisfied' });
@@ -192,6 +233,125 @@ describe('InteractiveConditional', () => {
       jest.runAllTimers();
     });
     expect(screen.getByTestId('rendered-test-true-0')).toBeInTheDocument();
+  });
+
+  it('re-evaluates when Grafana navigates without a popstate event', async () => {
+    render(
+      <InteractiveConditional
+        conditions={['on-page:/a/some-app/another-page']}
+        whenTrueChildren={[{ type: 'p', props: {}, children: ['On the page'] }]}
+        whenFalseChildren={[{ type: 'p', props: {}, children: ['Elsewhere'] }]}
+        renderElement={(element, key) => <p key={key}>{element.children as string[]}</p>}
+        keyPrefix="page-only"
+      />
+    );
+    await act(async () => {
+      jest.runAllTimers();
+    });
+    expect(screen.getByText('Elsewhere')).toBeInTheDocument();
+    const checksBeforeNavigation = checkRequirementsFromData.mock.calls.length;
+
+    checkRequirementsFromData.mockResolvedValue({ pass: true, requirements: '', error: [] });
+    await act(async () => {
+      locationService.push('/a/some-app/another-page');
+      jest.runAllTimers();
+    });
+
+    expect(checkRequirementsFromData.mock.calls.length).toBeGreaterThan(checksBeforeNavigation);
+    expect(screen.getByText('On the page')).toBeInTheDocument();
+  });
+
+  const twoStepBranch = () =>
+    render(
+      <InteractiveConditional
+        id="two-steps"
+        conditions={['exists-reftarget']}
+        refTarget=".check-row"
+        whenTrueChildren={[
+          { type: 'interactive-step', props: { stepId: 'open-check' }, children: [] },
+          { type: 'interactive-step', props: { stepId: 'open-labels' }, children: [] },
+        ]}
+        whenFalseChildren={[{ type: 'p', props: {}, children: ['No checks'] }]}
+        renderElement={(element, key) => <div key={key}>{String(element.props.stepId ?? 'No checks')}</div>}
+        keyPrefix="two-steps"
+      />
+    );
+  const settleAs = async (pass: boolean) => {
+    checkRequirementsFromData.mockResolvedValue({ pass, requirements: '', error: [] });
+    await act(async () => {
+      document.dispatchEvent(new CustomEvent('interactive-action-completed', { detail: {} }));
+      jest.runAllTimers();
+    });
+  };
+
+  it('keeps a started branch when its own step makes the condition fail', async () => {
+    twoStepBranch();
+    await settleAs(true);
+    expect(screen.getByText('open-labels')).toBeInTheDocument();
+
+    mockCompletedStepIds.push('open-check');
+    await settleAs(false);
+
+    expect(screen.getByText('open-labels')).toBeInTheDocument();
+    expect(screen.queryByText('No checks')).not.toBeInTheDocument();
+  });
+
+  it('restores the started branch when navigation settles before progress arrives', async () => {
+    twoStepBranch();
+    await settleAs(true);
+    await settleAs(false);
+    expect(screen.getByText('No checks')).toBeInTheDocument();
+
+    mockCompletedStepIds.push('open-check');
+    await act(async () => {
+      window.dispatchEvent(
+        new CustomEvent('pathfinder:progress', {
+          detail: { kind: 'step', stepId: 'open-check', completed: true, reason: 'manual' },
+        })
+      );
+      jest.runAllTimers();
+    });
+    expect(screen.getByText('open-labels')).toBeInTheDocument();
+    expect(screen.queryByText('No checks')).not.toBeInTheDocument();
+  });
+
+  it('still switches a branch nobody has started', async () => {
+    twoStepBranch();
+    await settleAs(true);
+    await settleAs(false);
+
+    expect(screen.getByText('No checks')).toBeInTheDocument();
+    expect(screen.queryByText('open-labels')).not.toBeInTheDocument();
+  });
+
+  it('hides a section whose items all render nothing, and shows it again when one appears', async () => {
+    const { container } = render(
+      <div className={getInteractiveStyles(createTheme())}>
+        <div className="interactive-section">
+          <div className="interactive-section-body">
+            <ol className="interactive-section-content">
+              {wrapSectionChildrenForNumbering(
+                <InteractiveConditional
+                  conditions={['exists-reftarget']}
+                  refTarget=".check-row"
+                  whenTrueChildren={[{ type: 'p', props: {}, children: ['Steps'] }]}
+                  whenFalseChildren={[]}
+                  renderElement={(element, key) => <p key={key}>{element.children as string[]}</p>}
+                  keyPrefix="gate"
+                />
+              )}
+            </ol>
+          </div>
+        </div>
+      </div>
+    );
+    const section = container.querySelector('.interactive-section') as HTMLElement;
+    await settleAs(false);
+    expect(getComputedStyle(section).display).toBe('none');
+
+    await settleAs(true);
+    expect(screen.getByText('Steps')).toBeInTheDocument();
+    expect(getComputedStyle(section).display).not.toBe('none');
   });
 
   it('shows whenTrue branch after interactive-action-completed without remounting', async () => {

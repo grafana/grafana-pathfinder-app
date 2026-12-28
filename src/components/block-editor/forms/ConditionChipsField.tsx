@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { Button, Combobox, Field, Icon, Input, Tooltip, useStyles2, type ComboboxOption } from '@grafana/ui';
+import { Button, Combobox, Field, Icon, Input, TextArea, Tooltip, useStyles2, type ComboboxOption } from '@grafana/ui';
 import { GrafanaTheme2 } from '@grafana/data';
 import { css } from '@emotion/css';
 import {
@@ -7,6 +7,7 @@ import {
   PARAMETERIZED_REQUIREMENT_EXAMPLES,
   PARAMETERIZED_REQUIREMENT_PREFIXES,
   REQUIREMENT_DESCRIPTIONS,
+  isValidConditionExpression,
   isValidRequirement,
 } from '../../../types/requirements.types';
 import { isAutoRecoverableRequirement } from '../../../recovery';
@@ -22,18 +23,15 @@ const RAW_MODE_PREFERENCE_KEY = StorageKeys.BLOCK_EDITOR_CONDITION_RAW_MODE;
 
 export type ConditionFieldMode = 'requirements' | 'objectives' | 'conditions' | 'verify';
 
-export interface ConditionChipsFieldProps {
-  /** Comma-separated list of tokens. */
-  value: string;
-  /** Called with the new comma-separated string after add/remove. */
-  onChange: (next: string) => void;
-  /** What kind of field this is — used for placeholder text and labels. */
-  mode: ConditionFieldMode;
+export type ConditionChipsFieldProps = (
+  | { mode: 'conditions'; value: string[]; onChange: (next: string[]) => void }
+  | { mode: Exclude<ConditionFieldMode, 'conditions'>; value: string; onChange: (next: string) => void }
+) & {
   /** Optional `data-testid` prefix for the container. */
   testId?: string;
   /** When true, the "View raw" toggle is hidden (useful in narrow spaces). */
   hideRawToggle?: boolean;
-}
+};
 
 interface PickerOption extends ComboboxOption<string> {
   /** Whether the option represents a parameterized prefix (needs an argument). */
@@ -71,17 +69,6 @@ const PICKER_OPTIONS: PickerOption[] = [
   ),
 ];
 
-function tokensFromString(value: string): string[] {
-  return value
-    .split(',')
-    .map((t) => t.trim())
-    .filter(Boolean);
-}
-
-function tokensToString(tokens: string[]): string {
-  return tokens.join(', ');
-}
-
 function getPlaceholder(mode: ConditionFieldMode): string {
   switch (mode) {
     case 'requirements':
@@ -89,7 +76,7 @@ function getPlaceholder(mode: ConditionFieldMode): string {
     case 'objectives':
       return 'e.g., dashboard-exists, has-datasource:prometheus';
     case 'conditions':
-      return 'e.g., has-datasource:prometheus, on-page:/connections';
+      return 'e.g., !exists:.warning';
     case 'verify':
       return 'e.g., on-page:/dashboards';
   }
@@ -103,7 +90,26 @@ export function ConditionChipsField({
   hideRawToggle = false,
 }: ConditionChipsFieldProps) {
   const styles = useStyles2(getStyles);
-  const tokens = useMemo(() => tokensFromString(value), [value]);
+  const tokens = useMemo(
+    () =>
+      Array.isArray(value)
+        ? value
+        : value
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean),
+    [value]
+  );
+  const updateTokens = useCallback(
+    (next: string[]) => {
+      if (mode === 'conditions') {
+        onChange(next);
+      } else {
+        onChange(next.join(', '));
+      }
+    },
+    [mode, onChange]
+  );
   const choiceInputs = useChoiceInputs();
   const modeOptions = PICKER_OPTIONS.filter(
     (option) => mode !== 'requirements' || option.value !== CLOUD_TOKEN_OBJECTIVE
@@ -130,11 +136,8 @@ export function ConditionChipsField({
   }, [setIsRawMode]);
 
   const removeChip = useCallback(
-    (token: string) => {
-      const next = tokens.filter((t) => t !== token);
-      onChange(tokensToString(next));
-    },
-    [tokens, onChange]
+    (index: number) => updateTokens(tokens.filter((_, i) => i !== index)),
+    [tokens, updateTokens]
   );
 
   const startAdd = useCallback(() => {
@@ -168,9 +171,9 @@ export function ConditionChipsField({
       cancelAdd();
       return;
     }
-    onChange(tokensToString([...tokens, newToken]));
+    updateTokens([...tokens, newToken]);
     cancelAdd();
-  }, [pickedOption, argValue, helperValid, tokens, onChange, cancelAdd]);
+  }, [pickedOption, argValue, helperValid, tokens, updateTokens, cancelAdd]);
 
   const onArgKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -185,7 +188,44 @@ export function ConditionChipsField({
   if (isRawMode) {
     return (
       <div data-testid={testId}>
-        <Input value={value} onChange={(e) => onChange(e.currentTarget.value)} placeholder={getPlaceholder(mode)} />
+        {mode === 'conditions' ? (
+          <>
+            {(value.length ? value : ['']).map((entry, index) => (
+              <div key={index}>
+                <TextArea
+                  aria-label={`Condition ${index + 1}`}
+                  value={entry}
+                  onChange={(e) => {
+                    const next = [...value];
+                    next[index] = e.currentTarget.value;
+                    onChange(next);
+                  }}
+                  placeholder={getPlaceholder(mode)}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  aria-label={`Remove condition ${index + 1}`}
+                  onClick={() => removeChip(index)}
+                >
+                  Remove
+                </Button>
+              </div>
+            ))}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => onChange([...value, ''])}
+              disabled={!value.length || !value[value.length - 1]?.trim()}
+            >
+              Add condition
+            </Button>
+          </>
+        ) : (
+          <Input value={value} onChange={(e) => onChange(e.currentTarget.value)} placeholder={getPlaceholder(mode)} />
+        )}
         {!hideRawToggle && (
           <div className={styles.rawToggleRow}>
             <Button size="sm" variant="secondary" fill="text" type="button" onClick={toggleRawMode} icon="apps">
@@ -218,8 +258,8 @@ export function ConditionChipsField({
     <div data-testid={testId}>
       <div className={styles.chipRow}>
         {tokens.length === 0 && <span className={styles.emptyHint}>{getPlaceholder(mode)}</span>}
-        {tokens.map((token) => (
-          <Chip key={token} token={token} label={choiceLabel(token)} onRemove={() => removeChip(token)} />
+        {tokens.map((token, index) => (
+          <Chip mode={mode} key={index} token={token} label={choiceLabel(token)} onRemove={() => removeChip(index)} />
         ))}
         {!isAdding && (
           <Button size="sm" variant="secondary" fill="text" type="button" icon="plus" onClick={startAdd}>
@@ -301,15 +341,16 @@ export function ConditionChipsField({
 }
 
 interface ChipProps {
+  mode: ConditionFieldMode;
   token: string;
   label: string;
   onRemove: () => void;
 }
 
-function Chip({ token, label, onRemove }: ChipProps) {
+function Chip({ mode, token, label, onRemove }: ChipProps) {
   const styles = useStyles2(getStyles);
   const isRecoverable = isAutoRecoverableRequirement(token);
-  const isKnown = isValidRequirement(token);
+  const isKnown = mode === 'conditions' ? isValidConditionExpression(token) : isValidRequirement(token);
   const tooltipBody = !isKnown
     ? `Unknown condition — open "View raw" to edit, or remove this chip.`
     : isRecoverable

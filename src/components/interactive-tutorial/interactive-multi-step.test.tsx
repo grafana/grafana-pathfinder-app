@@ -228,6 +228,7 @@ describe('InteractiveMultiStep — completeEarly lifecycle', () => {
     mockExecuteInteractiveAction.mockResolvedValueOnce('ok').mockResolvedValueOnce('error');
 
     render(<CompleteEarlyHarness skippable={true} />);
+    expect(screen.getByTestId('interactive-step-multi-step')).toHaveAttribute('data-test-skippable', 'true');
     const step = screen.getByTestId(testIds.interactive.step('multi-step'));
 
     fireEvent.click(screen.getByTestId(testIds.interactive.doItButton('multi-step')));

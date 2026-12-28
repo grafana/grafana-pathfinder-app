@@ -299,30 +299,21 @@ export async function waitForRequirementsCheckComplete(
   timeout = REQUIREMENTS_CHECK_TIMEOUT_MS
 ): Promise<boolean> {
   const startTime = Date.now();
-  const explanationElement = page.getByTestId(testIds.interactive.requirementCheck(stepId));
+  // The initial check can run before the explanation and its spinner mount.
+  const checking = page
+    .getByTestId(testIds.interactive.step(stepId))
+    .and(page.locator('[data-test-requirements-state="checking"]'));
+  const spinner = page
+    .getByTestId(testIds.interactive.requirementCheck(stepId))
+    .locator('.interactive-requirement-spinner');
 
   while (Date.now() - startTime < timeout) {
-    // Check if explanation element exists and has spinner
-    const hasExplanation = (await explanationElement.count()) > 0;
-    if (!hasExplanation) {
-      // No explanation = requirements met or step completed
+    if ((await checking.count()) === 0 && (await spinner.count()) === 0) {
       return true;
     }
-
-    const hasSpinner = await explanationElement
-      .locator('.interactive-requirement-spinner')
-      .count()
-      .then((c) => c > 0);
-    if (!hasSpinner) {
-      // Explanation without spinner = checking complete
-      return true;
-    }
-
-    // Still checking, wait and retry
     await page.waitForTimeout(REQUIREMENTS_POLL_INTERVAL_MS);
   }
 
-  // Timeout reached
   return false;
 }
 
@@ -721,15 +712,13 @@ export async function handleRequirementsWithFix(
 }> {
   const { verbose = false, timeout = REQUIREMENTS_CHECK_TIMEOUT_MS, attemptFix = true, maxFixAttempts } = options;
 
-  // First, handle requirements detection (L3-4A)
-  const requirements = await handleRequirements(page, step, { verbose, timeout });
+  const initial = await handleRequirements(page, step, { verbose, timeout });
+  // A branch change can withdraw the blocked step while its requirements settle.
+  const requirements =
+    initial.status === 'unmet' && !initial.hasFixButton
+      ? await waitForRequirementsSettle(page, step, initial)
+      : initial;
 
-  // If requirements are met, no fix needed
-  if (requirements.requirementsMet) {
-    return { requirements };
-  }
-
-  // If requirements are unmet and we should attempt fix
   if (attemptFix && requirements.hasFixButton && requirements.status === 'unmet') {
     if (verbose) {
       console.log(`   🔧 Requirements unmet, attempting automatic fix...`);

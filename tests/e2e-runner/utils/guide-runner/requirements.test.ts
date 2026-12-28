@@ -20,7 +20,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { testIds } from '../../../../src/constants/testIds';
 import { POST_FIX_SETTLE_DELAY_MS, REQUIREMENTS_POLL_INTERVAL_MS, REQUIREMENTS_SETTLE_TIMEOUT_MS } from './constants';
-import { attemptToFixRequirements, detectRequirements } from './requirements';
+import { attemptToFixRequirements, detectRequirements, waitForRequirementsCheckComplete } from './requirements';
 import type { TestableStep } from './types';
 
 afterEach(() => {
@@ -134,6 +134,7 @@ function createSequencedPage(states: DomState[]): SequencedPageHandles {
   badgeToastLocator.first = jest.fn().mockReturnValue(badgeToastLocator);
 
   const locatorsByTestId = new Map<string, unknown>([
+    [testIds.interactive.step(STEP_ID), { and: () => ({ count: countFor((state) => state.isChecking) }) }],
     [testIds.interactive.doItButton(STEP_ID), doItLocator],
     [testIds.interactive.showMeButton(STEP_ID), showMeLocator],
     [testIds.interactive.requirementCheck(STEP_ID), explanationLocator],
@@ -156,7 +157,7 @@ function createSequencedPage(states: DomState[]): SequencedPageHandles {
   });
   const waitForLoadState = jest.fn().mockResolvedValue(undefined);
 
-  const page = { getByTestId, waitForTimeout, waitForLoadState } as unknown as Page;
+  const page = { getByTestId, locator: jest.fn(), waitForTimeout, waitForLoadState } as unknown as Page;
 
   return { page, waitForTimeout, waitForLoadState, fixButtonClick: fixLocator.click, explanationTextContent };
 }
@@ -328,6 +329,7 @@ describe('detectRequirements - bounded reads', () => {
     };
     const zeroCountLocator = { count: jest.fn().mockResolvedValue(0) };
     const locatorsByTestId = new Map<string, unknown>([
+      [testIds.interactive.step(STEP_ID), { and: () => ({ count: countFor((state) => state.isChecking) }) }],
       [testIds.interactive.doItButton(STEP_ID), doItLocator],
       [testIds.interactive.showMeButton(STEP_ID), zeroCountLocator],
       [testIds.interactive.requirementCheck(STEP_ID), zeroCountLocator],
@@ -348,4 +350,17 @@ describe('detectRequirements - bounded reads', () => {
     expect(result.status).toBe('unknown');
     expect(doItLocator.isEnabled).toHaveBeenCalledWith({ timeout: 50 });
   });
+});
+
+it('waits while the step root is checking before any explanation appears', async () => {
+  const checking = { count: jest.fn().mockResolvedValueOnce(1).mockResolvedValue(0) };
+  const spinner = { count: jest.fn().mockResolvedValue(0) };
+  const page = {
+    locator: jest.fn(),
+    getByTestId: (id: string) =>
+      id === testIds.interactive.step(STEP_ID) ? { and: () => checking } : { locator: () => spinner },
+    waitForTimeout: jest.fn().mockResolvedValue(undefined),
+  };
+  expect(await waitForRequirementsCheckComplete(page as unknown as Page, STEP_ID)).toBe(true);
+  expect(page.waitForTimeout).toHaveBeenCalledTimes(1);
 });
