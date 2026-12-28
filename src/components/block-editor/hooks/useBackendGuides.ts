@@ -408,8 +408,8 @@ export function useBackendGuides(): UseBackendGuidesReturn {
           })
         );
 
-        // Refresh the list after deleting
-        await refreshGuides();
+        // Not awaited, as in a save: a hung list would leave the library waiting on a finished delete.
+        void refreshGuides();
       } catch (err) {
         logger.error('[useBackendGuides] Failed to delete guide', { error: err });
         throw err;

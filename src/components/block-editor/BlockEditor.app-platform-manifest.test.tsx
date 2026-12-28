@@ -218,6 +218,15 @@ async function saveAndWaitForPut(expectedCount: number): Promise<AppPlatformReso
   return putBodies()[expectedCount - 1]!;
 }
 
+// The library's filter comboboxes measure their options on a canvas, which jsdom does not implement.
+let canvasSpy: jest.SpyInstance;
+beforeAll(() => {
+  canvasSpy = jest
+    .spyOn(HTMLCanvasElement.prototype, 'getContext')
+    .mockReturnValue({ measureText: () => ({ width: 100 }) } as unknown as CanvasRenderingContext2D);
+});
+afterAll(() => canvasSpy.mockRestore());
+
 beforeAll(async () => {
   finalizedResource = await resourceFromFinalize();
   expect(finalizedResource.spec.manifest).toMatchObject({
