@@ -19,6 +19,7 @@ import {
 import { testIds } from '../../../constants/testIds';
 import type { BlockFormProps, JsonBlock, JsonStep } from '../types';
 import type { JsonMultistepBlock } from '../../../types/json-guide.types';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 /**
  * Type guard for multistep blocks
@@ -26,6 +27,15 @@ import type { JsonMultistepBlock } from '../../../types/json-guide.types';
 function isMultistepBlock(block: JsonBlock): block is JsonMultistepBlock {
   return block.type === 'multistep';
 }
+
+const MULTISTEP_OWNED_FIELDS = [
+  'type',
+  'content',
+  'steps',
+  'requirements',
+  'objectives',
+  'skippable',
+] as const satisfies ReadonlyArray<keyof JsonMultistepBlock>;
 
 /**
  * Multistep block form component
@@ -70,6 +80,7 @@ export function MultistepBlockForm({
         });
 
       const block: JsonMultistepBlock = {
+        ...carryOverUnownedFields(initial, MULTISTEP_OWNED_FIELDS),
         type: 'multistep',
         content: content.trim(),
         steps,
@@ -79,7 +90,7 @@ export function MultistepBlockForm({
       };
       onSubmit(block);
     },
-    [content, steps, requirements, objectives, skippable, onSubmit]
+    [initial, content, steps, requirements, objectives, skippable, onSubmit]
   );
 
   const requirementsLint = useFieldLint(requirements);

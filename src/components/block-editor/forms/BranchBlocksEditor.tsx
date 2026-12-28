@@ -49,9 +49,16 @@ import {
   isVideoBlock,
   isInputBlock,
   isCalloutBlock,
+  type JsonCalloutBlock,
+  type JsonImageBlock,
+  type JsonInputBlock,
   type JsonInteractiveBlock,
+  type JsonMarkdownBlock,
+  type JsonVideoBlock,
 } from '../../../types/json-guide.types';
 import { getBlockPreview } from '../utils';
+import { carryOverUnownedFields } from './carry-over-fields';
+import { isVimeoDomain, isYouTubeDomain } from '../../../security';
 
 /** Fields this form rebuilds on save; everything else is carried over. */
 const FORM_OWNED_INTERACTIVE_FIELDS = [
@@ -66,13 +73,39 @@ const FORM_OWNED_INTERACTIVE_FIELDS = [
   'requirements',
 ] as const satisfies ReadonlyArray<keyof JsonInteractiveBlock>;
 
-function carriedOverInteractiveFields(block: JsonInteractiveBlock): Partial<JsonInteractiveBlock> {
-  const carried: Record<string, unknown> = { ...block };
-  for (const field of FORM_OWNED_INTERACTIVE_FIELDS) {
-    delete carried[field];
-  }
-  return carried as Partial<JsonInteractiveBlock>;
+const FORM_OWNED_MARKDOWN_FIELDS = ['type', 'content'] as const satisfies ReadonlyArray<keyof JsonMarkdownBlock>;
+const FORM_OWNED_IMAGE_FIELDS = ['type', 'src', 'alt'] as const satisfies ReadonlyArray<keyof JsonImageBlock>;
+const FORM_OWNED_VIDEO_FIELDS = ['type', 'src'] as const satisfies ReadonlyArray<keyof JsonVideoBlock>;
+/**
+ * Settings that describe one particular image or video. The inline form shows
+ * only the URL, so they are carried over while the URL is unchanged and dropped
+ * when it changes: a YouTube `provider` or the old image's size would be wrong
+ * for the new media. A new video URL gets the provider its own host names, since
+ * playback needs it for a youtube-nocookie.com address. Surrounding whitespace is
+ * not a new URL.
+ */
+const IMAGE_FIELDS_TIED_TO_SRC = ['width', 'height'] as const satisfies ReadonlyArray<keyof JsonImageBlock>;
+const VIDEO_FIELDS_TIED_TO_SRC = ['provider', 'title', 'start', 'end'] as const satisfies ReadonlyArray<
+  keyof JsonVideoBlock
+>;
+function srcChanged(previous: { src: string } | null, src: string): boolean {
+  return previous !== null && previous.src.trim() !== src.trim();
 }
+
+function providerOf(src: string): JsonVideoBlock['provider'] {
+  if (isYouTubeDomain(src.trim())) {
+    return 'youtube';
+  }
+  if (isVimeoDomain(src.trim())) {
+    return 'vimeo';
+  }
+  return undefined;
+}
+
+const FORM_OWNED_INPUT_FIELDS = ['type', 'prompt', 'variableName'] as const satisfies ReadonlyArray<
+  keyof JsonInputBlock
+>;
+const FORM_OWNED_CALLOUT_FIELDS = ['type', 'title', 'content'] as const satisfies ReadonlyArray<keyof JsonCalloutBlock>;
 
 // ============================================================================
 // Styles
@@ -468,7 +501,14 @@ export function BranchBlocksEditor({
     (type: BlockType, existing?: JsonBlock): JsonBlock => {
       switch (type) {
         case 'markdown':
-          return { type: 'markdown', content: formContent };
+          return {
+            ...carryOverUnownedFields(
+              existing && isMarkdownBlock(existing) ? existing : null,
+              FORM_OWNED_MARKDOWN_FIELDS
+            ),
+            type: 'markdown',
+            content: formContent,
+          };
         case 'interactive': {
           const reqArray = formRequirements
             .split(',')
@@ -478,7 +518,10 @@ export function BranchBlocksEditor({
             // This reduced form edits five fields of an interactive block; the
             // rest (targetstate, tooltip, objectives, …) are authored
             // elsewhere and must survive a save here.
-            ...(existing && isInteractiveBlock(existing) ? carriedOverInteractiveFields(existing) : {}),
+            ...carryOverUnownedFields(
+              existing && isInteractiveBlock(existing) ? existing : null,
+              FORM_OWNED_INTERACTIVE_FIELDS
+            ),
             type: 'interactive',
             action: formAction,
             reftarget: formReftarget,
@@ -487,33 +530,48 @@ export function BranchBlocksEditor({
             ...(reqArray.length > 0 && { requirements: reqArray }),
           };
         }
-        case 'image':
+        case 'image': {
+          const previous = existing && isImageBlock(existing) ? existing : null;
+          const owned = srcChanged(previous, formSrc)
+            ? [...FORM_OWNED_IMAGE_FIELDS, ...IMAGE_FIELDS_TIED_TO_SRC]
+            : FORM_OWNED_IMAGE_FIELDS;
           return {
+            ...carryOverUnownedFields(previous, owned),
             type: 'image',
             src: formSrc,
             ...(formAlt && { alt: formAlt }),
           };
-        case 'video':
-          return { type: 'video', src: formSrc };
+        }
+        case 'video': {
+          const previous = existing && isVideoBlock(existing) ? existing : null;
+          const changed = srcChanged(previous, formSrc);
+          const owned = changed ? [...FORM_OWNED_VIDEO_FIELDS, ...VIDEO_FIELDS_TIED_TO_SRC] : FORM_OWNED_VIDEO_FIELDS;
+          const provider = changed ? providerOf(formSrc) : undefined;
+          return {
+            ...carryOverUnownedFields(previous, owned),
+            type: 'video',
+            src: formSrc,
+            ...(provider && { provider }),
+          };
+        }
         case 'input':
           return {
+            inputType: 'text',
+            ...carryOverUnownedFields(existing && isInputBlock(existing) ? existing : null, FORM_OWNED_INPUT_FIELDS),
             type: 'input',
             prompt: formPrompt,
-            inputType: 'text',
             variableName: formVariableName,
           };
-        case 'callout': {
-          // Mirrors the interactive case above: carry over fields this reduced
-          // form doesn't manage (id, authorNote) instead of dropping them.
-          const carried =
-            existing && isCalloutBlock(existing)
-              ? {
-                  ...(existing.id && { id: existing.id }),
-                  ...(existing.authorNote && { authorNote: existing.authorNote }),
-                }
-              : {};
-          return { ...carried, type: 'callout', title: formTitle, content: formContent };
-        }
+        case 'callout':
+          return {
+            ...carryOverUnownedFields(
+              existing && isCalloutBlock(existing) ? existing : null,
+              FORM_OWNED_CALLOUT_FIELDS
+            ),
+            type: 'callout',
+            title: formTitle,
+            content: formContent,
+          };
         case 'section':
         case 'divider':
         case 'html':

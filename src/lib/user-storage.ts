@@ -13,6 +13,9 @@ import { isSafeResponseName, MAX_INPUT_LENGTH } from './input-value';
  *   3. Reads from localStorage (fast, always available)
  *   4. On init, syncs bidirectionally using timestamp-based conflict resolution
  *
+ *   Only the records in `storage/legacy-mirror-policy.ts` take steps 2 and 4.
+ *   Every other key stays in localStorage.
+ *
  * - When Grafana user storage is unavailable:
  *   Falls back to localStorage only
  *
@@ -48,7 +51,7 @@ import { getLearningJourneyBaseUrl } from './learning-journey-url';
 import { logger } from './logging';
 import { isPrTestUrl } from './pr-test-marker';
 import { createBoundedRecordStorage } from './storage/bounded-record-storage';
-import { LEGACY_RESTORE_KEYS } from './storage/legacy-mirror-policy';
+import { isLegacyMirroredKey, LEGACY_RESTORE_KEYS } from './storage/legacy-mirror-policy';
 import { collectKeysByPrefix, isKeyUnderPrefix } from './storage/key-utils';
 import {
   listProgressEntries,
@@ -360,7 +363,11 @@ export function createLocalStorage(): UserStorage {
  * This prevents data loss during page navigation/refresh while maintaining
  * the benefits of user-scoped storage in Grafana.
  *
- * Strategy:
+ * Only keys accepted by `isLegacyMirroredKey` are mirrored. Startup never
+ * restores any other key, so those go straight to the local adapter: no
+ * timestamp, no queue entry, and no remote fallback when the write fails.
+ *
+ * Strategy for mirrored keys:
  * 1. Writes happen to localStorage first (synchronous, reliable)
  * 2. Then queued to Grafana storage (async, eventual consistency)
  * 3. Reads come from localStorage (fast, always available)
@@ -438,6 +445,10 @@ export function createHybridStorage(grafanaStorage: GrafanaUserStorage): UserSto
     },
 
     async setItem<T>(key: string, value: T): Promise<void> {
+      if (!isLegacyMirroredKey(key)) {
+        return localStorage.setItem(key, value);
+      }
+
       try {
         const serialized = JSON.stringify(value);
         const timestamp = Date.now();
@@ -467,6 +478,10 @@ export function createHybridStorage(grafanaStorage: GrafanaUserStorage): UserSto
     },
 
     async removeItem(key: string): Promise<void> {
+      if (!isLegacyMirroredKey(key)) {
+        return localStorage.removeItem(key);
+      }
+
       const timestamp = Date.now();
 
       // Remove from localStorage first
@@ -903,9 +918,8 @@ export const milestoneCompletionStorage = {
   /**
    * Synchronous read, for the journey progress rollup (`getJourneyProgress`
    * is called synchronously from several render paths). Mirrors
-   * `guideCompletionMarkStorage.isMarked`: the hybrid storage writes through
-   * to localStorage before it queues the Grafana write, so the value is
-   * already there.
+   * `guideCompletionMarkStorage.isMarked`: this record lives in localStorage,
+   * so the value is already there.
    */
   getCompletedSync(journeyBaseUrl: string, milestoneUrls: string[] = []): Set<string> {
     try {
@@ -1609,9 +1623,8 @@ export const guideCompletionMarkStorage = {
   /**
    * Synchronous read, for the completion store's percentage derivation which
    * runs during render. Mirrors
-   * `sectionAcknowledgementStorage.countAllAcknowledged`: the hybrid storage
-   * writes through to localStorage before it queues the Grafana write, so the
-   * value is already there.
+   * `sectionAcknowledgementStorage.countAllAcknowledged`: this record lives in
+   * localStorage, so the value is already there.
    */
   isMarked(contentKey: string): boolean {
     contentKey = bundledTutorialContentKey(contentKey);
@@ -1730,13 +1743,9 @@ export const guideCompletionMarkStorage = {
  * Deliberately `createLocalStorage()`, never `createUserStorage()` —
  * surviving a reload is the whole contract, not surviving a device change.
  * The guard is read synchronously via raw `localStorage` (`isEmitted`
- * below), so a remote-synced copy could never be consulted anyway: every
- * write through the hybrid backend would be a PATCH nothing ever reads back
- * (owd-emitted-guard-remote-tombstones), and its `removeItem` writes an
- * empty-value tombstone rather than deleting, which a bulk reset would
- * otherwise fan out into dozens of PATCHes for guard keys that never held a
- * value. `createLocalStorage()`'s `removeItem` is a plain
- * `localStorage.removeItem` — an actual delete, no tombstone.
+ * below), so a remote-synced copy could never be consulted anyway, and a
+ * removal is an actual delete, with no tombstone to fan out on a bulk reset
+ * (owd-emitted-guard-remote-tombstones).
  */
 function createCompletionGuardStorage(prefix: string) {
   const guardKey = (dedupeKey: string) => buildVersionedContentStorageKey(prefix, dedupeKey);

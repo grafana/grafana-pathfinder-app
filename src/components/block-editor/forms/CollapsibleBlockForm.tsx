@@ -13,6 +13,7 @@ import { BranchBlocksEditor, type DefaultableBlockType } from './BranchBlocksEdi
 import { testIds } from '../../../constants/testIds';
 import type { BlockFormProps, JsonBlock } from '../types';
 import type { JsonCollapsibleBlock, PresentationalBlock } from '../../../types/json-guide.types';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 // Content-only block types offered in a collapsible's add menu. Mirrors
 // PresentationalBlock in json-guide.types.ts (html is authored via markdown,
@@ -28,6 +29,10 @@ const PRESENTATIONAL_ADDABLE_TYPES = [
 function isCollapsibleBlock(block: JsonBlock): block is JsonCollapsibleBlock {
   return block.type === 'collapsible';
 }
+
+const COLLAPSIBLE_OWNED_FIELDS = ['type', 'id', 'title', 'collapsed', 'blocks'] as const satisfies ReadonlyArray<
+  keyof JsonCollapsibleBlock
+>;
 
 export function CollapsibleBlockForm({
   initialData,
@@ -46,6 +51,7 @@ export function CollapsibleBlockForm({
 
   const buildBlock = useCallback((): JsonCollapsibleBlock => {
     return {
+      ...carryOverUnownedFields(initial, COLLAPSIBLE_OWNED_FIELDS),
       type: 'collapsible',
       // The add menu below is restricted to PRESENTATIONAL_ADDABLE_TYPES, so
       // the edited list only ever holds content blocks.
@@ -55,7 +61,7 @@ export function CollapsibleBlockForm({
       ...(collapsed === false && { collapsed: false }),
       ...(initialId && { id: initialId }),
     };
-  }, [title, collapsed, blocks, initialId]);
+  }, [initial, title, collapsed, blocks, initialId]);
 
   const handleSubmit = useCallback(
     (e: React.SubmitEvent) => {

@@ -76,13 +76,16 @@ function liveObserver(): MockIntersectionObserver | undefined {
   );
 }
 
-async function seeEnd(isIntersecting = true): Promise<void> {
+async function seeEnd(isIntersecting = true): Promise<MockIntersectionObserver> {
+  let used!: MockIntersectionObserver;
   await waitFor(() => {
     const observer = liveObserver();
     expect(observer).toBeDefined();
+    used = observer!;
     act(() => observer!.intersect(isIntersecting));
   });
   await act(async () => {});
+  return used;
 }
 
 function setVisibility(state: DocumentVisibilityState) {
@@ -162,11 +165,28 @@ describe('a docs page', () => {
     const content = makeDocsPage();
     render(<ContentRenderer content={content} completion={trackedCompletion(content)} />);
 
-    await seeEnd();
-    const observer = MockIntersectionObserver.instances.at(-1)!;
+    const observer = await seeEnd();
     act(() => observer.intersect(true));
 
     expect(observer.disconnected).toBe(true);
+    expect(recordCompletion).toHaveBeenCalledTimes(1);
+  });
+
+  it('latches: a replacement observer added after the first sighting is not the one asserted on', async () => {
+    const content = makeDocsPage();
+    render(<ContentRenderer content={content} completion={trackedCompletion(content)} />);
+
+    const observer = await seeEnd();
+    const replacement = new MockIntersectionObserver(jest.fn());
+    MockIntersectionObserver.instances.push(replacement);
+
+    expect(MockIntersectionObserver.instances.at(-1)).toBe(replacement);
+    expect(MockIntersectionObserver.instances.at(-1)).not.toBe(observer);
+
+    act(() => observer.intersect(true));
+
+    expect(observer.disconnected).toBe(true);
+    expect(replacement.disconnected).toBe(false);
     expect(recordCompletion).toHaveBeenCalledTimes(1);
   });
 
