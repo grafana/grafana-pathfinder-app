@@ -25,7 +25,12 @@ The tag pins the exact release-branch commit tested in dev. Changes on `main` ar
 
 ## Release process steps
 
-1. **Prepare the candidate.** Start on clean `main`. Run `/release-prep` to fetch tags, confirm the version, branch from the fetched `origin/main` and validate the local version and changelog commit. For an existing release branch, preserve its scope. The skill stops locally. Record the full candidate SHA with `git rev-parse HEAD`, push with `git push -u origin <release-branch>` and open or update the PR against `main`. Review compatibility with backend routes, persisted settings, APIs and external content. Keep the PR open.
+The release owner approves the canary and production gates for routine plugin releases, including releases that ship the SDK backend. The [App SDK promotion checklist](./SDK_CLOUD_ROLLOUT.md) requires separate sign-off only for SDK migration and promotion decisions.
+
+1. **Prepare the candidate.** Start on clean `main`. Run `/release-prep` to fetch tags, confirm the version, branch from the fetched `origin/main` and validate the local version and changelog commit. For an existing release branch, preserve its scope. The skill stops locally. Record the full candidate SHA with `git rev-parse HEAD`, push with `git push -u origin <release-branch>` and open or update the PR against `main`. Review compatibility with backend routes, persisted settings, APIs and external content. Keep the PR open. Put this warning at the top of the release PR description so reviewers see it before merging.
+
+   > **Release PR — wait for production acceptance, then use `npm run release:merge -- <PR-number> --dry-run` and verify the head before running the printed merge command.** Do not squash or rebase. The next release needs the tagged commit in the history of `main`.
+
 2. **Test the candidate in dev.** Dispatch **Plugins - CD** from the release branch with **environment=dev** and **docs-only** unchecked. Shared CD resolves the branch by name. Read the full SHA from the resulting `<version>+<sha>` build suffix. Wait for frontend and backend rollout, disable local overrides, verify the served versions and exercise the affected journey. Post a comment on the release PR with the run URL, full SHA, served versions, checks and acceptance results.
 3. **Tag the accepted SHA.** Require review and green PR checks. PR CI tests GitHub’s proposed merge (`refs/pull/N/merge`), which can include newer changes on `main`. For the candidate itself, verify that `npm run check` and `npm run build` passed on the exact tree served and accepted in dev. Compare the recorded candidate, reviewed PR head and dev suffix. If they differ, stop and validate the intended commit again. A rebase or update from `main` creates a new candidate.
 
@@ -50,9 +55,21 @@ The tag pins the exact release-branch commit tested in dev. Changes on `main` ar
 
 4. **Release once.** Dispatch **Plugins - CD** with the **tag** in **Use workflow from**, **environment=prod** and **docs-only** unchecked. This builds the bare version from the tested source, publishes to the dev, ops and production catalogs and starts one Argo rollout. The dev candidate and signed release are separate builds. Verify the release at each wave.
 5. **Accept production.** Follow the rollout below, verify artifact provenance and publish the draft GitHub release that shared CD creates. Waiting keeps the release metadata on `main` aligned with accepted releases. Dispatch consumes the version even if rollout fails. Re-run failed jobs in the same run or recover a stalled Argo rollout with the platform owner. Never move the tag or dispatch it again.
-6. **Merge the release PR separately.** Choose **Create a merge commit** or run `gh pr merge <number> --merge --match-head-commit <reviewed-head-sha>`. This preserves the tagged commit in the history of `main` even when other PRs landed during testing. Squash and rebase rewrite history and can leave the tag outside that ancestry. Reserve them for ordinary PRs. If conflicts require a follow-up commit, preserve the tagged commit as an ancestor, retain newer versions and changelog entries, and review the resolution before merging. The published tag stays fixed.
+6. **Merge the source release PR after production acceptance.** Use a full checkout containing the command, with Git and an authenticated GitHub CLI. Replace `2753` with the source PR number. Avoid the green GitHub button, which may offer **Squash and merge**. Squashing or rebasing can leave the tag outside the history of `main` and distort the next changelog.
 
-   After merging, run `git fetch --tags origin` and `git merge-base --is-ancestor "refs/tags/v$version^{commit}" origin/main`. Exit status zero confirms the release commit is reachable from `main`. Investigate any failure before relying on the next changelog range.
+   ```bash
+   npm run release:merge -- 2753 --dry-run
+   ```
+
+   Check the printed tag and PR head against the accepted release and reviewed commit. The command requires an open, non-draft `release/vX.Y.Z` PR from this repository into `main`, approval, passing checks and a published GitHub release. It checks the package version at the tag and verifies the tagged commit is in the PR history. The release owner still confirms production acceptance. Once verified, copy the command printed by the dry run. It uses the full **PR head SHA**, which can differ from the tagged commit after conflict resolution.
+
+   ```bash
+   npm run release:merge -- 2753 --sha 0123456789abcdef0123456789abcdef01234567
+   ```
+
+   The command repeats the checks, requests **Create a merge commit** pinned to the reviewed head and verifies both the tag and head on freshly fetched `main`. If the head changes, even after fresh approval, the merge stops. Review the new commit and repeat the dry run before retrying. For conflicts, preserve the tagged commit as an ancestor, retain newer versions and changelog entries, and review the resolution. Never move the tag.
+
+   If verification fails after the merge request, inspect the PR state before retrying. Run `git fetch --tags origin` and `git merge-base --is-ancestor "refs/tags/v$version^{commit}" origin/main` with the bare release version. Exit status zero confirms the tag is reachable. Investigate failures before relying on the next changelog range.
 
 ### Emergency hotfixes
 

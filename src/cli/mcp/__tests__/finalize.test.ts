@@ -155,7 +155,7 @@ describe('pathfinder_finalize_for_app_platform contract', () => {
               "Any other 4xx (generic-write path): surface the error verbatim to the user and offer localExport. Do not retry.",
             ],
             "preferredTools": {
-              "availability": "These are Grafana Assistant frontend tools (web sidebar / Workspace surfaces). Registered only when the Pathfinder backend aggregator feature toggle is on AND the user holds Editor or Admin role. If absent from your environment, fall through to the "generic-write fallback" step below.",
+              "availability": "These are Grafana Assistant frontend tools (web sidebar / Workspace surfaces). Grafana Assistant registers them when its own feature flag \`assistant.frontend.tools.pathfinder\` is on AND the user holds Editor or Admin role. The Pathfinder backend aggregator toggle does not control them, so check whether the tools themselves are present. If absent from your environment, fall through to the "generic-write fallback" step below.",
               "drafts": {
                 "name": "pathfinder_manage_guide_drafts",
                 "note": "Saves the draft: pass this response's \`resource\` as \`guide\` on op=apply. The tool's own description and results govern confirmation, resourceVersion, conflicts, and published or deleted guides.",
