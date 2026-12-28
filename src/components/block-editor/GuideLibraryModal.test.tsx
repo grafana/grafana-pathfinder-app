@@ -16,6 +16,7 @@ jest.mock('../../lib/analytics', () => ({
 // Combobox measures its options on a canvas and observes its scroll area; jsdom implements neither.
 const originalObserver = global.IntersectionObserver;
 let canvasSpy: jest.SpyInstance;
+let heightSpy: jest.SpyInstance;
 beforeAll(() => {
   global.IntersectionObserver = class {
     observe() {}
@@ -25,10 +26,13 @@ beforeAll(() => {
   canvasSpy = jest
     .spyOn(HTMLCanvasElement.prototype, 'getContext')
     .mockReturnValue({ measureText: () => ({ width: 100 }) } as unknown as CanvasRenderingContext2D);
+  // Combobox only draws the options that fit, and jsdom gives its menu no height.
+  heightSpy = jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400);
 });
 afterAll(() => {
   global.IntersectionObserver = originalObserver;
   canvasSpy.mockRestore();
+  heightSpy.mockRestore();
 });
 
 function library(props: Partial<GuideLibraryModalProps>) {
@@ -489,7 +493,7 @@ describe('GuideLibraryModal search and filters', () => {
   it('keeps focus on Load while the guide opens, so a failed load returns the author to its card', () => {
     renderLibrary({ guides: [entry('g')], readGuide: () => pendingRead().promise });
     const load = screen.getByRole<HTMLButtonElement>('button', { name: 'Load' });
-    load.focus();
+    act(() => load.focus());
     fireEvent.click(load);
     expect(screen.getByRole('button', { name: 'Opening…' })).toHaveFocus();
     expect(loadDisabled()).toBe(true);
@@ -519,11 +523,7 @@ describe('GuideLibraryModal search and filters', () => {
     renderLibrary({ guides: [...labelled, ...guides] });
 
     const filter = await typeInto('Topic', label);
-    // The arrow key would move on if a second option had the same label.
-    fireEvent.keyDown(filter, { key: 'ArrowDown' });
-    expect(filter).toHaveAttribute('aria-activedescendant', `combobox-option-${label}`);
-    fireEvent.keyDown(filter, { key: 'ArrowDown' });
-    expect(filter).toHaveAttribute('aria-activedescendant', `combobox-option-${label}`);
+    expect(screen.getAllByRole('option', { name: label })).toHaveLength(1);
     fireEvent.keyDown(filter, { key: 'Enter' });
     expect(titles().sort()).toEqual([category, sibling].sort());
   });

@@ -144,10 +144,11 @@ export function GuideLibraryBrowser({
   const busy = isLoading || loadingGuide !== null || deletingGuide !== null;
   const resultsRef = useRef<HTMLDivElement>(null);
 
-  const topics = useMemo(
-    () => [...new Set(guides.map((guide) => topicLabel(guide.topic)))].sort((a, b) => a.localeCompare(b)),
+  const topicLabels = useMemo(
+    () => new Map([...new Set(guides.map((guide) => guide.topic))].map((topic) => [topic, topicLabel(topic)])),
     [guides]
   );
+  const topics = useMemo(() => [...new Set(topicLabels.values())].sort((a, b) => a.localeCompare(b)), [topicLabels]);
   const update = (patch: Partial<LibraryFilters>) => {
     setFilters((current) => ({ ...current, ...patch }));
     setVisibleCount(CATALOG_BATCH_SIZE);
@@ -177,7 +178,10 @@ export function GuideLibraryBrowser({
     () => selectedFirst(['', ...topics].map(topicOption), filters.topic),
     [topics, filters.topic]
   );
-  const results = useMemo(() => filterLibrary(guides, filters, topicLabel), [guides, filters]);
+  const results = useMemo(
+    () => filterLibrary(guides, filters, (topic) => topicLabels.get(topic) ?? topic),
+    [guides, filters, topicLabels]
+  );
 
   return (
     <>
