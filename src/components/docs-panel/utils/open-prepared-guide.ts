@@ -2,6 +2,7 @@ import { locationService } from '@grafana/runtime';
 import { sidebarState } from '../../../global-state/sidebar';
 import { guideLaunchStore } from '../../../global-state/guide-launch';
 import { linkInterceptionState } from '../../../global-state/link-interception';
+import { isLiveSessionActive } from '../../../global-state/live-session';
 import { panelModeManager, type PendingGuide } from '../../../global-state/panel-mode';
 import { isExtensionSidebarOwnedByOther } from '../../../lib/storage/extension-sidebar';
 import {
@@ -154,7 +155,8 @@ function openFullScreen(launch: PreparedGuideLaunch): void {
 
 export function openPreparedGuide(launch: PreparedGuideLaunch): void {
   cancelCatalogActivation();
-  if (launch.requiresGrafanaUi) {
+  // Full screen closes the sidebar, and a live session ends with it.
+  if (launch.requiresGrafanaUi || isLiveSessionActive()) {
     openBesideGrafana(launch);
   } else {
     openFullScreen(launch);

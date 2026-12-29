@@ -6,6 +6,7 @@ import { config, locationService } from '@grafana/runtime';
 import { testIds } from '../../constants/testIds';
 import { guideLaunchStore } from '../../global-state/guide-launch';
 import { linkInterceptionState } from '../../global-state/link-interception';
+import { trackLiveSession } from '../../global-state/live-session';
 import { panelModeManager } from '../../global-state/panel-mode';
 import { sidebarState } from '../../global-state/sidebar';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
@@ -194,22 +195,26 @@ beforeEach(() => {
   jest.spyOn(locationService, 'push').mockImplementation(() => {});
 });
 
+function mockPreparedLaunch(requiresGrafanaUi: boolean): void {
+  jest.mocked(prepareGuideLaunch).mockImplementation(async (launchUrl, { title, source }) => ({
+    ok: true,
+    launch: {
+      url: launchUrl,
+      title,
+      source,
+      requiresGrafanaUi,
+      type: 'docs',
+      preparedContent: {} as PreparedGuideLaunch['preparedContent'],
+    },
+  }));
+}
+
 describe.each(entryPoints)('a launch from %s', (_name, url, launch) => {
   it.each([
     [true, 'sidebar'],
     [false, 'fullscreen'],
   ] as const)('follows the content (requires Grafana: %s)', async (requiresGrafanaUi, surface) => {
-    jest.mocked(prepareGuideLaunch).mockImplementation(async (launchUrl, { title, source }) => ({
-      ok: true,
-      launch: {
-        url: launchUrl,
-        title,
-        source,
-        requiresGrafanaUi,
-        type: 'docs',
-        preparedContent: {} as PreparedGuideLaunch['preparedContent'],
-      },
-    }));
+    mockPreparedLaunch(requiresGrafanaUi);
 
     await launch(new CombinedLearningJourneyPanel({}, { persistTabs: false }));
 
@@ -221,5 +226,19 @@ describe.each(entryPoints)('a launch from %s', (_name, url, launch) => {
       expect.objectContaining({ surface, requires_grafana_ui: requiresGrafanaUi })
     );
     expect(locationService.push).toHaveBeenCalledTimes(requiresGrafanaUi ? 0 : 1);
+  });
+
+  it('keeps a reading-only guide in the sidebar during a live session', async () => {
+    mockPreparedLaunch(false);
+    const endTracking = trackLiveSession(() => true);
+    try {
+      await launch(new CombinedLearningJourneyPanel({}, { persistTabs: false }));
+
+      await waitFor(() => expect(panelModeManager.setModeTransient).toHaveBeenCalledWith('sidebar'));
+      expect(panelModeManager.setModeTransient).not.toHaveBeenCalledWith('fullscreen');
+      expect(locationService.push).not.toHaveBeenCalled();
+    } finally {
+      endTracking();
+    }
   });
 });

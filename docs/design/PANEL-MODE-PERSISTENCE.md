@@ -33,6 +33,9 @@ and then `openPreparedGuide`, which picks the surface.
 is already using it, or when another app owns the sidebar. A launch from full screen
 also leaves that page, because it has no Grafana UI for the guide to use.
 
+During a live session every guide opens in the sidebar. Full screen closes the
+sidebar, and the session ends with it.
+
 The launch uses `setModeTransient`, so it preserves the stored surface
 preference. Readers can still move the guide to another surface after opening it.
 
