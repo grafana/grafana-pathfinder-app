@@ -4,7 +4,7 @@ import { formatSlug, getInteractiveLearningUrlTitle, getLearnUrlPlaceholderTitle
 import { canonicalContentFileUrl, CANONICAL_CONTENT_FILE } from '../lib/guide-content-file';
 import { loadBundledContent } from '../lib/bundled-package-files';
 import { isAuthoringGuideAvailable } from './authoring-guide-enablement';
-import { classifyDocsUrl } from '../lib/docs-url-family';
+import { classifyDocsUrl, isLegacyJourneyFamily } from '../lib/docs-url-family';
 
 export interface DocPage {
   type: 'docs-page' | 'learning-journey' | 'interactive';
@@ -160,7 +160,7 @@ function findCanonicalDocPage(param: string): DocPage | null {
     const title = `${formatSlug(pageTitle)} - ${formatSlug(product)} Docs`;
 
     return {
-      type: 'docs-page',
+      type: isLegacyJourneyFamily(classifyDocsUrl(fullUrl)) ? 'learning-journey' : 'docs-page',
       url: fullUrl,
       title: title,
     };
