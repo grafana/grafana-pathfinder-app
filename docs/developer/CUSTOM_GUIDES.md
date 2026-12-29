@@ -152,7 +152,7 @@ Completion is a bookmark, not a competence claim. It records how far a reader go
 - A guide with no interactive blocks completes when the reader scrolls to its end. A guide that fits on screen completes when it opens.
 - Keep the final interactive block outside conditionals and `snippet-ref` blocks. A conditional counts as one non-completable block, so an interactive block inside a branch never sets the completion target; a guide whose only interactive blocks are in conditionals completes by being viewed. A final interactive block that follows an id-less `snippet-ref` cannot be tracked, so that guide cannot reach 100%. This is a known limit; give the block a keyed position to avoid it.
 - A blocked final block that is not `skippable` also keeps the guide below 100%. Mark such a block `skippable`.
-- There is no guide-level **Mark complete** button. Section **Mark section as complete** buttons still check off and collapse a section.
+- There is no guide-level **Mark complete** button. Section **Mark section as complete** buttons still check off a section. They collapse it only when the section sets `autoCollapse: true`.
 
 ## Viewing guides in the docs panel
 
