@@ -134,20 +134,23 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
     return now() - referenceMs > maxRetentionMs;
   }
 
+  // Every caller of `list()` must lift these guards: it deletes each withdrawn
+  // row for the owner, so no later call sees the row again.
+  function listQueued(): QueuedWrite[] {
+    return storage.list((unstamped) => {
+      if (isQueuedWrite(unstamped)) {
+        liftGuardFor(unstamped);
+      }
+    });
+  }
+
   // Only ever called under the lease (from processDue). Constructing the queue
   // deliberately does NOT refresh: that would scan every key in the origin, and
   // JSON.parse each match, on every page load — and its expiry/over-cap
   // `storage.remove()` calls would be the only mutations happening unleased.
   // The first scheduled drain reconciles instead.
   function refresh(): void {
-    const loaded = storage
-      .list((unstamped) => {
-        if (isQueuedWrite(unstamped)) {
-          liftGuardFor(unstamped);
-        }
-      })
-      .filter(isQueuedWrite)
-      .sort(compareQueuedWrites);
+    const loaded = listQueued().filter(isQueuedWrite).sort(compareQueuedWrites);
     // Drop records past the retention horizon: the backend would terminally
     // reject the replay, so retaining them only wastes the bounded queue.
     for (let i = loaded.length - 1; i >= 0; i--) {
@@ -420,7 +423,7 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
     subscribe: (listener) => storage.subscribe(listener),
     clear,
     discardAttemptPartials: (key) => {
-      for (const item of storage.list()) {
+      for (const item of listQueued()) {
         if (
           isPartialAttemptItem(item) &&
           item.body.guideSource === key.guideSource &&

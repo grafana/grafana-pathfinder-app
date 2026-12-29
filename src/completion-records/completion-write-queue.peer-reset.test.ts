@@ -133,6 +133,24 @@ it('an unstamped completion written after a reset leaves its guide recordable ag
   expect(completionEmittedStorage.isEmitted('guide:bundled:guide')).toBe(false);
 });
 
+it("discarding another guide's partials leaves an unstamped completion's guide recordable", async () => {
+  const b = openTab('b');
+  b.queue.clear();
+  const previousBuild = createQueueStorage<CompletionWriteBody>(
+    StorageKeys.COMPLETION_WRITE_QUEUE_PREFIX,
+    OWNER,
+    'old'
+  );
+  const at = Date.parse(COMPLETED_AT);
+  previousBuild.put({ id: 'unstamped-key', body: completionBody(100), attempts: 0, createdAt: at, nextAttemptAt: at });
+  await completionEmittedStorage.markEmitted('guide:bundled:guide');
+
+  openTab('a').queue.discardAttemptPartials({ guideSource: 'bundled', guideId: 'other' });
+
+  expect(savedIds()).toEqual([]);
+  expect(completionEmittedStorage.isEmitted('guide:bundled:guide')).toBe(false);
+});
+
 it('withdrawing a pre-reset completion keeps the guard of a post-reset completion of the same guide', async () => {
   const a = openTab('a');
   const b = openTab('b');
