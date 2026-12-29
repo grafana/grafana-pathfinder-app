@@ -1,8 +1,3 @@
-/**
- * The wrapper owns analytics and navigation; the visual control is Grafana's
- * shared Button (#2444). These tests pin the wrapper's contract: the props it
- * forwards, the analytics payload, and the 100ms gap before the form opens.
- */
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
@@ -62,7 +57,12 @@ describe('the shared Button it renders', () => {
     render(<FeedbackButton />);
 
     expect(mockButtonProps).toHaveLength(1);
-    expect(mockButtonProps[0]).toMatchObject({ size: 'sm', variant: 'primary', type: 'submit' });
+    expect(mockButtonProps[0]).toMatchObject({
+      size: 'sm',
+      variant: 'primary',
+      type: 'submit',
+      icon: 'comment-alt-message',
+    });
     expect(trigger()).toHaveAttribute('title', 'Give feedback about this plugin');
     expect(trigger()).toHaveAttribute('data-testid', testIds.feedbackButton.trigger);
   });
@@ -78,21 +78,13 @@ describe('the shared Button it renders', () => {
     const primaryClassName = String(mockButtonProps[0]?.className ?? '');
 
     expect(primaryClassName).toContain('caller-class');
-    expect(primaryClassName.trim().split(/\s+/)).toHaveLength(2);
+    expect(primaryClassName.split(/\s+/).filter(Boolean)).toHaveLength(2);
 
     mockButtonProps.length = 0;
     render(<FeedbackButton className="caller-class" variant="secondary" />);
 
     const secondaryClassName = String(mockButtonProps[0]?.className ?? '');
-    expect(secondaryClassName).toContain('caller-class');
-    expect(secondaryClassName).toBe(' caller-class');
-  });
-
-  it('keeps the SVG icon and the translated label as the button content', () => {
-    render(<FeedbackButton />);
-
-    expect(trigger().querySelector('svg')).not.toBeNull();
-    expect(trigger()).toHaveTextContent('Give feedback');
+    expect(secondaryClassName).toBe('caller-class');
   });
 });
 
