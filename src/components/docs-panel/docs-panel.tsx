@@ -15,6 +15,7 @@ import { diagnoseGuideError } from '../../lib/guide-diagnostics';
 import React, { useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import { SceneObjectBase, SceneComponentProps } from '@grafana/scenes';
 import { useStyles2, useTheme2 } from '@grafana/ui';
+import { isBackendGuideUrl } from '../../constants/backend-guide';
 // (Lazy Coda terminal imports retained below — the renderer still mounts the
 //  terminal panel for dev-mode users.)
 
@@ -267,7 +268,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
           contentPackageInfo,
           Boolean(contentPackageInfo?.packageManifest) ||
             url.startsWith('bundled:') ||
-            url.startsWith('backend-guide:') ||
+            isBackendGuideUrl(url) ||
             isPackageContentUrl(url)
         );
       },

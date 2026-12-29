@@ -80,6 +80,7 @@ import { useCatalogLaunch } from './useCatalogLaunch';
 import { ContinueLearningSection } from './sections/ContinueLearningSection';
 import { CompletedSection } from './sections/CompletedSection';
 import { useCompletedLearnJourneys } from './useCompletedLearnJourneys';
+import { isBackendGuideUrl, toBackendGuideUrl } from '../../constants/backend-guide';
 
 interface MyLearningTabProps {
   homepage?: boolean;
@@ -343,12 +344,12 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
           (item) => item.id === path.id && item.format === 'path' && item.source === 'grafana'
         );
         const [resolvedLink] = path.isPrivate
-          ? [{ contentUrl: `backend-guide:${path.id}` }]
+          ? [{ contentUrl: toBackendGuideUrl(path.id) }]
           : publicPath
             ? [{ contentUrl: publicPath.url }]
             : await resolvePackageNavLinks([path.id]);
         const navLink =
-          !path.isPrivate && resolvedLink?.contentUrl.startsWith('backend-guide:') ? undefined : resolvedLink;
+          !path.isPrivate && resolvedLink && isBackendGuideUrl(resolvedLink.contentUrl) ? undefined : resolvedLink;
         if (!mountedRef.current) {
           return;
         }

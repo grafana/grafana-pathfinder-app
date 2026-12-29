@@ -9,6 +9,7 @@ import type { GuideLoadContext } from '../../types/guide-diagnostics.types';
 import { prepareGuideLaunch, type PreparedGuideLaunch } from '../docs-panel/utils/prepare-guide-launch';
 import { openGuideInSidebar } from '../docs-panel/utils/open-prepared-guide';
 import { AnalyticsContentType, reportAppInteraction, UserInteraction } from '../../lib/analytics';
+import { isBackendGuideUrl, toBackendGuideUrl } from '../../constants/backend-guide';
 
 type CatalogInteractionLocation =
   'package_browser' | 'my_learning_discover_more' | 'my_learning_continue' | 'content_completion_panel';
@@ -76,15 +77,11 @@ export function useCatalogLaunch(
           packageManifest: result.manifest,
           repository: 'app-platform',
         };
-        url ||= `backend-guide:${item.id}`;
+        url ||= toBackendGuideUrl(item.id);
       }
       if (item.curatedPath?.manifest && !url) {
         const [cover] = await resolvePackageNavLinks([item.id]);
-        if (
-          !cover?.contentUrl ||
-          cover.repository === 'app-platform' ||
-          cover.contentUrl.startsWith('backend-guide:')
-        ) {
+        if (!cover?.contentUrl || cover.repository === 'app-platform' || isBackendGuideUrl(cover.contentUrl)) {
           throw new Error('unavailable');
         }
         url = cover.contentUrl;

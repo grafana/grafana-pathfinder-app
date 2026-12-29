@@ -5,6 +5,7 @@ import { canonicalContentFileUrl, CANONICAL_CONTENT_FILE } from '../lib/guide-co
 import { loadBundledContent } from '../lib/bundled-package-files';
 import { isAuthoringGuideAvailable } from './authoring-guide-enablement';
 import { classifyDocsUrl } from '../lib/docs-url-family';
+import { backendGuideId, toBackendGuideUrl } from '../constants/backend-guide';
 
 export interface DocPage {
   type: 'docs-page' | 'learning-journey' | 'interactive';
@@ -43,15 +44,15 @@ function findCanonicalDocPage(param: string): DocPage | null {
   // and raw `backend-guide:` from the auto-dock + return-to-fullscreen path
   // and `FullScreenLayout`'s "Copy workshop link" (which copies the tab's
   // `baseUrl` verbatim).
-  if (param.startsWith('api:') || param.startsWith('backend-guide:')) {
-    const prefix = param.startsWith('api:') ? 'api:' : 'backend-guide:';
-    const resourceName = param.slice(prefix.length).trim();
+  const backendId = param.startsWith('api:') ? param.slice('api:'.length) : backendGuideId(param);
+  if (backendId !== undefined) {
+    const resourceName = backendId.trim();
     if (!resourceName) {
       return null;
     }
     return {
       type: 'docs-page',
-      url: `backend-guide:${resourceName}`,
+      url: toBackendGuideUrl(resourceName),
       title: resourceName,
     };
   }

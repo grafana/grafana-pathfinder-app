@@ -4,6 +4,7 @@ import type { LearningJourneyTab, PackageOpenInfo, PendingAlignment } from '../.
 import type { RawContent } from '../../../types/content.types';
 import { getPackageRenderType, isSamePackageRepository } from '../../../types/package.types';
 import { getInteractiveLearningUrlTitle, getLearnUrlPlaceholderTitle } from '../../../utils/doc-page-title';
+import { backendGuideId, isBackendGuideUrl } from '../../../constants/backend-guide';
 
 export interface DocsLoadAlignmentInput {
   requestedUrl: string;
@@ -91,7 +92,7 @@ export function titleFromLoadedContent(
     return undefined;
   }
   const isOwnBackendGuide =
-    tab.baseUrl.startsWith('backend-guide:') && requestedUrl === tab.baseUrl && fetchedContent.url === tab.baseUrl;
+    isBackendGuideUrl(tab.baseUrl) && requestedUrl === tab.baseUrl && fetchedContent.url === tab.baseUrl;
   if (isReload && isOwnBackendGuide) {
     return fetched === tab.title ? undefined : fetched;
   }
@@ -111,12 +112,8 @@ function backendGuideResourceName(url: string | undefined): string | undefined {
   if (!url) {
     return undefined;
   }
-  const prefix = url.startsWith('backend-guide:') ? 'backend-guide:' : url.startsWith('api:') ? 'api:' : '';
-  if (!prefix) {
-    return undefined;
-  }
-  const name = url.slice(prefix.length).trim();
-  return name || undefined;
+  const name = url.startsWith('api:') ? url.slice('api:'.length) : backendGuideId(url);
+  return name?.trim() || undefined;
 }
 
 export function buildDocsLoadSuccessPatch({

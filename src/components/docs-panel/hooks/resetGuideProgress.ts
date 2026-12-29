@@ -19,6 +19,7 @@ import {
   listPrTestContentKeys,
   milestoneCompletionStorage,
 } from '../../../lib/user-storage';
+import { backendGuideId } from '../../../constants/backend-guide';
 
 export interface ResetGuideProgressIdentity {
   packageManifest?: Record<string, unknown>;
@@ -56,7 +57,7 @@ function fallbackGuideIdFromContentKey(contentKey: string): string {
   }
   // Suffix stripping goes through the single shared derivation so the reset path
   // and the journey writer can never disagree about a bundled guide's identity.
-  return normalizeGuideId(contentKey.replace(/^(bundled|backend-guide):/, ''));
+  return normalizeGuideId(backendGuideId(contentKey) ?? contentKey.replace(/^bundled:/, ''));
 }
 
 async function clearLearnJourneyRecordOfStep(identity?: ResetGuideProgressIdentity): Promise<void> {
