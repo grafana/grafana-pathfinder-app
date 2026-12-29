@@ -63,7 +63,12 @@ function makeModel(): ReaderModel {
 
 function makeLaunch(suffix: string, requiresGrafanaUi: boolean): PreparedGuideLaunch {
   const url = `https://interactive-learning.grafana.net/packages/prepared-delivery-${suffix}/content.json`;
-  const guideJson = JSON.stringify({ id: `prepared-delivery-${suffix}`, title: `Prepared ${suffix}`, blocks: [] });
+  const guideJson = JSON.stringify({
+    id: `prepared-delivery-${suffix}`,
+    title: `Prepared ${suffix}`,
+    leakMarker: `prepared-content-marker-${suffix}`,
+    blocks: [],
+  });
   const preparedContent: PreparedRawContent = {
     content: guideJson,
     countingSource: { kind: 'pre-inlining', guideJson },
@@ -141,7 +146,12 @@ function expectOpenAtModel(
 
 function expectNoTrustedPayloadOnPublicEvents(harness: Harness, launch: PreparedGuideLaunch) {
   const serialized = harness.publicEventDetails.join('\n');
-  expect(serialized).not.toContain(launch.preparedContent.content);
+  // Content is JSON, so a leak into a serialized event detail is
+  // quote-escaped; check the escaped form and the unique marker inside it,
+  // not just the raw string, which could never match.
+  const escapedContent = JSON.stringify(launch.preparedContent.content).slice(1, -1);
+  expect(serialized).not.toContain(escapedContent);
+  expect(serialized).not.toContain('prepared-content-marker-');
   expect(serialized).not.toContain(launch.packageInfo?.packageId);
   expect(serialized).not.toContain(launch.packageInfo?.trackId);
 }
