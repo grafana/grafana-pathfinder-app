@@ -161,6 +161,33 @@ describe('validate --stdin', () => {
       expect(parsed.warnings).toEqual([expect.stringContaining('blocks[0].targetstate')]);
     });
 
+    it('prints the advice in strict text output, for stdin, a file and a package', () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pathfinder-toggle-'));
+      try {
+        const file = path.join(dir, 'content.json');
+        const guide = JSON.stringify({
+          id: 'toggle-guide',
+          title: 'Toggle guide',
+          blocks: [
+            {
+              type: 'interactive',
+              action: 'button',
+              reftarget: 'button[aria-expanded="false"]',
+              content: 'Open the row',
+            },
+          ],
+        });
+        fs.writeFileSync(file, guide, 'utf-8');
+
+        // `runCli` throws on a non-zero exit, so each call also proves that validation passed.
+        expect(runCli(['validate', '--strict', '--stdin'], guide)).toContain('blocks[0].targetstate');
+        expect(runCli(['validate', '--strict', file])).toContain('blocks[0].targetstate');
+        expect(runCli(['validate', '--strict', '--package', dir])).toContain('blocks[0].targetstate');
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
     it('honors --format json placed before the subcommand (global position)', () => {
       const input = JSON.stringify({
         id: 'json-guide',

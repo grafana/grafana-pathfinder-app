@@ -333,7 +333,7 @@ strand someone mid-guide.
 
 `validate` warns when a `button` or `highlight` step looks like it targets a toggle
 and has no `targetstate`. The warning names the step and never fails validation,
-even with `--strict`.
+even with `--strict`. Steps inside `multistep` and `guided` blocks are not checked.
 
 When there is nothing to change, the comment box says so — "Already in the right
 position — nothing to change." is prepended above your own comment, so the guide

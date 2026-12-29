@@ -185,7 +185,7 @@ export function validateGuide(data: unknown, options: ValidationOptions = {}): V
       ...findTogglesWithoutTargetState(result.data as JsonGuide).map(({ message, path }): ValidationWarning => ({
         message: `${formatPath(path)}: ${message}`,
         path,
-        type: 'suggestion',
+        type: 'toggle-state',
       }))
     );
   }

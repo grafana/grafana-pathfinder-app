@@ -103,7 +103,7 @@ function formatTextOutput(summary: ValidationSummary, options: ValidateOptions):
   console.log(`Total files:    ${summary.totalFiles}`);
   console.log(`Valid:          ${summary.validFiles}`);
   console.log(`Invalid:        ${summary.invalidFiles}`);
-  if (!options.strict) {
+  if (!options.strict || summary.filesWithWarnings > 0) {
     console.log(`With warnings:  ${summary.filesWithWarnings}`);
   }
   console.log('═'.repeat(50));
@@ -119,7 +119,7 @@ function formatTextOutput(summary: ValidationSummary, options: ValidateOptions):
     }
   }
 
-  if (!options.strict && summary.warnings.length > 0) {
+  if (summary.warnings.length > 0) {
     console.log('\n⚠️  Warnings:\n');
     for (const { file, warnings } of summary.warnings) {
       console.log(`  ${file}:`);
@@ -368,7 +368,7 @@ function runStdinValidation(input: string, options: ValidateOptions): CommandOut
       }
     }
 
-    if (!options.strict && result.warnings.length > 0) {
+    if (result.warnings.length > 0) {
       console.log(`\n⚠️  Warnings:\n`);
       for (const warning of legacy.warnings) {
         console.log(`  - ${warning}`);
