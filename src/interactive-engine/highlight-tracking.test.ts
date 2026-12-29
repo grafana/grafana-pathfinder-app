@@ -214,6 +214,24 @@ describe('when the new element needs a different highlight', () => {
     expect(tooltip()!.textContent).toContain('Read me');
   });
 
+  it('adds a tooltip for the hidden-item note when the highlight has no comment', async () => {
+    let target = addTarget('Firing', 100);
+    await showMe('');
+    expect(tooltip()).toBeNull();
+
+    target.remove();
+    target = addTarget('Firing', 300);
+    target.style.visibility = 'hidden';
+    await wait();
+    expect(isShown(tooltip())).toBe(true);
+    expect(note()).not.toBeNull();
+
+    target.remove();
+    addTarget('Firing', 500);
+    await wait();
+    expect(tooltip()).toBeNull();
+  });
+
   it('marks the highlight as internal only inside the Pathfinder panel', async () => {
     const panel = document.createElement('div');
     panel.setAttribute('data-pathfinder-content', 'true');

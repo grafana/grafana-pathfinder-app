@@ -89,6 +89,7 @@ interface TrackedHighlight {
   hasOldLook?: boolean;
   findReplacement?: (previous: HTMLElement) => HTMLElement | null;
   observeTarget?: () => void;
+  createTooltip: (targetRect: DOMRect, isDotMode: boolean, isHiddenItem: boolean) => HTMLElement;
 }
 
 const INTERNAL_ATTRIBUTE = 'data-pathfinder-internal';
@@ -369,9 +370,14 @@ export class NavigationManager {
 
   /** Redoes for a new target what `highlightWithComment` decided for the first one. */
   private updateLook(tracked: TrackedHighlight, rect: DOMRect): void {
-    const { target, highlightElement, commentBox } = tracked;
+    const { target, highlightElement } = tracked;
     const isHiddenItem = !isElementVisible(target);
     tracked.isDotMode = needsDot(rect, isHiddenItem);
+    if (isHiddenItem && !tracked.commentBox) {
+      // Without a comment there was no tooltip yet, but the note needs one.
+      tracked.commentBox = tracked.createTooltip(rect, tracked.isDotMode, isHiddenItem);
+    }
+    const { commentBox } = tracked;
     highlightElement.classList.toggle('interactive-highlight-dot', tracked.isDotMode);
     highlightElement.classList.toggle('interactive-highlight-outline', !tracked.isDotMode);
 
@@ -697,6 +703,24 @@ export class NavigationManager {
     document.body.appendChild(highlightElement);
     this.ownedHighlights.add(highlightElement);
 
+    const createTooltip: TrackedHighlight['createTooltip'] = (targetRect, isDotMode, isHiddenItem) => {
+      const tooltip = this.createCommentBox(
+        comment || '',
+        targetRect,
+        this.calculateHighlightRect(targetRect, isDotMode),
+        stepInfo,
+        onSkipCallback,
+        onCancelCallback,
+        onNextCallback,
+        onPreviousCallback,
+        options,
+        isHiddenItem
+      );
+      document.body.appendChild(tooltip);
+      this.ownedHighlights.add(tooltip);
+      return tooltip;
+    };
+
     let commentBox: HTMLElement | null = null;
     if (
       (comment && comment.trim()) ||
@@ -706,27 +730,10 @@ export class NavigationManager {
       onNextCallback ||
       onPreviousCallback
     ) {
-      const highlightRect = this.calculateHighlightRect(rect, useDotIndicator);
-
-      commentBox = this.createCommentBox(
-        comment || '',
-        rect,
-        highlightRect,
-        stepInfo,
-        onSkipCallback,
-        onCancelCallback,
-        onNextCallback,
-        onPreviousCallback,
-        options,
-        isHiddenElement
-      );
-
+      commentBox = createTooltip(rect, useDotIndicator, isHiddenElement);
       if (isInternalTarget) {
         commentBox.setAttribute(INTERNAL_ATTRIBUTE, 'true');
       }
-
-      document.body.appendChild(commentBox);
-      this.ownedHighlights.add(commentBox);
     }
 
     const tracked: TrackedHighlight = {
@@ -737,6 +744,7 @@ export class NavigationManager {
       isDotMode: useDotIndicator,
       isHidden: false,
       findReplacement: options?.findTargets && createReplacementFinder(element, options.findTargets),
+      createTooltip,
     };
     this.setupPositionTracking(tracked);
 
