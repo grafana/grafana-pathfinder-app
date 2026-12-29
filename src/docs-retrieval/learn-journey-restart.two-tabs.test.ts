@@ -255,6 +255,17 @@ describe('a reset in a tab that still has steps from before the restart', () => 
     await expectStepsAtZeroEverywhere();
   });
 
+  it('reconcileSection still drops a removed step that was saved after the restart', async () => {
+    await tabA.progress.restartLearnJourney(JOURNEY, STEP_URLS);
+    tabA.store.markStepsCompleted(['one', 'removed'], SECTION, 'manual', 'change', tabA.keys[0]);
+    await settle();
+
+    tabB.store.reconcileSection(SECTION, ['one', 'two'], tabB.keys[0]!);
+    await settle();
+
+    expect(storedSteps()).toEqual(['one']);
+  });
+
   it.each(resets.slice(0, 3))('%s still clears a step completed again after the restart', async (_name, reset) => {
     await tabA.progress.restartLearnJourney(JOURNEY, STEP_URLS);
     tabA.store.markStepCompleted('three', SECTION, 'manual', tabA.keys[0]);

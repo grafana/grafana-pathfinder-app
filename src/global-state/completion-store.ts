@@ -1025,7 +1025,11 @@ export function resetSection(sectionId: string, contentKey = getContentKey()): v
  *     and this function's writes are additive merges on the same cache.
  */
 export function reconcileSection(sectionId: string, roster: readonly string[], contentKey = getContentKey()): void {
-  dropProgressFromBeforeReset(contentKey);
+  if (dropProgressFromBeforeReset(contentKey)) {
+    // The steps saved since the reset are only loading now, and the section won't ask again.
+    void ensureHydrated(contentKey, sectionId).then(() => reconcileSection(sectionId, roster, contentKey));
+    return;
+  }
   // Make sure the section has been hydrated so we have a complete view
   // of what's in storage. Idempotent — short-circuits if already done.
   ensureHydrated(contentKey, sectionId);
