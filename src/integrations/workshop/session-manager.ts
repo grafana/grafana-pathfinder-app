@@ -4,7 +4,8 @@
  * Manages P2P connections using PeerJS for simplified signaling
  */
 
-import Peer, { DataConnection } from 'peerjs';
+import type Peer from 'peerjs';
+import type { DataConnection } from 'peerjs';
 import { ReconnectionManager } from './reconnection-manager';
 import { generateSessionKeyPair, generateNonce, signChallenge, verifyChallenge } from './session-crypto';
 import { generateJoinCode } from './join-code-utils';
@@ -103,6 +104,7 @@ export class SessionManager {
    */
   async createSession(config: SessionConfig, peerjsConfig?: PeerJSConfig): Promise<SessionInfo> {
     try {
+      const { default: Peer } = await import('peerjs');
       this.role = 'presenter';
       this.config = config;
 
@@ -464,6 +466,7 @@ export class SessionManager {
     peerjsConfig?: PeerJSConfig
   ): Promise<void> {
     try {
+      const { default: Peer } = await import('peerjs');
       this.role = 'attendee';
       this.sessionId = sessionId;
 

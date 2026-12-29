@@ -620,7 +620,7 @@ describe('ContentRenderer cover-page table of contents', () => {
     expect(prerequisite.compareDocumentPosition(tableOfContents) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('renders Markdown prerequisite links on the path cover as secure new-tab links', () => {
+  it('renders Markdown prerequisite links on the path cover as secure new-tab links', async () => {
     const content = makeContent({
       metadata: {
         ...makeContent().metadata,
@@ -636,7 +636,7 @@ describe('ContentRenderer cover-page table of contents', () => {
 
     render(<ContentRenderer completion={UNTRACKED_COMPLETION} content={content} />);
 
-    const link = screen.getByRole('link', { name: 'Read the docs' });
+    const link = await screen.findByRole('link', { name: 'Read the docs' });
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
