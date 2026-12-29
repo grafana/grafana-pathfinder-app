@@ -989,6 +989,19 @@ describe('useBackendGuides — library catalogue', () => {
     expect((fetchCustomGuideCatalogue as jest.Mock).mock.calls).toEqual(Array(4).fill(['stacks-1', { refresh: true }]));
   });
 
+  it('finishes a delete without waiting for the list, which can take long or hang', async () => {
+    const result = await renderLoaded([pathCoverPage()]);
+    (fetchCustomGuideCatalogue as jest.Mock).mockReturnValue(new Promise(() => {}));
+
+    let deleted = false;
+    await act(async () => {
+      void result.current.deleteGuide('alerting-path').then(() => (deleted = true));
+    });
+
+    expect(deleted).toBe(true);
+    expect(result.current.isLoading).toBe(true);
+  });
+
   it('reads one guide by resource name for loading', async () => {
     const resource = pathCoverPage();
     const result = await renderLoaded([], [resource]);

@@ -13,6 +13,7 @@ import { PLACEHOLDER_URL } from '../utils';
 import { testIds } from '../../../constants/testIds';
 import type { BlockFormProps, JsonBlock } from '../types';
 import type { JsonVideoBlock } from '../../../types/json-guide.types';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 /**
  * Type guard for video blocks
@@ -27,6 +28,10 @@ const PROVIDER_OPTIONS: Array<ComboboxOption<VideoProvider>> = VIDEO_PROVIDERS.m
   value: p.value,
   label: p.label,
 }));
+
+const VIDEO_OWNED_FIELDS = ['type', 'src', 'provider', 'title', 'start', 'end'] as const satisfies ReadonlyArray<
+  keyof JsonVideoBlock
+>;
 
 /**
  * Video block form component
@@ -55,6 +60,7 @@ export function VideoBlockForm({
     (e: React.SubmitEvent) => {
       e.preventDefault();
       const block: JsonVideoBlock = {
+        ...carryOverUnownedFields(initial, VIDEO_OWNED_FIELDS),
         type: 'video',
         src: src.trim(),
         ...(provider && { provider }),
@@ -64,7 +70,7 @@ export function VideoBlockForm({
       };
       onSubmit(block);
     },
-    [src, provider, title, start, end, onSubmit]
+    [initial, src, provider, title, start, end, onSubmit]
   );
 
   const handleProviderChange = useCallback((option: ComboboxOption<VideoProvider>) => {

@@ -10,8 +10,6 @@ Persistent tracker for the maintain-docs skill's persistent state across runs.
 
 - 2026-09-15: `docs/developer/engines/context-engine.md` — Refresh API consumer descriptions after #1898: requirement consumers use the shared `src/lib/grafana-api.ts` helpers rather than ContextService plugin/dashboard methods (`fetchPlugins`, `fetchDashboardsByName`). The event-bus location, Key files, and test path already point to `src/lib/`. Rationale: this document is outside the narrow #1898 code diff.
 
-- 2026-09-16: Refresh the retired `sequence` executor references in `docs/developer/engines/interactive-engine.md` (module list, `interactiveSequence()` API, and Sequence manager section), `docs/developer/engines/requirements-manager.md`, and `docs/developer/utils/README.md` after #1525 PR 2. The DOM-scraping SequenceManager is removed; current section, multistep, and guided execution remain. Rationale: these documents are outside the code diff and need a scoped maintenance pass.
-
 ## Validated docs
 
 <!-- Docs checked against source and found accurate. Format: date, doc path. Update date on re-validation. -->

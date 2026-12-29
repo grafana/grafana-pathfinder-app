@@ -34,7 +34,7 @@ import type { RepositoryEntry } from '../../types/package.types';
 
 const DEFAULT_REPOSITORY_URL = 'https://interactive-learning.grafana.net/packages/';
 const REPOSITORY_INDEX_TTL_MS = 60_000;
-const FETCH_TIMEOUT_MS = 10_000;
+export const FETCH_TIMEOUT_MS = 10_000;
 
 export const REPOSITORY_URL_ENV_VAR = 'PATHFINDER_REPOSITORY_URL';
 export const PACKAGE_HEALTH_URL_ENV_VAR = 'PATHFINDER_PACKAGE_HEALTH_URL';

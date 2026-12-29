@@ -384,7 +384,6 @@ The `devtools/` subdirectory contains development-only utilities for creating an
 - `interactive.hook.ts` - Main interactive elements hook
 - `action-handlers/` - Action execution handlers
 - `navigation-manager.ts` - Element navigation
-- `sequence-manager.ts` - Sequential execution
 - See `docs/developer/engines/interactive-engine.md` for details
 
 ### Context and recommendations
