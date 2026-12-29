@@ -74,8 +74,8 @@ async function percentages(tab: Tab): Promise<number[]> {
   return Promise.all(tab.keys.map((key) => tab.storage.interactiveCompletionStorage.get(key)));
 }
 
-/** Holds a tab's write to one record after it has read it, until released. */
-function holdWrites(tab: Tab, heldKey: string): () => void {
+/** Holds a tab after it has read a record whose key starts with `heldPrefix`, until released. */
+function holdAfterRead(tab: Tab, heldPrefix: string): () => void {
   const local = tab.storage.createLocalStorage();
   let release!: () => void;
   const released = new Promise<void>((resolve) => {
@@ -85,7 +85,7 @@ function holdWrites(tab: Tab, heldKey: string): () => void {
     ...local,
     async getItem<T>(key: string) {
       const value = await local.getItem<T>(key);
-      if (key === heldKey) {
+      if (key.startsWith(heldPrefix)) {
         await released;
       }
       return value;
@@ -93,6 +93,12 @@ function holdWrites(tab: Tab, heldKey: string): () => void {
   };
   tab.storage.setGlobalStorage(held);
   return release;
+}
+
+/** Every completed step in shared storage, read without any tab's cache. */
+function storedSteps(): string[] {
+  const fresh = loadTab();
+  return fresh.keys.flatMap((key) => [...fresh.storage.interactiveStepStorage.listAllCompleted(key)]);
 }
 
 let tabA: Tab;
@@ -130,7 +136,7 @@ async function expectStepsAtZeroEverywhere(): Promise<void> {
 }
 
 it('drops a percentage write that the other tab started before the restart', async () => {
-  const release = holdWrites(tabB, StorageKeys.INTERACTIVE_COMPLETION);
+  const release = holdAfterRead(tabB, StorageKeys.INTERACTIVE_COMPLETION);
   tabB.store.refreshAndNotifyGuideProgress(tabB.keys[0]!);
   await settle();
 
@@ -152,7 +158,7 @@ it('does not write back a percentage computed from steps the other tab had cache
 });
 
 it('does not restore cleared steps when the other tab writes an unrelated guide', async () => {
-  const release = holdWrites(tabB, StorageKeys.INTERACTIVE_COMPLETION);
+  const release = holdAfterRead(tabB, StorageKeys.INTERACTIVE_COMPLETION);
   const write = tabB.storage.interactiveCompletionStorage.set('https://grafana.com/docs/other/', 40);
   await settle();
 
@@ -180,7 +186,7 @@ it.each([
 
 it('does not write the completed marker for a journey restarted while its record was being saved', async () => {
   tabB.recorder.onCompletionRecorded(() => true);
-  const release = holdWrites(tabB, StorageKeys.LEARN_JOURNEY_RECORDED);
+  const release = holdAfterRead(tabB, StorageKeys.LEARN_JOURNEY_RECORDED);
   const completed = tabB.helpers.markMilestoneDone(JOURNEY, '02-sign-up', STEP_URLS[1]!, STEP_URLS);
   await settle();
 
@@ -191,4 +197,73 @@ it('does not write the completed marker for a journey restarted while its record
 
   expect(await tabA.progress.listCompletedLearnJourneys()).toEqual([]);
   expect(await tabB.progress.listCompletedLearnJourneys()).toEqual([]);
+});
+
+it('does not restore cleared steps when the other tab reads the record halfway through the clear', async () => {
+  const releaseA = holdAfterRead(tabA, StorageKeys.INTERACTIVE_COMPLETION);
+  const restart = tabA.progress.restartLearnJourney(JOURNEY, STEP_URLS);
+  await settle();
+  const releaseB = holdAfterRead(tabB, StorageKeys.INTERACTIVE_COMPLETION);
+  const write = tabB.storage.interactiveCompletionStorage.set('https://grafana.com/docs/other/', 40);
+  await settle();
+
+  releaseA();
+  await restart;
+  releaseB();
+  await write;
+
+  expect(await tabB.storage.interactiveCompletionStorage.get('https://grafana.com/docs/other/')).toBe(40);
+  await expectStepsAtZeroEverywhere();
+});
+
+it('does not restore steps that the other tab was still loading during the restart', async () => {
+  const release = holdAfterRead(tabB, StorageKeys.INTERACTIVE_STEPS_PREFIX);
+  const completed = tabB.store.readStepCompletion('check', undefined, tabB.keys[0]!);
+  await settle();
+
+  await tabA.progress.restartLearnJourney(JOURNEY, STEP_URLS);
+  release();
+
+  expect(await completed).toBe(false);
+  await settle();
+  expect(storedSteps()).toEqual([]);
+  await expectStepsAtZeroEverywhere();
+});
+
+describe('a reset in a tab that still has steps from before the restart', () => {
+  const SECTION = 'setup';
+
+  beforeEach(async () => {
+    tabB.store.markStepsCompleted(['one', 'two', 'three'], SECTION, 'manual', 'change', tabB.keys[0]);
+    await settle();
+  });
+
+  const resets: Array<[string, (contentKey: string) => void]> = [
+    ['resetStep', (key) => tabB.store.resetStep('three', SECTION, key)],
+    ['resetSteps', (key) => tabB.store.resetSteps(['two', 'three'], SECTION, key)],
+    ['resetSection', (key) => tabB.store.resetSection(SECTION, key)],
+    ['reconcileSection', (key) => tabB.store.reconcileSection(SECTION, ['one', 'two'], key)],
+  ];
+
+  it.each(resets)('%s does not write the remaining steps back', async (_name, reset) => {
+    await tabA.progress.restartLearnJourney(JOURNEY, STEP_URLS);
+
+    reset(tabB.keys[0]!);
+    await settle();
+
+    expect(storedSteps()).toEqual([]);
+    await expectStepsAtZeroEverywhere();
+  });
+
+  it.each(resets.slice(0, 3))('%s still clears a step completed again after the restart', async (_name, reset) => {
+    await tabA.progress.restartLearnJourney(JOURNEY, STEP_URLS);
+    tabA.store.markStepCompleted('three', SECTION, 'manual', tabA.keys[0]);
+    await settle();
+    expect(storedSteps()).toEqual(['three']);
+
+    reset(tabB.keys[0]!);
+    await settle();
+
+    expect(storedSteps()).toEqual([]);
+  });
 });

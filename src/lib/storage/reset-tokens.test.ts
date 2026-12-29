@@ -86,6 +86,37 @@ describe('a bounded record with reset tokens', () => {
     expect(await store.get('a')).toBe(100);
   });
 
+  it.each([
+    ['clear', (store: ReturnType<typeof makeStore>) => store.clear('b')],
+    ['cleanup', (store: ReturnType<typeof makeStore>) => store.cleanup()],
+  ])('%s does not restore a key that another tab cleared in the meantime', async (_name, rewrite) => {
+    const keys = Array.from({ length: 12 }, (_, i) => `old-${i}`);
+    localStorage.setItem(
+      'record',
+      JSON.stringify({ ...Object.fromEntries(keys.map((key) => [key, 5])), b: 10, a: 100 })
+    );
+    const otherTab = makeStore('resets');
+    let clearedElsewhere = false;
+    const store = makeStore('resets', () => {
+      const local = createLocalStorage();
+      return {
+        ...local,
+        async getItem<T>(key: string) {
+          const value = await local.getItem<T>(key);
+          if (!clearedElsewhere) {
+            clearedElsewhere = true;
+            await otherTab.clear('a');
+          }
+          return value;
+        },
+      };
+    });
+
+    await rewrite(store);
+
+    expect(store.peekAll()).not.toHaveProperty('a');
+  });
+
   it('writes nothing extra for a store that did not ask for tokens', async () => {
     const store = makeStore();
     const isCurrent = store.trackResets(['a']);

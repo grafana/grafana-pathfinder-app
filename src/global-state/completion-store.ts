@@ -206,15 +206,16 @@ function noteResetToken(contentKey: string): void {
 
 /**
  * Drops this tab's cached steps and acknowledgements if the guide was reset since they were read.
- * The `storage` events of a reset in another tab can still be queued, so every path that adds to
- * the caches or computes a percentage from them asks the shared token first.
+ * The `storage` events of a reset in another tab can still be queued, so every path that changes
+ * the caches, saves them or computes a percentage from them asks the shared token first.
+ * Returns whether anything was dropped.
  */
-function dropProgressFromBeforeReset(contentKey: string): void {
+function dropProgressFromBeforeReset(contentKey: string): boolean {
   const token = interactiveCompletionStorage.resetToken(contentKey);
   const cached = cachedResetTokens.get(contentKey);
   cachedResetTokens.set(contentKey, token);
   if (cached === undefined || cached === token) {
-    return;
+    return false;
   }
   const prefix = `${contentKey}::`;
   const sectionIds = [
@@ -224,6 +225,17 @@ function dropProgressFromBeforeReset(contentKey: string): void {
   new Set(sectionIds).forEach((sectionId) => evictSectionCacheForKey(contentKey, sectionId));
   interactiveStepStorage.invalidateCountCache(contentKey);
   notify(contentKey);
+  return true;
+}
+
+/**
+ * For a path that clears steps: replaces a cache from before a reset with a fresh load, so the clear
+ * applies to what is stored now and saves nothing from the old cache.
+ */
+function reloadSectionFromBeforeReset(contentKey: string, sectionId: string): void {
+  if (dropProgressFromBeforeReset(contentKey)) {
+    ensureHydrated(contentKey, sectionId);
+  }
 }
 
 const hydrationPromises = new Map<string, Promise<void>>();
@@ -237,13 +249,19 @@ function ensureHydrated(contentKey: string, sectionId: string): Promise<void> {
   hydratedSections.add(key);
   hydrationClears.set(key, new Set());
   const expectedVersion = hydrationVersion.get(key) ?? 0;
+  const isCurrent = interactiveCompletionStorage.trackResets([contentKey]);
   const pending: Promise<void> = interactiveStepStorage
     .getCompleted(contentKey, sectionId)
-    .then((stored) => {
+    .then((stored): void | Promise<void> => {
       const currentVersion = hydrationVersion.get(key) ?? 0;
       if (!hydratedSections.has(key) || currentVersion !== expectedVersion) {
         hydrationClears.delete(key);
         return;
+      }
+      if (!isCurrent()) {
+        // Another tab reset the guide during this read, so the steps may be the ones it cleared.
+        dropProgressFromBeforeReset(contentKey);
+        return ensureHydrated(contentKey, sectionId);
       }
       const cleared = hydrationClears.get(key);
       hydrationClears.delete(key);
@@ -754,6 +772,7 @@ export function resetStep(
   contentKey = getContentKey()
 ): void {
   const resolvedSection = sectionId ?? STANDALONE_SECTION_ID;
+  reloadSectionFromBeforeReset(contentKey, resolvedSection);
   // Race guard: must run BEFORE the early-return below, because the
   // pending hydration snapshot may still contain this ID even when the
   // in-memory cache doesn't have it yet.
@@ -939,6 +958,7 @@ function bumpSectionVersion(contentKey: string, sectionId: string): void {
  * notify pass rather than one per step.
  */
 export function resetSection(sectionId: string, contentKey = getContentKey()): void {
+  reloadSectionFromBeforeReset(contentKey, sectionId);
   // Note the clear before inspecting the cache — pending hydration's
   // snapshot may still contain IDs even when the in-memory cache is empty.
   noteHydrationClear(contentKey, sectionId, 'all');
@@ -1005,6 +1025,7 @@ export function resetSection(sectionId: string, contentKey = getContentKey()): v
  *     and this function's writes are additive merges on the same cache.
  */
 export function reconcileSection(sectionId: string, roster: readonly string[], contentKey = getContentKey()): void {
+  dropProgressFromBeforeReset(contentKey);
   // Make sure the section has been hydrated so we have a complete view
   // of what's in storage. Idempotent — short-circuits if already done.
   ensureHydrated(contentKey, sectionId);
@@ -1141,6 +1162,7 @@ export function resetSteps(stepIds: readonly string[], sectionId: string, conten
   if (stepIds.length === 0) {
     return;
   }
+  reloadSectionFromBeforeReset(contentKey, sectionId);
   // Note the clear before the deletes — even IDs absent from the
   // in-memory cache may still be in the pending storage snapshot.
   noteHydrationClear(contentKey, sectionId, stepIds);

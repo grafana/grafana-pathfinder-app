@@ -105,10 +105,10 @@ A module-scope `storage` event listener (installed via `installCrossTabSync` at 
 
 A per-section monotonic `hydrationVersion` counter closes the in-flight hydration race: every cache-clearing path bumps the version, and `ensureHydrated` snapshots the version at schedule time. When the storage read resolves, a mismatch indicates the cycle was invalidated (by an eviction or a fresh re-hydration kicked off by the listener) and the merge is dropped. This strictly supersedes the `!hydratedSections.has(key)` race guard — the version check also catches the case where a new `ensureHydrated` cycle has already re-added the key before the old `.then` runs.
 
-**Resets.** The listener is not enough for a reset, because its event can arrive after the other tab has already written. `interactiveCompletionStorage` and `learnJourneyRecordStorage` therefore stamp a reset token in `localStorage` whenever they clear a key (`src/lib/storage/reset-tokens.ts`):
+**Resets.** The listener is not enough for a reset, because its event can arrive after the other tab has already written. `interactiveCompletionStorage` and `learnJourneyRecordStorage` therefore stamp a reset token in `localStorage` whenever they clear a key (`src/lib/storage/reset-tokens.ts`). The token is stamped right before the record is written, so no other tab can pair the new token with the old record:
 
 - A writer calls `trackResets(keys)` before it reads what its value is based on, and passes the result to `set`. The write is dropped if a key was cleared in between.
-- The completion store compares the token with the one its caches were built under before it adds a step or computes a percentage, and drops caches from before the reset.
+- The completion store compares the token with the one its caches were built under before it adds or clears a step or computes a percentage, and drops caches from before the reset. A section load that overlaps a reset starts again.
 - A reset path must clear the percentages after the steps, marks and legacy milestone slugs they are computed from. Otherwise another tab can read an old mark under the new token.
 
 Limits — best effort, not transactional:
