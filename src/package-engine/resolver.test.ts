@@ -116,7 +116,7 @@ describe('BundledPackageResolver', () => {
 
   describe('resolve (with content loading)', () => {
     it('should populate content and manifest when loadContent is true', async () => {
-      mockLoadContent.mockReturnValue({ ok: true, data: FIXTURE_CONTENT });
+      mockLoadContent.mockResolvedValue({ ok: true, data: FIXTURE_CONTENT });
       mockLoadManifest.mockReturnValue({ ok: true, data: FIXTURE_MANIFEST });
 
       const result = await resolver.resolve('test-guide', { loadContent: true });
@@ -130,7 +130,7 @@ describe('BundledPackageResolver', () => {
     });
 
     it('should call loader with the correct package path', async () => {
-      mockLoadContent.mockReturnValue({ ok: true, data: FIXTURE_CONTENT });
+      mockLoadContent.mockResolvedValue({ ok: true, data: FIXTURE_CONTENT });
       mockLoadManifest.mockReturnValue({ ok: true, data: FIXTURE_MANIFEST });
 
       await resolver.resolve('test-guide', { loadContent: true });
@@ -140,7 +140,7 @@ describe('BundledPackageResolver', () => {
     });
 
     it('should return failure when content loading fails', async () => {
-      mockLoadContent.mockReturnValue({
+      mockLoadContent.mockResolvedValue({
         ok: false,
         error: { code: 'not-found', message: 'Content not found' },
       });
@@ -155,7 +155,7 @@ describe('BundledPackageResolver', () => {
     });
 
     it('should succeed with undefined manifest when manifest is not found', async () => {
-      mockLoadContent.mockReturnValue({ ok: true, data: FIXTURE_CONTENT });
+      mockLoadContent.mockResolvedValue({ ok: true, data: FIXTURE_CONTENT });
       mockLoadManifest.mockReturnValue({
         ok: false,
         error: { code: 'not-found', message: 'Manifest not found' },
@@ -172,7 +172,7 @@ describe('BundledPackageResolver', () => {
     });
 
     it('should return failure when manifest has a validation error', async () => {
-      mockLoadContent.mockReturnValue({ ok: true, data: FIXTURE_CONTENT });
+      mockLoadContent.mockResolvedValue({ ok: true, data: FIXTURE_CONTENT });
       mockLoadManifest.mockReturnValue({
         ok: false,
         error: { code: 'validation-error', message: 'Manifest validation failed: invalid type field' },
@@ -188,7 +188,7 @@ describe('BundledPackageResolver', () => {
     });
 
     it('should return failure when manifest has a parse error', async () => {
-      mockLoadContent.mockReturnValue({ ok: true, data: FIXTURE_CONTENT });
+      mockLoadContent.mockResolvedValue({ ok: true, data: FIXTURE_CONTENT });
       mockLoadManifest.mockReturnValue({
         ok: false,
         error: { code: 'parse-error', message: 'Failed to parse manifest: Unexpected token' },
@@ -211,7 +211,7 @@ describe('BundledPackageResolver', () => {
     });
 
     it('should succeed for a guide-type manifest with empty blocks (not a metapackage)', async () => {
-      mockLoadContent.mockReturnValue({ ok: true, data: { ...FIXTURE_CONTENT, blocks: [] } });
+      mockLoadContent.mockResolvedValue({ ok: true, data: { ...FIXTURE_CONTENT, blocks: [] } });
       mockLoadManifest.mockReturnValue({ ok: true, data: FIXTURE_MANIFEST });
 
       const result = await resolver.resolve('test-guide', { loadContent: true });

@@ -1,48 +1,16 @@
 // Loaders for `bundled:` content URLs — the offline fallback used when the
 // online CDN is unavailable. Resolves bundled JSON guides from
-// `src/bundled-interactives/` (via webpack `require`) or from localStorage
+// `src/bundled-interactives/` or from localStorage
 // (WYSIWYG preview + E2E test guides).
 import { RawContent, ContentFetchResult } from '../../types/content.types';
 import { loadBundledManifest } from '../../lib/bundled-package-files';
+import { findBundledInteractive, parseBundledUrl, readBundledJson } from '../../lib/bundled-guide-files';
 import { StorageKeys } from '../../lib/user-storage';
 import { logger } from '../../lib/logging';
 import { assertExhaustive } from '../../lib/assert-exhaustive';
 import { isAuthoringGuideAvailable } from '../../utils/authoring-guide-enablement';
 
 const BUNDLED_REPOSITORY = 'bundled';
-
-/**
- * Discriminated representation of a `bundled:` URL. Adding a new
- * bundled URL shape means: extend the union, extend `parseBundledUrl`,
- * and add a loader case to the dispatcher in `fetchBundledInteractive`.
- */
-type BundledRef =
-  | { kind: 'wysiwyg-preview' }
-  | { kind: 'e2e-test' }
-  | { kind: 'package'; relativePath: string }
-  | { kind: 'indexed'; id: string }
-  | { kind: 'invalid'; reason: string };
-
-const SAFE_BUNDLED_PACKAGE_PATH = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*\.json$/;
-
-export function parseBundledUrl(url: string): BundledRef {
-  const contentId = url.replace('bundled:', '');
-  if (contentId === 'wysiwyg-preview') {
-    return { kind: 'wysiwyg-preview' };
-  }
-  if (contentId === 'e2e-test') {
-    return { kind: 'e2e-test' };
-  }
-  if (contentId.includes('/') && contentId.endsWith('.json')) {
-    return SAFE_BUNDLED_PACKAGE_PATH.test(contentId)
-      ? { kind: 'package', relativePath: contentId }
-      : { kind: 'invalid', reason: `Invalid bundled package path: ${contentId}` };
-  }
-  if (contentId.length === 0) {
-    return { kind: 'invalid', reason: 'Empty bundled URL' };
-  }
-  return { kind: 'indexed', id: contentId };
-}
 
 function readBundledLocalStorageGuide(
   url: string,
@@ -117,9 +85,9 @@ function readSiblingManifest(relativePath: string): Record<string, unknown> | un
   return { ...(outcome.data as unknown as Record<string, unknown>), repository: BUNDLED_REPOSITORY };
 }
 
-function loadBundledPackage(url: string, relativePath: string): ContentFetchResult {
+async function loadBundledPackage(url: string, relativePath: string): Promise<ContentFetchResult> {
   try {
-    const jsonModule = require(`../../bundled-interactives/${relativePath}`);
+    const jsonModule = await readBundledJson(relativePath);
     const jsonContent = typeof jsonModule === 'string' ? jsonModule : JSON.stringify(jsonModule);
     if (!jsonContent || jsonContent.trim() === '' || jsonContent === '{}') {
       return {
@@ -129,7 +97,10 @@ function loadBundledPackage(url: string, relativePath: string): ContentFetchResu
       };
     }
     const moduleTitle =
-      typeof jsonModule === 'object' && jsonModule !== null && typeof jsonModule.title === 'string'
+      typeof jsonModule === 'object' &&
+      jsonModule !== null &&
+      'title' in jsonModule &&
+      typeof jsonModule.title === 'string'
         ? jsonModule.title
         : undefined;
     const title: string = moduleTitle ?? relativePath.split('/')[0] ?? relativePath;
@@ -145,6 +116,9 @@ function loadBundledPackage(url: string, relativePath: string): ContentFetchResu
     return { content: rawContent };
   } catch (err) {
     logger.warn(`[docs-retrieval] Failed to load bundled package file: ${relativePath}`, { error: err });
+    if (err instanceof Error && err.name === 'ChunkLoadError') {
+      return { content: null, error: `Failed to load bundled package file: ${relativePath}`, errorType: 'network' };
+    }
     return {
       content: null,
       error: `Bundled package file not found: ${relativePath}`,
@@ -153,15 +127,14 @@ function loadBundledPackage(url: string, relativePath: string): ContentFetchResu
   }
 }
 
-function loadBundledIndexed(url: string, id: string): ContentFetchResult {
+async function loadBundledIndexed(url: string, id: string): Promise<ContentFetchResult> {
   try {
-    const indexData = require('../../bundled-interactives/index.json');
-    const interactive = indexData?.interactives?.find((item: any) => item.id === id);
+    const interactive = findBundledInteractive(id);
     if (!interactive) {
       return { content: null, error: `Bundled interactive not found in index.json: ${id}` };
     }
     const filename = interactive.filename || `${id}.json`;
-    const jsonModule = require(`../../bundled-interactives/${filename}`);
+    const jsonModule = await readBundledJson(filename);
     const jsonContent = typeof jsonModule === 'string' ? jsonModule : JSON.stringify(jsonModule);
     if (!jsonContent || jsonContent.trim() === '' || jsonContent === '{}') {
       return { content: null, error: `Bundled interactive content is empty: ${id}` };
@@ -180,6 +153,7 @@ function loadBundledIndexed(url: string, id: string): ContentFetchResult {
     logger.error(`Failed to load bundled interactive ${id}`, { error });
     return {
       content: null,
+      ...(error instanceof Error && error.name === 'ChunkLoadError' && { errorType: 'network' }),
       error: `Failed to load bundled interactive: ${id}. Error: ${
         error instanceof Error ? error.message : 'Unknown error'
       }`,

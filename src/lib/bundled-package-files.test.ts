@@ -14,8 +14,8 @@ jest.mock('../bundled-interactives/runtime-manifest-test/manifest.json', () => m
 // ============ loadBundledContent ============
 
 describe('loadBundledContent', () => {
-  it('should load content.json from a real bundled package', () => {
-    const result = loadBundledContent('welcome-to-grafana/');
+  it('should load content.json from a real bundled package', async () => {
+    const result = await loadBundledContent('welcome-to-grafana/');
 
     expect(result.ok).toBe(true);
     if (!result.ok) {
@@ -27,8 +27,8 @@ describe('loadBundledContent', () => {
     expect(Array.isArray(result.data.blocks)).toBe(true);
   });
 
-  it('should handle path without trailing slash', () => {
-    const result = loadBundledContent('welcome-to-grafana');
+  it('should handle path without trailing slash', async () => {
+    const result = await loadBundledContent('welcome-to-grafana');
 
     expect(result.ok).toBe(true);
     if (!result.ok) {
@@ -37,8 +37,8 @@ describe('loadBundledContent', () => {
     expect(result.data.id).toBe('welcome-to-grafana');
   });
 
-  it('should return not-found for nonexistent path', () => {
-    const result = loadBundledContent('nonexistent-package/');
+  it('should return not-found for nonexistent path', async () => {
+    const result = await loadBundledContent('nonexistent-package/');
 
     expect(result.ok).toBe(false);
     if (result.ok) {
@@ -48,11 +48,11 @@ describe('loadBundledContent', () => {
     expect(result.error.message).toContain('nonexistent-package');
   });
 
-  it('should load content from multiple known bundled packages', () => {
+  it('should load content from multiple known bundled packages', async () => {
     const packages = ['first-dashboard', 'prometheus-grafana-101', 'welcome-to-grafana-cloud'];
 
     for (const pkg of packages) {
-      const result = loadBundledContent(pkg);
+      const result = await loadBundledContent(pkg);
       expect(result.ok).toBe(true);
       if (result.ok) {
         expect(result.data.id).toBe(pkg);
@@ -164,8 +164,8 @@ describe('content-manifest consistency', () => {
     'e2e-framework-test',
   ];
 
-  it.each(BUNDLED_PACKAGES)('content and manifest should both load for %s', (pkg) => {
-    const content = loadBundledContent(pkg);
+  it.each(BUNDLED_PACKAGES)('content and manifest should both load for %s', async (pkg) => {
+    const content = await loadBundledContent(pkg);
     const manifest = loadBundledManifest(pkg);
 
     expect(content.ok).toBe(true);

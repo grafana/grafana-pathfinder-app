@@ -168,7 +168,23 @@ const LazyFloatingPanelManager = createTranslatedComponent(async () => ({
   default: (await import('./components/floating-panel/FloatingPanelManager')).FloatingPanelManager,
 }));
 
-const App = (props: AppRootProps) => (pathfinderEnabled ? <LazyApp {...props} /> : <LazyPathfinderDisabled />);
+function App(props: AppRootProps) {
+  useEffect(() => {
+    const { doc, readerLesson } = parsePathfinderDeepLink(window.location.search);
+    if (
+      pathfinderEnabled &&
+      window.location.pathname.endsWith('/fullscreen') &&
+      doc?.startsWith('bundled:') &&
+      !readerLesson
+    ) {
+      void import('./lib/bundled-guide-files')
+        .then(({ preloadBundledInteractive }) => preloadBundledInteractive(doc))
+        .catch((error: unknown) => logger.debug('Bundled guide preload failed', { error }));
+    }
+  }, []);
+
+  return pathfinderEnabled ? <LazyApp {...props} /> : <LazyPathfinderDisabled />;
+}
 
 const plugin = new AppPlugin<{}>()
   .setRootPage(App)

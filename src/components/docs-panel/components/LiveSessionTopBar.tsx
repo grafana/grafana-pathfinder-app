@@ -18,7 +18,8 @@ import { Alert, Button, ButtonGroup, Icon } from '@grafana/ui';
 import { HandRaiseButton, HandRaiseIndicator } from '../../LiveSession';
 import { FOLLOW_MODE_ENABLED } from '../../../integrations/workshop/flags';
 import type { AttendeeMode, HandRaiseInfo, SessionInfo, SessionRole } from '../../../types/collaboration.types';
-import { SessionManager } from '../../../integrations/workshop';
+import type { SessionManager } from '../../../integrations/workshop';
+import { WorkshopStartButtons } from './WorkshopStartButtons';
 import type { LogSession } from '../hooks/useDevModeLogger';
 
 export interface LiveSessionTopBarProps {
@@ -74,26 +75,9 @@ export function LiveSessionTopBar(props: LiveSessionTopBarProps): React.ReactEle
     <div className={className}>
       <div className={liveSessionButtonsClassName}>
         {!isSessionActive && isLiveSessionsEnabled && (
-          <>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon="users-alt"
-              onClick={onShowPresenterControls}
-              tooltip="Start a live session to broadcast your actions to attendees"
-            >
-              Start live session
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon="user"
-              onClick={onShowAttendeeJoin}
-              tooltip="Join an existing live session"
-            >
-              Join live session
-            </Button>
-          </>
+          <WorkshopStartButtons
+            onOpen={(dialog) => (dialog === 'presenter' ? onShowPresenterControls() : onShowAttendeeJoin())}
+          />
         )}
         {isSessionActive && sessionRole === 'presenter' && (
           <>

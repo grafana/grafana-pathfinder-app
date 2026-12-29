@@ -1,4 +1,5 @@
-import { parseBundledUrl, fetchBundledInteractive } from './bundled';
+import { parseBundledUrl } from '../../lib/bundled-guide-files';
+import { fetchBundledInteractive } from './bundled';
 import { StorageKeys } from '../../lib/user-storage';
 
 describe('parseBundledUrl', () => {

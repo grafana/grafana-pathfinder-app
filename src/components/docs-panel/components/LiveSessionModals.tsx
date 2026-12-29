@@ -1,18 +1,3 @@
-/**
- * Live-session modal cluster for the docs panel.
- *
- * Renders:
- *   - Presenter-controls modal (two near-identical visual variants for
- *     idle vs active-presenter — the two-modal pattern is preserved
- *     verbatim from the original inline JSX)
- *   - AttendeeJoin modal
- *   - HandRaiseQueue popover anchored to the indicator
- *
- * `ModalBackdrop` is intentionally NOT moved here: it sits as a sibling
- * after these modals in the renderer (covers presenter-controls AND the
- * attendee-join form), and lifting it would change the JSX tree order
- * around the badge-celebration toast.
- */
 import React, { type RefObject } from 'react';
 import { IconButton } from '@grafana/ui';
 import { GrafanaTheme2 } from '@grafana/data';

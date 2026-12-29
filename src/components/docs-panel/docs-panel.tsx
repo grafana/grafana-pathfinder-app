@@ -12,7 +12,7 @@ import { diagnoseGuideError } from '../../lib/guide-diagnostics';
 // Combined Learning Journey and Docs Panel
 // Post-refactoring unified component using new content system only
 
-import React, { useEffect, useRef, useCallback, Suspense, lazy } from 'react';
+import React, { useRef, useCallback, Suspense, lazy } from 'react';
 import { SceneObjectBase, SceneComponentProps } from '@grafana/scenes';
 import { useStyles2, useTheme2 } from '@grafana/ui';
 // (Lazy Coda terminal imports retained below — the renderer still mounts the
@@ -35,7 +35,7 @@ const AiFixOrchestrator = lazy(() => import('./AiFixOrchestrator'));
 import { useBooleanFlag } from '../../utils/openfeature';
 import { PathfinderPluginConfig } from '../../constants';
 
-import { useInteractiveElements, NavigationManager } from '../../interactive-engine';
+import { useInteractiveElements } from '../../interactive-engine';
 import { useKeyboardShortcuts } from './keyboard-shortcuts.hook';
 import { useLinkClickHandler } from './link-handler.hook';
 import { isDevModeEnabled } from '../../utils/dev-mode';
@@ -92,10 +92,9 @@ import { getStyles as getComponentStyles, addGlobalModalStyles } from '../../sty
 import { journeyContentHtml, docsContentHtml } from '../../styles/content-html.styles';
 import { getInteractiveStyles } from '../../styles/interactive.styles';
 import { getPrismStyles } from '../../styles/prism.styles';
-import { config, getAppEvents, locationService } from '@grafana/runtime';
+import { config, locationService } from '@grafana/runtime';
 import { coerceLaunchSource, toAnalyticsLaunchSource, type LaunchSource } from '../../recovery';
 import { currentUserIsAdmin } from '../../utils/current-user-role';
-import { SessionProvider, useSession, ActionReplaySystem, ActionCaptureSystem } from '../../integrations/workshop';
 import { panelModeManager, requestSidebarHandoffAndWait } from '../../global-state/panel-mode';
 import { openAuthoringGuide } from '../../global-state/companion-guide';
 import { isAuthoringGuideAvailable } from '../../utils/authoring-guide-enablement';
@@ -105,14 +104,9 @@ import { consumeSpotlightHubFocus } from '../../global-state/spotlight-pop-out';
 import { shouldOpenAsLearningJourney } from '../../utils/pathfinder-search-params';
 import { testIds } from '../../constants/testIds';
 
-// Import extracted components
-import {
-  ModalBackdrop,
-  LiveSessionTopBar,
-  DocsPanelTabBar,
-  LiveSessionModals,
-  DocsPanelContentArea,
-} from './components';
+import { DocsPanelTabBar, DocsPanelContentArea } from './components';
+import { WorkshopStartButtons, type WorkshopDialog } from './components/WorkshopStartButtons';
+import { createTranslatedComponent } from '../App/TranslatedComponent';
 // Import extracted utilities
 import {
   shouldUseDocsLoader,
@@ -148,7 +142,6 @@ import {
   useContentReset,
   useE2EResetGuideCapability,
   useCustomGuideCatalogueOnOpen,
-  useDevModeLogger,
   usePanelMode,
   useSessionJoinUrlCheck,
   useScrollTracking,
@@ -1290,10 +1283,6 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
   const codaEnabled = isCodaTerminalEnabled(pluginConfig);
   const codaAvailable = useCodaPluginAvailable(codaEnabled);
 
-  // SECURITY: Scoped logger that only emits in dev mode to prevent user data leaking to console.
-  // Stable callback identity so effects depending on it do not re-run when isDevMode toggles.
-  const logSession = useDevModeLogger(isDevMode);
-
   const { tabs, activeTabId, contextPanel } = model.useState();
   const { recommendationsReady = false } = contextPanel.useState();
   React.useEffect(() => {
@@ -1307,15 +1296,18 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
   // the same pattern, and `docs-panel.panel-mode.test.tsx` for the contract.
   const { panelMode, isFullScreenActive } = usePanelMode();
 
-  // Get plugin configuration to check if live sessions are enabled
   const isLiveSessionsEnabled = pluginConfig.enableLiveSessions;
-
-  // Live session state
-  const [showPresenterControls, setShowPresenterControls] = React.useState(false);
-  const [showAttendeeJoin, setShowAttendeeJoin] = React.useState(false);
-  const [isHandRaised, setIsHandRaised] = React.useState(false);
-  const [showHandRaiseQueue, setShowHandRaiseQueue] = React.useState(false);
-  const handRaiseIndicatorRef = React.useRef<HTMLDivElement>(null);
+  const [workshopRequested, setWorkshopRequested] = React.useState(false);
+  const [workshopDialog, setWorkshopDialog] = React.useState<WorkshopDialog | null>(null);
+  const [isSessionActive, setSessionActive] = React.useState(false);
+  const openWorkshop = useCallback((dialog: WorkshopDialog) => {
+    setWorkshopDialog(dialog);
+    setWorkshopRequested(true);
+  }, []);
+  useSessionJoinUrlCheck({
+    isLiveSessionsEnabled,
+    onShowAttendeeJoin: () => openWorkshop('attendee'),
+  });
 
   // Global badge celebration queue - shows toasts sequentially when badges are earned
   const {
@@ -1324,82 +1316,6 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
     onDismiss: handleDismissGlobalCelebration,
   } = useBadgeCelebrationQueue();
   const legacyBadgesHidden = useLegacyBadgesHidden();
-
-  const {
-    isActive: isSessionActive,
-    sessionRole,
-    sessionInfo,
-    sessionManager,
-    onEvent,
-    endSession,
-    attendeeMode,
-    attendeeName,
-    setAttendeeMode,
-    handRaises,
-  } = useSession();
-
-  // Check for session join URL on mount and auto-open the attendee-join modal.
-  useSessionJoinUrlCheck({
-    isLiveSessionsEnabled,
-    onShowAttendeeJoin: () => setShowAttendeeJoin(true),
-  });
-
-  // Action replay system for attendees
-  const [navigationManager] = React.useState(() => new NavigationManager());
-  const actionReplayRef = useRef<ActionReplaySystem | null>(null);
-
-  // Action capture system for presenters
-  const actionCaptureRef = useRef<ActionCaptureSystem | null>(null);
-
-  // Hand raise handler for attendees
-  const handleHandRaiseToggle = useCallback(
-    (isRaised: boolean) => {
-      if (!sessionManager || !sessionInfo) {
-        return;
-      }
-
-      setIsHandRaised(isRaised);
-
-      // Send hand raise event to presenter
-      sessionManager.sendToPresenter({
-        type: 'hand_raise',
-        sessionId: sessionInfo.sessionId,
-        timestamp: Date.now(),
-        senderId: sessionManager.getRole() || 'attendee',
-        attendeeName: attendeeName || 'Anonymous',
-        isRaised,
-      });
-
-      logSession(`[DocsPanel] Hand ${isRaised ? 'raised' : 'lowered'} by ${attendeeName}`);
-    },
-    [sessionManager, sessionInfo, attendeeName, logSession]
-  );
-
-  // Listen for hand raise events (presenter only)
-  React.useEffect(() => {
-    if (sessionRole !== 'presenter') {
-      return;
-    }
-
-    logSession('[DocsPanel] Setting up hand raise event listener for presenter');
-
-    const cleanup = onEvent((event) => {
-      logSession('[DocsPanel] Presenter received event:', event.type, event);
-
-      if (event.type === 'hand_raise') {
-        if (event.isRaised) {
-          // Show toast notification when someone raises their hand
-          logSession('[DocsPanel] Showing toast for hand raise:', event.attendeeName);
-          getAppEvents().publish({
-            type: 'alert-success',
-            payload: ['Live session', `${event.attendeeName} has raised their hand`],
-          });
-        }
-      }
-    });
-
-    return cleanup;
-  }, [sessionRole, onEvent, logSession]);
 
   // Restore tabs after storage is initialized (fixes race condition)
   useTabRestoration({ model, panelMode, tabs });
@@ -1539,104 +1455,6 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
     model,
   });
 
-  // ============================================================================
-  // Live Session Effects (Presenter)
-  // ============================================================================
-
-  // Initialize ActionCaptureSystem when creating session as presenter
-  useEffect(() => {
-    if (sessionRole === 'presenter' && sessionManager && sessionInfo && !actionCaptureRef.current) {
-      logSession('[DocsPanel] Initializing ActionCaptureSystem for presenter');
-      actionCaptureRef.current = new ActionCaptureSystem(sessionManager, sessionInfo.sessionId);
-      actionCaptureRef.current.startCapture();
-    }
-
-    // Cleanup when ending session
-    if (sessionRole !== 'presenter' && actionCaptureRef.current) {
-      logSession('[DocsPanel] Cleaning up ActionCaptureSystem');
-      actionCaptureRef.current.stopCapture();
-      actionCaptureRef.current = null;
-    }
-  }, [sessionRole, sessionManager, sessionInfo, logSession]);
-
-  // ============================================================================
-  // Live Session Effects (Attendee)
-  // ============================================================================
-
-  // Initialize ActionReplaySystem when joining as attendee
-  useEffect(() => {
-    if (sessionRole === 'attendee' && navigationManager && attendeeMode && !actionReplayRef.current) {
-      logSession(`[DocsPanel] Initializing ActionReplaySystem for attendee in ${attendeeMode} mode`);
-      actionReplayRef.current = new ActionReplaySystem(attendeeMode, navigationManager);
-    }
-
-    // Update mode if it changes
-    if (sessionRole === 'attendee' && actionReplayRef.current && attendeeMode) {
-      actionReplayRef.current.setMode(attendeeMode);
-      logSession(`[DocsPanel] Updated ActionReplaySystem mode to ${attendeeMode}`);
-    }
-
-    // Cleanup when leaving session
-    if (sessionRole !== 'attendee' && actionReplayRef.current) {
-      logSession('[DocsPanel] Cleaning up ActionReplaySystem');
-      actionReplayRef.current = null;
-    }
-  }, [sessionRole, attendeeMode, logSession, navigationManager]);
-
-  // Listen for session events and replay them (attendee only)
-  useEffect(() => {
-    if (sessionRole !== 'attendee' || !actionReplayRef.current) {
-      return;
-    }
-
-    logSession('[DocsPanel] Setting up event listener for attendee');
-
-    const cleanup = onEvent((event) => {
-      logSession('[DocsPanel] Received event:', event.type);
-
-      // Handle session end
-      if (event.type === 'session_end') {
-        logSession('[DocsPanel] Presenter ended the session');
-        endSession();
-
-        // Show notification to attendee
-        getAppEvents().publish({
-          type: 'alert-warning',
-          payload: ['Session ended', 'The presenter has ended the live session.'],
-        });
-
-        return;
-      }
-
-      // Replay other events
-      actionReplayRef.current?.handleEvent(event);
-    });
-
-    return cleanup;
-  }, [sessionRole, onEvent, endSession, logSession]);
-
-  // Auto-open tutorial when joining session as attendee
-  useEffect(() => {
-    if (sessionRole === 'attendee' && sessionInfo?.config.tutorialUrl) {
-      logSession('[DocsPanel] Auto-opening tutorial:', sessionInfo.config.tutorialUrl);
-
-      const url = sessionInfo.config.tutorialUrl;
-      const title = sessionInfo.config.name;
-
-      // The presenter coordinates location for attendees; treat as
-      // aligned-by-construction so the implied-0th-step prompt doesn't
-      // second-guess them.
-      const opts = { source: 'live_session_attendee' as const };
-
-      // Open the tutorial in a new tab
-      if (isLearningJourneyUrl(url)) {
-        model.openLearningJourney(url, title, opts);
-      } else {
-        model.openDocsPage(url, title, opts);
-      }
-    }
-  }, [sessionRole, sessionInfo, model, logSession]);
-
   // Tab persistence is now handled explicitly in the model methods
   // No need for automatic saving here as it's done when tabs are created/modified
   // Note: Click-outside and dropdown positioning now handled by useTabOverflow hook
@@ -1703,33 +1521,26 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
       <Suspense fallback={null}>
         <AiFixOrchestrator activeTab={activeTab} onPatchApplied={handleAiFixPatchApplied} />
       </Suspense>
-      {/* Live session controls - only render when there's session content.
-          The component returns null when both flags are off, preserving the
-          original surface gate. */}
-      <LiveSessionTopBar
-        className={styles.topBar}
-        liveSessionButtonsClassName={styles.liveSessionButtons}
-        isLiveSessionsEnabled={isLiveSessionsEnabled}
-        isSessionActive={isSessionActive}
-        sessionRole={sessionRole}
-        sessionInfo={sessionInfo}
-        sessionManager={sessionManager}
-        handRaises={handRaises}
-        handRaiseIndicatorRef={handRaiseIndicatorRef}
-        attendeeMode={attendeeMode}
-        setAttendeeMode={setAttendeeMode}
-        actionReplayRef={actionReplayRef}
-        isHandRaised={isHandRaised}
-        onHandRaiseToggle={handleHandRaiseToggle}
-        onShowPresenterControls={() => setShowPresenterControls(true)}
-        onShowAttendeeJoin={() => setShowAttendeeJoin(true)}
-        onShowHandRaiseQueue={() => setShowHandRaiseQueue(true)}
-        endSession={endSession}
-        logSession={logSession}
-      />
-      {/* Note: the original markup uses a key-by-condition wrapper; the
-          LiveSessionTopBar component returns null when both flags are off
-          which is observationally equivalent. */}
+      {workshopRequested && (
+        <WorkshopSession
+          model={model}
+          className={styles.topBar}
+          buttonsClassName={styles.liveSessionButtons}
+          tutorialUrl={activeTab?.currentUrl || activeTab?.baseUrl || ''}
+          dialog={workshopDialog}
+          isDevMode={isDevMode}
+          isLiveSessionsEnabled={isLiveSessionsEnabled}
+          onDialogChange={setWorkshopDialog}
+          onActiveChange={setSessionActive}
+        />
+      )}
+      {!workshopRequested && isLiveSessionsEnabled && (
+        <div className={styles.topBar}>
+          <div className={styles.liveSessionButtons}>
+            <WorkshopStartButtons onOpen={openWorkshop} />
+          </div>
+        </div>
+      )}
 
       {/* Tab bar — extracted to DocsPanelTabBar. All data-testid values
           preserved; ownership tracked in docs-panel.contract.test.tsx
@@ -1789,36 +1600,6 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
         </Suspense>
       )}
 
-      {/* Live Session Modals — extracted cluster (presenter controls,
-          attendee join, hand-raise queue). ModalBackdrop stays here as a
-          sibling so its z-stacking order vs the badge toast is preserved. */}
-      <LiveSessionModals
-        theme={theme}
-        showPresenterControls={showPresenterControls}
-        isSessionActive={isSessionActive}
-        sessionRole={sessionRole}
-        showAttendeeJoin={showAttendeeJoin}
-        showHandRaiseQueue={showHandRaiseQueue}
-        handRaises={handRaises}
-        handRaiseIndicatorRef={handRaiseIndicatorRef}
-        presenterTutorialUrl={activeTab?.currentUrl || activeTab?.baseUrl || ''}
-        onClosePresenterControls={() => setShowPresenterControls(false)}
-        onCloseAttendeeJoin={() => setShowAttendeeJoin(false)}
-        onAttendeeJoined={() => {
-          setShowAttendeeJoin(false);
-          // TODO: Start listening for presenter events
-        }}
-        onCloseHandRaiseQueue={() => setShowHandRaiseQueue(false)}
-      />
-
-      <ModalBackdrop
-        visible={showPresenterControls || showAttendeeJoin}
-        onClose={() => {
-          setShowPresenterControls(false);
-          setShowAttendeeJoin(false);
-        }}
-      />
-
       {/* Global Badge Celebration Toast - shows queued toasts sequentially */}
       {!legacyBadgesHidden && currentCelebrationBadge && getBadgeById(currentCelebrationBadge) && (
         <BadgeUnlockedToast
@@ -1831,16 +1612,15 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
   );
 }
 
-// Wrap the renderer with SessionProvider and TerminalProvider so it has access to session and terminal context
+const WorkshopSession = createTranslatedComponent(() => import('./WorkshopSession'));
+
 function CombinedPanelRenderer(props: SceneComponentProps<CombinedLearningJourneyPanel>) {
   return (
-    <SessionProvider>
-      <Suspense fallback={null}>
-        <TerminalProviderLazy>
-          <CombinedPanelRendererInner {...props} />
-        </TerminalProviderLazy>
-      </Suspense>
-    </SessionProvider>
+    <Suspense fallback={null}>
+      <TerminalProviderLazy>
+        <CombinedPanelRendererInner {...props} />
+      </TerminalProviderLazy>
+    </Suspense>
   );
 }
 

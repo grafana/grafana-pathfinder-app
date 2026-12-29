@@ -83,7 +83,7 @@ export class BundledPackageResolver implements PackageResolver {
   ): Promise<{ ok: true; content?: ContentJson; manifest?: ManifestJson } | PackageResolutionFailure> {
     let content: ContentJson | undefined;
     if (!metadataOnly) {
-      const contentResult = loadBundledContent(basePath);
+      const contentResult = await loadBundledContent(basePath);
       if (!contentResult.ok) {
         return {
           ok: false,

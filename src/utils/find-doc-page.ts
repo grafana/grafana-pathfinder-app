@@ -2,7 +2,6 @@ import { isGrafanaDocsUrl } from '../security';
 import { logger } from '../lib/logging';
 import { formatSlug, getInteractiveLearningUrlTitle, getLearnUrlPlaceholderTitle } from './doc-page-title';
 import { canonicalContentFileUrl, CANONICAL_CONTENT_FILE } from '../lib/guide-content-file';
-import { loadBundledContent } from '../lib/bundled-package-files';
 import { isAuthoringGuideAvailable } from './authoring-guide-enablement';
 import { classifyDocsUrl } from '../lib/docs-url-family';
 
@@ -16,12 +15,6 @@ export interface DocPage {
   locale?: string;
 }
 
-/**
- * Finds a docs page or learning-journey rule matching the param (url).
- *
- * Extracted from module.tsx so that the require() / require.context() calls
- * for bundled JSON data land in a lazy chunk instead of the entry point.
- */
 export function findDocPage(rawParam: string): DocPage | null {
   if (!rawParam || rawParam.trim() === '') {
     return null;
@@ -58,13 +51,10 @@ function findCanonicalDocPage(param: string): DocPage | null {
 
   // Case 1: Bundled interactive
   if (param.startsWith('bundled:')) {
-    if (param === `bundled:create-your-first-guide/${CANONICAL_CONTENT_FILE}`) {
-      const content = loadBundledContent('create-your-first-guide');
-      return content.ok ? { type: 'docs-page', url: param, title: content.data.title } : null;
-    }
     try {
       const indexData = require('../bundled-interactives/index.json');
-      const interactiveId = param.replace('bundled:', '');
+      const isAuthoringLink = param === `bundled:create-your-first-guide/${CANONICAL_CONTENT_FILE}`;
+      const interactiveId = isAuthoringLink ? 'create-your-first-guide' : param.slice('bundled:'.length);
       const interactive = indexData?.interactives?.find((item: any) => item.id === interactiveId);
 
       if (interactive) {
@@ -72,7 +62,7 @@ function findCanonicalDocPage(param: string): DocPage | null {
           type: 'docs-page',
           url: param,
           title: interactive.title || interactive.id,
-          targetPage: Array.isArray(interactive.url) ? interactive.url[0] : undefined,
+          targetPage: !isAuthoringLink && Array.isArray(interactive.url) ? interactive.url[0] : undefined,
         };
       }
     } catch (e) {
