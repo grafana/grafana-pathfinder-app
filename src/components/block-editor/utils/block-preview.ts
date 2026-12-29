@@ -93,6 +93,10 @@ export function getBlockPreview(block: JsonBlock, options: BlockPreviewOptions =
   }
 
   if (isInteractiveBlock(block)) {
+    const firstLine = block.content?.split('\n')[0]?.trim() ?? '';
+    if (firstLine) {
+      return truncate(firstLine, maxLength);
+    }
     return `${block.action}: ${block.reftarget || noTargetText}`;
   }
 

@@ -61,8 +61,24 @@ jest.mock('@grafana/ui', () => ({
   Menu: 'Menu',
 }));
 
+const mockContextPanelCallbacks: unknown[][] = [];
+
+const mockPrepareGuideLaunch = jest.fn();
+const mockOpenPreparedGuide = jest.fn();
+
+jest.mock('./utils/prepare-guide-launch', () => ({
+  prepareGuideLaunch: (...args: unknown[]) => mockPrepareGuideLaunch(...args),
+}));
+jest.mock('./utils/open-prepared-guide', () => ({
+  openPreparedGuide: (...args: unknown[]) => mockOpenPreparedGuide(...args),
+}));
+
 jest.mock('./context-panel', () => ({
-  ContextPanel: class MockContextPanel {},
+  ContextPanel: class MockContextPanel {
+    constructor(...callbacks: unknown[]) {
+      mockContextPanelCallbacks.push(callbacks);
+    }
+  },
 }));
 
 jest.mock('../../docs-retrieval', () => ({
@@ -1003,6 +1019,7 @@ describe('CombinedLearningJourneyPanel — implied-0th-step alignment', () => {
       'content_link',
       'block_editor_preview',
       'custom_guide',
+      'whats_new_card',
     ] as const;
 
     it.each(NEEDS_CHECK_SOURCES_TO_VERIFY)(
@@ -1041,6 +1058,33 @@ describe('CombinedLearningJourneyPanel — implied-0th-step alignment', () => {
 
       expect(getTab(panel, tabId).pendingAlignment).toBeUndefined();
     });
+
+    it.each([
+      ['whats_new_card', 'whats_new_card'],
+      [undefined, 'recommender'],
+    ])(
+      'a context panel docs launch with packageInfo.launchSource=%s is prepared with source %s and no packageInfo',
+      async (launchSource, expected) => {
+        const url = 'https://grafana.com/docs/grafana/latest/example/';
+        const launch = { url };
+        mockPrepareGuideLaunch.mockResolvedValue({ ok: true, launch });
+        mockContextPanelCallbacks.length = 0;
+        new CombinedLearningJourneyPanel();
+        const openFromContextPanel = mockContextPanelCallbacks[0]![1] as (
+          url: string,
+          title: string,
+          packageInfo?: { launchSource?: string }
+        ) => Promise<void>;
+
+        await openFromContextPanel(url, 'Example', launchSource ? { launchSource } : undefined);
+
+        expect(mockPrepareGuideLaunch).toHaveBeenCalledWith(
+          url,
+          expect.objectContaining({ title: 'Example', source: expected, packageInfo: undefined })
+        );
+        expect(mockOpenPreparedGuide).toHaveBeenCalledWith(launch);
+      }
+    );
   });
 
   describe('openDocsPage — routes the content load through loadTab', () => {

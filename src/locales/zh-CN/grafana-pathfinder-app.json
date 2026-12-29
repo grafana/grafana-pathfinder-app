@@ -158,6 +158,13 @@
     "staleTitle": "",
     "viewInEnglish": ""
   },
+  "whatsNew": {
+    "dismissLabel": "",
+    "heading": "",
+    "read": "",
+    "sectionLabel": "",
+    "tryIt": ""
+  },
   "appConfig": {
     "beta": "Beta",
     "pathfinderEnabled": "Enable interactive learning",
@@ -194,6 +201,38 @@
   "guideProgress": {
     "label": "",
     "percentComplete": ""
+  },
+  "guideLibrary": {
+    "cancel": "",
+    "delete": "",
+    "deleteConfirm": "",
+    "deleteConfirmTitle": "",
+    "deleteFailed": "",
+    "deleteGuide": "",
+    "deleteIrreversible": "",
+    "deleteTooltip": "",
+    "description": "",
+    "draft": "",
+    "draftTooltip": "",
+    "empty": "",
+    "emptyHint": "",
+    "invalidBlocks": "",
+    "listError": "",
+    "load": "",
+    "loadFailed": "",
+    "loadInvalidBlock": "",
+    "loadInvalidBlocks": "",
+    "loadMissingTitle": "",
+    "loadNotFound": "",
+    "loadTooltip": "",
+    "ok": "",
+    "published": "",
+    "publishedTooltip": "",
+    "refresh": "",
+    "results_one": "",
+    "results_other": "",
+    "title": "",
+    "unknownError": ""
   },
   "guideVersionNotice": {
     "body": "",

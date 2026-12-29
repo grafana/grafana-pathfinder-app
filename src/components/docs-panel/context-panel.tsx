@@ -4,6 +4,7 @@ import { SceneComponentProps, SceneObjectBase } from '@grafana/scenes';
 import { useStyles2 } from '@grafana/ui';
 import { EnableRecommenderBanner } from '../EnableRecommenderBanner';
 import { InteractiveLearningBanner } from '../InteractiveLearningBanner';
+import { WhatsNewCards } from '../WhatsNew';
 import { hasUsedGuideAction, subscribeGuideAction } from '../../lib/guide-action-history';
 import { HelpFooter } from '../HelpFooter';
 import {
@@ -606,6 +607,8 @@ function ContextPanelRenderer({ model }: SceneComponentProps<ContextPanel>) {
         <div className={styles.contextSections}>
           {/* Treatment arm of the interactive-learning banner experiment; renders null otherwise */}
           <InteractiveLearningBanner />
+
+          <WhatsNewCards currentPath={contextData.currentPath} onOpenDocsPage={openDocsPage} />
 
           <SidebarHub
             userName={getFirstName(config.bootData?.user)}

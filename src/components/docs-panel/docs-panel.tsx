@@ -181,6 +181,15 @@ type TabLoadOutcome = 'completed' | 'error' | 'superseded';
  */
 let pendingTabStorageWrite: Promise<void> | null = null;
 
+/** Any non-null packageInfo marks package content, so one that only names its launch surface is dropped. */
+function withPackageFields(packageInfo: PackageOpenInfo | undefined): PackageOpenInfo | undefined {
+  if (!packageInfo) {
+    return undefined;
+  }
+  const { launchSource: _launchSource, ...packageFields } = packageInfo;
+  return Object.values(packageFields).some((value) => value !== undefined) ? packageInfo : undefined;
+}
+
 class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> implements DocsPanelModelOperations {
   public static Component = CombinedPanelRenderer;
 
@@ -254,7 +263,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
           url,
           title,
           coerceLaunchSource(packageInfo?.launchSource) ?? 'recommender',
-          packageInfo
+          withPackageFields(packageInfo)
         ),
       () => this.openEditorTab()
     );
