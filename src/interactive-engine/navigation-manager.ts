@@ -396,9 +396,9 @@ export class NavigationManager {
       section?.appendChild(createVisibilityNote());
     } else if (!isHiddenItem && note) {
       note.remove();
-      if (section?.childElementCount === 0) {
-        // The note was the only reason for the tooltip.
-        commentBox?.remove();
+      // The note was the only reason for the tooltip. Keep one that the reader closed, so that it doesn't come back.
+      if (section?.childElementCount === 0 && commentBox?.isConnected) {
+        commentBox.remove();
         tracked.commentBox = null;
       }
     }

@@ -232,6 +232,24 @@ describe('when the new element needs a different highlight', () => {
     expect(tooltip()).toBeNull();
   });
 
+  it('does not add the note tooltip again after the reader closed it', async () => {
+    let target = addTarget('Firing', 100);
+    await showMe('');
+    const replaceTarget = async (left: number, visibility: string) => {
+      target.remove();
+      target = addTarget('Firing', left);
+      target.style.visibility = visibility;
+      await jest.advanceTimersByTimeAsync(400);
+    };
+
+    await replaceTarget(300, 'hidden');
+    tooltip()!.querySelector<HTMLElement>('.interactive-comment-close')!.click();
+    await replaceTarget(500, 'visible');
+    await replaceTarget(700, 'hidden');
+
+    expect(tooltip()).toBeNull();
+  });
+
   it('marks the highlight as internal only inside the Pathfinder panel', async () => {
     const panel = document.createElement('div');
     panel.setAttribute('data-pathfinder-content', 'true');
