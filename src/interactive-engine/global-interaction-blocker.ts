@@ -14,6 +14,7 @@ class GlobalInteractionBlocker {
   private static instance: GlobalInteractionBlocker;
   private blockingOverlay: HTMLElement | null = null;
   private sectionBlockingActive = false; // Track section-level blocking
+  private waitingRuns = new Set<string>(); // Sections that unblocked the page for a step only the reader can finish
   private cancelCallback: (() => void) | null = null; // Callback to cancel running section
   private keyboardHandler: ((e: KeyboardEvent) => void) | null = null; // Global keyboard handler
   private resizeObserver: ResizeObserver | null = null;
@@ -546,6 +547,7 @@ class GlobalInteractionBlocker {
       return;
     }
 
+    this.waitingRuns.delete(sectionId);
     this.sectionBlockingActive = true;
     this.cancelCallback = cancelCallback || null;
     this.createBlockingOverlay();
@@ -555,17 +557,22 @@ class GlobalInteractionBlocker {
   }
 
   /**
-   * Stop section blocking (removes overlay)
+   * Stop section blocking (removes overlay). Pass `runContinues` when the run only waits for the
+   * reader and goes on afterwards.
    */
-  stopSectionBlocking(_sectionId: string): void {
-    if (!this.sectionBlockingActive) {
+  stopSectionBlocking(sectionId: string, { runContinues = false } = {}): void {
+    const wasWaiting = this.waitingRuns.delete(sectionId);
+    if (!this.sectionBlockingActive && !wasWaiting) {
       return;
+    }
+    if (runContinues) {
+      this.waitingRuns.add(sectionId);
     }
 
     this.sectionBlockingActive = false;
     this.cancelCallback = null;
     this.removeBlockingOverlay();
-    document.dispatchEvent(new CustomEvent(AUTOMATED_RUN_ENDED_EVENT));
+    this.announceRunEnd();
     this.statusMessage = 'Interactive step running...';
   }
 
@@ -589,8 +596,14 @@ class GlobalInteractionBlocker {
     this.sectionBlockingActive = false;
     this.cancelCallback = null;
     this.removeBlockingOverlay();
-    document.dispatchEvent(new CustomEvent(AUTOMATED_RUN_ENDED_EVENT));
+    this.announceRunEnd();
     this.statusMessage = 'Interactive step running...';
+  }
+
+  private announceRunEnd(): void {
+    if (!this.isRunInProgress()) {
+      document.dispatchEvent(new CustomEvent(AUTOMATED_RUN_ENDED_EVENT));
+    }
   }
 
   /**
@@ -613,13 +626,21 @@ class GlobalInteractionBlocker {
   }
 
   /**
+   * Check if a section or multistep is running, including one that waits for the reader
+   */
+  isRunInProgress(): boolean {
+    return this.sectionBlockingActive || this.waitingRuns.size > 0;
+  }
+
+  /**
    * Emergency cleanup method
    */
   forceUnblock(): void {
+    this.waitingRuns.clear();
     this.sectionBlockingActive = false;
     this.cancelCallback = null;
     this.removeBlockingOverlay(); // This now handles all cleanup including timers
-    document.dispatchEvent(new CustomEvent(AUTOMATED_RUN_ENDED_EVENT));
+    this.announceRunEnd();
   }
 
   /**

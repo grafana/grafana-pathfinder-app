@@ -91,22 +91,22 @@
       "blocks": [
         {
           "type": "multistep",
-          "content": "Use **Add to dashboard** to send your queries to a new dashboard.",
+          "content": "Use the **Add** button to send your queries to a new dashboard.",
           "requirements": ["section-completed:section-explore-tutorial"],
           "steps": [
             {
               "action": "highlight",
-              "reftarget": "{grafana:pages.Explore.toolbar.addTo}, {grafana:pages.Explore.toolbar.addToDashboardButton}",
+              "reftarget": "button[aria-label=\"Add\"]",
               "requirements": ["exists-reftarget"]
             },
             {
               "action": "highlight",
-              "reftarget": "{grafana:pages.Explore.toolbar.add:Add to dashboard}, {grafana:pages.Explore.toolbar.addToDashboardButton}",
+              "reftarget": "button:contains(\"Add to dashboard\")",
               "requirements": ["exists-reftarget"]
             },
             {
               "action": "highlight",
-              "reftarget": "grafana:components.AddToDashboard.confirmButton",
+              "reftarget": "button:contains(\"Open dashboard\")",
               "requirements": ["exists-reftarget"],
               "tooltip": "One of Grafana's best features is the seamless transition from Explore to dashboards. Instead of manually recreating your queries, you can send them directly from Explore to a new or existing dashboard. This workflow saves time and ensures your carefully crafted queries make it to your dashboard exactly as you tested them."
             }

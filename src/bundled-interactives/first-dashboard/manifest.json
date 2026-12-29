@@ -25,7 +25,7 @@
   },
   "testEnvironment": {
     "tier": "local",
-    "minVersion": "13.2.0"
+    "minVersion": "12.2.0"
   },
   "stats": {
     "version": 2,

@@ -136,6 +136,43 @@ describe('useDrawerDodge', () => {
 
       expect(setModeTransient).toHaveBeenCalledWith('floating');
     });
+
+    it('stays put while the section waits for the reader, and pops out once it ends', async () => {
+      const { model } = makeModel(GUIDE_TAB);
+      renderDock(model);
+      startRun();
+      addOverlay(400, 800);
+      await signalModalChange();
+
+      await act(async () => blocker.stopSectionBlocking('save', { runContinues: true }));
+      await signalModalChange();
+      expect(blocker.isSectionBlocking()).toBe(false);
+      expect(setModeTransient).not.toHaveBeenCalled();
+
+      // The step the reader finishes can be a multistep with a run of its own.
+      blocker.startSectionBlocking('step', { targetAction: 'multistep' } as never);
+      await act(async () => blocker.stopSectionBlocking('step'));
+      expect(setModeTransient).not.toHaveBeenCalled();
+
+      await endRun();
+      expect(setModeTransient).toHaveBeenCalledTimes(1);
+    });
+
+    it('pops out after a run that started while the tabs were saving', async () => {
+      let finishSave = () => {};
+      const { model } = makeModel(GUIDE_TAB);
+      model.saveTabsToStorage.mockReturnValueOnce(new Promise<void>((resolve) => (finishSave = resolve)));
+      renderDock(model);
+      addOverlay(400, 800);
+      await signalModalChange();
+
+      startRun();
+      await act(async () => finishSave());
+      expect(setModeTransient).not.toHaveBeenCalled();
+
+      await endRun();
+      expect(setModeTransient).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('ignores a centered dialog that overlaps the dock', async () => {

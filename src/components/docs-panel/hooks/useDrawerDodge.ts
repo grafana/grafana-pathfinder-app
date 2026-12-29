@@ -40,14 +40,20 @@ export function useDrawerDodge(
     };
 
     // Moving the guide unmounts it, which would stop the running step at the drawer it just opened.
-    const isRunActive = () => GlobalInteractionBlocker.getInstance().isSectionBlocking();
+    const isRunActive = () => GlobalInteractionBlocker.getInstance().isRunInProgress();
+
+    let wasCovered = coveredDock() !== null;
 
     const popOut = async (dock: DOMRect) => {
       await model.saveTabsToStorage();
+      if (isRunActive()) {
+        // A run started while the tabs were saving. The drawer counts as new again when that run ends.
+        wasCovered = false;
+        return;
+      }
       if (
         cancelled ||
         sessionActiveRef.current ||
-        isRunActive() ||
         panelModeManager.getMode() !== 'sidebar' ||
         !isCoveredByDrawer(dock)
       ) {
@@ -57,7 +63,6 @@ export function useDrawerDodge(
       panelModeManager.setModeTransient('floating');
     };
 
-    let wasCovered = coveredDock() !== null;
     const handleModalStateChange = () => {
       const dock = coveredDock();
       // Keep `wasCovered` as it is, so a drawer still open when the run ends counts as new.

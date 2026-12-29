@@ -67,8 +67,8 @@ pop-out. While a pop-out is waiting to return, a right-anchored overlay that
 reaches the left edge still counts as covering the dock.
 
 The move waits while a section or multistep runs by itself, because it unmounts the
-guide and would stop the run. If the drawer is still open when the run ends, the guide
-pops out then.
+guide and would stop the run. A section that waits for the reader to finish a step is
+still running. If the drawer is still open when the run ends, the guide pops out then.
 
 Only a drawer that appears while the reader is docked starts the move, so a dock
 the learner opens or re-docks under an open drawer stays put. The return runs
