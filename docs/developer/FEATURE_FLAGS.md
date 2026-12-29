@@ -77,7 +77,7 @@ The Learn home and `/docs/learning-hub/search/` stay single documents in both st
 
 The flag shipped on after the manual launch pass ([#2598](https://github.com/grafana/grafana-pathfinder-app/issues/2598)). It is not registered in MTFF, so every environment, OSS and Cloud alike, evaluates the in-code default and there is no remote kill switch. Turning it off in Cloud needs either a registration in `grafana/deployment_tools` (a `flags/` file plus a `Public()` entry in `flag-definitions.libsonnet`, with the remote value `false`) or a code change and release. To turn it off locally, set `grafana.openfeature.pathfinder.learn-journey-mode` to `false` in local storage and reload.
 
-The flag is read each time a Learn URL is routed or fetched, so a flip applies to the next open. Readers go through `src/utils/learn-journey-mode.ts`. `src/validation/learn-journey-gate-off.test.ts` turns the flag off explicitly and pins the flag-off behavior of every Learn reader to the behavior before the flag existed. Flag-off stays a supported state.
+The flag is read each time a Learn URL is routed or fetched, so a flip applies to the next open. A restored Learn journey, section or step tab takes its type from the current value, not the saved one; package-backed tabs and the Learn home keep their saved type. Readers go through `src/utils/learn-journey-mode.ts`. `src/validation/learn-journey-gate-off.test.ts` turns the flag off explicitly and pins the flag-off behavior of every Learn reader to the behavior before the flag existed. Flag-off stays a supported state.
 
 **Tracking key**: `learn_journey_mode`
 
