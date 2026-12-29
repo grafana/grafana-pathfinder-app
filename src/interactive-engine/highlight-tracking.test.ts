@@ -158,6 +158,79 @@ describe('when Grafana replaces the target', () => {
   });
 });
 
+describe('when the new element needs a different highlight', () => {
+  const dot = () => document.querySelector<HTMLElement>('.interactive-highlight-dot');
+  const note = () => document.querySelector('.interactive-comment-visibility-note');
+
+  it('switches between an outline and a dot by size', async () => {
+    let target = addTarget('Firing', 100);
+    await showMe();
+
+    target.remove();
+    target = addTarget('Firing', 300);
+    place(target, 300, 4);
+    await wait();
+    expect([outline(), isShown(dot())]).toEqual([null, true]);
+    expect(dot()!.style.getPropertyValue('--highlight-left')).toBe('302px');
+
+    target.remove();
+    addTarget('Firing', 500);
+    await wait();
+    expect([dot(), isShown(outline())]).toEqual([null, true]);
+    expect(left()).toBe('496px');
+    expect(outline()!.style.getPropertyValue('--highlight-width')).toBe('58px');
+  });
+
+  it('waits until the new element has been laid out', async () => {
+    const target = addTarget('Firing', 100);
+    await showMe();
+
+    target.remove();
+    const replacement = addTarget('Firing', 300);
+    replacement.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
+    await wait();
+    expect([dot(), isShown(outline()), isShown(tooltip())]).toEqual([null, false, false]);
+
+    place(replacement, 300);
+    await wait();
+    expect([isShown(outline()), isShown(tooltip()), left()]).toEqual([true, true, '296px']);
+  });
+
+  it('shows the hidden-item note only while the element is hidden', async () => {
+    let target = addTarget('Firing', 100);
+    await showMe();
+    expect(note()).toBeNull();
+
+    target.remove();
+    target = addTarget('Firing', 300);
+    target.style.visibility = 'hidden';
+    await wait();
+    expect(note()).not.toBeNull();
+
+    target.remove();
+    addTarget('Firing', 500);
+    await wait();
+    expect(note()).toBeNull();
+    expect(tooltip()!.textContent).toContain('Read me');
+  });
+
+  it('marks the highlight as internal only inside the Pathfinder panel', async () => {
+    const panel = document.createElement('div');
+    panel.setAttribute('data-pathfinder-content', 'true');
+    document.body.append(panel);
+    const target = addTarget('Firing', 100);
+    await showMe();
+    const internal = () => [outline(), tooltip()].map((el) => el!.hasAttribute('data-pathfinder-internal'));
+    expect(internal()).toEqual([false, false]);
+
+    target.remove();
+    panel.append(addTarget('Firing', 300));
+    await wait();
+
+    expect(internal()).toEqual([true, true]);
+  });
+});
+
 describe('when the selector matches several elements', () => {
   // The highlight action shows every match in turn, so the last one keeps the highlight.
   it('does not jump to one that was already there', async () => {

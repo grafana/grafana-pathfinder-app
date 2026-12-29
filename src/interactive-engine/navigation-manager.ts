@@ -85,8 +85,28 @@ interface TrackedHighlight {
   commentBox: HTMLElement | null;
   isDotMode: boolean;
   isHidden: boolean;
+  /** Set while the look of the highlight still belongs to an element that has been replaced. */
+  hasOldLook?: boolean;
   findReplacement?: (previous: HTMLElement) => HTMLElement | null;
   observeTarget?: () => void;
+}
+
+const INTERNAL_ATTRIBUTE = 'data-pathfinder-internal';
+
+function needsDot(rect: DOMRect, isHiddenItem: boolean): boolean {
+  const { minDimensionForBox } = INTERACTIVE_CONFIG.highlighting;
+  return isHiddenItem || rect.width < minDimensionForBox || rect.height < minDimensionForBox;
+}
+
+function isUnplaced(rect: DOMRect): boolean {
+  return rect.top === 0 && rect.left === 0 && rect.width === 0 && rect.height === 0;
+}
+
+function createVisibilityNote(): HTMLElement {
+  const note = document.createElement('p');
+  note.className = 'interactive-comment-visibility-note';
+  note.textContent = 'This item may be hidden until you open its menu or panel.';
+  return note;
 }
 
 let dismissShownHighlight: (() => void) | null = null;
@@ -297,14 +317,19 @@ export class NavigationManager {
 
   /** Puts the highlight and tooltip on the target, or hides both while there is no target to point at. */
   private placeHighlight(tracked: TrackedHighlight): void {
-    const { highlightElement, commentBox, isDotMode } = tracked;
     const wasHidden = tracked.isHidden;
     const wasReplaced = !tracked.target.isConnected && this.followReplacement(tracked);
     const rect = tracked.target.getBoundingClientRect();
-    // Dots work for elements of any size, so only an outline needs dimensions.
-    const hasNoDimensions = !isDotMode && (rect.width < 1 || rect.height < 1);
+    const hasNoDimensions = rect.width < 1 || rect.height < 1;
+    if (tracked.hasOldLook && !isUnplaced(rect)) {
+      this.updateLook(tracked, rect);
+      // An element without dimensions may still be rendering, so look at it again next time.
+      tracked.hasOldLook = hasNoDimensions;
+    }
 
-    tracked.isHidden = !tracked.target.isConnected || hasNoDimensions;
+    const { highlightElement, commentBox, isDotMode } = tracked;
+    // Dots work for elements of any size, so only an outline needs dimensions.
+    tracked.isHidden = !tracked.target.isConnected || isUnplaced(rect) || (!isDotMode && hasNoDimensions);
     const display = tracked.isHidden ? 'none' : '';
     highlightElement.style.display = display;
     if (commentBox) {
@@ -337,8 +362,40 @@ export class NavigationManager {
     }
     tracked.element = element;
     tracked.target = getVisibleHighlightTarget(element);
+    tracked.hasOldLook = true;
     tracked.observeTarget?.();
     return true;
+  }
+
+  /** Redoes for a new target what `highlightWithComment` decided for the first one. */
+  private updateLook(tracked: TrackedHighlight, rect: DOMRect): void {
+    const { target, highlightElement, commentBox } = tracked;
+    const isHiddenItem = !isElementVisible(target);
+    tracked.isDotMode = needsDot(rect, isHiddenItem);
+    highlightElement.classList.toggle('interactive-highlight-dot', tracked.isDotMode);
+    highlightElement.classList.toggle('interactive-highlight-outline', !tracked.isDotMode);
+
+    const isInternal = isPathfinderContent(target);
+    for (const overlay of [highlightElement, commentBox]) {
+      if (isInternal) {
+        overlay?.setAttribute(INTERNAL_ATTRIBUTE, 'true');
+      } else {
+        overlay?.removeAttribute(INTERNAL_ATTRIBUTE);
+      }
+    }
+
+    const section = commentBox?.querySelector('.interactive-comment-content-section');
+    const note = section?.querySelector('.interactive-comment-visibility-note');
+    if (isHiddenItem && !note) {
+      section?.appendChild(createVisibilityNote());
+    } else if (!isHiddenItem && note) {
+      note.remove();
+      if (section?.childElementCount === 0) {
+        // The note was the only reason for the tooltip.
+        commentBox?.remove();
+        tracked.commentBox = null;
+      }
+    }
   }
 
   /**
@@ -600,26 +657,22 @@ export class NavigationManager {
 
     const rect = highlightTarget.getBoundingClientRect();
 
-    const hasNoPosition = rect.top === 0 && rect.left === 0 && rect.width === 0 && rect.height === 0;
-    if (hasNoPosition) {
+    if (isUnplaced(rect)) {
       logger.warn('Cannot highlight element: invalid position or dimensions', {
         rect,
       });
       return element;
     }
 
-    const isSmallElement =
-      rect.width < INTERACTIVE_CONFIG.highlighting.minDimensionForBox ||
-      rect.height < INTERACTIVE_CONFIG.highlighting.minDimensionForBox;
     const isHiddenElement = !isElementVisible(highlightTarget);
-    const useDotIndicator = isSmallElement || isHiddenElement;
+    const useDotIndicator = needsDot(rect, isHiddenElement);
 
     const highlightElement = document.createElement('div');
 
     // The floating panel dodges highlight overlays; exempt in-panel ones so it can't flee its own.
     const isInternalTarget = isPathfinderContent(highlightTarget);
     if (isInternalTarget) {
-      highlightElement.setAttribute('data-pathfinder-internal', 'true');
+      highlightElement.setAttribute(INTERNAL_ATTRIBUTE, 'true');
     }
 
     if (useDotIndicator) {
@@ -669,7 +722,7 @@ export class NavigationManager {
       );
 
       if (isInternalTarget) {
-        commentBox.setAttribute('data-pathfinder-internal', 'true');
+        commentBox.setAttribute(INTERNAL_ATTRIBUTE, 'true');
       }
 
       document.body.appendChild(commentBox);
@@ -795,10 +848,7 @@ export class NavigationManager {
     }
 
     if (isTargetHidden) {
-      const visibilityNote = document.createElement('p');
-      visibilityNote.className = 'interactive-comment-visibility-note';
-      visibilityNote.textContent = 'This item may be hidden until you open its menu or panel.';
-      contentSection.appendChild(visibilityNote);
+      contentSection.appendChild(createVisibilityNote());
     }
 
     content.appendChild(contentSection);
