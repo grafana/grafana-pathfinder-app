@@ -18,7 +18,7 @@ import { buildPackageFileUrl, type PackageRecommendationsResponse } from './pack
 import { GUIDE_STATS_VERSION } from './guide-stats/summary';
 import { catalogTopic } from './catalog-discovery';
 
-const EXCLUDED_BUNDLED_IDS = new Set(['e2e-framework-test', 'json-guide-demo']);
+const EXCLUDED_BUNDLED_IDS = new Set(['e2e-framework-test', 'json-guide-demo', 'whats-new-cross-dashboard-variables']);
 
 function displayText(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value : undefined;

@@ -71,6 +71,8 @@ describe('StorageKeys — stable string contract', () => {
       GUIDE_LANGUAGE: 'grafana-pathfinder-app-guide-language',
       FLOATING_PANEL_GEOMETRY: 'grafana-pathfinder-app-floating-panel-geometry',
       RECOMMENDATIONS_SCROLL_POSITION: 'grafana-pathfinder-app-recommendations-scroll-position',
+      WHATS_NEW_FEED_CACHE: 'grafana-pathfinder-app-whats-new-feed-v1',
+      WHATS_NEW_STATE_PREFIX: 'grafana-pathfinder-app-whats-new-state-v1:',
 
       // Block editor (centralized from block-editor/constants.ts + UI prefs)
       BLOCK_EDITOR_STATE: 'pathfinder-block-editor-state',

@@ -297,5 +297,12 @@
     "fallbackTitle": "",
     "staleTitle": "",
     "viewInEnglish": ""
+  },
+  "whatsNew": {
+    "dismissLabel": "",
+    "heading": "",
+    "read": "",
+    "sectionLabel": "",
+    "tryIt": ""
   }
 }

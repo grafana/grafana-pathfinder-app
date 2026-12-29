@@ -1,0 +1,24 @@
+{
+  "id": "whats-new-cross-dashboard-variables",
+  "type": "guide",
+  "repository": "bundled",
+  "description": "Create a variable once and reuse it across the dashboards in your organization or in one folder.",
+  "category": "dashboards",
+  "author": {
+    "name": "Interactive Learning",
+    "team": "Grafana Developer Advocacy"
+  },
+  "startingLocation": "/dashboards/variables",
+  "minGrafanaVersion": "13.4.0",
+  "testEnvironment": {
+    "tier": "local",
+    "minVersion": "13.4.0"
+  },
+  "stats": {
+    "version": 2,
+    "blockCount": 5,
+    "sectionCount": 1,
+    "completableBlockCount": 3,
+    "finalCompletablePosition": 4
+  }
+}

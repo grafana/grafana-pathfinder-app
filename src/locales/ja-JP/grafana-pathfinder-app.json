@@ -271,6 +271,13 @@
     "staleTitle": "この翻訳の一部は古くなっている可能性があります",
     "viewInEnglish": "英語で表示"
   },
+  "whatsNew": {
+    "dismissLabel": "",
+    "heading": "",
+    "read": "",
+    "sectionLabel": "",
+    "tryIt": ""
+  },
   "appConfig": {
     "beta": "ベータ",
     "pathfinderEnabled": "対話型学習を有効にする",
