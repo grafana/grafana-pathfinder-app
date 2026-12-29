@@ -121,6 +121,21 @@ describe('BlockPreview reset control', () => {
     expect(button).toHaveTextContent('Reset guide');
   });
 
+  it('renders the history icon inside the Button and keeps the label as its only text', () => {
+    mockPreviewProgress.hasProgress = true;
+    renderPreview();
+
+    const button = screen.getByRole('button', { name: 'Reset guide' });
+    const [icon, label] = Array.from(button.children);
+
+    // The icon arrives through Button's icon prop, so Button owns the gap between it and the
+    // label. The label is a plain text child, not a second element next to the icon.
+    expect(icon).toHaveAttribute('data-testid', 'history-alt');
+    expect(button.children).toHaveLength(2);
+    expect(label).toHaveTextContent(/^Reset guide$/);
+    expect(label.children).toHaveLength(0);
+  });
+
   it('stays hidden when the preview has no progress', () => {
     renderPreview();
 
