@@ -55,6 +55,9 @@ export const OPEN_CATALOG_BROWSER_EVENT = 'pathfinder-open-catalog-browser';
 // Consumed by requirements-manager/step-checker.hook.ts.
 export const TERMINAL_STATUS_CHANGED_EVENT = 'pathfinder-terminal-status-changed';
 
+/** A guide highlight was hidden, shown again or moved to another element, without being added or removed. */
+export const HIGHLIGHT_CHANGED_EVENT = 'pathfinder-highlight-changed';
+
 export const FloatingPanelEvents = {
   Dodge: 'pathfinder-floating-dodge',
   Compact: 'pathfinder-floating-compact',

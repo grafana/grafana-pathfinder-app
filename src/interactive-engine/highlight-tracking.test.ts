@@ -1,0 +1,243 @@
+/** A "Show me" highlight on a page that moves, replaces or removes its target (#1997). */
+import { waitForReactUpdates } from '../lib/async-utils';
+import { HIGHLIGHT_CHANGED_EVENT } from '../lib/event-names';
+import type { InteractiveElementData } from '../types/interactive.types';
+import { FocusHandler, NavigateHandler, PopoutHandler, clearAndInsertCode } from './action-handlers';
+import { InteractiveStateManager } from './interactive-state-manager';
+import { NavigationManager, dismissReaderHighlight } from './navigation-manager';
+
+jest.mock('../lib/async-utils', () => ({
+  ...jest.requireActual('../lib/async-utils'),
+  waitForReactUpdates: jest.fn().mockResolvedValue(undefined),
+  sleep: jest.fn().mockResolvedValue(undefined),
+}));
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  locationService: { push: jest.fn(), getLocation: () => ({ pathname: '/', search: '', hash: '' }) },
+}));
+
+const SELECTOR = '.filter';
+const place = (el: HTMLElement, left: number, size = 50) => {
+  el.getBoundingClientRect = () => new DOMRect(left, 100, size, size);
+};
+const addTarget = (text: string, left: number) => {
+  const el = document.createElement('button');
+  el.className = 'filter';
+  el.textContent = text;
+  place(el, left);
+  document.body.append(el);
+  return el;
+};
+const outline = () => document.querySelector<HTMLElement>('.interactive-highlight-outline');
+const tooltip = () => document.querySelector<HTMLElement>('.interactive-comment-box');
+const left = () => outline()?.style.getPropertyValue('--highlight-left');
+const isShown = (el: HTMLElement | null) => el !== null && el.style.display !== 'none';
+const step = (fields: Partial<InteractiveElementData>): InteractiveElementData => ({
+  refTarget: SELECTOR,
+  targetAction: 'highlight',
+  tagName: 'button',
+  textContent: '',
+  timestamp: 0,
+  ...fields,
+});
+
+let manager: NavigationManager;
+const state = new InteractiveStateManager();
+
+async function showMe(targetComment: string | undefined = 'Read me') {
+  const shown = new FocusHandler(state, manager, waitForReactUpdates).execute(step({ targetComment }), false);
+  await jest.advanceTimersByTimeAsync(3000);
+  expect(await shown).toEqual({ outcome: 'ok' });
+  expect(isShown(outline())).toBe(true);
+}
+const wait = () => jest.advanceTimersByTimeAsync(1000);
+
+beforeAll(() => {
+  global.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  Element.prototype.scrollIntoView = jest.fn();
+});
+beforeEach(() => {
+  jest.useFakeTimers();
+  document.body.innerHTML = '';
+  manager = new NavigationManager();
+});
+afterEach(() => {
+  manager.clearAllHighlights();
+  jest.useRealTimers();
+});
+
+describe('when Grafana replaces the target', () => {
+  it('moves the highlight and the tooltip to the new element', async () => {
+    const target = addTarget('Firing 3', 100);
+    await showMe();
+    const tooltipLeft = tooltip()!.style.left;
+
+    target.remove();
+    addTarget('Firing 4', 600);
+    await wait();
+
+    expect([isShown(outline()), isShown(tooltip())]).toEqual([true, true]);
+    expect(left()).toBe('596px');
+    expect(tooltip()!.style.left).not.toBe(tooltipLeft);
+  });
+
+  it('hides both without a match and shows them again when one appears', async () => {
+    const onChange = jest.fn();
+    document.addEventListener(HIGHLIGHT_CHANGED_EVENT, onChange);
+    const target = addTarget('Firing', 100);
+    await showMe();
+
+    target.remove();
+    await wait();
+    expect([isShown(outline()), isShown(tooltip())]).toEqual([false, false]);
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    addTarget('Firing', 300);
+    await wait();
+    expect([isShown(outline()), isShown(tooltip())]).toEqual([true, true]);
+    expect(left()).toBe('296px');
+    expect(onChange).toHaveBeenCalledTimes(2);
+    document.removeEventListener(HIGHLIGHT_CHANGED_EVENT, onChange);
+  });
+
+  it('follows more than one replacement', async () => {
+    let target = addTarget('Firing', 100);
+    await showMe();
+    for (const position of [200, 300]) {
+      target.remove();
+      target = addTarget('Firing', position);
+      await wait();
+      expect(left()).toBe(`${position - 4}px`);
+    }
+  });
+
+  it('does not bring back a tooltip that the reader closed', async () => {
+    const target = addTarget('Firing', 100);
+    await showMe();
+    document.querySelector<HTMLElement>('.interactive-comment-close')!.click();
+
+    target.remove();
+    addTarget('Firing', 300);
+    await wait();
+
+    expect(isShown(outline())).toBe(true);
+    expect(tooltip()).toBeNull();
+  });
+
+  it.each([
+    ['the reader clicked somewhere else', () => document.body.click()],
+    ['another action cleared', () => new NavigationManager().clearAllHighlights()],
+  ])('does not bring back a highlight that %s', async (_name, clear) => {
+    const target = addTarget('Firing', 100);
+    await showMe();
+    target.remove();
+    await wait();
+
+    clear();
+    addTarget('Firing', 300);
+    await wait();
+
+    expect([outline(), tooltip()]).toEqual([null, null]);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('treats a click on the new element as a click on the target', async () => {
+    const target = addTarget('Firing', 100);
+    await showMe();
+    target.remove();
+    const replacement = addTarget('Firing', 300);
+    await wait();
+
+    replacement.click();
+
+    expect(outline()).not.toBeNull();
+  });
+});
+
+describe('when the selector matches several elements', () => {
+  // The highlight action shows every match in turn, so the last one keeps the highlight.
+  it('does not jump to one that was already there', async () => {
+    addTarget('Normal', 500);
+    const target = addTarget('Firing', 100);
+    await showMe();
+
+    target.remove();
+    await wait();
+
+    expect(isShown(outline())).toBe(false);
+  });
+
+  it('moves only to the new element that looks like the target', async () => {
+    const other = addTarget('Normal', 500);
+    const target = addTarget('Firing', 100);
+    await showMe();
+
+    [other, target].forEach((el) => el.remove());
+    addTarget('Normal', 700);
+    addTarget('Firing', 300);
+    await wait();
+
+    expect(isShown(outline())).toBe(true);
+    expect(left()).toBe('296px');
+  });
+
+  it('stays hidden when it cannot tell the elements apart', async () => {
+    const twins = [addTarget('Edit', 500), addTarget('Edit', 100)];
+    await showMe();
+
+    twins.forEach((el) => el.remove());
+    addTarget('Edit', 700);
+    await wait();
+
+    expect(isShown(outline())).toBe(false);
+  });
+});
+
+it('follows a target that moves without a scroll or resize event', async () => {
+  const target = addTarget('Firing', 100);
+  await showMe();
+
+  place(target, 400);
+  await wait();
+
+  expect(left()).toBe('396px');
+});
+
+describe('actions without a target of their own', () => {
+  const run = (action: () => Promise<unknown>) => async () => {
+    addTarget('Firing', 100);
+    await showMe();
+    const done = action();
+    await jest.advanceTimersByTimeAsync(5000);
+    await done;
+    expect([outline(), tooltip()]).toEqual([null, null]);
+  };
+
+  it(
+    'navigate clears the highlight',
+    run(() => new NavigateHandler(state, waitForReactUpdates).execute(step({ refTarget: '/explore' }), true))
+  );
+  it(
+    'pop-out clears the highlight',
+    run(() => new PopoutHandler(state, waitForReactUpdates).execute(step({ targetValue: 'floating' }), true))
+  );
+  it(
+    'inserting code clears the highlight',
+    run(() => clearAndInsertCode('.missing-editor', 'up'))
+  );
+});
+
+it('keeps the highlight of a guided run when the reader leaves the guide', async () => {
+  const target = addTarget('Firing', 100);
+  const shown = manager.highlightWithComment(target, 'Click me', false);
+  await jest.advanceTimersByTimeAsync(3000);
+  await shown;
+
+  dismissReaderHighlight();
+
+  expect(outline()).not.toBeNull();
+});

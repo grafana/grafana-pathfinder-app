@@ -18,7 +18,9 @@ import { sanitizeDocumentationHTML } from '../security';
 import { validateInternalNavigationPath } from '../security/url-validator';
 import { currentUserIsAdmin } from '../utils/current-user-role';
 import { isGrafanaDrivingHandoffNeeded, requestSidebarHandoffAndWait } from '../global-state/panel-mode';
+import { HIGHLIGHT_CHANGED_EVENT } from '../lib/event-names';
 import { applyE2ECommentBoxAttributes } from './e2e-attributes';
+import { createReplacementFinder } from './replacement-finder';
 
 export interface NavigationOptions {
   checkContext?: boolean;
@@ -33,6 +35,8 @@ export interface CommentBoxOptions {
   skipAnimations?: boolean;
   actionType?: 'hover' | 'button' | 'highlight' | 'formfill';
   targetValue?: string;
+  /** Finds the step's matches again, so the highlight can follow a target that Grafana replaces. */
+  findTargets?: () => HTMLElement[];
   /** E2E contract: selector for current target */
   refTarget?: string;
   nextLabel?: string;
@@ -72,17 +76,36 @@ function progressBarPercent(stepInfo: CommentBoxStepInfo): number {
 const NAV_ITEM_SELECTOR = 'a[data-testid="data-testid Nav menu item"]';
 const MEGA_MENU_SELECTOR = '[data-testid="data-testid navigation mega-menu"]';
 
+interface TrackedHighlight {
+  /** The element the step resolved to. */
+  element: HTMLElement;
+  /** What the highlight is drawn around: `element`, or a visible parent of it. */
+  target: HTMLElement;
+  highlightElement: HTMLElement;
+  commentBox: HTMLElement | null;
+  isDotMode: boolean;
+  isHidden: boolean;
+  findReplacement?: (previous: HTMLElement) => HTMLElement | null;
+  observeTarget?: () => void;
+}
+
+let dismissShownHighlight: (() => void) | null = null;
+
+/**
+ * Clears the highlight that a reader could dismiss by clicking elsewhere, whichever manager drew it.
+ * For leaving a guide and for actions without a target. A guided run keeps its highlight, because
+ * the run itself decides when that ends.
+ */
+export function dismissReaderHighlight(): void {
+  dismissShownHighlight?.();
+  dismissShownHighlight = null;
+}
+
 export class NavigationManager {
   private ownedHighlights = new Set<HTMLElement>();
   private activeCleanupHandlers: Array<() => void> = [];
 
-  // Drift detection state for guided mode
   private driftDetectionRafHandle: number | null = null;
-  private driftDetectionLastCheck = 0;
-  private driftDetectionElement: HTMLElement | null = null;
-  private driftDetectionHighlight: HTMLElement | null = null;
-  private driftDetectionComment: HTMLElement | null = null;
-  private driftDetectionIsDotMode = false;
 
   /**
    * Clear all existing highlights and comment boxes from the page
@@ -225,120 +248,97 @@ export class NavigationManager {
   }
 
   /**
-   * Start active drift detection
-   * Uses requestAnimationFrame with throttling to check if highlight has drifted from element
+   * Check on every few frames whether the highlight still sits on its target.
+   * Catches moves and replaced targets that fire no resize or scroll event.
    */
-  private startDriftDetection(
-    element: HTMLElement,
-    highlightOutline: HTMLElement,
-    commentBox: HTMLElement | null,
-    isDotMode = false
-  ): void {
-    // Stop any existing drift detection
+  private startDriftDetection(tracked: TrackedHighlight): void {
     this.stopDriftDetection();
 
-    // Store references for the RAF loop
-    this.driftDetectionElement = element;
-    this.driftDetectionHighlight = highlightOutline;
-    this.driftDetectionComment = commentBox;
-    this.driftDetectionLastCheck = 0;
-    this.driftDetectionIsDotMode = isDotMode;
-
-    const { driftThreshold, checkIntervalMs } = INTERACTIVE_CONFIG.positionTracking;
+    const { driftThreshold, checkIntervalMs, relocateIntervalMs } = INTERACTIVE_CONFIG.positionTracking;
+    let lastCheck = 0;
 
     const checkDrift = (timestamp: number) => {
-      // Check if we should continue
-      if (!this.driftDetectionElement || !this.driftDetectionHighlight) {
-        return;
-      }
-
-      // Throttle checks to configured interval
-      if (timestamp - this.driftDetectionLastCheck < checkIntervalMs) {
-        this.driftDetectionRafHandle = requestAnimationFrame(checkDrift);
-        return;
-      }
-      this.driftDetectionLastCheck = timestamp;
-
-      // Check if element is still connected to DOM
-      if (!this.driftDetectionElement.isConnected) {
-        this.stopDriftDetection();
-        return;
-      }
-
-      // Get current element center
-      const elementRect = this.driftDetectionElement.getBoundingClientRect();
-      const elementCenterX = elementRect.left + elementRect.width / 2;
-      const elementCenterY = elementRect.top + elementRect.height / 2;
-
-      // Get current highlight center from CSS custom properties
-      const highlightStyle = this.driftDetectionHighlight.style;
-      const highlightTop = parseFloat(highlightStyle.getPropertyValue('--highlight-top')) || 0;
-      const highlightLeft = parseFloat(highlightStyle.getPropertyValue('--highlight-left')) || 0;
-
-      // Calculate highlight center in viewport coords (position:fixed, no scroll offsets)
-      let highlightCenterX: number;
-      let highlightCenterY: number;
-
-      if (this.driftDetectionIsDotMode) {
-        // For dot mode, highlight position IS the center (dot is centered at that point)
-        highlightCenterX = highlightLeft;
-        highlightCenterY = highlightTop;
-      } else {
-        // For bounding box, calculate center from dimensions
-        const highlightWidth = parseFloat(highlightStyle.getPropertyValue('--highlight-width')) || 0;
-        const highlightHeight = parseFloat(highlightStyle.getPropertyValue('--highlight-height')) || 0;
-        highlightCenterX = highlightLeft + highlightWidth / 2;
-        highlightCenterY = highlightTop + highlightHeight / 2;
-      }
-
-      // Calculate drift distance
-      const driftX = Math.abs(elementCenterX - highlightCenterX);
-      const driftY = Math.abs(elementCenterY - highlightCenterY);
-      const totalDrift = Math.sqrt(driftX * driftX + driftY * driftY);
-
-      // If drift exceeds threshold, update position immediately
-      if (totalDrift > driftThreshold) {
-        if (this.driftDetectionIsDotMode) {
-          // Update dot position at element center (viewport coords)
-          const dotTop = elementRect.top + elementRect.height / 2;
-          const dotLeft = elementRect.left + elementRect.width / 2;
-          highlightStyle.setProperty('--highlight-top', `${dotTop}px`);
-          highlightStyle.setProperty('--highlight-left', `${dotLeft}px`);
-        } else {
-          // Update bounding box position (viewport coords)
-          highlightStyle.setProperty('--highlight-top', `${elementRect.top - 4}px`);
-          highlightStyle.setProperty('--highlight-left', `${elementRect.left - 4}px`);
-          highlightStyle.setProperty('--highlight-width', `${elementRect.width + 8}px`);
-          highlightStyle.setProperty('--highlight-height', `${elementRect.height + 8}px`);
-        }
-
-        if (this.driftDetectionComment) {
-          this.positionCommentBox(this.driftDetectionComment, elementRect);
-        }
-      }
-
-      // Continue the loop
       this.driftDetectionRafHandle = requestAnimationFrame(checkDrift);
+
+      if (timestamp - lastCheck < (tracked.target.isConnected ? checkIntervalMs : relocateIntervalMs)) {
+        return;
+      }
+      lastCheck = timestamp;
+
+      if (!tracked.highlightElement.isConnected) {
+        // Another step cleared the page's highlights, so there is nothing left to track.
+        this.clearOwnedHighlights();
+        return;
+      }
+      if (tracked.isHidden || !tracked.target.isConnected || this.getDrift(tracked) > driftThreshold) {
+        this.placeHighlight(tracked);
+      }
     };
 
-    // Start the RAF loop
     this.driftDetectionRafHandle = requestAnimationFrame(checkDrift);
   }
 
-  /**
-   * Stop the active drift detection loop
-   * Called when highlights are cleared or component unmounts
-   */
   private stopDriftDetection(): void {
     if (this.driftDetectionRafHandle !== null) {
       cancelAnimationFrame(this.driftDetectionRafHandle);
       this.driftDetectionRafHandle = null;
     }
-    this.driftDetectionElement = null;
-    this.driftDetectionHighlight = null;
-    this.driftDetectionComment = null;
-    this.driftDetectionLastCheck = 0;
-    this.driftDetectionIsDotMode = false;
+  }
+
+  /** Distance in pixels between the center of the target and the center of its highlight. */
+  private getDrift({ target, highlightElement, isDotMode }: TrackedHighlight): number {
+    const rect = target.getBoundingClientRect();
+    const read = (property: string) => parseFloat(highlightElement.style.getPropertyValue(property)) || 0;
+    // A dot is positioned by its center, an outline by its corner.
+    const centerX = read('--highlight-left') + (isDotMode ? 0 : read('--highlight-width') / 2);
+    const centerY = read('--highlight-top') + (isDotMode ? 0 : read('--highlight-height') / 2);
+    return Math.hypot(rect.left + rect.width / 2 - centerX, rect.top + rect.height / 2 - centerY);
+  }
+
+  /** Puts the highlight and tooltip on the target, or hides both while there is no target to point at. */
+  private placeHighlight(tracked: TrackedHighlight): void {
+    const { highlightElement, commentBox, isDotMode } = tracked;
+    const wasHidden = tracked.isHidden;
+    const wasReplaced = !tracked.target.isConnected && this.followReplacement(tracked);
+    const rect = tracked.target.getBoundingClientRect();
+    // Dots work for elements of any size, so only an outline needs dimensions.
+    const hasNoDimensions = !isDotMode && (rect.width < 1 || rect.height < 1);
+
+    tracked.isHidden = !tracked.target.isConnected || hasNoDimensions;
+    const display = tracked.isHidden ? 'none' : '';
+    highlightElement.style.display = display;
+    if (commentBox) {
+      commentBox.style.display = display;
+    }
+
+    if (!tracked.isHidden) {
+      const { top, left, width, height } = this.calculateHighlightRect(rect, isDotMode);
+      highlightElement.style.setProperty('--highlight-top', `${top}px`);
+      highlightElement.style.setProperty('--highlight-left', `${left}px`);
+      if (!isDotMode) {
+        highlightElement.style.setProperty('--highlight-width', `${width}px`);
+        highlightElement.style.setProperty('--highlight-height', `${height}px`);
+      }
+      if (commentBox) {
+        this.positionCommentBox(commentBox, rect);
+      }
+    }
+
+    if (wasReplaced || tracked.isHidden !== wasHidden) {
+      document.dispatchEvent(new CustomEvent(HIGHLIGHT_CHANGED_EVENT));
+    }
+  }
+
+  /** Points the highlight at the element that replaced its target. Returns false when there is none. */
+  private followReplacement(tracked: TrackedHighlight): boolean {
+    const element = tracked.element.isConnected ? tracked.element : tracked.findReplacement?.(tracked.element);
+    if (!element) {
+      return false;
+    }
+    tracked.element = element;
+    tracked.target = getVisibleHighlightTarget(element);
+    tracked.observeTarget?.();
+    return true;
   }
 
   /**
@@ -370,130 +370,58 @@ export class NavigationManager {
     };
   }
 
-  /**
-   * Set up position tracking for highlights
-   * Updates highlight position when element moves (resize, dynamic content, etc.)
-   *
-   * @param element - The target element being highlighted
-   * @param highlightElement - The highlight element (outline or dot)
-   * @param commentBox - Optional comment box element
-   * @param isDotMode - Whether the highlight is using dot indicator (skip dimension validation)
-   */
-  private setupPositionTracking(
-    element: HTMLElement,
-    highlightElement: HTMLElement,
-    commentBox: HTMLElement | null,
-    isDotMode = false
-  ): void {
+  /** Keeps the highlight on its target while the page scrolls, resizes, moves or replaces it. */
+  private setupPositionTracking(tracked: TrackedHighlight): void {
     let updateTimeout: NodeJS.Timeout | null = null;
 
     const updatePosition = () => {
-      // Debounce updates to avoid excessive recalculations
       if (updateTimeout) {
         clearTimeout(updateTimeout);
       }
-
-      updateTimeout = setTimeout(() => {
-        // Check if element is still connected to DOM
-        if (!element.isConnected) {
-          // Element was removed from DOM - hide highlight
-          highlightElement.style.display = 'none';
-          if (commentBox) {
-            commentBox.style.display = 'none';
-          }
-          return;
-        }
-
-        const rect = element.getBoundingClientRect();
-
-        // Check for invalid positions:
-        // 1. Element has collapsed to 0,0 (disappeared)
-        // 2. Element is at top-left corner (0,0) with no scroll offset
-        // 3. Element has zero or near-zero dimensions (skip for dot mode - dots work with any dimensions)
-        const hasNoDimensions = rect.width < 1 || rect.height < 1;
-
-        // Skip dimension check for dot mode - dots work even for very small elements
-        if (!isDotMode && hasNoDimensions) {
-          // Element is in invalid state - hide highlight
-          highlightElement.style.display = 'none';
-          if (commentBox) {
-            commentBox.style.display = 'none';
-          }
-          return;
-        }
-
-        // Element is valid - ensure highlight is visible and update position
-        highlightElement.style.display = '';
-        if (commentBox) {
-          commentBox.style.display = '';
-        }
-
-        // Update highlight position based on mode (viewport coords for position:fixed)
-        if (isDotMode) {
-          // For dots, position at element's center
-          const dotTop = rect.top + rect.height / 2;
-          const dotLeft = rect.left + rect.width / 2;
-          highlightElement.style.setProperty('--highlight-top', `${dotTop}px`);
-          highlightElement.style.setProperty('--highlight-left', `${dotLeft}px`);
-        } else {
-          // For bounding box, position with 4px padding
-          highlightElement.style.setProperty('--highlight-top', `${rect.top - 4}px`);
-          highlightElement.style.setProperty('--highlight-left', `${rect.left - 4}px`);
-          highlightElement.style.setProperty('--highlight-width', `${rect.width + 8}px`);
-          highlightElement.style.setProperty('--highlight-height', `${rect.height + 8}px`);
-        }
-
-        if (commentBox) {
-          this.positionCommentBox(commentBox, rect);
-        }
-      }, INTERACTIVE_CONFIG.positionTracking.debounceMs);
+      updateTimeout = setTimeout(() => this.placeHighlight(tracked), INTERACTIVE_CONFIG.positionTracking.debounceMs);
     };
 
-    // 1. ResizeObserver - efficient browser-native API for element size changes
-    const resizeObserver = new ResizeObserver(() => {
-      updatePosition();
-    });
+    const resizeObserver = new ResizeObserver(updatePosition);
+    let scrollParent: HTMLElement | null = null;
 
-    resizeObserver.observe(element);
+    const stopObservingTarget = () => {
+      resizeObserver.disconnect();
+      scrollParent?.removeEventListener('scroll', updatePosition);
+      scrollParent = null;
+    };
 
-    // 2. Window resize - handles browser window resizing
+    tracked.observeTarget = () => {
+      stopObservingTarget();
+      resizeObserver.observe(tracked.target);
+      // Tables, modals and panels scroll on their own, without a scroll event on the window
+      const container = getScrollParent(tracked.target);
+      if (container && container !== document.documentElement) {
+        scrollParent = container;
+        scrollParent.addEventListener('scroll', updatePosition, { passive: true });
+      }
+    };
+    tracked.observeTarget();
+
     window.addEventListener('resize', updatePosition);
-
-    // 3. CRITICAL FIX: Listen to scroll events on the actual scroll container
-    // Use getScrollParent() to find custom scroll containers (tables, modals, panels, etc.)
-    const scrollParent = getScrollParent(element);
-    if (scrollParent && scrollParent !== document.documentElement) {
-      // Custom scroll container found - listen to its scroll events
-      scrollParent.addEventListener('scroll', updatePosition, { passive: true });
-    }
-    // Also listen to document scroll for cases where element might be in both
     window.addEventListener('scroll', updatePosition, { passive: true });
 
-    // Store cleanup for this tracking
-    const trackingCleanup = () => {
-      resizeObserver.disconnect();
+    this.activeCleanupHandlers.push(() => {
+      stopObservingTarget();
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition);
-      // Clean up custom scroll container listener
-      if (scrollParent && scrollParent !== document.documentElement) {
-        scrollParent.removeEventListener('scroll', updatePosition);
-      }
       if (updateTimeout) {
         clearTimeout(updateTimeout);
       }
-    };
+    });
 
-    this.activeCleanupHandlers.push(trackingCleanup);
-
-    // Catches slow DOM renders and position changes that don't trigger resize/scroll events
-    this.startDriftDetection(element, highlightElement, commentBox, isDotMode);
+    this.startDriftDetection(tracked);
   }
 
   /**
    * Clear the highlight when the user clicks away from it. Scrolling doesn't clear it:
    * a page that loads content scrolls on its own, before the user has read the tooltip.
    */
-  private setupClickOutsideCleanup(element: HTMLElement): void {
+  private setupClickOutsideCleanup(tracked: TrackedHighlight): void {
     const clickOutsideHandler = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
 
@@ -501,8 +429,7 @@ export class NavigationManager {
         target.closest('.interactive-highlight-outline') ||
         target.closest('.interactive-comment-box') ||
         isPathfinderContent(target) ||
-        target === element ||
-        element.contains(target)
+        tracked.target.contains(target)
       ) {
         return;
       }
@@ -749,10 +676,24 @@ export class NavigationManager {
       this.ownedHighlights.add(commentBox);
     }
 
-    this.setupPositionTracking(highlightTarget, highlightElement, commentBox, useDotIndicator);
+    const tracked: TrackedHighlight = {
+      element,
+      target: highlightTarget,
+      highlightElement,
+      commentBox,
+      isDotMode: useDotIndicator,
+      isHidden: false,
+      findReplacement: options?.findTargets && createReplacementFinder(element, options.findTargets),
+    };
+    this.setupPositionTracking(tracked);
 
     if (enableAutoCleanup) {
-      this.setupClickOutsideCleanup(highlightTarget);
+      this.setupClickOutsideCleanup(tracked);
+      dismissShownHighlight = () => {
+        if (highlightElement.isConnected) {
+          this.clearOwnedHighlights();
+        }
+      };
     }
 
     return element;

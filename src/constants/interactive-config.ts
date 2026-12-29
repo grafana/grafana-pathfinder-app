@@ -102,6 +102,7 @@ export const INTERACTIVE_CONFIG_DEFAULTS = {
   positionTracking: {
     driftThreshold: 5, // Pixels of center drift before triggering position correction
     checkIntervalMs: 100, // Throttle interval for RAF-based drift checks
+    relocateIntervalMs: 250, // Throttle interval for finding a target that left the DOM
     debounceMs: 150, // Debounce for position updates in NavigationManager
   },
   highlighting: {
