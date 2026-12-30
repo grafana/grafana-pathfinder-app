@@ -94,3 +94,5 @@ We welcome feedback, issues, and contributions. For implementation, start with a
 ## License
 
 See [CHANGELOG.md](./CHANGELOG.md) for details on project changes and license information.
+
+<!-- Canary for the fork Bundle Stats workflow. -->
