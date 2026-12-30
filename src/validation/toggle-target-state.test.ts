@@ -37,6 +37,13 @@ describe('toggle without targetstate', () => {
     ['button:not([aria-expanded="true"])', 'aria-expanded:true'],
     ['button[aria-selected="true"]', 'aria-selected:true'],
     ['button[aria-label="Collapse row"]', 'true'],
+    ['li[aria-expanded="true"] button', 'aria-expanded:true'],
+    ['li[aria-expanded="true"] > button[aria-label="Expand row"]', 'aria-expanded:true'],
+    ['li[aria-expanded="true"] button[aria-pressed="false"]', 'aria-pressed:true'],
+    ['li[aria-expanded="false"] button[aria-expanded="true"]', 'aria-expanded:false'],
+    ['li:has(button[aria-expanded="true"])', 'aria-expanded:true'],
+    ['button[aria-expanded="true"]:contains("Add (new) panel > here")', 'aria-expanded:false'],
+    ['button[aria-label="Query options [A]"][aria-expanded="true"]', 'aria-expanded:false'],
   ])('suggests the state that a click on %s leads to: %s', (reftarget, suggestion) => {
     expect(suggestionFor(reftarget)).toBe(suggestion);
   });

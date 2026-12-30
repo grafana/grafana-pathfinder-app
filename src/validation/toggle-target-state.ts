@@ -12,8 +12,9 @@ export interface ToggleTargetStateIssue {
 }
 
 const TOGGLE_STATE_ATTRIBUTE_PATTERN = /\baria-(expanded|selected|pressed)\b/i;
-const TRUE_VALUE_PATTERN = /^\s*[\^$*~|]?=\s*["']?\s*true\b/i;
-const OPEN_NEGATION_PATTERN = /:not\([^)]*$/i;
+const OPEN_CONTROL_PATTERN = /\[\s*aria-(expanded|pressed)\s*[\^$*~|]?=\s*true\b/i;
+const QUOTED_VALUE_PATTERN = /"([^"]*)"|'([^']*)'/g;
+const COMBINATOR_PATTERN = /[\s>+~,]+(?![^[]*\])/;
 const TOGGLE_LABEL_PATTERN = /aria-label\s*[\^*~|]?=\s*["']?\s*(expand|collapse|toggle)\b/i;
 const QUERY_ROW_PATTERN = /query row["'\])\s]*$/i;
 
@@ -25,17 +26,27 @@ export function looksLikeToggleTarget(reftarget: string): boolean {
   );
 }
 
+function removePseudoClassArguments(selector: string): string {
+  const shorter = selector.replace(/\([^()]*\)/g, '');
+  return shorter === selector ? selector : removePseudoClassArguments(shorter);
+}
+
+function clickedElementSelector(reftarget: string): string {
+  const unquoted = reftarget.replace(QUOTED_VALUE_PATTERN, (_, double?: string, single?: string) =>
+    (double ?? single ?? '').replace(/[^\w-]/g, '_')
+  );
+  return removePseudoClassArguments(unquoted).trim().split(COMBINATOR_PATTERN).at(-1) ?? '';
+}
+
 function suggestedTargetState(reftarget: string): string {
-  const match = TOGGLE_STATE_ATTRIBUTE_PATTERN.exec(reftarget);
-  const attribute = match?.[1]?.toLowerCase();
-  if (!match || !attribute) {
-    return 'true';
+  const clicked = clickedElementSelector(reftarget);
+  const openAttribute = OPEN_CONTROL_PATTERN.exec(clicked)?.[1];
+  if (openAttribute) {
+    return `aria-${openAttribute.toLowerCase()}:false`;
   }
-  const selectsOpenControl =
-    attribute !== 'selected' &&
-    TRUE_VALUE_PATTERN.test(reftarget.slice(match.index + match[0].length)) &&
-    !OPEN_NEGATION_PATTERN.test(reftarget.slice(0, match.index));
-  return `aria-${attribute}:${!selectsOpenControl}`;
+  const attribute = (TOGGLE_STATE_ATTRIBUTE_PATTERN.exec(clicked) ??
+    TOGGLE_STATE_ATTRIBUTE_PATTERN.exec(reftarget))?.[1];
+  return attribute ? `aria-${attribute.toLowerCase()}:true` : 'true';
 }
 
 function checkInteractiveBlock(
