@@ -71,7 +71,16 @@ The Context Engine monitors user activity in Grafana by tracking location change
 - `fetchRecommendations(contextData, pluginConfig)` - Fetches recommendations with three-tier fallback
 - `getLastRecommenderError()` - Returns last external recommender error state (type, timestamp, message) for debugging
 
-Grafana API reads are not methods on this service. `fetchDataSources()`, `fetchPlugins()`, and `fetchDashboardsByName()` live in `src/lib/grafana-api.ts`. Only `fetchDataSources()` is cached, for 2 s (`DATA_SOURCES_FRESH_MS`), and that cache also shares a request that is still in flight and reuses a failed result for those 2 s. `getContextData()` imports `fetchDataSources()` from there and leaves `throwOnError` off, so it gets the helper's fallback: a warning in the log and an empty list. `src/requirements-manager/checks/grafana-api.ts` imports all three and passes `{ throwOnError: true }`, so the helper rethrows and the check turns the error into an `unavailable` result. `fetchPlugins()` backs `has-plugin:` and `plugin-enabled:`, `fetchDashboardsByName()` backs `has-dashboard-named:`, and `fetchDataSources()` backs `has-datasource:`, `has-datasources` and `datasource-configured:`; `has-datasource:` checks the local instance list first and falls back to the helper only when nothing matches. `dashboard-exists` is the exception: it queries `/api/search` through `getBackendSrv()` itself rather than through a helper. The `/api/plugins` and `/api/search` title-search reads belong to these helpers now, not to this service.
+Grafana API reads are not methods on this service. `fetchDataSources()`, `fetchPlugins()`, and `fetchDashboardsByName()` live in `src/lib/grafana-api.ts`:
+
+- `fetchDataSources()` is cached for 2 s (`DATA_SOURCES_FRESH_MS`); the cache shares a request that is still in flight and reuses a failed result for those 2 s. `getContextData()` calls it with `throwOnError` off, so it gets the helper's fallback: a warning in the log and an empty list.
+- `src/requirements-manager/checks/grafana-api.ts` imports all three and passes `{ throwOnError: true }`, so the helper rethrows and the check turns the error into an `unavailable` result. The exception is `has-datasource:`: if its fallback read fails with 401 or 403, it reports a plain failure against the local list instead.
+- `fetchPlugins()` backs `has-plugin:` and `plugin-enabled:`.
+- `fetchDashboardsByName()` backs `has-dashboard-named:`.
+- `fetchDataSources()` backs `has-datasource:`, `has-datasources` and `datasource-configured:`; `has-datasource:` checks the local instance list first and falls back to the helper only when nothing matches.
+- `dashboard-exists` is the exception: it queries `/api/search` through `getBackendSrv()` itself rather than through a helper.
+
+The `/api/plugins` and `/api/search` title-search reads belong to these helpers now, not to this service.
 
 The EchoSrv subscription, inferred datasource/visualization values, and change-listener subscription API used to live as static methods on `ContextService`. They were extracted into `context-event-bus.ts` (see below) and are now imported directly by consumers.
 
@@ -154,7 +163,7 @@ The engine detects context through multiple sources:
    - `data-request` (meta-analytics) - Active query execution in Explore or dashboards. Requests from Grafana's built-in `datasource` type (annotations, `-- Grafana --`, mixed) still notify listeners but don't change the detected datasource.
 
 3. **Backend APIs** - Fetches structured data from Grafana REST APIs:
-   - `/api/datasources` - All configured datasources with types and metadata
+   - `/api/datasources` - All configured datasources with types and metadata (through `fetchDataSources()`)
    - `/api/dashboards/uid/{uid}` - Dashboard metadata including title, tags, and folder
 
 ## Tag Generation
