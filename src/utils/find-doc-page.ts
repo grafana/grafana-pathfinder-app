@@ -1,11 +1,11 @@
 import { isGrafanaDocsUrl } from '../security';
+import { backendGuideId, toBackendGuideUrl } from '../constants/backend-guide';
 import { logger } from '../lib/logging';
 import { formatSlug, getInteractiveLearningUrlTitle, getLearnUrlPlaceholderTitle } from './doc-page-title';
 import { canonicalContentFileUrl, CANONICAL_CONTENT_FILE } from '../lib/guide-content-file';
 import { loadBundledContent } from '../lib/bundled-package-files';
 import { isAuthoringGuideAvailable } from './authoring-guide-enablement';
 import { classifyDocsUrl } from '../lib/docs-url-family';
-import { backendGuideId, toBackendGuideUrl } from '../constants/backend-guide';
 
 export interface DocPage {
   type: 'docs-page' | 'learning-journey' | 'interactive';
