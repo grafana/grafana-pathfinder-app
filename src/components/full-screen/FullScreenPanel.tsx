@@ -43,6 +43,7 @@ import pluginJson from '../../plugin.json';
 import { isExtensionSidebarOwnedByOther } from '../../lib/storage/extension-sidebar';
 import { getCourseTitle } from '../../integrations/assistant-integration/course-context';
 import { FullScreenLayout } from './FullScreenLayout';
+import { findRestoredTab } from './find-restored-tab';
 import { ReaderAssistant } from '../reader-assistant/ReaderAssistant';
 import { isJourneyCoverPage, resolveActiveMilestoneToolbarContext } from '../../docs-retrieval';
 import {
@@ -223,8 +224,13 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
     // URL classification (which can mis-tag package URLs as 'interactive').
     const isJourney = shouldOpenAsLearningJourney(typeParam, undefined) || docsPage.type === 'learning-journey';
     guideOpenInFlightRef.current = true;
+    const restoredTab = findRestoredTab(panel.state, docsPage.url, isJourney);
     if (isJourney && readerLesson) {
       restoreLesson({ doc: docsPage.url, milestoneUrl: readerLesson, trackId: readerTrack }, docsPage.title);
+    } else if (restoredTab) {
+      if (panel.state.activeTabId !== restoredTab.id) {
+        panel.setActiveTab(restoredTab.id);
+      }
     } else if (isJourney) {
       panel.openLearningJourney(docsPage.url, docsPage.title, { source: 'url_param' });
     } else {
