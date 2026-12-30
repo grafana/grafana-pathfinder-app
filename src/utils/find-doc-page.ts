@@ -1,7 +1,7 @@
 import { isGrafanaDocsUrl } from '../security';
 import { logger } from '../lib/logging';
 import { formatSlug, getInteractiveLearningUrlTitle, getLearnUrlPlaceholderTitle } from './doc-page-title';
-import { canonicalContentFileUrl, CANONICAL_CONTENT_FILE } from '../lib/guide-content-file';
+import { canonicalContentFileUrl, CANONICAL_CONTENT_FILE, stripContentFile } from '../lib/guide-content-file';
 import { loadBundledContent } from '../lib/bundled-package-files';
 import { isAuthoringGuideAvailable } from './authoring-guide-enablement';
 import { classifyDocsUrl } from '../lib/docs-url-family';
@@ -64,7 +64,10 @@ function findCanonicalDocPage(param: string): DocPage | null {
     }
     try {
       const indexData = require('../bundled-interactives/index.json');
-      const interactiveId = param.replace('bundled:', '');
+      // The package resolver names a guide `bundled:<id>/content.json`, and full
+      // screen and copied links carry that form. The index lists bare IDs. `url`
+      // keeps the form it came in, so the link still matches an open tab.
+      const interactiveId = stripContentFile(param.slice('bundled:'.length));
       const interactive = indexData?.interactives?.find((item: any) => item.id === interactiveId);
 
       if (interactive) {
