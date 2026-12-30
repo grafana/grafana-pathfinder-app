@@ -18,31 +18,39 @@ them is the source of every bug this document exists to prevent:
   load restores.
 
 They diverge because automatic launches can select a surface without changing
-the user's durable preference. Learn Home and full-page Explore classify content
-before opening it: self-contained content opens full screen, while guides that
-drive Grafana open beside it. Sidebar catalogue surfaces use the policy below.
+the user's durable preference.
 
-## Catalog card launches
+## Guide launches
 
-Start and Resume from recommendations and legacy catalogue discovery
-open in the sidebar through `openGuideInSidebar`, including
-reading-only content. This gives discovery cards a consistent destination.
-Floating and full-screen views render the guide reader or editor; they do not
-provide recommendations or Browse navigation.
+Every launch the learner starts follows one rule, whichever surface it starts
+from: a guide that drives Grafana opens beside it, and any other guide opens
+full screen. Learn Home, My Learning, full-page Explore, the sidebar guide
+browser, recommendations, completion suggestions, and badge links all call
+`prepareGuideLaunch`, which classifies the content with `requiresGrafanaUi()`,
+and then `openPreparedGuide`, which picks the surface.
 
-Launching from a discovery card while another reader is floating or full-screen
-returns to the sidebar. The launch uses `setModeTransient`, so it preserves the
-stored surface preference. Readers can still choose floating or full-screen
-after opening the guide. Legacy path launches through `openPreparedGuide` retain
-their content-based surface selection, as do Learn Home and full-page Explore launches.
+"Beside Grafana" means the sidebar. It means the floating panel when the learner
+is already using it, or when another app owns the sidebar. A launch from full screen
+also leaves that page, because it has no Grafana UI for the guide to use.
+
+During a live session every guide opens in the sidebar. Full screen closes the
+sidebar, and the session ends with it.
+
+The launch uses `setModeTransient`, so it preserves the stored surface
+preference. Readers can still move the guide to another surface after opening it.
+
+A full-screen launch records the page it started from. It also records the reader
+surface that was open there, if any, so leaving full screen can restore it. A launch
+from inside full screen keeps the first record, because the full-screen route is not
+a page to go back to.
 
 The course overview's **Back to learning** button returns to Learn or Explore
 when opened from that catalog. A direct full-screen link returns to Learn.
 These exits use conditional `setMode('sidebar')` and clear the reader-mounted
 flag before navigation, so later links can open a fresh reader.
 
-If the reader expanded a course from the sidebar or popout on another Grafana
-page, **Back to learning** returns to that page and restores the course in the
+If the reader opened or expanded a course from the sidebar or popout on another
+Grafana page, **Back to learning** returns to that page and restores the course in the
 original reader surface. If another app owns the sidebar, the course reopens
 in the popout. These exits use conditional `setMode` with the restored surface.
 Both kinds of return preserve the stored preference during an automatic launch

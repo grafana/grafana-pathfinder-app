@@ -30,6 +30,8 @@ export interface OnlinePackageEntry {
   description?: string;
   type?: string;
   targeting?: PackageTargeting;
+  /** Locales the guide is available in, as canonical BCP 47 tags. Absent when there are none. */
+  translations?: string[];
   /**
    * Inlined contents of the package's manifest.json, when the backend
    * successfully fetched it. Carries fields like `milestones`, `recommends`,

@@ -48,10 +48,6 @@ jest.mock('../../lib/telemetry/facade', () => ({
   recordGuideRequest: jest.fn(),
 }));
 
-jest.mock('../docs-panel/utils/open-prepared-guide', () => ({
-  ...jest.requireActual('../docs-panel/utils/open-prepared-guide'),
-  openGuideInSidebar: jest.fn(),
-}));
 jest.mock('../../global-state/panel-mode', () => ({
   panelModeManager: {
     getMode: jest.fn(() => 'sidebar'),

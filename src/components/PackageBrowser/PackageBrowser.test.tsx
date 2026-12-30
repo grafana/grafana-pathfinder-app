@@ -8,16 +8,12 @@ import { getCatalogView, updateCatalogView } from '../../global-state/package-br
 import { prepareGuideLaunch } from '../docs-panel/utils/prepare-guide-launch';
 import { AppPlatformPackageResolver } from '../../package-engine';
 import { finishGuideLoad } from '../../lib/telemetry/guide-load';
-import { openGuideInSidebar, openPreparedGuide } from '../docs-panel/utils/open-prepared-guide';
+import { openPreparedGuide } from '../docs-panel/utils/open-prepared-guide';
 import { panelModeManager } from '../../global-state/panel-mode';
 import { locationService } from '@grafana/runtime';
 import { createPreparedContent } from '../../lib/guide-counting-source';
 import { organizationCatalog } from '../../lib/package-catalog';
 
-jest.mock('../docs-panel/utils/open-prepared-guide', () => ({
-  ...jest.requireActual('../docs-panel/utils/open-prepared-guide'),
-  openGuideInSidebar: jest.fn(),
-}));
 jest.mock('../../global-state/panel-mode', () => ({
   panelModeManager: {
     getMode: jest.fn(() => 'sidebar'),
@@ -1025,6 +1021,5 @@ it.each(
     if (!requiresGrafanaUi) {
       expect(locationService.push).toHaveBeenCalledWith(expect.stringContaining('/fullscreen?'));
     }
-    expect(openGuideInSidebar).not.toHaveBeenCalled();
   }
 );
