@@ -85,6 +85,10 @@ interface TrackedHighlight {
   commentBox: HTMLElement | null;
   isDotMode: boolean;
   isHidden: boolean;
+  /** The page the highlight was drawn on. */
+  pathname: string;
+  /** Whether the reader can dismiss it. A guided run decides itself when its highlight ends. */
+  isDismissible: boolean;
   /** Set while the look of the highlight still belongs to an element that has been replaced. */
   hasOldLook?: boolean;
   findReplacement?: (previous: HTMLElement) => HTMLElement | null;
@@ -318,6 +322,10 @@ export class NavigationManager {
 
   /** Puts the highlight and tooltip on the target, or hides both while there is no target to point at. */
   private placeHighlight(tracked: TrackedHighlight): void {
+    if (tracked.isDismissible && this.isLeftBehind(tracked)) {
+      this.clearOwnedHighlights();
+      return;
+    }
     const wasHidden = tracked.isHidden;
     const wasReplaced = !tracked.target.isConnected && this.followReplacement(tracked);
     const rect = tracked.target.getBoundingClientRect();
@@ -353,6 +361,11 @@ export class NavigationManager {
     if (wasReplaced || tracked.isHidden !== wasHidden) {
       document.dispatchEvent(new CustomEvent(HIGHLIGHT_CHANGED_EVENT));
     }
+  }
+
+  /** Whether the target went away with its page. A match on another page is a different control. */
+  private isLeftBehind({ element, target, pathname }: TrackedHighlight): boolean {
+    return !element.isConnected && !target.isConnected && window.location.pathname !== pathname;
   }
 
   /** Points the highlight at the element that replaced its target. Returns false when there is none. */
@@ -743,6 +756,8 @@ export class NavigationManager {
       commentBox,
       isDotMode: useDotIndicator,
       isHidden: false,
+      pathname: window.location.pathname,
+      isDismissible: enableAutoCleanup,
       findReplacement: options?.findTargets && createReplacementFinder(element, options.findTargets),
       createTooltip,
     };

@@ -158,6 +158,82 @@ describe('when Grafana replaces the target', () => {
   });
 });
 
+describe('when the reader goes to another page', () => {
+  const start = window.location.pathname + window.location.search;
+  const goTo = (url: string) => window.history.pushState({}, '', url);
+  beforeEach(() => goTo('/alerting/alerts?state=firing'));
+  afterEach(() => goTo(start));
+
+  it('dismisses the highlight instead of moving it to a match on the new page', async () => {
+    const target = addTarget('Save', 100);
+    await showMe();
+
+    goTo('/dashboards?state=firing');
+    target.remove();
+    addTarget('Save', 300);
+    await wait();
+
+    expect([outline(), tooltip()]).toEqual([null, null]);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('dismisses a highlight that was already hidden, and going back does not restore it', async () => {
+    const target = addTarget('Save', 100);
+    await showMe();
+    target.remove();
+    await wait();
+    expect(isShown(outline())).toBe(false);
+
+    goTo('/dashboards');
+    await wait();
+    expect([outline(), tooltip()]).toEqual([null, null]);
+
+    goTo('/alerting/alerts?state=firing');
+    addTarget('Save', 100);
+    await wait();
+    expect([outline(), tooltip()]).toEqual([null, null]);
+  });
+
+  it('keeps the highlight while the target is still on the page', async () => {
+    const target = addTarget('Save', 100);
+    await showMe();
+
+    goTo('/dashboards');
+    place(target, 300);
+    await wait();
+
+    expect([isShown(outline()), isShown(tooltip()), left()]).toEqual([true, true, '296px']);
+  });
+
+  it('follows the new element when only the query string changes', async () => {
+    const target = addTarget('Firing', 100);
+    await showMe();
+
+    goTo('/alerting/alerts?state=pending');
+    target.remove();
+    addTarget('Firing', 300);
+    await wait();
+
+    expect([isShown(outline()), isShown(tooltip()), left()]).toEqual([true, true, '296px']);
+  });
+
+  it('leaves the highlight of a guided run to the run', async () => {
+    const target = addTarget('Save', 100);
+    const shown = manager.highlightWithComment(target, 'Click me', false);
+    await jest.advanceTimersByTimeAsync(3000);
+    await shown;
+
+    goTo('/dashboards');
+    target.remove();
+    await wait();
+    expect(isShown(outline())).toBe(false);
+
+    document.body.append(target);
+    await wait();
+    expect(isShown(outline())).toBe(true);
+  });
+});
+
 describe('when the new element needs a different highlight', () => {
   const dot = () => document.querySelector<HTMLElement>('.interactive-highlight-dot');
   const note = () => document.querySelector('.interactive-comment-visibility-note');

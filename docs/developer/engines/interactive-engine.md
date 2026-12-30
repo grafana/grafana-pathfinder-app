@@ -116,7 +116,7 @@ The special `sequence` action type (handled directly in `interactive.hook.ts`) e
 - Supports both outline highlights (for visible elements) and dot indicators (for small/obscure elements)
 - Active drift detection using requestAnimationFrame to keep highlights synchronized with element position
 - "Show me" highlights stay until the reader clicks outside them, starts another action, or closes or switches the guide. The tooltip's close button removes only the tooltip. Timers and scrolling never remove either. Highlights replayed in a live session work the same way
-- When Grafana replaces the highlighted element, the highlight moves to the new one. If the selector matches several elements, it moves only to one that looks the same as the original. While there is no such element, the highlight and tooltip are hidden
+- When Grafana replaces the highlighted element, the highlight moves to the new one. If the selector matches several elements, it moves only to one that looks the same as the original. While there is no such element, the highlight and tooltip are hidden. If the reader has moved to another page by then, both are removed. A change to only the query string doesn't count as another page
 - Position tracking handles sticky headers, scrolling containers, and viewport changes
 - Comment boxes with Pathfinder branding, sanitized HTML content, and smart positioning
 
