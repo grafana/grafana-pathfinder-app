@@ -531,6 +531,15 @@ export const getMyLearningStyles = (theme: GrafanaTheme2, hideSectionIcons = fal
       paddingTop: theme.spacing(1),
       borderTop: `1px solid ${theme.colors.border.weak}`,
     }),
+    // The footer pairs this with the shared small Button, which is 24px tall. Pinning the
+    // height keeps the two edges level without touching the rest of the button's styling.
+    footerResetButton: css({
+      height: theme.spacing(theme.components.height.sm),
+      display: 'inline-flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      boxSizing: 'border-box',
+    }),
     resetButton: css({
       padding: `${theme.spacing(0.5)} ${theme.spacing(1)}`,
       borderRadius: theme.shape.radius.md,

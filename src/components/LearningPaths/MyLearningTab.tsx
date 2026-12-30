@@ -915,7 +915,7 @@ export function MyLearningTab({ onOpenGuide, homepage = false, header: Header }:
       <div className={styles.footer}>
         <FeedbackButton variant="secondary" interactionLocation="my_learning_tab_feedback" />
         <button
-          className={styles.resetButton}
+          className={`${styles.resetButton} ${styles.footerResetButton}`}
           onClick={handleResetProgress}
           title="Reset all learning progress (for testing)"
           data-testid={testIds.learningPaths.resetProgressButton}
