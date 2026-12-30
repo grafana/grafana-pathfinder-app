@@ -4,7 +4,7 @@ import type { GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { useStyles2 } from '@grafana/ui';
 import { logger } from '../../../lib/logging';
-import { ImageLightbox } from './image-lightbox';
+import { ImageLightbox, type ImagePreviewNavigation } from './image-lightbox';
 import { resolveAssetUrl } from './resolve-asset-url';
 
 export interface ImageRendererProps {
@@ -18,6 +18,7 @@ export interface ImageRendererProps {
   title?: string;
   onClick?: () => void;
   insideControl?: boolean;
+  previewNavigation?: ImagePreviewNavigation;
   [key: string]: any;
 }
 
@@ -32,6 +33,7 @@ export function ImageRenderer({
   title,
   onClick,
   insideControl,
+  previewNavigation,
   ...props
 }: ImageRendererProps) {
   const triggerStyle = useStyles2(getTriggerStyle);
@@ -96,7 +98,13 @@ export function ImageRenderer({
         {image}
       </button>
       {trigger && (
-        <ImageLightbox src={resolvedSrc} alt={alt ?? ''} trigger={trigger} onDismiss={() => setTrigger(null)} />
+        <ImageLightbox
+          src={resolvedSrc}
+          alt={alt ?? ''}
+          trigger={trigger}
+          onDismiss={() => setTrigger(null)}
+          navigation={previewNavigation}
+        />
       )}
     </>
   );

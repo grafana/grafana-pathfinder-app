@@ -10,7 +10,7 @@
 import { z } from 'zod';
 
 import type { JsonGuideFieldAlias } from './json-guide-aliases';
-import type { JsonBlock, JsonGuide } from './json-guide.types';
+import type { JsonBlock, JsonCarouselItem, JsonGuide } from './json-guide.types';
 import { isValidRequirement, unknownRequirementMessage } from './requirements.types';
 
 // ============ COMPLETENESS MESSAGES ============
@@ -305,6 +305,19 @@ export const JsonImageBlockSchema = z.object({
   alt: z.string().optional().describe('Alt text for accessibility'),
   width: z.number().optional().describe('Display width in pixels'),
   height: z.number().optional().describe('Display height in pixels'),
+  ...AuthorAnnotatedSchema.shape,
+});
+
+export const JsonCarouselItemSchema = z.object({
+  src: SafeUrlSchema.describe('Image URL (http/https) or path relative to the guide package root'),
+  alt: z.string().regex(/\S/, 'Image alt text must not be blank').describe('Alternative text describing the image'),
+  caption: z.string().optional().describe('Plain text shown below the image'),
+} satisfies Record<keyof JsonCarouselItem, z.ZodType>);
+
+export const JsonCarouselBlockSchema = z.object({
+  type: z.literal('carousel'),
+  id: z.string().optional().describe('Stable identifier for edit-block / remove-block addressing'),
+  items: z.array(JsonCarouselItemSchema).min(1, 'At least one image is required').describe('Images in display order'),
   ...AuthorAnnotatedSchema.shape,
 });
 
@@ -953,6 +966,7 @@ const NonRecursiveBlockSchema = z.union([
   JsonDividerBlockSchema,
   JsonHtmlBlockSchema,
   JsonImageBlockSchema,
+  JsonCarouselBlockSchema,
   JsonVideoBlockSchema,
   JsonCalloutBlockSchema,
   JsonInteractiveBlockSchema,
@@ -978,6 +992,7 @@ const NonRecursiveBlockSchemaNoRef = z.union([
   JsonDividerBlockSchema,
   JsonHtmlBlockSchema,
   JsonImageBlockSchema,
+  JsonCarouselBlockSchema,
   JsonVideoBlockSchema,
   JsonCalloutBlockSchema,
   JsonInteractiveBlockSchema,
@@ -1003,6 +1018,7 @@ export const PresentationalBlockSchema = z.union([
   JsonDividerBlockSchema,
   JsonHtmlBlockSchema,
   JsonImageBlockSchema,
+  JsonCarouselBlockSchema,
   JsonVideoBlockSchema,
   JsonCalloutBlockSchema,
 ]);
@@ -1290,7 +1306,7 @@ export type InferredJsonQuizChoice = z.infer<typeof JsonQuizChoiceSchema>;
  * Non-block registry keys — nested shapes that are validated positionally
  * (`steps[]`, `choices[]`) or are not blocks at all (the guide root).
  */
-type KnownFieldsMetaKey = '_guide' | '_step' | '_choice' | '_conditionalSectionConfig';
+type KnownFieldsMetaKey = '_guide' | '_step' | '_choice' | '_carouselItem' | '_conditionalSectionConfig';
 
 /**
  * Each block schema's shape must carry every key of its TypeScript block
@@ -1311,6 +1327,7 @@ const fieldSchemas = {
   divider: JsonDividerBlockSchema,
   html: JsonHtmlBlockSchema,
   image: JsonImageBlockSchema,
+  carousel: JsonCarouselBlockSchema,
   video: JsonVideoBlockSchema,
   callout: JsonCalloutBlockSchema,
   interactive: JsonInteractiveBlockSchema,
@@ -1331,6 +1348,7 @@ const fieldSchemas = {
   _guide: JsonGuideSchemaStrict,
   _step: JsonStepSchema,
   _choice: JsonQuizChoiceSchema,
+  _carouselItem: JsonCarouselItemSchema,
   _conditionalSectionConfig: ConditionalSectionConfigSchema,
 } satisfies BlockSchemas & Record<KnownFieldsMetaKey, z.ZodObject>;
 

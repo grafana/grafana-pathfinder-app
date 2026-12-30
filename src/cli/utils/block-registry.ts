@@ -16,6 +16,7 @@ import type { z } from 'zod';
 import {
   JsonAssistantBlockSchema,
   JsonCalloutBlockSchema,
+  JsonCarouselBlockSchema,
   JsonChallengeBlockSchema,
   JsonCodeBlockBlockSchema,
   JsonCollapsibleBlockSchema,
@@ -54,6 +55,13 @@ export const BLOCK_SCHEMA_MAP = {
   divider: JsonDividerBlockSchema,
   html: JsonHtmlBlockSchema,
   image: JsonImageBlockSchema,
+  carousel: JsonCarouselBlockSchema.safeExtend({
+    items: JsonCarouselBlockSchema.shape.items
+      .describe(
+        'One or more images in display order. Each needs src (HTTP(S) URL or package-relative path) and alt (alternative text), with an optional caption. Replaces the entire list on edit.'
+      )
+      .meta({ structuredArray: true }),
+  }),
   video: JsonVideoBlockSchema,
   callout: JsonCalloutBlockSchema,
   challenge: JsonChallengeBlockSchema,

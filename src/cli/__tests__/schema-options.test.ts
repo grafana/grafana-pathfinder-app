@@ -101,6 +101,12 @@ describe('describeField', () => {
     expect(describeField(u)).toMatchObject({ kind: 'unsupported', reason: 'union' });
   });
 
+  it('does not expose arrays of objects without a structured-array opt-in', () => {
+    const field = z.array(z.object({ value: z.string() }));
+    expect(describeField(field)).toMatchObject({ kind: 'unsupported', reason: 'array of object' });
+    expect(describeField(field.meta({ structuredArray: true }))).toMatchObject({ kind: 'array-object' });
+  });
+
   it('still reports unsupported for a nested object', () => {
     expect(describeField(z.object({ a: z.string() }))).toMatchObject({ kind: 'unsupported' });
   });

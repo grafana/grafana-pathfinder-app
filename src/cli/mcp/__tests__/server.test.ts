@@ -1247,6 +1247,56 @@ describe('MCP server', () => {
     }
   });
 
+  it('publishes, adds, and replaces carousel items as a native array through MCP', async () => {
+    const { client, close } = await spinUp();
+    try {
+      const addHelp = await callTool(client, 'pathfinder_help', { command: 'add-block', subcommand: 'carousel' });
+      expect(addHelp.requiredParams).toEqual(['type', 'items']);
+      expect(addHelp.required).toContainEqual(
+        expect.objectContaining({ name: 'items', valueType: 'array', itemType: 'object', required: true })
+      );
+      const editHelp = await callTool(client, 'pathfinder_help', { command: 'edit-block' });
+      expect(editHelp.optional).toContainEqual(
+        expect.objectContaining({ name: 'items', valueType: 'array', itemType: 'object', required: false })
+      );
+
+      const created = await callTool(client, 'pathfinder_create_package', {
+        kind: 'reference',
+        opts: { title: 'Carousel fixture', type: 'guide' },
+      });
+      const type = 'carousel';
+      const id = 'screenshots';
+      const overview = { src: 'https://example.com/overview.png', alt: 'Alert list', caption: 'Overview' };
+      const detail = { src: 'https://example.com/detail.png', alt: 'A fixed threshold rule' };
+      const items = [overview, detail];
+      const added = await callTool(client, 'pathfinder_manage_block', {
+        operations: [{ operation: 'add-block', opts: { type, id, items } }],
+        artifact: created.artifact!,
+      });
+      expect(added.status).toBe('ok');
+      expect(added.artifact?.content.blocks).toEqual([{ type, id, items }]);
+
+      const editItems = (value: unknown) =>
+        callTool(client, 'pathfinder_manage_block', {
+          operations: [{ operation: 'edit-block', opts: { id, items: value } }],
+          artifact: added.artifact!,
+        });
+      const wrongType = await editItems(JSON.stringify(items));
+      expect(wrongType).toMatchObject({ status: 'error', code: 'SCHEMA_VALIDATION' });
+      expect(wrongType.message).toContain('items expected object[]');
+      const missingAlt = await editItems([{ src: overview.src }]);
+      expect(missingAlt).toMatchObject({ status: 'error', code: 'SCHEMA_VALIDATION' });
+      expect(missingAlt.message).toContain('items.0.alt');
+
+      const replacement = [detail];
+      const edited = await editItems(replacement);
+      expect(edited.status).toBe('ok');
+      expect(edited.artifact?.content.blocks).toEqual([{ type, id, items: replacement }]);
+    } finally {
+      await close();
+    }
+  });
+
   it('updates manifest fields via pathfinder_manage_guide set-manifest', async () => {
     const { client, close } = await spinUp();
     try {

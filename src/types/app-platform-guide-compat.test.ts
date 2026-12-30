@@ -78,6 +78,26 @@ describe('App Platform guide compatibility', () => {
     }
   );
 
+  it('round-trips an ordered carousel inside a guide section', () => {
+    const blocks: JsonBlock[] = [
+      {
+        type: 'section',
+        blocks: [
+          {
+            type: 'carousel',
+            id: 'alert-rules',
+            items: [
+              { src: 'https://example.com/threshold.png', alt: 'Fixed threshold rule', caption: 'Threshold rule' },
+              { src: 'assets/rate-of-change.png', alt: 'Rate-of-change rule' },
+            ],
+          },
+        ],
+      },
+    ];
+    const wire = JSON.parse(JSON.stringify(encodeAppPlatformGuideBlocks(blocks)));
+    expect(decodeAppPlatformGuideBlocks(wire)).toEqual({ ok: true, blocks });
+  });
+
   it('does not reinterpret ordinary markdown', () => {
     const markdown: JsonBlock[] = [{ type: 'markdown', id: 'rule', content: '---' }];
 

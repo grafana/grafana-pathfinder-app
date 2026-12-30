@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import { CollapsibleBlockForm } from './CollapsibleBlockForm';
 
@@ -49,6 +49,28 @@ describe('CollapsibleBlockForm', () => {
     expect(onSubmit).toHaveBeenCalledWith({
       type: 'collapsible',
       blocks: [{ type: 'divider' }],
+    });
+  });
+
+  it('adds an image carousel without submitting the collapsible prematurely', () => {
+    const onSubmit = jest.fn();
+    render(<CollapsibleBlockForm onSubmit={onSubmit} onCancel={jest.fn()} />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add block' })[0]!);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Block type' }), { target: { value: 'carousel' } });
+
+    const item = { src: 'assets/example.png', alt: 'Example dashboard' };
+    const imageFields = within(screen.getByRole('group', { name: 'Image 1' }));
+    fireEvent.change(imageFields.getByRole('textbox', { name: /^Image URL/ }), { target: { value: item.src } });
+    const altInput = imageFields.getByRole('textbox', { name: /^Alt text/ });
+    fireEvent.change(altInput, { target: { value: item.alt } });
+    expect(fireEvent.keyDown(altInput, { key: 'Enter' })).toBe(false);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText('1 image')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('block-editor-submit-button'));
+    expect(onSubmit).toHaveBeenCalledWith({
+      type: 'collapsible',
+      blocks: [{ type: 'carousel', items: [item] }],
     });
   });
 });

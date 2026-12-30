@@ -1,7 +1,7 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
-import type { JsonConditionalBlock } from '../../../types/json-guide.types';
+import type { JsonCarouselBlock, JsonConditionalBlock } from '../../../types/json-guide.types';
 import { ConditionalBlockForm } from './ConditionalBlockForm';
 
 const baseSectionBlock: JsonConditionalBlock = {
@@ -36,6 +36,28 @@ function renderForm(overrides: Partial<React.ComponentProps<typeof ConditionalBl
   );
   return { onSubmit, onCancel };
 }
+
+it('edits a carousel in a conditional branch without submitting the parent form', () => {
+  const carousel: JsonCarouselBlock = {
+    type: 'carousel',
+    id: 'example',
+    items: [{ src: 'assets/example.png', alt: 'Example dashboard', caption: 'Old caption' }],
+  };
+  const initialData = { ...baseSectionBlock, whenFalse: [carousel] };
+  const { onSubmit } = renderForm({ initialData });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Edit block' }));
+  const imageFields = within(screen.getByRole('group', { name: 'Image 1' }));
+  fireEvent.change(imageFields.getByRole('textbox', { name: /^Caption/ }), { target: { value: 'New caption' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(onSubmit).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Update block' }));
+  expect(onSubmit).toHaveBeenCalledWith({
+    ...initialData,
+    whenFalse: [{ ...carousel, items: [{ ...carousel.items[0], caption: 'New caption' }] }],
+  });
+});
 
 describe('ConditionalBlockForm branch disclosures', () => {
   it('renders both branch configuration disclosures expanded by default with distinct ARIA associations', () => {

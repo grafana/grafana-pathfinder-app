@@ -76,6 +76,10 @@ export function getBlockPreview(block: JsonBlock, options: BlockPreviewOptions =
     return block.alt || block.src;
   }
 
+  if (block.type === 'carousel') {
+    return `${block.items.length} ${block.items.length === 1 ? 'image' : 'images'}`;
+  }
+
   if (isVideoBlock(block)) {
     return block.title || block.src;
   }

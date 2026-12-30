@@ -129,6 +129,40 @@ Embed images with optional dimensions.
 | `width`  | number | ❌       | Display width in pixels    |
 | `height` | number | ❌       | Display height in pixels   |
 
+#### Carousel Block
+
+A carousel shows one related image at a time. Learners can use the navigation controls or arrow keys to change images. They can open the current image in a larger preview and continue browsing there.
+
+```json
+{
+  "type": "carousel",
+  "id": "assignments-layouts",
+  "items": [
+    {
+      "src": "https://raw.githubusercontent.com/grafana/grafana-pathfinder-app/main/docs/developer/images/learning-insights/assignments-dark.png",
+      "alt": "The assignments page in a wide layout",
+      "caption": "Wide layout"
+    },
+    {
+      "src": "https://raw.githubusercontent.com/grafana/grafana-pathfinder-app/main/docs/developer/images/learning-insights/assignments-mobile.png",
+      "alt": "The assignments page in a narrow mobile layout",
+      "caption": "Mobile layout"
+    }
+  ]
+}
+```
+
+| Field             | Type   | Required | Description                                         |
+| ----------------- | ------ | -------- | --------------------------------------------------- |
+| `items`           | array  | Yes      | One or more images in display order                 |
+| `items[].src`     | string | Yes      | HTTP or HTTPS URL, or a guide-relative image path   |
+| `items[].alt`     | string | Yes      | Non-empty alternative text that describes the image |
+| `items[].caption` | string | No       | Plain text shown below the image                    |
+
+If the carousel has one image, it does not show navigation controls. Viewing its images does not affect guide completion.
+
+In the CLI, pass the image list as one JSON array in `--items`. In MCP authoring operations, pass an array in `opts.items`. In both tools, editing `items` replaces the full list.
+
 #### Video Block
 
 Embed YouTube or native HTML5 video.
@@ -494,7 +528,7 @@ Hides its nested blocks behind a toggle. Use it to gate solutions or example out
 | `collapsed` | boolean             | ❌       | Whether it starts collapsed (defaults to `true`)    |
 | `blocks`    | content block array | ✅       | Content hidden behind the toggle                    |
 
-> A collapsible is presentational: it accepts content blocks only — `markdown` (including fenced code), `html`, `image`, `video`, `callout`, and `divider`. Interactive steps and containers (`section`, `collapsible`, `conditional`) are rejected, so a collapsible never carries completion state. To gate interactive steps, use a `section`.
+> A collapsible is presentational: it accepts content blocks only — `markdown` (including fenced code), `html`, `image`, `carousel`, `video`, `callout`, and `divider`. Interactive steps and containers (`section`, `collapsible`, `conditional`) are rejected, so a collapsible never carries completion state. To gate interactive steps, use a `section`.
 
 > A `section` cannot be nested inside another `section`, whether directly or through a `conditional` or `assistant` block. Validation rejects it and names the offending block. A `conditional` inside a section is allowed.
 
@@ -1284,6 +1318,7 @@ If a ref cannot be resolved — unknown ID, catalog fetch failure — it is repl
 | `divider`          | Content     | Horizontal separator between adjacent guide sections                            |
 | `html`             | Content     | Raw HTML for migration/custom content                                           |
 | `image`            | Content     | Embedded images with optional dimensions                                        |
+| `carousel`         | Content     | Related images with navigation, captions, and an enlarged preview               |
 | `video`            | Content     | YouTube, Vimeo, or native HTML5 video embeds                                    |
 | `code-block`       | Content     | Code snippet with copy and Monaco-editor insert                                 |
 | `callout`          | Content     | Labeled, colored box for calling out anything you want to set apart             |

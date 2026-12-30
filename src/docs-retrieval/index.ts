@@ -73,6 +73,7 @@ export {
   LearnDirectoryItem,
   ExpandableTable,
   ImageRenderer,
+  ImageCarousel,
   ContentParsingError,
   VideoRenderer,
   YouTubeVideoRenderer,

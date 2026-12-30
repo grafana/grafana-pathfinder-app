@@ -39,11 +39,12 @@ export const CLI_VIEW: SurfaceView = {
   name: (field) => fieldNameToFlag(field.name),
   publishes: () => true,
   spell: (name) => `--${fieldNameToFlag(name)}`,
-  // An operator can run the command that prints the vocabulary, so they are told to.
-  describe: (field, stated) =>
-    carriesRequirementTokens(field.name)
-      ? `${stated} | repeat the flag once per condition, never comma-joined | run "pathfinder-cli requirements list" for valid tokens (e.g., ${REQUIREMENT_TOKEN_EXAMPLES})`
-      : stated,
+  describe: (field, stated) => {
+    if (carriesRequirementTokens(field.name)) {
+      return `${stated} | repeat the flag once per condition, never comma-joined | run "pathfinder-cli requirements list" for valid tokens (e.g., ${REQUIREMENT_TOKEN_EXAMPLES})`;
+    }
+    return describeField(field.field).kind === 'array-object' ? `${stated} Pass as a single JSON array.` : stated;
+  },
 };
 
 /**
@@ -263,6 +264,9 @@ function commanderSentence(
     // and otherwise whatever the schema said, which is the part it has no phrasing of
     // its own for.
     const shape = describeField(entry.field);
+    if (shape.kind === 'array-object') {
+      return null;
+    }
     const supplied = rest.reduce<unknown>(
       (value, key) => (Array.isArray(value) ? value[Number(key)] : undefined),
       raw[entry.name]

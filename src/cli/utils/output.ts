@@ -353,6 +353,7 @@ export interface HelpJsonFlag {
    * Parallel to `enum`: additive key, present only on that `valueType`.
    */
   unionOf?: readonly string[];
+  itemType?: 'object';
   repeatable?: boolean;
   /** A repeatable parameter that also accepts one bare string in place of a list. */
   acceptsSingle?: boolean;

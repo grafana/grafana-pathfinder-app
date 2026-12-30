@@ -252,6 +252,7 @@ describe('convertBlockType', () => {
     const markdown: JsonBlock = { type: 'markdown', content: 'hello' };
 
     const excludedSources: Array<[BlockType, JsonBlock]> = [
+      ['carousel', { type: 'carousel', items: [{ src: 'assets/example.png', alt: 'Example dashboard' }] }],
       ['section', { type: 'section', blocks: [] }],
       ['conditional', { type: 'conditional', conditions: ['test'], whenTrue: [], whenFalse: [] }],
       [

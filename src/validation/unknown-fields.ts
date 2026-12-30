@@ -30,10 +30,22 @@ function detectUnknownFieldsInBlock(block: Record<string, unknown>, path: Array<
     return warnings;
   }
   warnings.push(...checkUnknownFields(block, knownFields, path));
-  if (Array.isArray(block.blocks)) {
-    (block.blocks as Array<Record<string, unknown>>).forEach((nestedBlock, index) => {
-      warnings.push(...detectUnknownFieldsInBlock(nestedBlock, [...path, 'blocks', index]));
-    });
+  const childKeys = blockType === 'conditional' ? ['whenTrue', 'whenFalse'] : ['blocks'];
+  for (const key of childKeys) {
+    const children = block[key];
+    if (Array.isArray(children)) {
+      children.forEach((child, index) => warnings.push(...detectUnknownFieldsInBlock(child, [...path, key, index])));
+    }
+  }
+  if (blockType === 'carousel' && Array.isArray(block.items)) {
+    const itemFields = KNOWN_FIELDS._carouselItem;
+    if (itemFields) {
+      block.items.forEach((item, index) => {
+        if (item && typeof item === 'object' && !Array.isArray(item)) {
+          warnings.push(...checkUnknownFields(item, itemFields, [...path, 'items', index]));
+        }
+      });
+    }
   }
   if (Array.isArray(block.steps)) {
     const stepFields = KNOWN_FIELDS._step;

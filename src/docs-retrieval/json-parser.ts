@@ -28,6 +28,7 @@ import {
   type JsonMultistepBlock,
   type JsonGuidedBlock,
   type JsonImageBlock,
+  type JsonCarouselBlock,
   type JsonVideoBlock,
   type JsonQuizBlock,
   type JsonAssistantBlock,
@@ -324,6 +325,8 @@ function convertBlockByType(
       return convertGuidedBlock(block, path, stepContext);
     case 'image':
       return convertImageBlock(block, path, baseUrl);
+    case 'carousel':
+      return convertCarouselBlock(block, baseUrl);
     case 'video':
       return convertVideoBlock(block, path, baseUrl);
     case 'quiz':
@@ -853,6 +856,17 @@ function convertImageBlock(block: JsonImageBlock, path: string, baseUrl?: string
   };
 }
 
+function convertCarouselBlock(block: JsonCarouselBlock, baseUrl?: string): ConversionResult {
+  return {
+    element: {
+      type: 'image-carousel',
+      props: { id: block.id, items: block.items, baseUrl },
+      children: [],
+    },
+    hasImage: true,
+  };
+}
+
 function convertVideoBlock(block: JsonVideoBlock, path: string, baseUrl?: string): ConversionResult {
   const isYouTube = block.provider === 'youtube' || block.src.includes('youtube.com') || block.src.includes('youtu.be');
   const isVimeo = block.provider === 'vimeo' || block.src.includes('vimeo.com');
@@ -1192,6 +1206,7 @@ function extractDefaultValueFromBlock(block: JsonBlock): string {
     case 'grot-guide':
       return block.welcome.title;
     case 'divider':
+    case 'carousel':
     case 'conditional':
     case 'assistant':
     case 'terminal-connect':

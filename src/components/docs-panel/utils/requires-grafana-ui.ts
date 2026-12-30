@@ -83,6 +83,7 @@ function blockRequiresGrafanaUi(block: JsonBlock): boolean {
     case 'divider':
     case 'html':
     case 'image':
+    case 'carousel':
     case 'video':
     case 'callout':
       return false;

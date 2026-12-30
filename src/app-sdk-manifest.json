@@ -192,6 +192,13 @@
                                         "description": "inputType specifies the type of input control\nValid values: \"text\", \"boolean\", \"datasource\"",
                                         "type": "string"
                                     },
+                                    "items": {
+                                        "description": "items are the carousel's images in display order.",
+                                        "items": {
+                                            "$ref": "#/components/schemas/CarouselItem"
+                                        },
+                                        "type": "array"
+                                    },
                                     "language": {
                                         "description": "=== Code-block fields ===\nlanguage is the source language hint (e.g. promql, logql, sql)",
                                         "type": "string"
@@ -336,7 +343,7 @@
                                         "type": "string"
                                     },
                                     "type": {
-                                        "description": "type is the block type discriminator (required)\nValid values: \"markdown\", \"html\", \"image\", \"video\", \"interactive\",\n\"multistep\", \"guided\", \"quiz\", \"input\", \"section\", \"collapsible\",\n\"assistant\", \"conditional\", \"terminal\", \"terminal-connect\",\n\"challenge\", \"code-block\", \"grot-guide\", \"snippet-ref\"",
+                                        "description": "type is the block type discriminator (required)\nValid values: \"markdown\", \"html\", \"image\", \"carousel\", \"video\", \"interactive\",\n\"multistep\", \"guided\", \"quiz\", \"input\", \"section\", \"collapsible\",\n\"assistant\", \"conditional\", \"terminal\", \"terminal-connect\",\n\"challenge\", \"code-block\", \"grot-guide\", \"snippet-ref\"",
                                         "type": "string"
                                     },
                                     "validateInput": {
@@ -400,6 +407,29 @@
                                 },
                                 "required": [
                                     "type"
+                                ],
+                                "type": "object"
+                            },
+                            "CarouselItem": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "alt": {
+                                        "description": "alt is the alternative text describing the image.",
+                                        "pattern": "\\S",
+                                        "type": "string"
+                                    },
+                                    "caption": {
+                                        "description": "caption is optional plain text shown below the image.",
+                                        "type": "string"
+                                    },
+                                    "src": {
+                                        "description": "src is an HTTP(S) URL or a path relative to the guide package root.",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "src",
+                                    "alt"
                                 ],
                                 "type": "object"
                             },
@@ -860,6 +890,13 @@
                                         "description": "inputType specifies the type of input control\nValid values: \"text\", \"boolean\", \"datasource\"",
                                         "type": "string"
                                     },
+                                    "items": {
+                                        "description": "items are the carousel's images in display order.",
+                                        "items": {
+                                            "$ref": "#/components/schemas/CarouselItem"
+                                        },
+                                        "type": "array"
+                                    },
                                     "language": {
                                         "description": "=== Code-block fields ===\nlanguage is the source language hint (e.g. promql, logql, sql)",
                                         "type": "string"
@@ -1004,7 +1041,7 @@
                                         "type": "string"
                                     },
                                     "type": {
-                                        "description": "type is the block type discriminator (required)\nValid values: \"markdown\", \"html\", \"image\", \"video\", \"interactive\",\n\"multistep\", \"guided\", \"quiz\", \"input\", \"section\", \"collapsible\",\n\"assistant\", \"conditional\", \"terminal\", \"terminal-connect\",\n\"challenge\", \"code-block\", \"grot-guide\", \"snippet-ref\"",
+                                        "description": "type is the block type discriminator (required)\nValid values: \"markdown\", \"html\", \"image\", \"carousel\", \"video\", \"interactive\",\n\"multistep\", \"guided\", \"quiz\", \"input\", \"section\", \"collapsible\",\n\"assistant\", \"conditional\", \"terminal\", \"terminal-connect\",\n\"challenge\", \"code-block\", \"grot-guide\", \"snippet-ref\"",
                                         "type": "string"
                                     },
                                     "validateInput": {
