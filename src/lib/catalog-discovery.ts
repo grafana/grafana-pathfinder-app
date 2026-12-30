@@ -45,7 +45,7 @@ export function catalogTopic(item: Pick<CatalogPackage, 'id' | 'title' | 'catego
     .toLowerCase()
     .replace(/[\s_]+/g, '-');
   if (category && !GENERIC_CATEGORIES.has(category)) {
-    return TOPIC_ALIASES[category] ?? category;
+    return (Object.hasOwn(TOPIC_ALIASES, category) && TOPIC_ALIASES[category]) || category;
   }
   return topicFromTitleAndId(item) ?? 'uncategorized';
 }

@@ -30,6 +30,7 @@ import { testIds } from '../../../constants/testIds';
 import type { BlockFormProps, JsonBlock } from '../types';
 import type { JsonMarkdownBlock } from '../../../types/json-guide.types';
 import { normalizeCodeIndentation } from './normalizeCodeIndentation';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 /** Assistant content type options */
 const ASSISTANT_TYPE_OPTIONS: Array<ComboboxOption<'query' | 'config' | 'code' | 'text'>> = [
@@ -478,6 +479,14 @@ const getEditorStyles = (theme: GrafanaTheme2) => ({
 // Main Component
 // ============================================================================
 
+const MARKDOWN_OWNED_FIELDS = [
+  'type',
+  'content',
+  'assistantEnabled',
+  'assistantId',
+  'assistantType',
+] as const satisfies ReadonlyArray<keyof JsonMarkdownBlock>;
+
 /**
  * Markdown block form component with rich text editing
  */
@@ -589,6 +598,7 @@ export function MarkdownBlockForm({
       }
 
       const block: JsonMarkdownBlock = {
+        ...carryOverUnownedFields(initial, MARKDOWN_OWNED_FIELDS),
         type: 'markdown',
         content: markdown,
         // AI customization props
@@ -598,7 +608,7 @@ export function MarkdownBlockForm({
       };
       onSubmit(block);
     },
-    [editor, editMode, rawContent, assistantEnabled, assistantId, assistantType, onSubmit]
+    [initial, editor, editMode, rawContent, assistantEnabled, assistantId, assistantType, onSubmit]
   );
 
   return (

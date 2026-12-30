@@ -161,6 +161,12 @@ export enum UserInteraction {
   InteractiveLearningBannerShown = 'interactive_learning_banner_shown',
   InteractiveLearningBannerDismissed = 'interactive_learning_banner_dismissed',
 
+  // What's New cards
+  WhatsNewCardShown = 'whats_new_card_shown',
+  WhatsNewReadClick = 'whats_new_read_click',
+  WhatsNewTryItClick = 'whats_new_try_it_click',
+  WhatsNewCardDismissed = 'whats_new_card_dismissed',
+
   // Guide declares a minGrafanaVersion the running instance does not meet.
   // No acted/dismissed pair — the notice offers nothing to act on.
   GuideVersionUnsupportedShown = 'guide_version_unsupported_shown',

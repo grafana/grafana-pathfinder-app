@@ -157,6 +157,7 @@ import {
   useAssistantPathfinderListener,
   useCatalogBrowserListener,
   usePopOutHandoff,
+  useDrawerDodge,
   useFullScreenHandoff,
   useTabRestoration,
 } from './hooks';
@@ -179,6 +180,15 @@ type TabLoadOutcome = 'completed' | 'error' | 'superseded';
  * issued after that.
  */
 let pendingTabStorageWrite: Promise<void> | null = null;
+
+/** Any non-null packageInfo marks package content, so one that only names its launch surface is dropped. */
+function withPackageFields(packageInfo: PackageOpenInfo | undefined): PackageOpenInfo | undefined {
+  if (!packageInfo) {
+    return undefined;
+  }
+  const { launchSource: _launchSource, ...packageFields } = packageInfo;
+  return Object.values(packageFields).some((value) => value !== undefined) ? packageInfo : undefined;
+}
 
 class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> implements DocsPanelModelOperations {
   public static Component = CombinedPanelRenderer;
@@ -248,17 +258,19 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
 
     const contextPanel = new ContextPanel(
       (url: string, title: string) => this.openRecommendation(url, title, 'recommender', undefined, true),
-      (url: string, title: string, packageInfo?: PackageOpenInfo) =>
-        this.openRecommendation(
+      (url: string, title: string, packageInfo?: PackageOpenInfo) => {
+        const contentPackageInfo = withPackageFields(packageInfo);
+        return this.openRecommendation(
           url,
           title,
           coerceLaunchSource(packageInfo?.launchSource) ?? 'recommender',
-          packageInfo,
-          Boolean(packageInfo?.packageManifest) ||
+          contentPackageInfo,
+          Boolean(contentPackageInfo?.packageManifest) ||
             url.startsWith('bundled:') ||
             url.startsWith('backend-guide:') ||
             isPackageContentUrl(url)
-        ),
+        );
+      },
       () => this.openEditorTab()
     );
 
@@ -1664,6 +1676,9 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
   // Pop-out to floating panel: hand off the active guide before switching modes
   usePopOutHandoff(model);
 
+  const panelRootRef = useRef<HTMLDivElement>(null);
+  useDrawerDodge(model, panelRootRef, isSessionActive);
+
   // Open active content in the full screen mode page. Mirrors the popout
   // handoff: capturePriorPath, set pendingGuide, switch mode, then push the
   // route. Live sessions block the switch — a fresh SessionProvider on the
@@ -1688,6 +1703,7 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
 
   return (
     <div
+      ref={panelRootRef}
       id="CombinedLearningJourney"
       className={styles.container}
       data-pathfinder-content="true"

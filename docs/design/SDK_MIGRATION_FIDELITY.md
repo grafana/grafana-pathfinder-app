@@ -19,7 +19,7 @@ agreement and current behavior. They are not interchangeable with the frozen ora
 
 The adaptive SDK handlers at the #2404 revision above reproduced the frozen write, history, cache and HTTP transcripts using the #2407 test adapters. The comparison uses the documented cache header, error-envelope and catalogue-name adjustments. The adaptive frontend routing and settings suites passed 81 checks. These runs used injected identities and local stores.
 
-On Grafana OSS 13.1.0 and Enterprise 13.2.6, with SDK discovery returning 404, the SDK-only plugin's public feed returned 200 with 771 packages. POST returned 405 on both. Persisted features still require registered SDK routes. Jay Clifford owns the [Cloud promotion checks](../developer/SDK_CLOUD_ROLLOUT.md).
+On Grafana OSS 13.1.0 and Enterprise 13.2.6, with SDK discovery returning 404, the SDK-only plugin's public feed returned 200 with 771 packages. POST returned 405 on both. Persisted features still require registered SDK routes. Jay Clifford owns the [App SDK promotion checks](../developer/SDK_CLOUD_ROLLOUT.md).
 
 ### Round 2 verification
 

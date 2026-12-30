@@ -81,7 +81,7 @@ export { usePackageCatalog } from './package-catalog.hook';
 export { useCatalogProgress } from './catalog-progress.hook';
 export type { CatalogProgress } from './catalog-progress.hook';
 
-export { catalogIdentity, pathCatalogIdentities, selectContinueLearning } from './catalog-learning-core';
+export { catalogIdentity } from './catalog-learning-core';
 
 export { selectLearningPathEntries, selectPathAssignmentEntries } from './learning-path-entries';
 export type { LearningPathEntry } from './learning-path-entries';

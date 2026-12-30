@@ -11,6 +11,7 @@ import {
 import { testIds } from '../../../constants/testIds';
 import type { BlockFormProps, JsonBlock } from '../types';
 import type { JsonSectionBlock } from '../../../types/json-guide.types';
+import { carryOverUnownedFields } from './carry-over-fields';
 
 function isSectionBlock(block: JsonBlock): block is JsonSectionBlock {
   return block.type === 'section';
@@ -30,6 +31,17 @@ function generateIdFromTitle(title: string): string {
     .trim();
   return generated ? `section-${generated}` : '';
 }
+
+const SECTION_OWNED_FIELDS = [
+  'type',
+  'id',
+  'title',
+  'blocks',
+  'requirements',
+  'objectives',
+  'autoCollapse',
+  'whenRequirementsUnmet',
+] as const satisfies ReadonlyArray<keyof JsonSectionBlock>;
 
 export function SectionBlockForm({
   initialData,
@@ -63,6 +75,7 @@ export function SectionBlockForm({
       .filter((o) => o.length > 0);
 
     return {
+      ...carryOverUnownedFields(initial, SECTION_OWNED_FIELDS),
       type: 'section',
       blocks: nestedBlocks.current,
       ...(sectionId.trim() && { id: sectionId.trim() }),
@@ -72,7 +85,7 @@ export function SectionBlockForm({
       ...(autoCollapse === false && { autoCollapse: false }),
       ...(whenRequirementsUnmet !== 'disable' && { whenRequirementsUnmet }),
     };
-  }, [sectionId, title, requirements, objectives, autoCollapse, whenRequirementsUnmet]);
+  }, [initial, sectionId, title, requirements, objectives, autoCollapse, whenRequirementsUnmet]);
 
   const handleSubmit = useCallback(
     (e: React.SubmitEvent) => {
