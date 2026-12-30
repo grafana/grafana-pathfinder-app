@@ -12,6 +12,8 @@ export interface ToggleTargetStateIssue {
 }
 
 const TOGGLE_STATE_ATTRIBUTE_PATTERN = /\baria-(expanded|selected|pressed)\b/i;
+const TRUE_VALUE_PATTERN = /^\s*[\^$*~|]?=\s*["']?\s*true\b/i;
+const OPEN_NEGATION_PATTERN = /:not\([^)]*$/i;
 const TOGGLE_LABEL_PATTERN = /aria-label\s*[\^*~|]?=\s*["']?\s*(expand|collapse|toggle)\b/i;
 const QUERY_ROW_PATTERN = /query row["'\])\s]*$/i;
 
@@ -24,8 +26,16 @@ export function looksLikeToggleTarget(reftarget: string): boolean {
 }
 
 function suggestedTargetState(reftarget: string): string {
-  const attribute = TOGGLE_STATE_ATTRIBUTE_PATTERN.exec(reftarget)?.[1]?.toLowerCase();
-  return attribute ? `aria-${attribute}:true` : 'true';
+  const match = TOGGLE_STATE_ATTRIBUTE_PATTERN.exec(reftarget);
+  const attribute = match?.[1]?.toLowerCase();
+  if (!match || !attribute) {
+    return 'true';
+  }
+  const selectsOpenControl =
+    attribute !== 'selected' &&
+    TRUE_VALUE_PATTERN.test(reftarget.slice(match.index + match[0].length)) &&
+    !OPEN_NEGATION_PATTERN.test(reftarget.slice(0, match.index));
+  return `aria-${attribute}:${!selectsOpenControl}`;
 }
 
 function checkInteractiveBlock(

@@ -538,7 +538,11 @@ export const ValidateCliCommand = z.object({
   stdin: z.boolean().default(false).describe('Read a single JSON guide from stdin instead of files').meta({
     role: 'io',
   }),
-  strict: z.boolean().default(false).describe('Treat warnings as errors').meta({ role: 'control' }),
+  strict: z
+    .boolean()
+    .default(false)
+    .describe('Treat warnings as errors, except the toggle targetstate advice, which is only printed')
+    .meta({ role: 'control' }),
   allowStaleTranslations: z
     .boolean()
     .default(false)

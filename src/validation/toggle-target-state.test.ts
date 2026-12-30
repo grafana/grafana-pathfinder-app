@@ -1,3 +1,5 @@
+import { clickToTargetState } from '../interactive-engine/action-handlers/toggle-click';
+import { parseTargetState } from '../lib/dom/toggle-state';
 import { validateGuide as validate, type ValidationOptions } from './validate-guide';
 import { looksLikeToggleTarget } from './toggle-target-state';
 
@@ -7,6 +9,10 @@ const guideWith = (blocks: unknown[]) => ({ id: 'test', title: 'Test', blocks })
 const step = (fields: Record<string, unknown>) => ({ type: 'interactive', content: 'Open it', ...fields });
 
 const TOGGLE = 'button[aria-expanded="false"]';
+const suggestionFor = (reftarget: string) =>
+  /"targetstate": "([^"]+)"/.exec(
+    validateGuide(guideWith([step({ action: 'button', reftarget })])).warnings[0]!.message
+  )?.[1];
 
 describe('toggle without targetstate', () => {
   it.each(['button', 'highlight'])('advises on a toggle-shaped %s step and still accepts the guide', (action) => {
@@ -18,6 +24,34 @@ describe('toggle without targetstate', () => {
     expect(result.warnings[0]!.path).toEqual(['blocks', 0, 'targetstate']);
     expect(result.warnings[0]!.message).toContain('blocks[0].targetstate');
     expect(result.warnings[0]!.message).toContain('"targetstate": "aria-expanded:true"');
+  });
+
+  it.each([
+    ['button[aria-expanded="true"]', 'aria-expanded:false'],
+    ["button[aria-pressed='true']", 'aria-pressed:false'],
+    ['button[aria-expanded=true]', 'aria-expanded:false'],
+    ['button[aria-expanded="false"]', 'aria-expanded:true'],
+    ['button[aria-pressed="false"]', 'aria-pressed:true'],
+    ['button[aria-expanded]', 'aria-expanded:true'],
+    ['button[aria-pressed]', 'aria-pressed:true'],
+    ['button:not([aria-expanded="true"])', 'aria-expanded:true'],
+    ['button[aria-selected="true"]', 'aria-selected:true'],
+    ['button[aria-label="Collapse row"]', 'true'],
+  ])('suggests the state that a click on %s leads to: %s', (reftarget, suggestion) => {
+    expect(suggestionFor(reftarget)).toBe(suggestion);
+  });
+
+  it('suggests a state that makes the step click an open control one time', async () => {
+    const reftarget = 'button[aria-expanded="true"]';
+    const button = document.createElement('button');
+    button.setAttribute('aria-expanded', 'true');
+    const click = jest.fn(() => button.setAttribute('aria-expanded', 'false'));
+    button.addEventListener('click', click);
+    expect(button.matches(reftarget)).toBe(true);
+
+    await clickToTargetState(button, parseTargetState(suggestionFor(reftarget))!, async () => {});
+
+    expect(click).toHaveBeenCalledTimes(1);
   });
 
   it('stays an advisory in strict mode', () => {

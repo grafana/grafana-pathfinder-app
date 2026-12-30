@@ -77,7 +77,7 @@ node dist/cli/cli/index.js validate [options] [files...]
 
 - `--bundled`: Validate all bundled guides located in `src/bundled-interactives/`. Discovery works in two modes: subdirectories containing `content.json` are validated as package guides (e.g. `first-dashboard/content.json`); flat JSON files at the root level are also loaded as legacy guides (excluding `index.json` and `repository.json`). The `static-links/` subdirectory is always skipped. The path is resolved relative to the current working directory, so when run in another repository it will look for `src/bundled-interactives/` in that repository's directory structure.
 - `--stdin`: Read a single JSON guide from stdin instead of files. Mutually exclusive with `--bundled`, `--package`, `--packages`, and file arguments.
-- `--strict`: Treat warnings as errors. The command will exit with a non-zero status code if any warnings are found.
+- `--strict`: Treat warnings as errors. The command will exit with a non-zero status code if any warnings are found. The advice to add `targetstate` to a step that clicks a toggle is the exception: it is printed, but it does not fail the command.
 - `--allow-stale-translations`: Report stale translations in package sidecars (`sidecar_stale_translation`) as non-blocking warnings instead of errors. It changes no other finding, and `--strict` does not turn these warnings back into errors. Only `--package` and `--packages` read sidecars, so the option has no effect in other modes.
 - `--format <format>`: Output format. Options are `text` (default) or `json`.
 - `--package <dir>`: Validate a single package directory (expects `content.json` and optionally `manifest.json`).
@@ -169,7 +169,7 @@ Example output with condition warnings:
 
 Warnings are reported for a file even when that file also has errors.
 
-In strict mode (`--strict`), warnings become errors and cause the command to fail.
+In strict mode (`--strict`), warnings become errors and cause the command to fail. The advice to add `targetstate` to a toggle step is printed, but it does not fail the command.
 
 ### Package validation
 
