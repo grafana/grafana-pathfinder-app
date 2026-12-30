@@ -14,6 +14,7 @@ export interface DocsLoadAlignmentInput {
   launchSource: LaunchSource | null;
   isAdmin: boolean;
   isFullScreen: boolean;
+  hasCompletedStep: boolean;
 }
 
 export interface PendingAlignmentDecision {
@@ -35,9 +36,9 @@ export interface PendingAlignmentDecision {
  * so a guide opened from inside a learning path gets the same prompt as the
  * same guide opened standalone.
  *
- * A path member (fetched content carries `journeyManifest`) inverts that
- * order: `packageManifest` is then the enclosing path's, and the guide on
- * screen is closer to the reader, so its own declaration narrows the path's.
+ * A path member (fetched content carries `journeyManifest`) uses only its own
+ * manifest: `packageManifest` is then the enclosing path's, whose start page
+ * says nothing about where this milestone runs.
  */
 export function resolveDocsLoadAlignment({
   requestedUrl,
@@ -48,10 +49,11 @@ export function resolveDocsLoadAlignment({
   launchSource,
   isAdmin,
   isFullScreen,
+  hasCompletedStep,
 }: DocsLoadAlignmentInput): PendingAlignmentDecision | undefined {
   const startingLocation = resolveStartingLocation(
     requestedUrl,
-    packageManifestIsFromEnclosingPath ? [fetchedManifest, packageManifest] : [packageManifest, fetchedManifest],
+    packageManifestIsFromEnclosingPath ? fetchedManifest : [packageManifest, fetchedManifest],
     { isAdmin }
   );
   const evaluation = evaluateAlignment({
@@ -60,7 +62,7 @@ export function resolveDocsLoadAlignment({
     launchSource: launchSource ?? undefined,
   });
 
-  if (isFullScreen || !evaluation.shouldPrompt || !startingLocation) {
+  if (isFullScreen || hasCompletedStep || !evaluation.shouldPrompt || !startingLocation) {
     return undefined;
   }
 

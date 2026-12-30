@@ -57,7 +57,8 @@ import {
   requestStepHeadingFocus,
 } from '../../lib/step-focus';
 import { usePanelReadyMeasurement } from './hooks/usePanelReadyMeasurement';
-import { tabStorage, useUserStorage } from '../../lib/user-storage';
+import { interactiveStepStorage, tabStorage, useUserStorage } from '../../lib/user-storage';
+import { contentKeyForUrl } from '../../global-state/content-key';
 import {
   useGuideProgressState,
   useAutoLaunchTutorial,
@@ -93,7 +94,12 @@ import { journeyContentHtml, docsContentHtml } from '../../styles/content-html.s
 import { getInteractiveStyles } from '../../styles/interactive.styles';
 import { getPrismStyles } from '../../styles/prism.styles';
 import { config, getAppEvents, locationService } from '@grafana/runtime';
-import { coerceLaunchSource, toAnalyticsLaunchSource, type LaunchSource } from '../../recovery';
+import {
+  coerceLaunchSource,
+  pathMatchesStartingLocation,
+  toAnalyticsLaunchSource,
+  type LaunchSource,
+} from '../../recovery';
 import { currentUserIsAdmin } from '../../utils/current-user-role';
 import { SessionProvider, useSession, ActionReplaySystem, ActionCaptureSystem } from '../../integrations/workshop';
 import { panelModeManager, requestSidebarHandoffAndWait } from '../../global-state/panel-mode';
@@ -160,6 +166,7 @@ import {
   useDrawerDodge,
   useFullScreenHandoff,
   useTabRestoration,
+  useAlignmentArrival,
 } from './hooks';
 
 // Import centralized types
@@ -817,6 +824,23 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     });
   }
 
+  public clearReachedAlignments(pathname: string): void {
+    const reached = this.state.tabs.filter(
+      ({ pendingAlignment }) =>
+        pendingAlignment && pathMatchesStartingLocation(pathname, pendingAlignment.startingLocation)
+    );
+    if (reached.length === 0) {
+      return;
+    }
+
+    if (reached.some((tab) => tab.id === this.state.activeTabId)) {
+      resumeGuideLoad(this.guideLoads.get(this.state.activeTabId));
+    }
+    this.setState({
+      tabs: this.state.tabs.map((t) => (reached.includes(t) ? { ...t, pendingAlignment: undefined } : t)),
+    });
+  }
+
   public closeTab(tabId: string) {
     finishGuideLoad(this.guideLoads.get(tabId), 'cancelled');
     this.guideLoads.delete(tabId);
@@ -1226,6 +1250,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
           launchSource,
           isAdmin: currentUserIsAdmin(),
           isFullScreen: panelModeManager.getMode() === 'fullscreen',
+          hasCompletedStep: interactiveStepStorage.countAllCompleted(contentKeyForUrl(fetchedContent.url || url)) > 0,
         });
         const pendingAlignment = alignmentDecision ? { ...alignmentDecision, decidedAt: Date.now() } : undefined;
 
@@ -1414,6 +1439,7 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
 
   // Restore tabs after storage is initialized (fixes race condition)
   useTabRestoration({ model, panelMode, tabs });
+  useAlignmentArrival(model, tabs);
   useCatalogBrowserListener(model, panelMode);
 
   // Hand the model the config React resolved and let it re-apply the tab

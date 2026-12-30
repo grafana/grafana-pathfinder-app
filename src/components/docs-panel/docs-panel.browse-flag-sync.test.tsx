@@ -160,6 +160,7 @@ jest.mock('./hooks', () => {
     useDrawerDodge: noop,
     useFullScreenHandoff: noop,
     useTabRestoration: noop,
+    useAlignmentArrival: noop,
   };
 });
 

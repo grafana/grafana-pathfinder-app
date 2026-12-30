@@ -19,7 +19,7 @@ export interface PathContext {
 /**
  * Captured at decision time so the implied-0th-step prompt is stable across
  * subsequent location changes. Set on the tab when the alignment evaluator
- * decides a prompt is needed; cleared on confirm or dismiss.
+ * decides a prompt is needed; cleared on confirm, dismiss, or reaching the start page.
  *
  * The renderer shows `<AlignmentPrompt>` as a banner above `<ContentRenderer>`
  * so the user can see the guide they're about to start. While present, the

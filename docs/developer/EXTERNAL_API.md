@@ -447,11 +447,9 @@ page. Tracked as
 [#1681](https://github.com/grafana/grafana-pathfinder-app/issues/1681).
 A guide loaded as a path member is not exposed to this, however it was opened
 (next/previous, a cover list, a recommendation card or My Learning): when the
-fetched content carries `journeyManifest`, `resolveDocsLoadAlignment` tries the
-fetched manifest first, so the member's own `startingLocation` narrows the
-path's and the path's value applies only when the member declares none. A
-member whose own `startingLocation` is present but invalid yields no prompt
-rather than falling back to the path's.
+fetched content carries `journeyManifest`, `resolveDocsLoadAlignment` reads only
+the fetched manifest. A member that declares no `startingLocation`, or an invalid
+one, yields no prompt rather than falling back to the path's.
 
 Promoting a key out of `additionalFields` into a real CUE field is additive and
 safe, and is the fix for the inert rows generally.
