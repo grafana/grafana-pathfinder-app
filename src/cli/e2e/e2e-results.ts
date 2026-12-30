@@ -67,6 +67,8 @@ export interface GuideRunResult {
   /** Declared tier for pre-run skips (for reporting). */
   tier?: string;
   sideEffects?: SideEffectClassification;
+  /** The `--locale` of a selected guide that was skipped before the run. */
+  contentLocale?: string;
 }
 
 export function guideStatusFromResultsData(data: TestResultsData): GuideStatus {
@@ -311,6 +313,7 @@ export function preRunSkipsFromResults(results: GuideRunResult[]): PreRunSkip[] 
       tier: r.tier,
       sourceUrl: r.guide,
       sideEffects: r.sideEffects,
+      contentLocale: r.contentLocale,
     }));
 }
 

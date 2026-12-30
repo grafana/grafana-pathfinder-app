@@ -115,6 +115,8 @@ It works on both tiers, and only when `--package` names a local directory that h
 
 The tag is put in canonical form (`pt-br` becomes `pt-BR`) and then matched exactly, so a package with only `i18n/ja.json` does not offer `ja-JP`. The text is the same as the `content.<locale>.json` that `build-repository` writes. The run stops before the browser opens when the locale is not available, or when the build would report an error for that package. Guides that the run adds because of `depends` stay in their own language.
 
+In the report, `guide.path` (and `guide.sourceUrl` on the cloud tier) still points at `content.json`, while `guide.contentDigest` is the digest of the compiled text that ran.
+
 `--locale` changes the guide's text, not Grafana's UI language. Known limit: the runner finds the Help button by its English label (`button[aria-label="Help"]`), so with a UI in another language, such as Japanese, the guide does not load. Keep the test identity's UI in English. Runs that set the UI language are tracked in [#2736](https://github.com/grafana/grafana-pathfinder-app/issues/2736).
 
 ## Exit codes
@@ -428,8 +430,8 @@ Key contract fields:
 - `errorCode`: structured code for failures. An unsupported-only skipped report omits this field. `TRANSITION_FAILED` identifies a fatal shared-browser transition. `REPORT_MISSING` identifies a missing report or lost browser session. Other values include `TIER_MISMATCH`, `SKIPPED_PREREQ`, `AUTH_EXPIRED`, `NO_CAPACITY`, and `PLAYWRIGHT_SPAWN_FAILED`.
 - `transitionKind`: optional fatal-transition detail. Values cover badge obstruction, guide-load ambiguity, reset ambiguity, tab-close errors, and step-detach errors.
 - `guide.contentDigest`: SHA-256 digest of the exact guide content executed
-- `guide.contentLocale`: the `--locale` the guide was compiled for; absent without `--locale` and on auto-included prerequisites
-- `target.uiLocale`: Grafana's UI language as the browser saw it (`window.grafanaBootData.user.language`), or `unknown` when Grafana gives no language tag; absent when the run did not open Grafana
+- `guide.contentLocale`: the `--locale` the guide was compiled for; absent without `--locale` and on auto-included prerequisites. When the selected guide is skipped before the run, its `preRunSkipped` entry has `contentLocale`
+- `target.uiLocale`: Grafana's UI language as the browser saw it (`window.grafanaBootData.user.language`), or `unknown` when Grafana gives no language tag; absent when the run did not open Grafana or could not read the page. In a shared path or journey run, the milestones that started have it, and the first one when the run stopped before any started
 - `guide.sourceUrl`: remote package source URL when available
 - `selection`: for an explicitly selected path or journey, the multi-guide report records the root package `id` and `type` separately from its executable leaf-guide reports
 - `steps[].stepKind`: optional registered driver kind for a reported step
@@ -710,6 +712,7 @@ These variables are consumed by the CLI or passed to the spawned Playwright proc
 | `ARTIFACTS_DIR`               | Directory for screenshots, DOM snapshots, and related artifacts                | `/tmp/pathfinder-e2e-*` |
 | `ALWAYS_SCREENSHOT`           | Capture screenshots on success and failure                                     | `false`                 |
 | `E2E_TRACE_OUTPUT_FILE`       | Path where the runner records the generated Playwright trace artifact location | Temporary CLI path      |
+| `E2E_UI_LOCALE_FILE`          | Path where the runner writes Grafana's UI locale                               | Temporary CLI path      |
 
 For cloud targets, pass `--cloud-instance-admin-token host=ENV_VAR_NAME`; the named env var contains an admin service-account token for that exact host. The env var name is user-defined, for example `GRAFANA_PLAY_ADMIN_TOKEN`.
 

@@ -50,11 +50,18 @@ describe('readUiLocale', () => {
     await expect(read(page())).resolves.toBe('unknown');
   });
 
-  it('says unknown when the page cannot be evaluated', async () => {
+  it('reads nothing when the page cannot be evaluated', async () => {
     const currentPage = page();
     currentPage.evaluate.mockRejectedValue(new Error('Execution context was destroyed'));
 
-    await expect(read(currentPage)).resolves.toBe('unknown');
+    await expect(read(currentPage)).resolves.toBeUndefined();
+  });
+
+  it('reads nothing when the page does not answer in time', async () => {
+    const currentPage = page();
+    currentPage.evaluate.mockImplementation(() => new Promise(() => undefined));
+
+    await expect(read(currentPage)).resolves.toBeUndefined();
   });
 
   it.each([
@@ -104,6 +111,16 @@ describe('recordUiLocale', () => {
 
     await record('ja-JP');
     expect(readFileSync(uiLocaleFile, 'utf-8')).toBe('ja-JP');
+  });
+
+  it('warns instead of throwing when the file cannot be written', async () => {
+    process.env[E2E_ENV.UI_LOCALE_FILE] = join(tempRoot, 'missing', 'ui-locale.txt');
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await expect(record('ja-JP')).resolves.toBeUndefined();
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Could not record the UI locale'));
+    warn.mockRestore();
   });
 
   it('writes nothing when Grafana is not open', async () => {

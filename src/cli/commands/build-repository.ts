@@ -473,12 +473,13 @@ async function unavailableReason(pkg: IndexedPackage, compiled: CompiledPackage,
  */
 export async function compilePackageLocale(packageDir: string, locale: string): Promise<string> {
   const dir = path.resolve(packageDir);
-  const { content, manifest, errors, warnings } = readPackage(path.dirname(dir), dir);
+  const { content, manifest, errors } = readPackage(path.dirname(dir), dir);
   if (errors.length > 0 || !content) {
     throw new Error(`Cannot compile ${packageDir}: ${errors.join('; ')}`);
   }
-  if (!manifest) {
-    throw new Error(`Cannot compile ${packageDir}: ${warnings.join('; ') || 'the package has no manifest.json'}`);
+  // The build finds packages by manifest.json, and compiles one it cannot read with an empty manifest.
+  if (!fs.existsSync(path.join(dir, 'manifest.json'))) {
+    throw new Error(`Cannot compile ${packageDir}: the package has no manifest.json`);
   }
   const pkg: IndexedPackage = { dir, content, manifest };
   const compiled = await compilePackage(pkg, path.basename(dir), []);

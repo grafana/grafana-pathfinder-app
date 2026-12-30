@@ -178,10 +178,14 @@ describe('compilePackageLocale', () => {
     await expect(compilePackageLocale(packageDir, 'ja')).rejects.toThrow('the package has no manifest.json');
   });
 
-  it('reports why a manifest cannot be read', async () => {
-    fs.writeFileSync(path.join(packageDir, 'manifest.json'), '{');
+  it.each(['{', '{"id": 5}'])('compiles like the build when the manifest is %s', async (manifest) => {
+    fs.writeFileSync(path.join(packageDir, 'manifest.json'), manifest);
+    const built = await buildRepository(root);
+    const expected = built.compiled[0]?.files.get('content.ja.json');
 
-    await expect(compilePackageLocale(packageDir, 'ja')).rejects.toThrow(/Cannot compile .*using content\.json only/);
+    expect(built.errors).toEqual([]);
+    expect(expected).toBeDefined();
+    await expect(compilePackageLocale(packageDir, 'ja')).resolves.toBe(expected);
   });
 
   it('says when a package has no translations', async () => {

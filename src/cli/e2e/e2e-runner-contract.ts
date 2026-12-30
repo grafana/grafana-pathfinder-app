@@ -9,6 +9,9 @@ import { z } from 'zod';
  * rename can never silently break the cross-process protocol.
  */
 
+/** The UI locale when Grafana is open and gives no language tag. */
+export const UNKNOWN_UI_LOCALE = 'unknown';
+
 /**
  * Environment-variable keys exchanged between the CLI and the Playwright runner.
  * The property name is the role; the value is the wire key placed in `env`.

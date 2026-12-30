@@ -9,7 +9,14 @@ import { basename, dirname, join, resolve } from 'path';
 import { tmpdir } from 'os';
 
 import { ExitCode } from './exit-codes';
-import { E2E_ENV, encodeEnvFlag, parseE2EChainInput, type E2EChainPackageMetadata } from './e2e-runner-contract';
+import {
+  E2E_ENV,
+  UNKNOWN_UI_LOCALE,
+  encodeEnvFlag,
+  parseE2EChainInput,
+  type E2EChainPackageMetadata,
+} from './e2e-runner-contract';
+import { parseBcp47Tag } from '../../lib/guide-language';
 import type { LoadedGuide } from '../utils/file-loader';
 import type { E2EErrorCode, E2ETransitionKind } from './schemas/e2e-report.schema';
 import { contentDigest, createMinimalResultsData, type TestResultsData } from './e2e-reporter';
@@ -130,6 +137,11 @@ function readFileIfExists(filePath: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+function readUiLocaleFile(filePath: string): string | undefined {
+  const value = readFileIfExists(filePath);
+  return value === UNKNOWN_UI_LOCALE ? value : (parseBcp47Tag(value) ?? undefined);
 }
 
 /**
@@ -273,10 +285,29 @@ function missingChainResult(
   });
 }
 
+/**
+ * A milestone saw the UI if the runner started it, the only case in which its
+ * report has `guide.startingLocation`, or if it was in progress when Playwright
+ * ended. A run that stopped before any milestone gives the locale to the first.
+ */
+function addUiLocale(resultsData: TestResultsData[], uiLocale: string, inProgress: number | undefined): void {
+  const reached = resultsData.filter(
+    (data, index) => data.guide.startingLocation !== undefined || index === inProgress
+  );
+  for (const data of reached.length > 0 ? reached : resultsData.slice(0, 1)) {
+    data.uiLocale = uiLocale;
+  }
+}
+
 export function processPlaywrightChainResults(
   playwrightExitCode: number,
   options: { trace: boolean; targetUrl: string },
-  filePaths: { abortFilePath: string; resultsFilePath: string; traceOutputFilePath: string },
+  filePaths: {
+    abortFilePath: string;
+    resultsFilePath: string;
+    traceOutputFilePath: string;
+    uiLocaleFilePath?: string;
+  },
   guides: RunChainGuide[]
 ): PlaywrightChainResult {
   const traceFile = options.trace ? readFileIfExists(filePaths.traceOutputFilePath)?.trim() || undefined : undefined;
@@ -298,7 +329,8 @@ export function processPlaywrightChainResults(
       ? 'A fatal shared-browser transition error stopped this milestone before it started.'
       : 'The shared Playwright process ended before this milestone produced a result report.');
 
-  for (const guide of guides.slice(resultsData.length)) {
+  const publishedCount = resultsData.length;
+  for (const guide of guides.slice(publishedCount)) {
     resultsData.push(
       missingChainResult(guide, options.targetUrl, errorCode, errorMessage, abortContent?.abortReason, transitionKind)
     );
@@ -314,6 +346,11 @@ export function processPlaywrightChainResults(
     finalResult.errorMessage = `Playwright exited with code ${playwrightExitCode} after all milestone results were written.`;
     finalResult.aborted = true;
     finalResult.abortMessage = finalResult.errorMessage;
+  }
+
+  const uiLocale = filePaths.uiLocaleFilePath ? readUiLocaleFile(filePaths.uiLocaleFilePath) : undefined;
+  if (uiLocale) {
+    addUiLocale(resultsData, uiLocale, fatalTransition ? undefined : publishedCount);
   }
 
   const authExpired =
@@ -414,7 +451,7 @@ export async function runPlaywrightChain(
           processPlaywrightChainResults(
             code ?? 1,
             { trace: traceEnabled, targetUrl: options.targetUrl },
-            { abortFilePath, resultsFilePath, traceOutputFilePath },
+            { abortFilePath, resultsFilePath, traceOutputFilePath, uiLocaleFilePath },
             guides
           )
         );
@@ -432,8 +469,7 @@ export async function runPlaywrightChain(
         });
       });
     });
-    const uiLocale = readFileIfExists(uiLocaleFilePath);
-    return uiLocale ? { ...result, resultsData: result.resultsData.map((data) => ({ ...data, uiLocale })) } : result;
+    return result;
   } finally {
     if (!traceEnabled) {
       try {
@@ -576,7 +612,7 @@ export async function runPlaywrightTests(guide: LoadedGuide, options: RunGuideOp
         abortReason: result.abortReason,
       });
     }
-    const uiLocale = readFileIfExists(uiLocaleFilePath);
+    const uiLocale = readUiLocaleFile(uiLocaleFilePath);
     if (uiLocale) {
       result.resultsData.uiLocale = uiLocale;
     }

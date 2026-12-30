@@ -85,7 +85,7 @@ export const ReportTargetSchema = z.object({
   mutationAuthorization: MutationAuthorizationSchema.optional(),
   tier: z.string().optional(),
   instance: z.string().optional(),
-  /** Grafana's UI language as the browser saw it, or `unknown`. */
+  /** Grafana's UI language as the browser saw it, or `unknown` when Grafana gives no language tag. */
   uiLocale: z.string().optional(),
 });
 
@@ -174,6 +174,8 @@ export const PreRunSkipSchema = z.object({
   tier: z.string().optional(),
   sourceUrl: z.string().optional(),
   sideEffects: SideEffectClassificationSchema.optional(),
+  /** The `--locale` of the selected guide. */
+  contentLocale: z.string().optional(),
 });
 
 // ============================================

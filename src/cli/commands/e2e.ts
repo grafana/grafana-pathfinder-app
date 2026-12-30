@@ -1212,7 +1212,8 @@ function skippedLocalCloudPackage(
   packageDir: string,
   manifest: ManifestJson,
   reason: string,
-  issue?: LocalCloudNonExecutionError
+  issue?: LocalCloudNonExecutionError,
+  contentLocale?: string
 ): RunInputs {
   const selectedId = manifest.id;
   const affectedId = issue ? deriveGuideId(issue.guide) : selectedId;
@@ -1254,7 +1255,9 @@ function skippedLocalCloudPackage(
   return {
     mode: 'local',
     guides: [],
-    preRunSkipped: skippedGuides,
+    preRunSkipped: skippedGuides.map((guide) =>
+      contentLocale && guide.id === selectedId ? { ...guide, contentLocale } : guide
+    ),
     packageMetaById: new Map(),
     ...(manifest.type === 'path' || manifest.type === 'journey'
       ? { selection: { id: selectedId, type: manifest.type } }
@@ -1275,18 +1278,22 @@ async function resolveLocalRunInputs(
         assertLocalCloudSelectedPackageSources(options.repository, options.package);
       }
       const manifest = explicitLocalCloudPackage ? loadManifestFromDir(options.package) : null;
-      if (manifest && manifest.testEnvironment?.tier !== 'cloud') {
-        return skippedLocalCloudPackage(
-          options.package,
-          manifest,
-          `Package requires tier "${manifest.testEnvironment?.tier ?? 'local'}" rather than cloud.`
-        );
-      }
-      if (explicitLocalCloudPackage && options.repository) {
+      const tierSkip = manifest !== null && manifest.testEnvironment?.tier !== 'cloud';
+      // Compiling reads the package files, so the checkout check comes first whenever it will run.
+      if (explicitLocalCloudPackage && options.repository && (contentLocale || !tierSkip)) {
         assertLocalCloudCheckoutSources(options.repository, options.package);
       }
       if (contentLocale) {
         localizedContent = await compilePackageLocale(options.package, contentLocale);
+      }
+      if (manifest && tierSkip) {
+        return skippedLocalCloudPackage(
+          options.package,
+          manifest,
+          `Package requires tier "${manifest.testEnvironment?.tier ?? 'local'}" rather than cloud.`,
+          undefined,
+          contentLocale
+        );
       }
       const cloudAuth = explicitLocalCloudPackage
         ? createCloudAuthPolicy({
@@ -1345,7 +1352,7 @@ async function resolveLocalRunInputs(
           };
         } catch (error) {
           if (error instanceof LocalCloudNonExecutionError && manifest) {
-            return skippedLocalCloudPackage(options.package, manifest, error.message, error);
+            return skippedLocalCloudPackage(options.package, manifest, error.message, error, contentLocale);
           }
           throw error;
         }
@@ -1480,7 +1487,14 @@ export async function runE2e(options: E2eInput): Promise<CommandOutcome> {
 
   try {
     const inputs = await resolveRunInputs(files, options);
-    reportGuide = !inputs.selection && inputs.guides.length === 1 ? inputs.guides[0] : undefined;
+    const selectedGuides =
+      inputs.contentLocale && inputs.executionPlan
+        ? inputs.executionPlan.chains
+            .flat()
+            .filter((planned) => !planned.autoIncluded)
+            .map((planned) => planned.guide)
+        : inputs.guides;
+    reportGuide = !inputs.selection && selectedGuides.length === 1 ? selectedGuides[0] : undefined;
     reportSelection = inputs.selection;
     reportContentLocale = inputs.contentLocale;
 

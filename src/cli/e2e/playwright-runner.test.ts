@@ -16,7 +16,7 @@ import {
   runPlaywrightTests,
   type RunChainGuide,
 } from './playwright-runner';
-import { createMinimalResultsData } from './e2e-reporter';
+import { createMinimalResultsData, type TestResultsData } from './e2e-reporter';
 
 jest.mock('child_process', () => ({
   spawn: jest.fn(),
@@ -539,32 +539,86 @@ describe('runPlaywrightTests', () => {
     await expect(resultPromise).resolves.toMatchObject({ success: false, resultsData: { uiLocale: 'ja-JP' } });
   });
 
-  it('reports the UI locale on each milestone of a shared run that ends early', async () => {
+  const singleRunOptions = {
+    targetUrl: 'http://localhost:3000',
+    verbose: false,
+    trace: false,
+    headed: false,
+    artifacts: 'artifacts',
+    alwaysScreenshot: false,
+    startingLocation: '/',
+  };
+
+  it.each([
+    ['unknown', 'unknown'],
+    ['ja-JP', 'ja-JP'],
+    ['<html>not a tag</html>', undefined],
+  ])('keeps the UI locale file text %s only as a tag or unknown', async (written, expected) => {
     const child = new EventEmitter();
     spawnMock.mockImplementation(() => child as never);
-    const guides: RunChainGuide[] = ['first', 'second'].map((id) => ({
-      id,
-      guide: { path: `/${id}.json`, content: `{"title":"${id}"}` },
-      dependencies: [],
-    }));
+    const single = runPlaywrightTests({ path: '/guide.json', content: '{}' }, singleRunOptions);
+    writeFileSync((spawnMock.mock.calls[0]![2] as { env: NodeJS.ProcessEnv }).env.E2E_UI_LOCALE_FILE!, written);
+    child.emit('close', 1);
+    const chain = runPlaywrightChain([chainGuide('first')], singleRunOptions);
+    writeFileSync((spawnMock.mock.calls[1]![2] as { env: NodeJS.ProcessEnv }).env.E2E_UI_LOCALE_FILE!, written);
+    child.emit('close', 1);
 
-    const resultPromise = runPlaywrightChain(guides, {
-      targetUrl: 'http://localhost:3000',
-      verbose: false,
-      trace: false,
-      headed: false,
-      artifacts: 'artifacts',
-      alwaysScreenshot: false,
-    });
-    const spawnOptions = spawnMock.mock.calls[0]?.[2] as { env: NodeJS.ProcessEnv };
-    writeFileSync(spawnOptions.env.E2E_UI_LOCALE_FILE!, 'ja-JP');
+    expect((await single).resultsData?.uiLocale).toBe(expected);
+    expect((await chain).resultsData[0]?.uiLocale).toBe(expected);
+  });
+
+  function chainGuide(id: string): RunChainGuide {
+    return { id, guide: { path: `/${id}.json`, content: `{"title":"${id}"}` }, dependencies: [] };
+  }
+
+  function published(id: string, started: boolean): TestResultsData {
+    return {
+      guide: { id, title: id, path: `/${id}.json`, ...(started ? { startingLocation: '/' } : {}) },
+      timestamp: '2026-01-01T00:00:00.000Z',
+      outcome: 'passed',
+      results: [],
+      aborted: false,
+    };
+  }
+
+  it.each<[string, TestResultsData[], Array<string | undefined>]>([
+    ['the milestone in progress when Playwright ended', [], ['ja-JP', undefined, undefined]],
+    ['the started milestone and the one in progress', [published('first', true)], ['ja-JP', 'ja-JP', undefined]],
+    [
+      'no milestone that was skipped or never started',
+      [published('first', true), published('second', false), published('third', false)],
+      ['ja-JP', undefined, undefined],
+    ],
+    [
+      'the first milestone when the run stopped before any started',
+      [published('first', false), published('second', false), published('third', false)],
+      ['ja-JP', undefined, undefined],
+    ],
+  ])('gives the UI locale of a shared run to %s', async (_name, results, expected) => {
+    const child = new EventEmitter();
+    spawnMock.mockImplementation(() => child as never);
+    const resultPromise = runPlaywrightChain(['first', 'second', 'third'].map(chainGuide), singleRunOptions);
+    const { env } = spawnMock.mock.calls[0]![2] as { env: NodeJS.ProcessEnv };
+    writeFileSync(env.E2E_UI_LOCALE_FILE!, 'ja-JP');
+    writeFileSync(env.E2E_CHAIN_RESULTS_FILE_PATH!, JSON.stringify(results));
     child.emit('close', 1);
 
     const { resultsData } = await resultPromise;
-    expect(resultsData.map((result) => [result.guide.id, result.errorCode, result.uiLocale])).toEqual([
-      ['first', 'REPORT_MISSING', 'ja-JP'],
-      ['second', 'REPORT_MISSING', 'ja-JP'],
-    ]);
+    expect(resultsData.map((result) => result.uiLocale)).toEqual(expected);
+  });
+
+  it('gives no UI locale to a milestone that a fatal transition stopped before its start', async () => {
+    const child = new EventEmitter();
+    spawnMock.mockImplementation(() => child as never);
+    const resultPromise = runPlaywrightChain(['first', 'second'].map(chainGuide), singleRunOptions);
+    const { env } = spawnMock.mock.calls[0]![2] as { env: NodeJS.ProcessEnv };
+    writeFileSync(env.E2E_UI_LOCALE_FILE!, 'ja-JP');
+    const failed = { ...published('first', true), errorCode: 'TRANSITION_FAILED' as const };
+    writeFileSync(env.E2E_CHAIN_RESULTS_FILE_PATH!, JSON.stringify([failed]));
+    child.emit('close', 1);
+
+    const { resultsData } = await resultPromise;
+    expect(resultsData.map((result) => result.uiLocale)).toEqual(['ja-JP', undefined]);
   });
 
   it('cleans the per-invocation Playwright output when tracing is disabled', async () => {
