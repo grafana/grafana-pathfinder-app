@@ -26,6 +26,7 @@ import type { ContentJson, ManifestJson } from '../../../types/package.types';
 import { validateGuide } from '../../../validation/validate-guide';
 import { findNestedSections, isPathAtOrAbove } from '../../../validation/nested-sections';
 import { schemaVersionMismatchMessage } from '../../../validation/schema-version-match';
+import { validateSnippetReferences } from '../../../validation/snippet-references';
 import type { PackageIOErrorCode, PackageIOIssue } from './errors';
 
 export interface ValidationOutcome {
@@ -105,6 +106,17 @@ export function validatePackageState(
       if (issues.some((i) => i.message.includes(err.message))) {
         continue;
       }
+      issues.push({
+        code: classifyContentIssue(err.message),
+        message: `content.json: ${err.message}`,
+        path: ['content.json', ...err.path.map(String)],
+      });
+    }
+  }
+
+  // An unfinished block is allowed here, but it stops `validateGuide` before its snippet check.
+  if (guideResult.guide === null && issues.length === 0) {
+    for (const err of validateSnippetReferences(content, options.snippetCatalogIds)) {
       issues.push({
         code: classifyContentIssue(err.message),
         message: `content.json: ${err.message}`,

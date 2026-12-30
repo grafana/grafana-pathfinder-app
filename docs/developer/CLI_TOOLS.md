@@ -530,7 +530,7 @@ node dist/cli/cli/index.js rename-id guides/my-guide new-id --snippets-catalog /
 - A missing or invalid catalog fails the command with `INVALID_OPTIONS` before any change.
 - The check covers the whole guide, not only what the command changes. A dangling reference that was already there blocks every write until it is removed.
 - Leaving the flag off skips the check. Nothing looks for a catalog by convention.
-- While a `multistep`, `guided` or `quiz` block is unfinished (no steps, no choices or no correct choice), the guide does not parse yet, so the check cannot run. It runs on the write that completes the last such block.
+- The check also runs while a block is unfinished, such as a `multistep` with no steps or a `conditional` with no conditions.
 - `stamp-ids --check` writes nothing, so it loads the catalog but does not check the guide.
 
 The MCP authoring tools do not take a catalog.

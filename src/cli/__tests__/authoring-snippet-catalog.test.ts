@@ -86,6 +86,32 @@ describe('rename-id --snippets-catalog', () => {
   });
 });
 
+describe('a guide with an unfinished block', () => {
+  const unfinished: Array<[string, Record<string, unknown>]> = [
+    ['multistep without steps', { type: 'multistep', content: 'Do it', steps: [] }],
+    ['guided without steps', { type: 'guided', content: 'Do it', steps: [] }],
+    ['quiz without choices', { type: 'quiz', question: 'Which?', choices: [] }],
+    ['quiz without a correct choice', { type: 'quiz', question: 'Which?', choices: [{ id: 'a', text: 'A' }] }],
+    ['conditional without conditions', { type: 'conditional', conditions: [], whenTrue: [], whenFalse: [] }],
+  ];
+
+  it.each(unfinished)('still checks snippets next to a %s', async (_name, block) => {
+    writeJson(contentPath, { id: 'guide', title: 'Guide', blocks: [DANGLING, block] });
+    writeJson(catalogPath, {});
+    const before = fs.readFileSync(contentPath);
+
+    const rejected = await runRenameId({ dir: tmpDir, snippetsCatalog: catalogPath, newId: 'new-id' });
+
+    expect(rejected).toMatchObject({ status: 'error', message: expect.stringContaining(MISSING_PATH) });
+    expect(fs.readFileSync(contentPath).equals(before)).toBe(true);
+
+    writeJson(catalogPath, { missing: { id: 'missing', title: 'Found', description: 'A snippet' } });
+    const accepted = await runRenameId({ dir: tmpDir, snippetsCatalog: catalogPath, newId: 'new-id' });
+
+    expect(accepted).toMatchObject({ status: 'ok' });
+  });
+});
+
 describe('every authoring command', () => {
   type Run = (dir: string, snippetsCatalog: string) => Promise<CommandOutcome>;
 
