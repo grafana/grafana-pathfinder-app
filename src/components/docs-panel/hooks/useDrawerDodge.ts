@@ -1,5 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
-import { isCoveredByDrawer, startModalWatch, stopModalWatch } from '../../../interactive-engine';
+import {
+  GlobalInteractionBlocker,
+  isCoveredByDrawer,
+  startModalWatch,
+  stopModalWatch,
+} from '../../../interactive-engine';
+import { AUTOMATED_RUN_ENDED_EVENT } from '../../../lib/event-names';
 import { panelModeManager } from '../../../global-state/panel-mode';
 import { recordDrawerPopOut } from '../../../global-state/drawer-pop-out';
 import type { CombinedPanelState } from '../../../types/content-panel.types';
@@ -33,8 +39,18 @@ export function useDrawerDodge(
       return isCoveredByDrawer(rect) ? rect : null;
     };
 
+    // Moving the guide unmounts it, which would stop the running step at the drawer it just opened.
+    const isRunActive = () => GlobalInteractionBlocker.getInstance().isRunInProgress();
+
+    let wasCovered = coveredDock() !== null;
+
     const popOut = async (dock: DOMRect) => {
       await model.saveTabsToStorage();
+      if (isRunActive()) {
+        // A run started while the tabs were saving. The drawer counts as new again when that run ends.
+        wasCovered = false;
+        return;
+      }
       if (
         cancelled ||
         sessionActiveRef.current ||
@@ -47,9 +63,12 @@ export function useDrawerDodge(
       panelModeManager.setModeTransient('floating');
     };
 
-    let wasCovered = coveredDock() !== null;
     const handleModalStateChange = () => {
       const dock = coveredDock();
+      // Keep `wasCovered` as it is, so a drawer still open when the run ends counts as new.
+      if (dock && isRunActive()) {
+        return;
+      }
       const newlyCovered = dock !== null && !wasCovered;
       wasCovered = dock !== null;
       if (newlyCovered && !sessionActiveRef.current && getPopOutTab(model.state)) {
@@ -59,9 +78,11 @@ export function useDrawerDodge(
 
     startModalWatch();
     document.addEventListener('pathfinder-modal-state-changed', handleModalStateChange);
+    document.addEventListener(AUTOMATED_RUN_ENDED_EVENT, handleModalStateChange);
     return () => {
       cancelled = true;
       document.removeEventListener('pathfinder-modal-state-changed', handleModalStateChange);
+      document.removeEventListener(AUTOMATED_RUN_ENDED_EVENT, handleModalStateChange);
       stopModalWatch();
     };
   }, [model, rootRef]);

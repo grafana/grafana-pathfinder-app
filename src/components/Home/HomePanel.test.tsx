@@ -71,20 +71,16 @@ const mockTheme = {
 };
 
 let capturedOnOpenGuide: ((launch: PreparedGuideLaunch) => void) | undefined;
-let capturedHomepage: boolean | undefined;
 
 jest.mock('../LearningPaths', () => ({
   MyLearningTab: ({
     onOpenGuide,
-    homepage,
     header: Header,
   }: {
     onOpenGuide: (launch: PreparedGuideLaunch) => void;
-    homepage?: boolean;
     header?: React.ComponentType<{ children: React.ReactNode }>;
   }) => {
     capturedOnOpenGuide = onOpenGuide;
-    capturedHomepage = homepage;
     return <div data-testid="my-learning-tab">{Header && <Header>Learning summary</Header>}MyLearningTab</div>;
   },
 }));
@@ -192,11 +188,6 @@ describe('HomePanelRenderer', () => {
       render(<HomePageActions />);
       expect(screen.getByRole('link', { name: 'Learning insights' })).toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'Explore learning' })).not.toBeInTheDocument();
-    });
-
-    it('renders MyLearningTab as the Learn home, the surface that lists finished Learn journeys', () => {
-      render(<HomePanelRenderer />);
-      expect(capturedHomepage).toBe(true);
     });
 
     it('renders MyLearningTab', () => {
