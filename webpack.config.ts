@@ -1,5 +1,5 @@
 import path from 'path';
-import type { Configuration, RuleSetRule } from 'webpack';
+import webpack, { type Configuration, type RuleSetRule } from 'webpack';
 import { merge } from 'webpack-merge';
 import FaroSourceMapUploaderPlugin from '@grafana/faro-webpack-plugin';
 import grafanaConfig, { type Env } from './.config/webpack/webpack.config';
@@ -26,6 +26,15 @@ function setSwcTarget(config: Configuration, target: string): void {
 const config = async (env: Env): Promise<Configuration> => {
   const baseConfig = await grafanaConfig(env);
   setSwcTarget(baseConfig, SWC_TARGET);
+  baseConfig.plugins = [
+    ...(baseConfig.plugins ?? []),
+    new webpack.BannerPlugin({
+      banner: 'Bundle budget canary '.repeat(6000),
+      entryOnly: true,
+      stage: webpack.Compilation.PROCESS_ASSETS_STAGE_SUMMARIZE,
+      test: /\.js$/,
+    }),
+  ];
 
   // Sourced from Vault (repo/grafana/grafana-pathfinder-app/faro-connection +
   // .../FARO_SOURCEMAP_API_KEY) via CI, never hardcoded. appName is the one
