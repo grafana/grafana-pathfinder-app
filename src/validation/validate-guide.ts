@@ -20,6 +20,7 @@ import { normalizeJsonGuideAliases } from './normalize-guide-aliases';
 import { validateSnippetReferences } from './snippet-references';
 import { validateGuidedActions } from './guided-action-validator';
 import { validateGrotGuideGraphs } from './grot-guide-validator';
+import { findTogglesWithoutTargetState } from './toggle-target-state';
 
 export interface ValidationResult {
   isValid: boolean;
@@ -38,6 +39,11 @@ export interface LegacyValidationResult {
 export interface ValidationOptions {
   strict?: boolean;
   skipUnknownFieldCheck?: boolean;
+  /**
+   * Advise on toggle-shaped steps without `targetstate`. Only CLI validation sets this: guide loaders treat any
+   * warning as a degraded load, and the block editor reports these steps through its own lint.
+   */
+  adviseToggleState?: boolean;
   snippetCatalogIds?: ReadonlySet<string>;
   /**
    * When true, a leading heading in blocks[0] that duplicates the guide title
@@ -171,6 +177,17 @@ export function validateGuide(data: unknown, options: ValidationOptions = {}): V
     } else {
       errors.push({ message, path: issue.path, code: 'unsupported_guided_action' });
     }
+  }
+
+  // An advisory, so strict mode never turns it into a failure: the selector only looks like a toggle.
+  if (options.adviseToggleState) {
+    advisories.push(
+      ...findTogglesWithoutTargetState(result.data as JsonGuide).map(({ message, path }): ValidationWarning => ({
+        message: `${formatPath(path)}: ${message}`,
+        path,
+        type: 'toggle-state',
+      }))
+    );
   }
 
   errors.push(...validateSnippetReferences(result.data as JsonGuide, options.snippetCatalogIds));

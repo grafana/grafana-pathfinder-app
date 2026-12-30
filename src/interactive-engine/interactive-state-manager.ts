@@ -108,9 +108,9 @@ export class InteractiveStateManager {
   /**
    * Stop section-level blocking
    */
-  stopSectionBlocking(sectionId: string): void {
+  stopSectionBlocking(sectionId: string, options?: { runContinues?: boolean }): void {
     if (this.options.enableGlobalBlocking) {
-      this.globalBlocker.stopSectionBlocking(sectionId);
+      this.globalBlocker.stopSectionBlocking(sectionId, options);
     }
   }
 
