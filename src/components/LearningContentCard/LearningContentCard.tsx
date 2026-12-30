@@ -36,6 +36,8 @@ export interface LearningContentCardProps {
   badges?: React.ReactNode;
   actionLabel?: string;
   actionAriaLabel?: string;
+  /** Also keeps focus on the action while it is disabled. */
+  actionTooltip?: string;
   onLaunch: () => void | Promise<void>;
   launching?: boolean;
   launchDisabled?: boolean;
@@ -78,6 +80,7 @@ export function LearningContentCard({
   onLaunch,
   actionLabel,
   actionAriaLabel,
+  actionTooltip,
   launching = false,
   launchDisabled = false,
   launchError,
@@ -139,7 +142,7 @@ export function LearningContentCard({
     };
   }, []);
   const isExpanded = expanded ?? localExpanded;
-  const canExpand = Boolean(!completion && (details || truncated));
+  const canExpand = Boolean(!completion && (details || (description && truncated)));
   const percent = typeof progress === 'number' && Number.isFinite(progress) ? Math.min(100, Math.max(0, progress)) : 0;
   const action = getLearningAction(kind, percent);
   const label =
@@ -188,6 +191,7 @@ export function LearningContentCard({
     <Button
       ref={actionRef}
       aria-label={actionAriaLabel}
+      tooltip={actionTooltip}
       variant={featured ? 'primary' : 'secondary'}
       className={bottomAction ? undefined : styles.action}
       size={bottomAction ? 'md' : 'sm'}

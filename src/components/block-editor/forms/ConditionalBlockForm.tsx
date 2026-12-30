@@ -7,7 +7,7 @@
  */
 
 import React, { useState, useCallback } from 'react';
-import { Button, Field, Input, useStyles2, RadioButtonGroup } from '@grafana/ui';
+import { Button, Collapse, Field, Input, useStyles2, RadioButtonGroup } from '@grafana/ui';
 import { css } from '@emotion/css';
 import { GrafanaTheme2 } from '@grafana/data';
 import { getBlockFormStyles } from '../block-editor.styles';
@@ -52,39 +52,6 @@ const parseArray = (str: string): string[] =>
 
 /** Styles for branch config sections */
 const getBranchConfigStyles = (theme: GrafanaTheme2) => ({
-  branchSection: css`
-    border: 1px solid ${theme.colors.border.weak};
-    border-radius: ${theme.shape.radius.default};
-    margin-bottom: ${theme.spacing(2)};
-    overflow: hidden;
-  `,
-  branchHeader: css`
-    display: flex;
-    align-items: center;
-    gap: ${theme.spacing(1)};
-    padding: ${theme.spacing(1.5)} ${theme.spacing(2)};
-    background: ${theme.colors.background.secondary};
-    cursor: pointer;
-    user-select: none;
-    &:hover {
-      background: ${theme.colors.action.hover};
-    }
-  `,
-  branchTitle: css`
-    font-weight: ${theme.typography.fontWeightMedium};
-    flex: 1;
-  `,
-  branchIcon: css`
-    color: ${theme.colors.text.secondary};
-    transition: transform 0.2s ease;
-  `,
-  branchIconExpanded: css`
-    transform: rotate(90deg);
-  `,
-  branchContent: css`
-    padding: ${theme.spacing(2)};
-    border-top: 1px solid ${theme.colors.border.weak};
-  `,
   passSection: css`
     border-left: 3px solid ${theme.colors.success.main};
   `,
@@ -363,114 +330,92 @@ export function ConditionalBlockForm({
       {displayMode === 'section' && (
         <>
           {/* Pass branch configuration */}
-          <div className={`${branchStyles.branchSection} ${branchStyles.passSection}`}>
-            <div
-              className={branchStyles.branchHeader}
-              onClick={() => setPassExpanded(!passExpanded)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => e.key === 'Enter' && setPassExpanded(!passExpanded)}
-            >
-              <span className={`${branchStyles.branchIcon} ${passExpanded ? branchStyles.branchIconExpanded : ''}`}>
-                ▶
-              </span>
-              <span className={branchStyles.branchTitle}>✓ When conditions pass</span>
-            </div>
-            {passExpanded && (
-              <div className={branchStyles.branchContent}>
-                <Field label="Section title" description="Title shown for this section">
-                  <Input
-                    value={whenTrueTitle}
-                    onChange={(e) => setWhenTrueTitle(e.currentTarget.value)}
-                    placeholder="e.g., Configure Prometheus"
-                  />
-                </Field>
-                <Field label="Requirements" description="Prerequisites for this section">
-                  <ConditionChipsField
-                    value={whenTrueRequirements}
-                    onChange={setWhenTrueRequirements}
-                    mode="requirements"
-                    testId="conditional-block-whenTrue-requirements"
-                  />
-                </Field>
-                <ConditionLintMessages
-                  diagnostics={whenTrueRequirementsLint}
-                  onApplyFix={fixWhenTrueRequirementsToken}
-                  onRemoveToken={removeWhenTrueRequirementsToken}
-                  testId="conditional-block-whenTrue-requirements-lint"
-                />
-                <Field label="Objectives" description="Completion goals for this section">
-                  <ConditionChipsField
-                    value={whenTrueObjectives}
-                    onChange={setWhenTrueObjectives}
-                    mode="objectives"
-                    testId="conditional-block-whenTrue-objectives"
-                  />
-                </Field>
-                <ConditionLintMessages
-                  diagnostics={whenTrueObjectivesLint}
-                  onApplyFix={fixWhenTrueObjectivesToken}
-                  onRemoveToken={removeWhenTrueObjectivesToken}
-                  testId="conditional-block-whenTrue-objectives-lint"
-                />
-              </div>
-            )}
-          </div>
+          <Collapse
+            label="✓ When conditions pass"
+            isOpen={passExpanded}
+            onToggle={setPassExpanded}
+            className={branchStyles.passSection}
+          >
+            <Field label="Section title" description="Title shown for this section">
+              <Input
+                value={whenTrueTitle}
+                onChange={(e) => setWhenTrueTitle(e.currentTarget.value)}
+                placeholder="e.g., Configure Prometheus"
+              />
+            </Field>
+            <Field label="Requirements" description="Prerequisites for this section">
+              <ConditionChipsField
+                value={whenTrueRequirements}
+                onChange={setWhenTrueRequirements}
+                mode="requirements"
+                testId="conditional-block-whenTrue-requirements"
+              />
+            </Field>
+            <ConditionLintMessages
+              diagnostics={whenTrueRequirementsLint}
+              onApplyFix={fixWhenTrueRequirementsToken}
+              onRemoveToken={removeWhenTrueRequirementsToken}
+              testId="conditional-block-whenTrue-requirements-lint"
+            />
+            <Field label="Objectives" description="Completion goals for this section">
+              <ConditionChipsField
+                value={whenTrueObjectives}
+                onChange={setWhenTrueObjectives}
+                mode="objectives"
+                testId="conditional-block-whenTrue-objectives"
+              />
+            </Field>
+            <ConditionLintMessages
+              diagnostics={whenTrueObjectivesLint}
+              onApplyFix={fixWhenTrueObjectivesToken}
+              onRemoveToken={removeWhenTrueObjectivesToken}
+              testId="conditional-block-whenTrue-objectives-lint"
+            />
+          </Collapse>
 
           {/* Fail branch configuration */}
-          <div className={`${branchStyles.branchSection} ${branchStyles.failSection}`}>
-            <div
-              className={branchStyles.branchHeader}
-              onClick={() => setFailExpanded(!failExpanded)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => e.key === 'Enter' && setFailExpanded(!failExpanded)}
-            >
-              <span className={`${branchStyles.branchIcon} ${failExpanded ? branchStyles.branchIconExpanded : ''}`}>
-                ▶
-              </span>
-              <span className={branchStyles.branchTitle}>✗ When conditions fail</span>
-            </div>
-            {failExpanded && (
-              <div className={branchStyles.branchContent}>
-                <Field label="Section title" description="Title shown for this section">
-                  <Input
-                    value={whenFalseTitle}
-                    onChange={(e) => setWhenFalseTitle(e.currentTarget.value)}
-                    placeholder="e.g., Install Prometheus"
-                  />
-                </Field>
-                <Field label="Requirements" description="Prerequisites for this section">
-                  <ConditionChipsField
-                    value={whenFalseRequirements}
-                    onChange={setWhenFalseRequirements}
-                    mode="requirements"
-                    testId="conditional-block-whenFalse-requirements"
-                  />
-                </Field>
-                <ConditionLintMessages
-                  diagnostics={whenFalseRequirementsLint}
-                  onApplyFix={fixWhenFalseRequirementsToken}
-                  onRemoveToken={removeWhenFalseRequirementsToken}
-                  testId="conditional-block-whenFalse-requirements-lint"
-                />
-                <Field label="Objectives" description="Completion goals for this section">
-                  <ConditionChipsField
-                    value={whenFalseObjectives}
-                    onChange={setWhenFalseObjectives}
-                    mode="objectives"
-                    testId="conditional-block-whenFalse-objectives"
-                  />
-                </Field>
-                <ConditionLintMessages
-                  diagnostics={whenFalseObjectivesLint}
-                  onApplyFix={fixWhenFalseObjectivesToken}
-                  onRemoveToken={removeWhenFalseObjectivesToken}
-                  testId="conditional-block-whenFalse-objectives-lint"
-                />
-              </div>
-            )}
-          </div>
+          <Collapse
+            label="✗ When conditions fail"
+            isOpen={failExpanded}
+            onToggle={setFailExpanded}
+            className={branchStyles.failSection}
+          >
+            <Field label="Section title" description="Title shown for this section">
+              <Input
+                value={whenFalseTitle}
+                onChange={(e) => setWhenFalseTitle(e.currentTarget.value)}
+                placeholder="e.g., Install Prometheus"
+              />
+            </Field>
+            <Field label="Requirements" description="Prerequisites for this section">
+              <ConditionChipsField
+                value={whenFalseRequirements}
+                onChange={setWhenFalseRequirements}
+                mode="requirements"
+                testId="conditional-block-whenFalse-requirements"
+              />
+            </Field>
+            <ConditionLintMessages
+              diagnostics={whenFalseRequirementsLint}
+              onApplyFix={fixWhenFalseRequirementsToken}
+              onRemoveToken={removeWhenFalseRequirementsToken}
+              testId="conditional-block-whenFalse-requirements-lint"
+            />
+            <Field label="Objectives" description="Completion goals for this section">
+              <ConditionChipsField
+                value={whenFalseObjectives}
+                onChange={setWhenFalseObjectives}
+                mode="objectives"
+                testId="conditional-block-whenFalse-objectives"
+              />
+            </Field>
+            <ConditionLintMessages
+              diagnostics={whenFalseObjectivesLint}
+              onApplyFix={fixWhenFalseObjectivesToken}
+              onRemoveToken={removeWhenFalseObjectivesToken}
+              testId="conditional-block-whenFalse-objectives-lint"
+            />
+          </Collapse>
         </>
       )}
 

@@ -61,8 +61,16 @@ jest.mock('@grafana/ui', () => ({
   Menu: 'Menu',
 }));
 
+const mockContextPanelCallbacks: unknown[][] = [];
+
+jest.mock('./utils/open-prepared-guide', () => ({ openGuideInSidebar: jest.fn() }));
+
 jest.mock('./context-panel', () => ({
-  ContextPanel: class MockContextPanel {},
+  ContextPanel: class MockContextPanel {
+    constructor(...callbacks: unknown[]) {
+      mockContextPanelCallbacks.push(callbacks);
+    }
+  },
 }));
 
 jest.mock('../../docs-retrieval', () => ({
@@ -1003,6 +1011,7 @@ describe('CombinedLearningJourneyPanel — implied-0th-step alignment', () => {
       'content_link',
       'block_editor_preview',
       'custom_guide',
+      'whats_new_card',
     ] as const;
 
     it.each(NEEDS_CHECK_SOURCES_TO_VERIFY)(
@@ -1041,6 +1050,47 @@ describe('CombinedLearningJourneyPanel — implied-0th-step alignment', () => {
 
       expect(getTab(panel, tabId).pendingAlignment).toBeUndefined();
     });
+
+    it.each([
+      ['whats_new_card', 'whats_new_card'],
+      [undefined, undefined],
+    ])(
+      'a context panel docs launch with packageInfo.launchSource=%s opens a docs tab with alignment launch source %s',
+      async (launchSource, expected) => {
+        const docsPage = makeContentResult({ startingLocation: '/connections' });
+        mockLoadDocsTabContentResult.mockResolvedValue({ content: { ...docsPage.content, type: 'single-doc' } });
+        mockContextPanelCallbacks.length = 0;
+        const panel = new CombinedLearningJourneyPanel();
+        const openFromContextPanel = mockContextPanelCallbacks[0]![1] as (
+          url: string,
+          title: string,
+          packageInfo?: { launchSource?: string }
+        ) => Promise<void>;
+
+        await openFromContextPanel(
+          'https://grafana.com/docs/grafana/latest/example/',
+          'Example',
+          launchSource ? { launchSource } : undefined
+        );
+        await new Promise((r) => setTimeout(r, 0));
+
+        const tabs = (panel as any).state.tabs as Array<{
+          baseUrl: string;
+          type: string;
+          packageInfo?: unknown;
+          pendingAlignment?: { launchSource: string };
+        }>;
+        const tab = tabs.find((t) => t.baseUrl === 'https://grafana.com/docs/grafana/latest/example/');
+        expect(tab).toBeDefined();
+        expect(tab?.pendingAlignment?.launchSource).toBe(expected);
+        expect(tab?.type).toBe('docs');
+        expect(tab?.packageInfo).toBeUndefined();
+        expect(mockLoadDocsTabContentResult).toHaveBeenCalledWith(
+          'https://grafana.com/docs/grafana/latest/example/',
+          expect.objectContaining({ packageInfo: undefined })
+        );
+      }
+    );
   });
 
   describe('openDocsPage — routes the content load through loadTab', () => {
