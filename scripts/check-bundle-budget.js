@@ -39,13 +39,24 @@ function checkBundleBudget(stats) {
   return enforceBundleBudget(initialJavaScriptBytes(stats));
 }
 
+function readBaselineBytes(filename) {
+  if (!filename) {
+    return null;
+  }
+
+  try {
+    return initialJavaScriptBytes(JSON.parse(fs.readFileSync(filename, 'utf8')));
+  } catch {
+    console.warn('Main bundle stats are invalid or unreadable. Enforcing the absolute budget without a baseline.');
+    return null;
+  }
+}
+
 if (require.main === module) {
   try {
     const [, , statsFile, baselineFile] = process.argv;
     const initialJsBytes = initialJavaScriptBytes(JSON.parse(fs.readFileSync(statsFile, 'utf8')));
-    const mainInitialJsBytes = baselineFile
-      ? initialJavaScriptBytes(JSON.parse(fs.readFileSync(baselineFile, 'utf8')))
-      : null;
+    const mainInitialJsBytes = readBaselineBytes(baselineFile);
 
     console.log(
       JSON.stringify({
@@ -57,6 +68,9 @@ if (require.main === module) {
         withinBudget: initialJsBytes < ENTRY_BUDGET_BYTES,
       })
     );
+    if (process.env.GITHUB_OUTPUT) {
+      fs.appendFileSync(process.env.GITHUB_OUTPUT, `baseline-available=${mainInitialJsBytes !== null}\n`);
+    }
     enforceBundleBudget(initialJsBytes);
   } catch (error) {
     console.error(error.message);

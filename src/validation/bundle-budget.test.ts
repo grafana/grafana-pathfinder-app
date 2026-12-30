@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -40,34 +40,52 @@ it.each([{}, { entrypoints: {} }, stats(), { ...stats(1), errors: ['build failed
   (input) => expect(() => checkBundleBudget(input)).toThrow()
 );
 
-it.each([
-  { size: 99_999, exitCode: 0 },
-  { size: 100_000, exitCode: 1 },
-])('logs the comparison before exiting with status $exitCode at $size bytes', ({ size, exitCode }) => {
-  const dir = mkdtempSync(join(tmpdir(), 'bundle-budget-'));
+describe.each([
+  { name: 'valid', contents: JSON.stringify(stats(80_000)), usePath: true, mainBytes: 80_000 },
+  { name: 'unavailable', contents: null, usePath: false, mainBytes: null },
+  { name: 'missing file', contents: null, usePath: true, mainBytes: null },
+  { name: 'malformed JSON', contents: '{', usePath: true, mainBytes: null },
+  { name: 'invalid webpack stats', contents: '{}', usePath: true, mainBytes: null },
+])('$name baseline', ({ contents, usePath, mainBytes }) => {
+  it.each([
+    { size: 99_999, exitCode: 0 },
+    { size: 100_000, exitCode: 1 },
+  ])('logs the report before exiting with status $exitCode at $size bytes', ({ size, exitCode }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'bundle-budget-'));
 
-  try {
-    const scriptPath = require.resolve('../../scripts/check-bundle-budget');
-    const statsPath = join(dir, 'pr-stats.json');
-    const baselinePath = join(dir, 'stats.json');
-    writeFileSync(statsPath, JSON.stringify(stats(size)));
-    writeFileSync(baselinePath, JSON.stringify(stats(80_000)));
+    try {
+      const scriptPath = require.resolve('../../scripts/check-bundle-budget');
+      const statsPath = join(dir, 'pr-stats.json');
+      const baselinePath = join(dir, 'stats.json');
+      const outputPath = join(dir, 'github-output');
+      writeFileSync(statsPath, JSON.stringify(stats(size)));
+      if (contents !== null) {
+        writeFileSync(baselinePath, contents);
+      }
 
-    const result = spawnSync(process.execPath, [scriptPath, statsPath, baselinePath], { encoding: 'utf8' });
+      const result = spawnSync(process.execPath, [scriptPath, statsPath, usePath ? baselinePath : ''], {
+        encoding: 'utf8',
+        env: { ...process.env, GITHUB_OUTPUT: outputPath },
+      });
 
-    expect(result.status).toBe(exitCode);
-    expect(JSON.parse(result.stdout)).toEqual({
-      event: 'bundle_stats',
-      initialJsBytes: size,
-      mainInitialJsBytes: 80_000,
-      deltaBytes: size - 80_000,
-      budgetBytes: 100_000,
-      withinBudget: exitCode === 0,
-    });
-    expect(result.stderr.trim()).toBe(
-      exitCode === 0 ? '' : 'Initial JavaScript is 100000 bytes; must be below 100000 bytes'
-    );
-  } finally {
-    rmSync(dir, { force: true, recursive: true });
-  }
+      expect(result.status).toBe(exitCode);
+      expect(JSON.parse(result.stdout)).toEqual({
+        event: 'bundle_stats',
+        initialJsBytes: size,
+        mainInitialJsBytes: mainBytes,
+        deltaBytes: mainBytes === null ? null : size - mainBytes,
+        budgetBytes: 100_000,
+        withinBudget: exitCode === 0,
+      });
+      expect(readFileSync(outputPath, 'utf8').trim()).toBe(`baseline-available=${mainBytes !== null}`);
+      if (mainBytes === null && usePath) {
+        expect(result.stderr).toContain('Main bundle stats are invalid or unreadable');
+      }
+      if (exitCode === 1) {
+        expect(result.stderr).toContain('Initial JavaScript is 100000 bytes; must be below 100000 bytes');
+      }
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
 });

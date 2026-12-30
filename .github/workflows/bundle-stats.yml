@@ -53,6 +53,8 @@ jobs:
       - name: Find main branch stats
         if: github.event_name == 'pull_request'
         id: baseline
+        continue-on-error: true
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY_ID: ${{ github.repository_id }}
@@ -66,13 +68,11 @@ jobs:
               )] | max_by(.created_at) | .workflow_run.id // empty
             ')
           echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
-          if [[ -z "$run_id" ]]; then
-            echo "::warning title=Main stats artifact unavailable::Run Bundle Stats on main to refresh the baseline."
-          fi
 
       - name: Download main branch stats
         if: steps.baseline.outputs.run-id != ''
         id: download-baseline
+        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: main-branch-stats
@@ -80,9 +80,21 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ steps.baseline.outputs.run-id }}
 
+      - name: Warn when main branch stats are unavailable
+        if: github.event_name == 'pull_request' && steps.download-baseline.outcome != 'success'
+        run: echo "::warning title=Main stats artifact unavailable::Enforcing the absolute budget without a baseline."
+
+      - name: Log bundle report and enforce initial JavaScript budget
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        id: budget
+        env:
+          BASELINE_FILE: ${{ steps.download-baseline.outcome == 'success' && 'bundle-report/stats.json' || '' }}
+        run: node scripts/check-bundle-budget.js "$STATS_FILE" "$BASELINE_FILE"
+
       - name: Save inputs for the PR comment
         if: >-
-          steps.download-baseline.outcome == 'success' &&
+          !cancelled() &&
+          steps.budget.outputs.baseline-available == 'true' &&
           github.event.pull_request.head.repo.full_name == github.repository
         id: comment-input
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -92,12 +104,6 @@ jobs:
             bundle-report/pr-stats.json
             bundle-report/stats.json
           if-no-files-found: error
-
-      - name: Log bundle report and enforce initial JavaScript budget
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        env:
-          BASELINE_FILE: ${{ steps.download-baseline.outcome == 'success' && 'bundle-report/stats.json' || '' }}
-        run: node scripts/check-bundle-budget.js "$STATS_FILE" "$BASELINE_FILE"
 
   comment:
     needs: compare
@@ -131,5 +137,13 @@ jobs:
         with:
           script: |
             const path = require('node:path');
+            const { compareStats } = require(path.resolve('plugin-actions/bundle-size/compareStats.js'));
+            const baseline = 'stats.json';
+            try {
+              compareStats(baseline, baseline);
+            } catch {
+              core.warning('Skipping the bundle stats comment because the main baseline cannot be compared.');
+              return;
+            }
             const postComment = require(path.resolve('plugin-actions/bundle-size/index.js'));
-            await postComment({ github, context, core }, '5', 'stats.json', 'pr-stats.json', '.');
+            await postComment({ github, context, core }, '5', baseline, 'pr-stats.json', '.');
