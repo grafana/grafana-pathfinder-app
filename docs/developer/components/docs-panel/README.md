@@ -55,7 +55,7 @@ The docs-panel exists to:
 
 - `useInteractiveElements()` - Interactive step execution and requirements checking
 - `useKeyboardShortcuts()` - Tab switching and milestone navigation
-- `useLinkClickHandler()` - Journey starts, image lightbox, internal navigation
+- `useLinkClickHandler()` - Journey starts and internal navigation
 - `useUserStorage()` - Tab persistence and restoration
 - `useSession()` - Live session state and collaboration features
 
@@ -340,7 +340,7 @@ list of supported `model.*` operations.
 - **Content Renderer**: `/src/docs-retrieval/ContentRenderer.tsx`
   - Renders HTML content as React components
   - Handles interactive elements
-  - Manages image lightbox
+  - Renders images with `src/docs-retrieval/components/docs/image-renderer.tsx` and previews with `image-lightbox.tsx`. See [image usage](../../../../README.md#getting-started).
 
 - **HTML Parser**: `/src/docs-retrieval/html-parser.ts`
   - Converts HTML to React elements

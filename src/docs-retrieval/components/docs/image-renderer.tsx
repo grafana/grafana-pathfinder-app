@@ -52,7 +52,8 @@ export function ImageRenderer({
     return resolveAssetUrl(imgSrc, baseUrl);
   }, [src, dataSrc, baseUrl, props]);
 
-  const fallbackWidth = thumbnailFallback !== null && thumbnailFallback.src === resolvedSrc ? thumbnailFallback.width : undefined;
+  const fallbackWidth =
+    thumbnailFallback !== null && thumbnailFallback.src === resolvedSrc ? thumbnailFallback.width : undefined;
   const image = (
     <img
       src={resolvedSrc}
