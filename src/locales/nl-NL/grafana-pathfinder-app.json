@@ -180,6 +180,12 @@
       "toggleViewMode": "Weergavemodus wisselen"
     }
   },
+  "image-lightbox": {
+    "close": "Afbeelding sluiten",
+    "enlarge": "Afbeelding vergroten",
+    "enlarge-with-alt": "Afbeelding vergroten: {{alt}}",
+    "title": "Afbeeldingsvoorbeeld"
+  },
   "interactiveLearningBanner": {
     "body": "",
     "title": ""

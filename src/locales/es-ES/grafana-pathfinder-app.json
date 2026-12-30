@@ -190,6 +190,12 @@
       "toggleViewMode": "Alternar modo de vista"
     }
   },
+  "image-lightbox": {
+    "close": "Cerrar imagen",
+    "enlarge": "Ampliar imagen",
+    "enlarge-with-alt": "Ampliar imagen: {{alt}}",
+    "title": "Vista previa de la imagen"
+  },
   "interactiveLearningBanner": {
     "body": "Las guías interactivas te guían por Grafana paso a paso. \"Show me\" resalta el control que debes usar y \"Do it\" realiza el paso por ti.",
     "title": "Aprende haciendo"

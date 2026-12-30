@@ -180,6 +180,12 @@
       "toggleViewMode": "Nézetmód váltása"
     }
   },
+  "image-lightbox": {
+    "close": "Kép bezárása",
+    "enlarge": "Kép nagyítása",
+    "enlarge-with-alt": "Kép nagyítása: {{alt}}",
+    "title": "Kép előnézete"
+  },
   "interactiveLearningBanner": {
     "body": "",
     "title": ""

@@ -175,6 +175,12 @@
       "toggleViewMode": "表示モードを切り替え"
     }
   },
+  "image-lightbox": {
+    "close": "画像を閉じる",
+    "enlarge": "画像を拡大",
+    "enlarge-with-alt": "画像を拡大：{{alt}}",
+    "title": "画像プレビュー"
+  },
   "interactiveLearningBanner": {
     "body": "インタラクティブガイドでは、Grafana の操作を 1 ステップずつ案内します。「Show me」は使用するコントロールをハイライトし、「Do it」はステップを自動で実行します。",
     "title": "実践しながら学ぶ"

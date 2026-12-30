@@ -264,7 +264,6 @@ export function parseHTMLToComponents(html: string, baseUrl?: string): ContentPa
             props: {
               src: el.getAttribute('src') ?? undefined,
               dataSrc: el.getAttribute('data-src') ?? undefined,
-              alt: el.getAttribute('alt') ?? undefined,
               width: el.getAttribute('width') ?? undefined,
               height: el.getAttribute('height') ?? undefined,
               className: el.getAttribute('class') ?? undefined,
@@ -272,6 +271,8 @@ export function parseHTMLToComponents(html: string, baseUrl?: string): ContentPa
               baseUrl,
               // Include all other attributes (including data-* attributes)
               ...imgProps,
+              alt: el.getAttribute('alt') ?? undefined,
+              insideControl: Boolean(el.closest('a[href], button, label, summary, [role="button"], [role="link"]')),
             },
             children: [],
             originalHTML: el.outerHTML,

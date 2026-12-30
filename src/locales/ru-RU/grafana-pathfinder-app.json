@@ -200,6 +200,12 @@
       "toggleViewMode": "Переключить режим просмотра"
     }
   },
+  "image-lightbox": {
+    "close": "Закрыть изображение",
+    "enlarge": "Увеличить изображение",
+    "enlarge-with-alt": "Увеличить изображение: {{alt}}",
+    "title": "Предпросмотр изображения"
+  },
   "interactiveLearningBanner": {
     "body": "",
     "title": ""

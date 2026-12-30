@@ -190,6 +190,12 @@
       "toggleViewMode": "Attiva/disattiva modalità di visualizzazione"
     }
   },
+  "image-lightbox": {
+    "close": "Chiudi immagine",
+    "enlarge": "Ingrandisci immagine",
+    "enlarge-with-alt": "Ingrandisci immagine: {{alt}}",
+    "title": "Anteprima immagine"
+  },
   "interactiveLearningBanner": {
     "body": "",
     "title": ""

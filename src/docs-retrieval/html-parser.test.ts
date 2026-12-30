@@ -86,6 +86,12 @@ datasources:
     expect(strongChild).toBeTruthy();
   });
 
+  it('preserves empty alternative text on images', () => {
+    const result = parseHTMLToComponents('<img src="/screenshot.png" alt="">');
+
+    expect(result.data?.elements[0]).toMatchObject({ type: 'image-renderer', props: { alt: '' } });
+  });
+
   it('maps href attribute on anchor elements', () => {
     const html = `<a href="/docs/grafana/latest/">Learn more</a>`;
 

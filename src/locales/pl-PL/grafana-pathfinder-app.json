@@ -200,6 +200,12 @@
       "toggleViewMode": "Przełącz tryb widoku"
     }
   },
+  "image-lightbox": {
+    "close": "Zamknij obraz",
+    "enlarge": "Powiększ obraz",
+    "enlarge-with-alt": "Powiększ obraz: {{alt}}",
+    "title": "Podgląd obrazu"
+  },
   "interactiveLearningBanner": {
     "body": "",
     "title": ""

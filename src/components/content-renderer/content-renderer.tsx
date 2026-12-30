@@ -2062,6 +2062,7 @@ function renderParsedElement(
           baseUrl={element.props.baseUrl}
           width={element.props.width}
           height={element.props.height}
+          insideControl={element.props.insideControl}
         />
       );
     case 'code-block':

@@ -200,6 +200,12 @@
       "toggleViewMode": "Přepnout režim zobrazení"
     }
   },
+  "image-lightbox": {
+    "close": "Zavřít obrázek",
+    "enlarge": "Zvětšit obrázek",
+    "enlarge-with-alt": "Zvětšit obrázek: {{alt}}",
+    "title": "Náhled obrázku"
+  },
   "interactiveLearningBanner": {
     "body": "",
     "title": ""

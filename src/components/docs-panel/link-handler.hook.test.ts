@@ -58,10 +58,6 @@ jest.mock('../../docs-retrieval', () => ({
 
 describe('useLinkClickHandler', () => {
   // Mock theme object (minimal required properties)
-  const mockTheme = {
-    colors: { background: { primary: '#000000' } },
-  } as any;
-
   // Mock model with all required functions
   const mockModel = {
     loadTab: jest.fn().mockResolvedValue(undefined),
@@ -110,7 +106,7 @@ describe('useLinkClickHandler', () => {
       const root = `https://raw.githubusercontent.com/fork/repo/${'a'.repeat(40)}`;
       const activeTab = mockModel.getActiveTab();
       activeTab.content.url = `${root}/first/content.json#pf-pr-kiosk123`;
-      renderHook(() => useLinkClickHandler({ contentRef, activeTab, theme: mockTheme, model: mockModel }));
+      renderHook(() => useLinkClickHandler({ contentRef, activeTab, model: mockModel }));
       const anchor = document.createElement('a');
       anchor.href = 'https://interactive-learning.grafana.net/packages/second/content.json';
       anchor.textContent = 'Next guide';
@@ -131,7 +127,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -163,7 +158,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -197,7 +191,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -229,7 +222,6 @@ describe('useLinkClickHandler', () => {
           useLinkClickHandler({
             contentRef,
             activeTab: mockModel.getActiveTab(),
-            theme: mockTheme,
             model: mockModel,
           })
         );
@@ -262,7 +254,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -297,7 +288,6 @@ describe('useLinkClickHandler', () => {
           useLinkClickHandler({
             contentRef,
             activeTab: mockModel.getActiveTab(),
-            theme: mockTheme,
             model: mockModel,
           })
         );
@@ -331,7 +321,7 @@ describe('useLinkClickHandler', () => {
           totalMilestones: 2,
           milestones: [{ number: 2, url: learnStep }],
         };
-        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, theme: mockTheme, model: mockModel }));
+        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, model: mockModel }));
         const link = document.createElement('a');
         link.setAttribute('href', '../07-prometheus/?source=guide#details');
         contentDiv.appendChild(link);
@@ -358,7 +348,7 @@ describe('useLinkClickHandler', () => {
           totalMilestones: 1,
           milestones: [{ number: 1, url: learnStep }],
         };
-        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, theme: mockTheme, model: mockModel }));
+        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, model: mockModel }));
         const missingStep =
           'https://grafana.com/docs/learning-hub/intro-to-data-sources/01-data-source-tour/99-not-in-tree/';
         const link = document.createElement('a');
@@ -396,7 +386,7 @@ describe('useLinkClickHandler', () => {
         const tab = mockModel.getActiveTab();
         tab.content.url = learnStep;
         tab.content.metadata.learningJourney.baseUrl = 'https://grafana.com/docs/learning-hub/intro-to-data-sources/';
-        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, theme: mockTheme, model: mockModel }));
+        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, model: mockModel }));
         const otherJourneyStep = 'https://grafana.com/docs/learning-hub/basic-alerting/01-intro/02-how-alerting-works/';
         const link = document.createElement('a');
         link.href = otherJourneyStep;
@@ -417,7 +407,7 @@ describe('useLinkClickHandler', () => {
         jest.mocked(isLearnJourneyModeUrl).mockReturnValue(true);
         const tab = mockModel.getActiveTab();
         tab.content.metadata.learningJourney.baseUrl = 'https://grafana.com/docs/learning-hub/intro-to-data-sources/';
-        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, theme: mockTheme, model: mockModel }));
+        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, model: mockModel }));
         const link = document.createElement('a');
         link.href = learnStep.replace('grafana.com', 'grafana.com.evil.example');
         contentDiv.appendChild(link);
@@ -436,7 +426,7 @@ describe('useLinkClickHandler', () => {
         jest.mocked(isLearnJourneyModeUrl).mockImplementation((classification) => classification.family === 'learn');
         const tab = mockModel.getActiveTab();
         tab.content.metadata.learningJourney.baseUrl = 'https://grafana.com/docs/learning-hub/intro-to-data-sources/';
-        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, theme: mockTheme, model: mockModel }));
+        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, model: mockModel }));
         const link = document.createElement('a');
         link.href = url;
         link.textContent = 'Link';
@@ -454,7 +444,7 @@ describe('useLinkClickHandler', () => {
         jest.mocked(isLearnJourneyModeUrl).mockReturnValue(true);
         const tab = mockModel.getActiveTab();
         tab.content.metadata.learningJourney.baseUrl = 'https://grafana.com/docs/learning-hub/intro-to-data-sources/';
-        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, theme: mockTheme, model: mockModel }));
+        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, model: mockModel }));
         const link = document.createElement('a');
         link.href = learnStep;
         link.target = '_blank';
@@ -473,7 +463,7 @@ describe('useLinkClickHandler', () => {
         jest.mocked(isLearnJourneyModeUrl).mockReturnValue(true);
         const tab = mockModel.getActiveTab();
         tab.content.metadata.learningJourney.baseUrl = 'https://grafana.com/docs/learning-hub/intro-to-data-sources/';
-        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, theme: mockTheme, model: mockModel }));
+        renderHook(() => useLinkClickHandler({ contentRef, activeTab: tab, model: mockModel }));
         const link = document.createElement('a');
         link.setAttribute('href', url);
         contentDiv.appendChild(link);
@@ -496,7 +486,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -520,7 +509,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -547,7 +535,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -602,9 +589,7 @@ describe('useLinkClickHandler', () => {
         error: null,
       });
 
-      renderHook(() =>
-        useLinkClickHandler({ contentRef, activeTab: mockModel.getActiveTab(), theme: mockTheme, model: mockModel })
-      );
+      renderHook(() => useLinkClickHandler({ contentRef, activeTab: mockModel.getActiveTab(), model: mockModel }));
 
       // No `[data-step-id]` in contentDiv — a prose-only milestone.
       const nextButton = document.createElement('button');
@@ -652,7 +637,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -702,7 +686,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -744,9 +727,7 @@ describe('useLinkClickHandler', () => {
       const { nextButton } = appendBottomNavButtons();
       mockModel.canNavigateNext.mockReturnValue(false);
 
-      renderHook(() =>
-        useLinkClickHandler({ contentRef, activeTab: mockModel.getActiveTab(), theme: mockTheme, model: mockModel })
-      );
+      renderHook(() => useLinkClickHandler({ contentRef, activeTab: mockModel.getActiveTab(), model: mockModel }));
 
       expect(nextButton.disabled).toBe(true);
       expect(nextButton.hidden).toBe(false);
@@ -756,9 +737,7 @@ describe('useLinkClickHandler', () => {
       const { nextButton } = appendBottomNavButtons();
       mockModel.canNavigateNext.mockReturnValue(true);
 
-      renderHook(() =>
-        useLinkClickHandler({ contentRef, activeTab: mockModel.getActiveTab(), theme: mockTheme, model: mockModel })
-      );
+      renderHook(() => useLinkClickHandler({ contentRef, activeTab: mockModel.getActiveTab(), model: mockModel }));
 
       expect(nextButton.disabled).toBe(false);
       expect(nextButton.hidden).toBe(false);
@@ -768,9 +747,7 @@ describe('useLinkClickHandler', () => {
       const { prevButton } = appendBottomNavButtons();
       mockModel.canNavigatePrevious.mockReturnValue(false);
 
-      renderHook(() =>
-        useLinkClickHandler({ contentRef, activeTab: mockModel.getActiveTab(), theme: mockTheme, model: mockModel })
-      );
+      renderHook(() => useLinkClickHandler({ contentRef, activeTab: mockModel.getActiveTab(), model: mockModel }));
 
       expect(prevButton.disabled).toBe(true);
       expect(prevButton.hidden).toBe(false);
@@ -784,7 +761,7 @@ describe('useLinkClickHandler', () => {
       mockModel.canNavigateNext.mockReturnValue(false);
 
       const { rerender } = renderHook(
-        ({ activeTab }) => useLinkClickHandler({ contentRef, activeTab, theme: mockTheme, model: mockModel }),
+        ({ activeTab }) => useLinkClickHandler({ contentRef, activeTab, model: mockModel }),
         { initialProps: { activeTab: mockModel.getActiveTab() } }
       );
       expect(nextButton.disabled).toBe(true);
@@ -804,9 +781,7 @@ describe('useLinkClickHandler', () => {
       const { nextButton: originalNextButton } = appendBottomNavButtons();
       mockModel.canNavigateNext.mockReturnValue(false);
 
-      renderHook(() =>
-        useLinkClickHandler({ contentRef, activeTab: mockModel.getActiveTab(), theme: mockTheme, model: mockModel })
-      );
+      renderHook(() => useLinkClickHandler({ contentRef, activeTab: mockModel.getActiveTab(), model: mockModel }));
       expect(originalNextButton.disabled).toBe(true);
       expect(originalNextButton.hidden).toBe(false);
 
@@ -839,7 +814,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -867,7 +841,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -899,7 +872,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -930,7 +902,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -958,7 +929,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -984,7 +954,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -1020,7 +989,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -1048,7 +1016,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -1086,7 +1053,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -1119,7 +1085,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -1147,7 +1112,6 @@ describe('useLinkClickHandler', () => {
           useLinkClickHandler({
             contentRef,
             activeTab: mockModel.getActiveTab(),
-            theme: mockTheme,
             model: mockModel,
           })
         );
@@ -1181,7 +1145,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -1212,7 +1175,6 @@ describe('useLinkClickHandler', () => {
         useLinkClickHandler({
           contentRef,
           activeTab: mockModel.getActiveTab(),
-          theme: mockTheme,
           model: mockModel,
         })
       );
@@ -1259,9 +1221,7 @@ describe('kiosk return links', () => {
       canNavigateNext: () => false,
       canNavigatePrevious: () => false,
     };
-    renderHook(() =>
-      useLinkClickHandler({ contentRef: { current: content }, activeTab: null, theme: {} as any, model })
-    );
+    renderHook(() => useLinkClickHandler({ contentRef: { current: content }, activeTab: null, model }));
     fireEvent.click(child, options);
     expect(model.openLearningJourney).not.toHaveBeenCalled();
     expect(model.openDocsPage).not.toHaveBeenCalled();
@@ -1285,9 +1245,7 @@ it('normalizes rendered kiosk hrefs for native new-tab actions before any click'
     canNavigatePrevious: () => false,
   };
   try {
-    renderHook(() =>
-      useLinkClickHandler({ contentRef: { current: content }, activeTab: null, theme: {} as any, model })
-    );
+    renderHook(() => useLinkClickHandler({ contentRef: { current: content }, activeTab: null, model }));
     expect(anchor.pathname).toBe('/grafana/');
     expect(anchor.search).toBe('?pathfinderKiosk=1');
   } finally {

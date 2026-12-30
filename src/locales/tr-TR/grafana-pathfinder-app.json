@@ -195,6 +195,12 @@
       "toggleViewMode": "Görünüm modunu değiştir"
     }
   },
+  "image-lightbox": {
+    "close": "Görseli kapat",
+    "enlarge": "Görseli büyüt",
+    "enlarge-with-alt": "Görseli büyüt: {{alt}}",
+    "title": "Görsel önizlemesi"
+  },
   "interactiveLearningBanner": {
     "body": "Etkileşimli kılavuzlar, Grafana'yı adım adım öğrenmenize yardımcı olur. \"Göster\" kullanılacak denetimi vurgular, \"Yap\" ise adımı sizin yerinize gerçekleştirir.",
     "title": "Yaparak öğrenin"

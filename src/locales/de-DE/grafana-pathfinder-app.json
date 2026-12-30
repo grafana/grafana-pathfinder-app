@@ -180,6 +180,12 @@
       "toggleViewMode": "Ansichtsmodus umschalten"
     }
   },
+  "image-lightbox": {
+    "close": "Bild schließen",
+    "enlarge": "Bild vergrößern",
+    "enlarge-with-alt": "Bild vergrößern: {{alt}}",
+    "title": "Bildvorschau"
+  },
   "interactiveLearningBanner": {
     "body": "",
     "title": ""

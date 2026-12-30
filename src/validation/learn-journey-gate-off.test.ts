@@ -75,7 +75,6 @@ describe.each(LEARN_URLS)('a Learn $name URL with the flag at its default', ({ u
       useLinkClickHandler({
         contentRef: { current: contentDiv },
         activeTab: null,
-        theme: { colors: { background: { primary: '#000000' } } } as any,
         model,
       })
     );

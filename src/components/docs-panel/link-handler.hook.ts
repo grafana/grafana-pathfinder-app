@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { activePrPreview } from '../../lib/pr-preview-fetch';
 import { mapPreviewContentUrl } from '../../lib/pr-preview-core';
-import { GrafanaTheme2 } from '@grafana/data';
 import { handleKioskLinkClick, prepareKioskLink } from '../../utils/kiosk-navigation';
 import { safeEventHandler } from '../../utils/safe-event-handler.util';
 import {
@@ -41,7 +40,6 @@ const KNOWN_ROW_STATES = new Set(['up_next', 'completed', 'ahead']);
 interface UseLinkClickHandlerProps {
   contentRef: React.RefObject<HTMLDivElement | null>;
   activeTab: LearningJourneyTab | null;
-  theme: GrafanaTheme2;
   model: {
     loadTab: DocsPanelModelOperations['loadTab'];
     openLearningJourney: (url: string, title: string, options?: OpenLearningJourneyOptions) => void;
@@ -71,7 +69,7 @@ function isValidGrafanaContentUrl(url: string): boolean {
   return isAllowedContentUrl(url) || (isDevMode && isLocalhostUrl(url)) || (isDevMode && isGitHubRawUrl(url));
 }
 
-export function useLinkClickHandler({ contentRef, activeTab, theme, model }: UseLinkClickHandlerProps) {
+export function useLinkClickHandler({ contentRef, activeTab, model }: UseLinkClickHandlerProps) {
   // Synchronous re-entrancy guard for data-journey-start clicks: loadTab's own
   // isLoading is React state (not readable until the next render), so a rapid
   // double-click on the cover-page CTA or a module row could re-enter before
@@ -182,8 +180,7 @@ export function useLinkClickHandler({ contentRef, activeTab, theme, model }: Use
         anchor.target !== '_blank' &&
         !startElement &&
         !target.closest('[data-side-journey-link]') &&
-        !target.closest('[data-related-journey-link]') &&
-        !target.closest('img.content-image')
+        !target.closest('[data-related-journey-link]')
       ) {
         const href = anchor.getAttribute('href');
 
@@ -384,21 +381,6 @@ export function useLinkClickHandler({ contentRef, activeTab, theme, model }: Use
             }, 100);
           }
         }
-      }
-
-      // Handle image lightbox clicks
-      const image = target.closest('img.content-image') as HTMLImageElement;
-
-      if (image) {
-        safeEventHandler(event, {
-          preventDefault: true,
-          stopPropagation: true,
-        });
-
-        const imageSrc = image.src;
-        const imageAlt = image.alt || 'Image';
-
-        createImageLightbox(imageSrc, imageAlt, theme);
       }
 
       // Handle side journey links
@@ -659,7 +641,7 @@ export function useLinkClickHandler({ contentRef, activeTab, theme, model }: Use
       };
     }
     return undefined;
-  }, [contentRef, theme, activeTab, model]);
+  }, [contentRef, activeTab, model]);
 
   // Whenever the legacy bottom nav is emitted (appendBottomNavigationToContent) both buttons render — real
   // disabled state is decided here, live, against the track-aware model.
@@ -693,97 +675,4 @@ export function useLinkClickHandler({ contentRef, activeTab, theme, model }: Use
       observer.disconnect();
     };
   }, [contentRef, activeTab?.content, activeTab?.activeTrackId, activeTab?.activeTrackMilestones, model]);
-}
-
-// `_theme` is unread: the modal is still hard-coded to fixed colours.
-function createImageLightbox(imageSrc: string, imageAlt: string, _theme: GrafanaTheme2) {
-  // Prevent multiple modals
-  if (document.querySelector('.journey-image-modal')) {
-    return;
-  }
-
-  // SECURITY: Use DOM methods instead of innerHTML to prevent XSS
-  // Building the modal structure safely using createElement and textContent
-
-  const imageModal = document.createElement('div');
-  imageModal.className = 'journey-image-modal';
-
-  const backdrop = document.createElement('div');
-  backdrop.className = 'journey-image-modal-backdrop';
-
-  const container = document.createElement('div');
-  container.className = 'journey-image-modal-container';
-
-  // Header section
-  const header = document.createElement('div');
-  header.className = 'journey-image-modal-header';
-
-  // Title - SECURITY: Use textContent to prevent HTML injection
-  const title = document.createElement('h3');
-  title.className = 'journey-image-modal-title';
-  title.textContent = imageAlt; // Safe: textContent escapes HTML
-
-  // Close button
-  const closeButton = document.createElement('button');
-  closeButton.className = 'journey-image-modal-close';
-  closeButton.setAttribute('aria-label', 'Close image');
-
-  // eslint-disable-next-line no-restricted-syntax -- Static SVG literal, no user input
-  closeButton.innerHTML = `
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-      <line x1="18" y1="6" x2="6" y2="18"></line>
-      <line x1="6" y1="6" x2="18" y2="18"></line>
-    </svg>
-  `;
-
-  header.appendChild(title);
-  header.appendChild(closeButton);
-
-  // Content section
-  const content = document.createElement('div');
-  content.className = 'journey-image-modal-content';
-
-  // Image - SECURITY: Use setAttribute to safely set src and alt
-  const image = document.createElement('img');
-  image.className = 'journey-image-modal-image';
-  image.setAttribute('src', imageSrc); // Safe: setAttribute escapes
-  image.setAttribute('alt', imageAlt); // Safe: setAttribute escapes
-
-  content.appendChild(image);
-
-  // Assemble modal structure
-  container.appendChild(header);
-  container.appendChild(content);
-  backdrop.appendChild(container);
-  imageModal.appendChild(backdrop);
-
-  document.body.appendChild(imageModal);
-
-  // Close modal utility
-  const closeModal = () => {
-    document.body.removeChild(imageModal);
-    document.body.style.overflow = '';
-  };
-
-  // Close on backdrop click - use direct reference instead of querySelector
-  backdrop.addEventListener('click', (e) => {
-    if (e.target === e.currentTarget) {
-      closeModal();
-    }
-  });
-
-  // Close on close button click - use direct reference instead of querySelector
-  closeButton.addEventListener('click', closeModal);
-
-  // Close on Escape key
-  const handleEscape = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      closeModal();
-      document.removeEventListener('keydown', handleEscape);
-    }
-  };
-  document.addEventListener('keydown', handleEscape);
-
-  // Prevent background scroll
-  document.body.style.overflow = 'hidden';
 }

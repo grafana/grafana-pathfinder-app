@@ -180,6 +180,12 @@
       "toggleViewMode": "Växla visningsläge"
     }
   },
+  "image-lightbox": {
+    "close": "Stäng bilden",
+    "enlarge": "Förstora bilden",
+    "enlarge-with-alt": "Förstora bilden: {{alt}}",
+    "title": "Förhandsvisning av bilden"
+  },
   "interactiveLearningBanner": {
     "body": "",
     "title": ""
