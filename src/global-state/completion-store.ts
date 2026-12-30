@@ -204,12 +204,7 @@ function noteResetToken(contentKey: string): void {
   }
 }
 
-/**
- * Drops this tab's cached steps and acknowledgements if the guide was reset since they were read.
- * The `storage` events of a reset in another tab can still be queued, so every path that changes
- * the caches, saves them or computes a percentage from them asks the shared token first.
- * Returns whether anything was dropped.
- */
+/** Asks the shared token, because the `storage` event of a reset in another tab can still be queued. */
 function dropProgressFromBeforeReset(contentKey: string): boolean {
   const token = interactiveCompletionStorage.resetToken(contentKey);
   const cached = cachedResetTokens.get(contentKey);
@@ -228,10 +223,6 @@ function dropProgressFromBeforeReset(contentKey: string): boolean {
   return true;
 }
 
-/**
- * For a path that clears steps: replaces a cache from before a reset with a fresh load, so the clear
- * applies to what is stored now and saves nothing from the old cache.
- */
 function reloadSectionFromBeforeReset(contentKey: string, sectionId: string): void {
   if (dropProgressFromBeforeReset(contentKey)) {
     ensureHydrated(contentKey, sectionId);
@@ -503,6 +494,9 @@ function computeGuideProgress(contentKey: string): GuidePercentage | undefined {
 }
 
 function persistSection(contentKey: string, sectionId: string, origin?: ProgressOrigin): void {
+  if (dropProgressFromBeforeReset(contentKey)) {
+    return;
+  }
   const bySteps = stepsFor(contentKey, sectionId);
   const completedIds = new Set<string>();
   const skippedIds = new Set<string>();
@@ -1130,6 +1124,8 @@ export function evictContentCache(contentKey: string): void {
   loadCompletionCrossings.delete(contentKey);
   pendingLoadBaselines.delete(contentKey);
   entries.delete(contentKey);
+  cachedResetTokens.delete(contentKey);
+  interactiveStepStorage.invalidateCountCache(contentKey);
   changeCompletions.delete(contentKey);
   const prefix = `${contentKey}::`;
   for (const key of Array.from(hydratedSections)) {

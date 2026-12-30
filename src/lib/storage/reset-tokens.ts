@@ -1,14 +1,6 @@
 import { logger } from '../logging';
 
-/**
- * A reset stamps a new token for each key it clears. A writer notes the token
- * before it reads what its value is based on, and drops the write if the token
- * has moved since. This is what stops another tab from putting back progress
- * that was cleared while its write was pending.
- *
- * Tokens live in localStorage, never in the hybrid user storage: peer tabs have
- * to see one as soon as it is written.
- */
+/** Kept in localStorage, never in the hybrid user storage, so that other tabs see a new token at once. */
 interface StoredTokens {
   /** Stamped when the whole record is cleared. */
   all?: string;

@@ -230,6 +230,107 @@ it('does not restore steps that the other tab was still loading during the resta
   await expectStepsAtZeroEverywhere();
 });
 
+describe('a completion that the other tab worked out before the restart', () => {
+  const input = {
+    currentUrl: STEP_URLS[1]!,
+    metadata: { learningJourney: { baseUrl: JOURNEY, milestones: STEP_URLS.map((url) => ({ url })) } },
+  } as never;
+
+  it.each<[string, (isCurrent: () => boolean) => unknown]>([
+    [
+      'recordGuideCompletionForSurface',
+      (isCurrent) => tabB.helpers.recordGuideCompletionForSurface({ ...(input as object), isCurrent }),
+    ],
+    [
+      'markMilestoneDone',
+      (isCurrent) =>
+        tabB.helpers.markMilestoneDone(JOURNEY, '02-sign-up', STEP_URLS[1]!, STEP_URLS, undefined, isCurrent),
+    ],
+  ])('is not saved by %s', async (_name, complete) => {
+    const recorded = jest.fn(() => true);
+    tabB.recorder.onCompletionRecorded(recorded);
+    const isCurrent = tabB.helpers.trackSurfaceResets(tabB.keys[1]!, input);
+
+    await tabA.progress.restartLearnJourney(JOURNEY, STEP_URLS);
+    await complete(isCurrent);
+    await settle();
+
+    expect(recorded).not.toHaveBeenCalled();
+    await expectStepsAtZeroEverywhere();
+  });
+});
+
+it('records a journey that is finished again after a restart exactly once more', async () => {
+  const journeys: unknown[] = [];
+  tabA.recorder.onCompletionRecorded((fact) => {
+    if (fact.kind === 'journey') {
+      journeys.push(fact);
+    }
+    return true;
+  });
+  const finishJourney = async () => {
+    await tabA.helpers.markMilestoneDone(JOURNEY, '01-course-overview', STEP_URLS[0]!, STEP_URLS);
+    await tabA.helpers.markMilestoneDone(JOURNEY, '02-sign-up', STEP_URLS[1]!, STEP_URLS);
+    await settle();
+  };
+  await finishJourney();
+  expect(journeys).toHaveLength(1);
+
+  await tabA.progress.restartLearnJourney(JOURNEY, STEP_URLS);
+  await finishJourney();
+  await finishJourney();
+
+  expect(journeys).toHaveLength(2);
+  expect(await tabB.progress.listCompletedLearnJourneys()).toHaveLength(1);
+});
+
+describe('a section saved by the other tab during the restart', () => {
+  const SECTION = 'setup';
+  const finishThree = () => tabB.store.markStepsCompleted(['three'], SECTION, 'manual', 'change', tabB.keys[0]);
+
+  beforeEach(async () => {
+    tabB.store.markStepsCompleted(['one', 'two'], SECTION, 'manual', 'change', tabB.keys[0]);
+    await settle();
+  });
+
+  it('keeps only the new step when the old ones are already cleared', async () => {
+    const release = holdAfterRead(tabA, StorageKeys.INTERACTIVE_COMPLETION);
+    const restart = tabA.progress.restartLearnJourney(JOURNEY, STEP_URLS);
+    await settle();
+    expect(storedSteps()).toEqual([]);
+
+    finishThree();
+    await settle();
+    release();
+    await restart;
+    await settle();
+
+    expect(storedSteps()).toEqual(['three']);
+    await expectStepsAtZeroEverywhere();
+  });
+
+  it('is dropped when the restart lands between the check and the save', async () => {
+    const getItem = Storage.prototype.getItem;
+    let restart: Promise<void> | undefined;
+    const spy = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key: string) {
+      const value = getItem.call(this, key);
+      if (key === StorageKeys.INTERACTIVE_COMPLETION_RESETS && !restart) {
+        restart = Promise.resolve();
+        restart = tabA.progress.restartLearnJourney(JOURNEY, STEP_URLS);
+      }
+      return value;
+    });
+
+    finishThree();
+    spy.mockRestore();
+    await restart;
+    await settle();
+
+    expect(storedSteps()).toEqual([]);
+    await expectStepsAtZeroEverywhere();
+  });
+});
+
 describe('a reset in a tab that still has steps from before the restart', () => {
   const SECTION = 'setup';
 

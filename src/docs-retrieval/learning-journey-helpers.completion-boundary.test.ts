@@ -76,6 +76,7 @@ jest.mock('../lib/user-storage', () => ({
     clear: jest.fn().mockResolvedValue(undefined),
     set: (key: string, percentage: number) => interactiveCompletionSetMock(key, percentage),
     trackResets: () => () => true,
+    stampReset: jest.fn(),
     getAll: () => Promise.resolve(interactiveCompletionGetAllMock()),
     peekAll: () => interactiveCompletionPeekAllMock(),
   },

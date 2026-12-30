@@ -108,7 +108,9 @@ A per-section monotonic `hydrationVersion` counter closes the in-flight hydratio
 **Resets.** The listener is not enough for a reset, because its event can arrive after the other tab has already written. `interactiveCompletionStorage` and `learnJourneyRecordStorage` therefore stamp a reset token in `localStorage` whenever they clear a key (`src/lib/storage/reset-tokens.ts`). The token is stamped right before the record is written, so no other tab can pair the new token with the old record:
 
 - A writer calls `trackResets(keys)` before it reads what its value is based on, and passes the result to `set`. The write is dropped if a key was cleared in between.
-- The completion store compares the token with the one its caches were built under before it adds or clears a step or computes a percentage, and drops caches from before the reset. A section load that overlaps a reset starts again.
+- The completion store compares the token with the one its caches were built under before it adds, clears or saves steps or computes a percentage, and drops caches from before the reset. A section load that overlaps a reset starts again.
+- `ContentRenderer` takes a tracker with `trackSurfaceResets` when it starts to count completed sections, and passes it along with the completion. After a reset it starts counting again.
+- A reset path must call `stampReset` right before it removes the steps, with no `await` in between. Otherwise another tab can write its cached section back.
 - A reset path must clear the percentages after the steps, marks and legacy milestone slugs they are computed from. Otherwise another tab can read an old mark under the new token.
 
 Limits — best effort, not transactional:

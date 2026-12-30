@@ -34,6 +34,8 @@ export interface BoundedRecordStorage {
   trackResets(keys: readonly string[]): () => boolean;
   /** Changes whenever the key is cleared, so a cache built from older progress can tell it is stale. */
   resetToken(key: string): string;
+  /** Call this right before clearing records kept elsewhere, such as steps. `clear` and `clearMany` stamp again. */
+  stampReset(keys: readonly string[]): void;
   clear(key: string): Promise<void>;
   /** Deletes every key in one read-modify-write. Concurrent `clear` calls share one record, so each write restores the keys its siblings deleted. */
   clearMany(keys: string[]): Promise<void>;
@@ -125,14 +127,7 @@ export function createBoundedRecordStorage(config: BoundedRecordStorageConfig): 
     return Object.fromEntries(survivors.slice(-limit));
   };
 
-  /**
-   * Reads the record, applies `change` and writes the result, or writes nothing when `change` returns
-   * `undefined`. Starts again if another tab cleared some key in between, because writing back the
-   * record read earlier would restore that key.
-   *
-   * `cleared` names the keys that `change` removes. Their token is stamped right before the write, with
-   * no `await` between the two, so another tab never sees the new token next to the old record.
-   */
+  /** Starts again if another tab cleared a key since the read, because the old record would restore it. */
   const rewriteRecord = async (
     change: (data: Record<string, number>) => Record<string, number> | undefined,
     cleared?: readonly string[]
@@ -148,6 +143,7 @@ export function createBoundedRecordStorage(config: BoundedRecordStorageConfig): 
       return;
     }
     if (cleared) {
+      // No `await` before the write, or another tab could see the new token next to the old record.
       resets?.stamp(cleared);
     }
     await storage.setItem(storageKey, next);
@@ -252,6 +248,10 @@ export function createBoundedRecordStorage(config: BoundedRecordStorageConfig): 
 
     resetToken(key: string): string {
       return resets?.tokenFor(normalizeKey(key)) ?? '';
+    },
+
+    stampReset(keys: readonly string[]): void {
+      resets?.stamp(keys.map(normalizeKey));
     },
 
     async clear(key: string): Promise<void> {

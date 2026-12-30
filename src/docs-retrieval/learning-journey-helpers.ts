@@ -878,6 +878,8 @@ export interface SurfaceCompletionInput {
   metadata?: ContentMetadata;
   /** activeTab.title. */
   guideTitle?: string;
+  /** From {@link trackSurfaceResets}, taken when the evidence for this completion was first collected. */
+  isCurrent?: () => boolean;
 }
 
 /**
@@ -1000,13 +1002,23 @@ export function resolveSurfaceGuideIdentity(input: SurfaceCompletionInput): Regi
     : null;
 }
 
+/** Whether the guide on this surface has stayed free of resets, in any tab, since this call. */
+export function trackSurfaceResets(contentKey: string, input?: SurfaceCompletionInput): () => boolean {
+  const milestoneUrls = input?.metadata?.learningJourney?.milestones?.map((milestone) => milestone.url);
+  const milestoneKeys = input?.currentUrl ? [resolveMilestoneContentKey(input.currentUrl, milestoneUrls)] : [];
+  return interactiveCompletionStorage.trackResets([contentKey, ...milestoneKeys]);
+}
+
 /**
  * The single surface-neutral completion emitter. ContentRenderer calls it for
  * every tracked mount, so every surface routes terminal completion through the
  * same decision, rather than each surface re-deciding (or forgetting to emit).
  */
 export function recordGuideCompletionForSurface(input: SurfaceCompletionInput): void {
-  const { metadata } = input;
+  const { metadata, isCurrent } = input;
+  if (isCurrent && !isCurrent()) {
+    return;
+  }
   const { surfaceBase, journeyBase, slug, willMarkMilestone, completionContext } = planSurfaceCompletion(input);
   // An offline member without its parent's locator must not earn standalone or wrong-path credit.
   if (metadata?.journeyManifest && !journeyBase) {
@@ -1014,7 +1026,7 @@ export function recordGuideCompletionForSurface(input: SurfaceCompletionInput): 
   }
   if (isPrTestSurface(input)) {
     if (willMarkMilestone && journeyBase) {
-      void markMilestoneDone(journeyBase, slug, input.currentUrl!);
+      void markMilestoneDone(journeyBase, slug, input.currentUrl!, undefined, undefined, isCurrent);
     }
     return;
   }
@@ -1034,7 +1046,8 @@ export function recordGuideCompletionForSurface(input: SurfaceCompletionInput): 
       metadata?.learningJourney?.hasUnavailableMilestones
         ? undefined
         : metadata?.learningJourney?.milestones?.filter((m) => !m.isLocked).map((m) => m.url),
-      completionContext
+      completionContext,
+      isCurrent
     );
     // Recommendation cards read the persisted journey percentage, not the member evidence.
     if (metadata?.learningJourney?.milestones && !metadata.learningJourney.hasUnavailableMilestones) {
@@ -1141,7 +1154,7 @@ async function completeLearnMilestone(
   const recordIsCurrent = learnJourneyRecordStorage.trackResets([recordKey]);
   const completions = await interactiveCompletionStorage.getAll();
   const allStepsDone = stepKeys.every((key) => (completions[key] ?? 0) >= 100);
-  if (!allStepsDone) {
+  if (!allStepsDone || !stepsAreCurrent() || !recordIsCurrent()) {
     return;
   }
   recordJourneyCompletion(
@@ -1169,18 +1182,20 @@ export async function markMilestoneDone(
   milestoneSlug: string,
   milestoneUrl: string,
   expectedMilestoneUrls?: readonly string[],
-  context?: CompletionContext
+  context?: CompletionContext,
+  completionIsCurrent?: () => boolean
 ): Promise<void> {
   if (!milestoneSlug) {
     return;
   }
   const contentKey = resolveMilestoneContentKey(milestoneUrl, expectedMilestoneUrls);
   // Order terminal writes after queued legacy backfills.
-  const isCurrent = interactiveCompletionStorage.trackResets([contentKey]);
+  const isCurrent = completionIsCurrent ?? interactiveCompletionStorage.trackResets([contentKey]);
   await queueMilestoneCompletionWrite(contentKey, 100, isCurrent);
-  if (isCurrent()) {
-    dispatchProgress({ kind: 'guide', contentKey, percentage: 100, hasProgress: true });
+  if (!isCurrent()) {
+    return;
   }
+  dispatchProgress({ kind: 'guide', contentKey, percentage: 100, hasProgress: true });
   // PR-tester progress stays in the per-fetch content key; the writes below are slug-keyed and real.
   if (isPrTestUrl(milestoneUrl) || isPrTestUrl(journeyBaseUrl)) {
     return;

@@ -120,6 +120,7 @@ export function createUserStorageMock() {
         memoryStore.delete(stepsKey(contentKey, sectionId));
       }),
       countAllCompleted: jest.fn(() => 0),
+      invalidateCountCache: jest.fn(),
       listAllCompleted: jest.fn((contentKey: string) => {
         const ids: string[] = [];
         const prefix = `section-steps::${contentKey}::`;

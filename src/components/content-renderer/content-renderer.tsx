@@ -45,6 +45,7 @@ import {
   getCurrentMilestone,
   resolveSurfaceCompletionIdentity,
   recordGuideCompletionForSurface,
+  trackSurfaceResets,
   type SurfaceCompletionInput,
 } from '../../docs-retrieval';
 import { guideHasSnippetRefs, inlineSnippetRefsInGuideWithStatus, prSnippetResolver } from '../../snippet-engine';
@@ -185,11 +186,12 @@ function recordCompletion(
   completion: ContentRendererCompletion,
   source: CompletionSource | undefined,
   contentKey: string,
-  durationMs: number | undefined
+  durationMs: number | undefined,
+  isCurrent: () => boolean
 ): void {
   switch (completion.kind) {
     case 'tracked':
-      recordGuideCompletionForSurface({ ...completion.input, source, contentKey, durationMs });
+      recordGuideCompletionForSurface({ ...completion.input, source, contentKey, durationMs, isCurrent });
       completion.onComplete?.();
       return;
     case 'untracked':
@@ -310,6 +312,26 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
     completionRef.current = completion;
   }, [completion]);
 
+  const isTallyCurrentRef = useRef<() => boolean>(() => true);
+  const restartTally = useCallback(() => {
+    guideCompleteCalledRef.current = false;
+    completedSectionsRef.current = new Set();
+    const { current } = completionRef;
+    isTallyCurrentRef.current = trackSurfaceResets(
+      resolveGuideContentKey(content.url),
+      current.kind === 'tracked' ? current.input : undefined
+    );
+  }, [content.url, resolveGuideContentKey]);
+
+  // A reset in another tab leaves this guide mounted, with sections counted that are no longer complete.
+  const dropTallyFromBeforeReset = useCallback((): boolean => {
+    if (isTallyCurrentRef.current()) {
+      return false;
+    }
+    restartTally();
+    return true;
+  }, [restartTally]);
+
   const contentReadyAtRef = useRef<{ url: string; at: number } | undefined>(undefined);
 
   // The first terminal trigger owns the completion cause until a reset.
@@ -320,16 +342,22 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
       if (getGuideIndex(key)?.choiceModel && peekGuidePercentage(key) !== 100) {
         return;
       }
-      if (guideCompleteCalledRef.current) {
+      if (dropTallyFromBeforeReset() || guideCompleteCalledRef.current) {
         return;
       }
       guideCompleteCalledRef.current = true;
       const contentKey = resolveGuideContentKey(content.url);
       const readyAt = contentReadyAtRef.current;
       const durationMs = measured && readyAt?.url === content.url ? Date.now() - readyAt.at : undefined;
-      recordCompletion(completionRef.current, source ?? getGuideCompletionSource(contentKey), contentKey, durationMs);
+      recordCompletion(
+        completionRef.current,
+        source ?? getGuideCompletionSource(contentKey),
+        contentKey,
+        durationMs,
+        isTallyCurrentRef.current
+      );
     },
-    [content.url, resolveGuideContentKey]
+    [content.url, dropTallyFromBeforeReset, resolveGuideContentKey]
   );
 
   useEffect(
@@ -339,6 +367,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
         if (detail.kind !== 'guide' || detail.contentKey !== key || !getGuideIndex(key)?.choiceModel) {
           return;
         }
+        dropTallyFromBeforeReset();
         if (detail.percentage < 100) {
           guideCompleteCalledRef.current = false;
           completedSectionsRef.current.clear();
@@ -346,14 +375,13 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
           triggerGuideComplete(undefined, { measured: !takeLoadCompletionCrossing(key) });
         }
       }),
-    [content.url, resolveGuideContentKey, triggerGuideComplete]
+    [content.url, dropTallyFromBeforeReset, resolveGuideContentKey, triggerGuideComplete]
   );
 
   // Reset tracking state when content changes (new guide = fresh start)
   useEffect(() => {
-    guideCompleteCalledRef.current = false;
-    completedSectionsRef.current = new Set();
-  }, [content?.url]);
+    restartTally();
+  }, [restartTally]);
 
   // Ref to track the current content URL - updated synchronously before effects run
   // This allows handlers to detect if they're stale (created for different content)
@@ -512,6 +540,10 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
     // Unified `pathfinder:progress` event routes to the appropriate handler
     // based on the discriminant.
     const unsubscribeProgress = subscribeProgressEvent((detail) => {
+      // Sections on screen can still look complete here, so only a stored percentage counts.
+      if (dropTallyFromBeforeReset() && detail.kind !== 'guide') {
+        return;
+      }
       if (detail.kind === 'section' && detail.completed) {
         handleSectionComplete(
           new CustomEvent('section', {
@@ -542,7 +574,7 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
         clearTimeout(debounceTimer);
       }
     };
-  }, [activeRef, content?.url, resolveGuideContentKey, triggerGuideComplete]); // completion is read through a ref
+  }, [activeRef, content?.url, dropTallyFromBeforeReset, resolveGuideContentKey, triggerGuideComplete]); // completion is read through a ref
 
   // Expose current content key globally for interactive persistence.
   // MUST be useLayoutEffect so the global is set before children's useEffect
