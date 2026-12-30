@@ -568,7 +568,22 @@ function checkAssetReference(
   assetsDir: string,
   warnings: ValidationWarning[]
 ): void {
-  if (!fs.existsSync(path.join(assetsDir, assetPath))) {
+  let decodedPath: string | undefined;
+  try {
+    decodedPath = decodeURIComponent(assetPath);
+  } catch {
+    decodedPath = undefined;
+  }
+  const resolvedPath = path.resolve(assetsDir, decodedPath ?? '');
+  const relativePath = path.relative(assetsDir, resolvedPath);
+  if (
+    decodedPath === undefined ||
+    relativePath === '' ||
+    relativePath === '..' ||
+    relativePath.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relativePath) ||
+    !fs.existsSync(resolvedPath)
+  ) {
     warnings.push({
       message: `Asset reference "${reference}" not found in package directory`,
       path: ['content.json', 'assets', assetPath],
