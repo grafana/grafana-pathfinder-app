@@ -89,7 +89,7 @@ For procedures and storage limitations, refer to the [Block editor guide](../blo
 
 Pathfinder tracks step progress, guide completion, and learning-path milestones. **My learning** brings together learning paths, completed content, and earned badges. Paths can offer alternative tracks and a sequence of milestones.
 
-Browser storage retains working state such as open tabs and in-progress steps. Some learning state also uses Grafana user storage, and installations with the completion service can save completion records on the server. Do not assume that every in-progress step or local draft follows you to another browser. Clearing browser storage can remove local state.
+Browser storage retains working state such as open tabs and in-progress steps. Open tabs stay in the browser where you opened them. Some learning state also uses Grafana user storage, and installations with the completion service can save completion records on the server. Do not assume that every in-progress step or local draft follows you to another browser. Clearing browser storage can remove local state.
 
 Closing the sidebar does not reset learning progress. The **Enable interactive learning** administrator setting also preserves existing progress when disabled. Use the guide's reset control when you want to repeat it from the beginning.
 
