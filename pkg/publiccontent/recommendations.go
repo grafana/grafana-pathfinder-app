@@ -71,13 +71,15 @@ type PackageTargeting struct {
 // rendering — without them, the cards lack milestone counts, deferred nav
 // links, and the right "Start" CTA wiring.
 type PackageEntry struct {
-	ID          string                 `json:"id"`
-	Path        string                 `json:"path"`
-	Title       string                 `json:"title,omitempty"`
-	Description string                 `json:"description,omitempty"`
-	Type        string                 `json:"type,omitempty"`
-	Targeting   *PackageTargeting      `json:"targeting,omitempty"`
-	Manifest    map[string]interface{} `json:"manifest,omitempty"`
+	ID          string            `json:"id"`
+	Path        string            `json:"path"`
+	Title       string            `json:"title,omitempty"`
+	Description string            `json:"description,omitempty"`
+	Type        string            `json:"type,omitempty"`
+	Targeting   *PackageTargeting `json:"targeting,omitempty"`
+	// Translations lists the locales the guide is available in, as canonical BCP 47 tags.
+	Translations []string               `json:"translations,omitempty"`
+	Manifest     map[string]interface{} `json:"manifest,omitempty"`
 }
 
 // PackageRecommendationsResponse is the JSON returned to the frontend.
@@ -96,6 +98,9 @@ type rawRepositoryEntry struct {
 	Title       string            `json:"title,omitempty"`
 	Description string            `json:"description,omitempty"`
 	Targeting   *PackageTargeting `json:"targeting,omitempty"`
+	// Translations stays raw so that a malformed value cannot fail the decode
+	// of the whole index; packageTranslations reads it.
+	Translations json.RawMessage `json:"translations,omitempty"`
 }
 
 // packageRepositoryFetcher abstracts the HTTP fetch so tests can inject a
@@ -266,12 +271,13 @@ func fetchAndParsePackageRepository(ctx context.Context, rawURL string) (*Packag
 			continue
 		}
 		packages = append(packages, PackageEntry{
-			ID:          id,
-			Path:        entry.Path,
-			Title:       entry.Title,
-			Description: entry.Description,
-			Type:        entry.Type,
-			Targeting:   entry.Targeting,
+			ID:           id,
+			Path:         entry.Path,
+			Title:        entry.Title,
+			Description:  entry.Description,
+			Type:         entry.Type,
+			Targeting:    entry.Targeting,
+			Translations: packageTranslations(entry.Translations),
 		})
 	}
 

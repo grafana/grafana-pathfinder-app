@@ -390,6 +390,7 @@ export const PackageEntryWireSchema = z.strictObject({
   description: z.string().optional(),
   type: z.string().optional(),
   targeting: PackageTargetingWireSchema.optional(),
+  translations: z.array(z.string()).optional(),
   manifest: z.record(z.string(), JsonValueSchema).optional(),
 });
 

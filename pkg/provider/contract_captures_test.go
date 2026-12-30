@@ -118,7 +118,7 @@ func captureRecommendations(t *testing.T, entries []publiccontent.PackageEntry) 
 }
 func capturePackageRecommendationsDefault(t *testing.T) *httptest.ResponseRecorder {
 	var entry publiccontent.PackageEntry
-	if err := json.Unmarshal([]byte(`{"id":"prom-101","path":"prom-101/v1.0.0","type":"guide","title":"Prometheus 101","description":"Get started with Prometheus","targeting":{"match":{"urlPrefix":"/connections","cohort":"new-user"}},"manifest":{"id":"prom-101","type":"guide","milestones":["prom-101-a","prom-101-b"]}}`), &entry); err != nil {
+	if err := json.Unmarshal([]byte(`{"id":"prom-101","path":"prom-101/v1.0.0","type":"guide","title":"Prometheus 101","description":"Get started with Prometheus","targeting":{"match":{"urlPrefix":"/connections","cohort":"new-user"}},"translations":["ja"],"manifest":{"id":"prom-101","type":"guide","milestones":["prom-101-a","prom-101-b"]}}`), &entry); err != nil {
 		t.Fatal(err)
 	}
 	return captureRecommendations(t, []publiccontent.PackageEntry{entry})
