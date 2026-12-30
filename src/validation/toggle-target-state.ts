@@ -15,6 +15,7 @@ const TOGGLE_STATE_ATTRIBUTE_PATTERN = /\baria-(expanded|selected|pressed)\b/i;
 const OPEN_CONTROL_PATTERN = /\[\s*aria-(expanded|pressed)\s*[\^$*~|]?=\s*true\b/i;
 const QUOTED_VALUE_PATTERN = /"([^"]*)"|'([^']*)'/g;
 const COMBINATOR_PATTERN = /[\s>+~,]+(?![^[]*\])/;
+const PSEUDO_CLASS_ARGUMENT_PATTERN = /(:is|:where)?\(([^()]*)\)/gi;
 const TOGGLE_LABEL_PATTERN = /aria-label\s*[\^*~|]?=\s*["']?\s*(expand|collapse|toggle)\b/i;
 const QUERY_ROW_PATTERN = /query row["'\])\s]*$/i;
 
@@ -26,16 +27,18 @@ export function looksLikeToggleTarget(reftarget: string): boolean {
   );
 }
 
-function removePseudoClassArguments(selector: string): string {
-  const shorter = selector.replace(/\([^()]*\)/g, '');
-  return shorter === selector ? selector : removePseudoClassArguments(shorter);
+function resolvePseudoClassArguments(selector: string): string {
+  const shorter = selector.replace(PSEUDO_CLASS_ARGUMENT_PATTERN, (_, sameElement?: string, argument?: string) =>
+    sameElement && argument && !COMBINATOR_PATTERN.test(argument) ? argument : ''
+  );
+  return shorter === selector ? selector : resolvePseudoClassArguments(shorter);
 }
 
 function clickedElementSelector(reftarget: string): string {
   const unquoted = reftarget.replace(QUOTED_VALUE_PATTERN, (_, double?: string, single?: string) =>
     (double ?? single ?? '').replace(/[^\w-]/g, '_')
   );
-  return removePseudoClassArguments(unquoted).trim().split(COMBINATOR_PATTERN).at(-1) ?? '';
+  return resolvePseudoClassArguments(unquoted.trim()).split(COMBINATOR_PATTERN).at(-1) ?? '';
 }
 
 function suggestedTargetState(reftarget: string): string {

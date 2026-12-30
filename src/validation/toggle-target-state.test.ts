@@ -42,6 +42,10 @@ describe('toggle without targetstate', () => {
     ['li[aria-expanded="true"] button[aria-pressed="false"]', 'aria-pressed:true'],
     ['li[aria-expanded="false"] button[aria-expanded="true"]', 'aria-expanded:false'],
     ['li:has(button[aria-expanded="true"])', 'aria-expanded:true'],
+    ['button:is([aria-expanded="true"])', 'aria-expanded:false'],
+    ['button:where(.nav[aria-pressed="true"])', 'aria-pressed:false'],
+    ['button:not(:is([aria-expanded="true"]))', 'aria-expanded:true'],
+    ['button:is(li[aria-expanded="true"] *)', 'aria-expanded:true'],
     ['button[aria-expanded="true"]:contains("Add (new) panel > here")', 'aria-expanded:false'],
     ['button[aria-label="Query options [A]"][aria-expanded="true"]', 'aria-expanded:false'],
   ])('suggests the state that a click on %s leads to: %s', (reftarget, suggestion) => {
