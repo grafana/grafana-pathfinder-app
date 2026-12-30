@@ -43,6 +43,7 @@ export interface ValidatePackageStateOptions {
    * strict behavior.
    */
   manifestSchemaVersionAuthored?: boolean;
+  snippetCatalogIds?: ReadonlySet<string>;
 }
 
 /**
@@ -93,7 +94,7 @@ export function validatePackageState(
   // Always run validateGuide too — it adds condition syntax and unknown-field
   // checks on top of the basic Zod parse. Skipping it would let an authoring
   // command drift past invalid `requirements: ['weird-condition']` strings.
-  const guideResult = validateGuide(content);
+  const guideResult = validateGuide(content, { snippetCatalogIds: options.snippetCatalogIds });
   if (!guideResult.isValid) {
     for (const err of guideResult.errors) {
       if (isEmptyContainerCompletenessMessage(err.message)) {

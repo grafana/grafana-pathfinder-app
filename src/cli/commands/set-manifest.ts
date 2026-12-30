@@ -22,6 +22,7 @@ import { defineCommand, patchShape, pickSupplied, withPolicy } from '../contract
 import { assertCliManifestFields, assertSemver, CliValidationError } from '../utils/cli-validators';
 import { mutateAndValidate, PackageIOError } from '../utils/package-io';
 import { issueToOutcome, manyIssuesOutcome, renderError, type CommandOutcome } from '../utils/output';
+import { loadAuthoringSnippetCatalog, snippetsCatalogParam } from '../utils/snippet-catalog';
 
 /**
  * Manifest fields this command does not patch. `type` governs whether `milestones` is
@@ -75,6 +76,7 @@ const nestedFields = Object.fromEntries(
 
 export const SetManifestCommand = z.object({
   dir: z.string().describe('package directory').meta({ role: 'io' }),
+  snippetsCatalog: snippetsCatalogParam,
   ...withPolicy(patchShape(PATCHABLE_MANIFEST.shape), { role: 'content' }),
   ...nestedFields,
   targetUrlPrefix: z
@@ -158,35 +160,39 @@ export async function runSetManifest(args: SetManifestInput): Promise<CommandOut
   const changedFields = new Set<string>(Object.keys(patch));
   let writeResult;
   try {
-    writeResult = await mutateAndValidate(args.dir, (state) => {
-      const { content, manifest } = state;
-      if (!manifest) {
-        throw new PackageIOError({
-          code: 'CONTENT_MISSING',
-          message: 'Package has no manifest.json — set-manifest can only update existing manifests',
-        });
-      }
-      const fields = manifest as unknown as Record<string, unknown>;
-      for (const [field, value] of Object.entries(patch)) {
-        fields[field] = value;
-      }
-      // Keep content.json's schemaVersion in lockstep with manifest.json's
-      // when the user explicitly bumps it via set-manifest. Without this the
-      // two files drift silently and the cross-file consistency check
-      // (in validatePackageState) flags it. Also flip the authored flag so
-      // the value is persisted on write (writePackage strips defaulted
-      // schemaVersion to avoid retroactively activating drift checks).
-      if (Object.prototype.hasOwnProperty.call(patch, 'schemaVersion')) {
-        content.schemaVersion = patch.schemaVersion as string;
-        state.manifestSchemaVersionAuthored = true;
-      }
-      applyNested(fields, nested, changedFields);
-      applyTargeting(fields, targeting, changedFields);
-      // Re-parse through the manifest schema to apply any computed defaults
-      // and keep the on-disk shape canonical.
-      const reparsed = ManifestJsonSchema.parse(manifest);
-      Object.assign(manifest, reparsed as ManifestJson);
-    });
+    writeResult = await mutateAndValidate(
+      args.dir,
+      (state) => {
+        const { content, manifest } = state;
+        if (!manifest) {
+          throw new PackageIOError({
+            code: 'CONTENT_MISSING',
+            message: 'Package has no manifest.json — set-manifest can only update existing manifests',
+          });
+        }
+        const fields = manifest as unknown as Record<string, unknown>;
+        for (const [field, value] of Object.entries(patch)) {
+          fields[field] = value;
+        }
+        // Keep content.json's schemaVersion in lockstep with manifest.json's
+        // when the user explicitly bumps it via set-manifest. Without this the
+        // two files drift silently and the cross-file consistency check
+        // (in validatePackageState) flags it. Also flip the authored flag so
+        // the value is persisted on write (writePackage strips defaulted
+        // schemaVersion to avoid retroactively activating drift checks).
+        if (Object.prototype.hasOwnProperty.call(patch, 'schemaVersion')) {
+          content.schemaVersion = patch.schemaVersion as string;
+          state.manifestSchemaVersionAuthored = true;
+        }
+        applyNested(fields, nested, changedFields);
+        applyTargeting(fields, targeting, changedFields);
+        // Re-parse through the manifest schema to apply any computed defaults
+        // and keep the on-disk shape canonical.
+        const reparsed = ManifestJsonSchema.parse(manifest);
+        Object.assign(manifest, reparsed as ManifestJson);
+      },
+      { snippetCatalogIds: loadAuthoringSnippetCatalog(args.snippetsCatalog) }
+    );
     if (!writeResult.validation.ok) {
       const issues = writeResult.validation.issues;
       if (issues.length === 0) {

@@ -25,9 +25,11 @@ import {
   writePackageSidecar,
 } from '../utils/package-io';
 import { issueToOutcome, renderError, type CommandOutcome } from '../utils/output';
+import { loadAuthoringSnippetCatalog, snippetsCatalogParam } from '../utils/snippet-catalog';
 
 export const RemoveBlockCommand = z.object({
   dir: z.string().describe('package directory').meta({ role: 'io' }),
+  snippetsCatalog: snippetsCatalogParam,
   id: z.string().describe('id of the block to remove').meta({ role: 'addressing' }),
   cascade: z
     .boolean()
@@ -111,16 +113,20 @@ export async function runRemoveBlock(args: RemoveBlockInput): Promise<CommandOut
   let legacyIdsMinted = 0;
   let removedIds = new Set<string>();
   try {
-    const result = await mutateAndValidate(args.dir, ({ content }) => {
-      removedIds = removedBlockIds(content, args.id, args.orphanChildren === true);
-      const r = removeBlock(content, args.id, {
-        cascade: args.cascade,
-        orphanChildren: args.orphanChildren,
-      });
-      removed = r.removed;
-      childrenRemoved = r.childrenRemoved;
-      childrenOrphaned = r.childrenOrphaned;
-    });
+    const result = await mutateAndValidate(
+      args.dir,
+      ({ content }) => {
+        removedIds = removedBlockIds(content, args.id, args.orphanChildren === true);
+        const r = removeBlock(content, args.id, {
+          cascade: args.cascade,
+          orphanChildren: args.orphanChildren,
+        });
+        removed = r.removed;
+        childrenRemoved = r.childrenRemoved;
+        childrenOrphaned = r.childrenOrphaned;
+      },
+      { snippetCatalogIds: loadAuthoringSnippetCatalog(args.snippetsCatalog) }
+    );
     if (!result.validation.ok) {
       const first = result.validation.issues[0];
       return first

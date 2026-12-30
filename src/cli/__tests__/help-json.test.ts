@@ -77,3 +77,26 @@ describe('helpJsonForCommand', () => {
     });
   });
 });
+
+describe('--snippets-catalog on authoring commands', () => {
+  it.each([
+    'add-block',
+    'add-step',
+    'add-choice',
+    'add-hint',
+    'edit-block',
+    'move-block',
+    'remove-block',
+    'rename-block',
+    'rename-id',
+    'set-manifest',
+    'stamp-ids',
+  ])('%s lists it as optional', (name) => {
+    const command = COMMANDER_COMMANDS.get(name)!;
+    const targets = name === 'add-block' ? command.commands : [command];
+    expect(targets.length).toBeGreaterThan(0);
+    for (const target of targets) {
+      expect(helpJsonForCommand(target).optional.map((field) => field.name)).toContain('snippets-catalog');
+    }
+  });
+});

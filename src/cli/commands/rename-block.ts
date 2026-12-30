@@ -24,6 +24,7 @@ import {
   PackageIOError,
 } from '../utils/package-io';
 import { issueToOutcome, renderError, type CommandOutcome } from '../utils/output';
+import { loadAuthoringSnippetCatalog, snippetsCatalogParam } from '../utils/snippet-catalog';
 
 const SECTION_COMPLETED = ParameterizedRequirementPrefix.SECTION_COMPLETED;
 // A section renders as `section-<id>`, and the section check adds that prefix unless the ref already has it.
@@ -34,6 +35,7 @@ const SINGLE_TOKEN_KEYS = new Set(['successCriteria']);
 
 export const RenameBlockCommand = z.object({
   dir: z.string().describe('package directory').meta({ role: 'io' }),
+  snippetsCatalog: snippetsCatalogParam,
   id: z.string().describe('current id of the block to rename').meta({ role: 'addressing' }),
   newId: z
     .string()
@@ -132,53 +134,57 @@ export async function runRenameBlock(args: RenameBlockInput): Promise<CommandOut
   let scan: RenameScan | undefined;
   let blockType = '';
   try {
-    const result = await mutateAndValidate(args.dir, ({ content }) => {
-      const block = findBlockById(content, args.id);
-      if (!block) {
-        throw new PackageIOError({ code: 'BLOCK_NOT_FOUND', message: `Block "${args.id}" not found in package` });
-      }
-      if (args.id === args.newId) {
-        return;
-      }
-      const unsafe = unsafeIdReason(args.newId);
-      if (unsafe) {
-        throw new PackageIOError({
-          code: 'INVALID_BLOCK_ID',
-          message: `Block id "${args.newId}" cannot be used because ${unsafe}`,
-        });
-      }
-      const ids = collectAllIds(content);
-      if (ids.has(args.newId)) {
-        throw new PackageIOError({
-          code: 'DUPLICATE_ID',
-          message: `Block id "${args.newId}" is already used in this package`,
-        });
-      }
-      blockType = block.type;
-      block.id = args.newId;
-      const found: RenameScan = {
-        oldId: args.id,
-        newId: args.newId,
-        rewritten: new Set(),
-        unsupported: [],
-      };
-      scan = found;
-      rewriteReferences(content.blocks, 'blocks', found);
-      for (const key of ['staleBlockIds', 'fallbackBlockIds'] as const) {
-        content.translation?.[key].forEach((id, i) => {
-          if (id === args.id) {
-            found.unsupported.push(`translation.${key}[${i}]: recompile the locale instead`);
-          }
-        });
-      }
-      found.unsupported.push(...sidecarEntryRefs(args.dir, args.id));
-      if (found.unsupported.length > 0) {
-        throw new PackageIOError({
-          code: 'UNSUPPORTED_REFERENCE',
-          message: `Found references to "${args.id}" that rename-block cannot rewrite safely: ${found.unsupported.join('; ')}`,
-        });
-      }
-    });
+    const result = await mutateAndValidate(
+      args.dir,
+      ({ content }) => {
+        const block = findBlockById(content, args.id);
+        if (!block) {
+          throw new PackageIOError({ code: 'BLOCK_NOT_FOUND', message: `Block "${args.id}" not found in package` });
+        }
+        if (args.id === args.newId) {
+          return;
+        }
+        const unsafe = unsafeIdReason(args.newId);
+        if (unsafe) {
+          throw new PackageIOError({
+            code: 'INVALID_BLOCK_ID',
+            message: `Block id "${args.newId}" cannot be used because ${unsafe}`,
+          });
+        }
+        const ids = collectAllIds(content);
+        if (ids.has(args.newId)) {
+          throw new PackageIOError({
+            code: 'DUPLICATE_ID',
+            message: `Block id "${args.newId}" is already used in this package`,
+          });
+        }
+        blockType = block.type;
+        block.id = args.newId;
+        const found: RenameScan = {
+          oldId: args.id,
+          newId: args.newId,
+          rewritten: new Set(),
+          unsupported: [],
+        };
+        scan = found;
+        rewriteReferences(content.blocks, 'blocks', found);
+        for (const key of ['staleBlockIds', 'fallbackBlockIds'] as const) {
+          content.translation?.[key].forEach((id, i) => {
+            if (id === args.id) {
+              found.unsupported.push(`translation.${key}[${i}]: recompile the locale instead`);
+            }
+          });
+        }
+        found.unsupported.push(...sidecarEntryRefs(args.dir, args.id));
+        if (found.unsupported.length > 0) {
+          throw new PackageIOError({
+            code: 'UNSUPPORTED_REFERENCE',
+            message: `Found references to "${args.id}" that rename-block cannot rewrite safely: ${found.unsupported.join('; ')}`,
+          });
+        }
+      },
+      { snippetCatalogIds: loadAuthoringSnippetCatalog(args.snippetsCatalog) }
+    );
     if (!result.validation.ok) {
       const first = result.validation.issues[0];
       return first
