@@ -16,7 +16,8 @@ async function openGuide(page: Page) {
     `<p><a href="#details">Jump to details</a></p>
      <p><img src="${imageUrl}" alt="${alt}" width="240" height="120"></p>
      <p id="details"><a href="#details"><img src="${imageUrl}" alt="Linked diagram"></a></p>
-     <p><img src="${imageUrl}" alt="" width="240" height="120"></p></article>`
+     <p><img src="${imageUrl}" alt="" width="240" height="120"></p>
+     <p><img src="${imageUrl}" alt="ViewBox-only diagram"></p></article>`
   );
 
   await page.route(`${LEARN_MERMAID_STEP_URL}**`, (route) =>
@@ -89,6 +90,21 @@ test('instructional images open and dismiss without losing keyboard focus', asyn
   await expect(body).toHaveCSS('overflow', initialOverflow);
   expect(await body.evaluate((element) => element.style.getPropertyValue('overflow-x'))).toBe('');
   expect(await body.evaluate((element) => element.style.getPropertyPriority('overflow-y'))).toBe('important');
+});
+
+test('a viewBox-only SVG has a visible, clickable thumbnail', async ({ page }) => {
+  await openGuide(page);
+  const trigger = page.getByRole('button', { name: 'Enlarge image: ViewBox-only diagram' });
+  const thumbnail = trigger.getByRole('img', { name: 'ViewBox-only diagram' });
+  await expect(thumbnail).toHaveJSProperty('naturalWidth', 300);
+  await expect.poll(() => thumbnail.evaluate((image) => image.getBoundingClientRect().width)).toBeGreaterThan(0);
+  const widths = await trigger.evaluate((button) => ({
+    button: button.getBoundingClientRect().width,
+    image: button.querySelector('img')!.getBoundingClientRect().width,
+  }));
+  expect(widths.button).toBeCloseTo(widths.image, 0);
+  await thumbnail.click();
+  await expect(page.getByRole('dialog', { name: dialogName })).toBeVisible();
 });
 
 test.describe('touch input', () => {

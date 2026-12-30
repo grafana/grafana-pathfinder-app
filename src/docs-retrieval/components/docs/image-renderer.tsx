@@ -36,6 +36,7 @@ export function ImageRenderer({
 }: ImageRendererProps) {
   const triggerStyle = useStyles2(getTriggerStyle);
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
+  const [thumbnailFallback, setThumbnailFallback] = useState<{ src: string; width: number } | null>(null);
   const resolvedSrc = useMemo(() => {
     // Handle both camelCase dataSrc and kebab-case data-src
     const imgSrc = src || dataSrc || (props as any)['data-src'];
@@ -51,6 +52,7 @@ export function ImageRenderer({
     return resolveAssetUrl(imgSrc, baseUrl);
   }, [src, dataSrc, baseUrl, props]);
 
+  const fallbackWidth = thumbnailFallback?.src === resolvedSrc ? thumbnailFallback.width : undefined;
   const image = (
     <img
       src={resolvedSrc}
@@ -61,6 +63,14 @@ export function ImageRenderer({
       className={`content-image${className ? ` ${className}` : ''}`}
       onClick={onClick}
       {...props}
+      style={fallbackWidth ? { ...props.style, width: fallbackWidth } : props.style}
+      onLoad={(event) => {
+        props.onLoad?.(event);
+        const element = event.currentTarget;
+        if (resolvedSrc && !insideControl && element.getBoundingClientRect().width === 0 && element.naturalWidth > 0) {
+          setThumbnailFallback({ src: resolvedSrc, width: element.naturalWidth });
+        }
+      }}
     />
   );
 
@@ -77,6 +87,7 @@ export function ImageRenderer({
       <button
         type="button"
         className={cx('journey-image-trigger', triggerStyle)}
+        style={fallbackWidth ? { width: 'max-content' } : undefined}
         aria-haspopup="dialog"
         aria-label={label}
         onClick={(event) => setTrigger(event.currentTarget)}
