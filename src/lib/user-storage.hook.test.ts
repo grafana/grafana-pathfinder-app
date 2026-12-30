@@ -289,9 +289,9 @@ describe('useUserStorage — legacy mirror boundary', () => {
 
     async function expectNoRemoteTabCalls(grafana: ReturnType<typeof makeFunctionalGrafanaStorage>) {
       await jest.advanceTimersByTimeAsync(1000);
-      const touched = [...grafana.getItem.mock.calls, ...grafana.setItem.mock.calls].map(([key]) => key);
-      expect(touched).not.toContain(StorageKeys.TABS);
-      expect(touched).not.toContain(StorageKeys.ACTIVE_TAB);
+      const touched = [...grafana.getItem.mock.calls, ...grafana.setItem.mock.calls].map(([key]) => String(key));
+      const isTabKey = (key: string) => key.startsWith(StorageKeys.TABS) || key.startsWith(StorageKeys.ACTIVE_TAB);
+      expect(touched.filter(isTabKey)).toEqual([]);
       expect(grafana.store.get(StorageKeys.TABS)).toBe(REMOTE_WORKSPACE[StorageKeys.TABS]);
       expect(grafana.store.get(StorageKeys.ACTIVE_TAB)).toBe(REMOTE_WORKSPACE[StorageKeys.ACTIVE_TAB]);
     }
@@ -299,11 +299,14 @@ describe('useUserStorage — legacy mirror boundary', () => {
     it('keeps the tabs of this browser when a newer remote snapshot disagrees', async () => {
       localStorage.setItem(StorageKeys.TABS, JSON.stringify([tab('local')]));
       localStorage.setItem(StorageKeys.ACTIVE_TAB, '"local"');
+      const timestampKeys = [`${StorageKeys.TABS}__timestamp`, `${StorageKeys.ACTIVE_TAB}__timestamp`];
+      timestampKeys.forEach((key) => localStorage.setItem(key, '1'));
 
       const grafana = await mountWithRemoteWorkspace();
 
       expect(await tabStorage.getTabs()).toEqual([tab('local')]);
       expect(await tabStorage.getActiveTab()).toBe('local');
+      expect(timestampKeys.map((key) => localStorage.getItem(key))).toEqual(['1', '1']);
       await expectNoRemoteTabCalls(grafana);
     });
 
