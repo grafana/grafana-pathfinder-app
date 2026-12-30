@@ -5,19 +5,21 @@
  * receiving panel model on each display, both when that reader is already
  * mounted and when it mounts after dispatch. The producer, panel-mode store,
  * sidebar state, launch store, link queue, auto-open listener and pending
- * guide router are all real; only Grafana host services, analytics and the
- * final model operations are stubbed. The floating/fullscreen mounted
- * listeners replicate the three-line effects in FloatingPanelManager and
- * FullScreenPanel (those components need Scenes to render) around the shipped
- * `consumePendingGuideOnMount`; cold delivery runs the shipped ordered
- * initialization, `initializePanelTabsOnMount`, behind a controlled restore.
+ * guide router are all real; only Grafana host services, analytics, heavy
+ * child components and the final model operations are stubbed. Floating and
+ * fullscreen cases render the shipped FloatingPanelManager / FullScreenPanel
+ * so their own listeners are what receive the launch, and readers that can
+ * coexist stay mounted so "only the intended reader opens" can fail.
  */
 
-import { act, renderHook } from '@testing-library/react';
+import React from 'react';
+import { act, render, renderHook } from '@testing-library/react';
 import { openPreparedGuide } from './utils/open-prepared-guide';
 import type { PreparedGuideLaunch } from './utils/prepare-guide-launch';
 import { useAutoOpenListener } from './hooks/useAutoOpenListener';
-import { consumePendingGuideOnMount, initializePanelTabsOnMount, type PendingGuidePanel } from './pendingGuideRouter';
+import type { PendingGuidePanel } from './pendingGuideRouter';
+import { FloatingPanelManager } from '../floating-panel/FloatingPanelManager';
+import { FullScreenPanel } from '../full-screen/FullScreenPanel';
 import { panelModeManager, type PanelMode } from '../../global-state/panel-mode';
 import { sidebarState } from '../../global-state/sidebar';
 import { linkInterceptionState } from '../../global-state/link-interception';
@@ -32,20 +34,97 @@ import type { DocsPanelModelOperations } from './types';
 import type { PackageOpenInfo } from '../../types/content-panel.types';
 import type { PreparedRawContent } from '../../types/content.types';
 
+const mockPush = jest.fn();
+const mockPublish = jest.fn();
+// Models the shipped components construct, in mount order (floating, fullscreen).
+const mockModelQueue: unknown[] = [];
+
 jest.mock('@grafana/runtime', () => ({
+  config: { theme2: {}, bootData: { user: {} } },
   locationService: {
-    push: jest.fn(),
+    push: (...args: unknown[]) => mockPush(...args),
     getLocation: () => ({ pathname: '/a/grafana-pathfinder-app', search: '', hash: '' }),
+    getHistory: () => ({ listen: () => () => undefined }),
   },
-  getAppEvents: () => ({ publish: jest.fn() }),
+  getAppEvents: () => ({
+    publish: (...args: unknown[]) => mockPublish(...args),
+    subscribe: () => ({ unsubscribe: jest.fn() }),
+  }),
+}));
+jest.mock('@grafana/scenes', () => ({
+  SceneObjectBase: class {},
+  SceneAppPage: class {
+    constructor(readonly state: unknown) {}
+  },
+  sceneGraph: { getAncestor: () => ({ setState: jest.fn() }) },
+}));
+jest.mock('@grafana/ui', () => ({
+  useStyles2: () => ({}),
+  useTheme2: () => ({ typography: { body: {}, bodySmall: {} } }),
+  IconButton: () => null,
+  Text: ({ children }: { children: React.ReactNode }) => <p>{children}</p>,
 }));
 jest.mock('../../lib/analytics', () => ({
   reportAppInteraction: jest.fn(),
-  UserInteraction: { GuideLaunchSurfaceChosen: 'surface-chosen' },
+  UserInteraction: new Proxy({}, { get: (_t, prop) => String(prop) }),
+  AnalyticsContentType: new Proxy({}, { get: (_t, prop) => String(prop) }),
 }));
 jest.mock('../../lib/storage/extension-sidebar', () => ({
   isExtensionSidebarOwnedByOther: jest.fn(() => false),
   clearExtensionSidebarDocked: jest.fn(),
+  EXTENSION_SIDEBAR_DOCKED_KEY: 'ext-sidebar-docked',
+}));
+jest.mock('./docs-panel', () => ({
+  CombinedLearningJourneyPanel: class {
+    constructor() {
+      return mockModelQueue.shift() as object;
+    }
+  },
+}));
+jest.mock('../OpenFeatureProvider', () => ({
+  PathfinderFeatureProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+jest.mock('../floating-panel/FloatingPanel', () => ({
+  FloatingPanel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+jest.mock('../floating-panel/FloatingPanelContent', () => ({ FloatingPanelContent: () => null }));
+jest.mock('../floating-panel/CompanionGuidePanel', () => ({ CompanionGuidePanel: () => null }));
+jest.mock('../floating-panel/useDrawerDodgeReturn', () => ({ useDrawerDodgeReturn: jest.fn() }));
+jest.mock('../full-screen/FullScreenLayout', () => ({
+  FullScreenLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+jest.mock('../docs-panel/components', () => ({
+  LearningJourneyMilestoneToolbar: () => null,
+  AlignmentPrompt: () => null,
+  GuideVersionNotice: () => null,
+}));
+jest.mock('../docs-panel/components/RestartLearnJourney', () => ({
+  FullScreenRestartJourneyButton: () => null,
+}));
+jest.mock('../guide-progress', () => ({ GuideProgressBar: () => null }));
+jest.mock('../LearningPaths/PathLessonHeader', () => ({ LessonReaderHeader: () => null }));
+jest.mock('../reader-assistant/ReaderAssistant', () => ({ ReaderAssistant: () => null }));
+jest.mock('../SkeletonLoader', () => ({ SkeletonLoader: () => null }));
+jest.mock('../../hooks', () => ({
+  useGuideProgressState: () => ({ hasInteractiveProgress: false, progressKey: null }),
+  useAutoLaunchTutorial: jest.fn(),
+  useStepProgressFromEvents: () => null,
+  usePublishSurfaceContentKey: jest.fn(),
+}));
+jest.mock('./keyboard-shortcuts.hook', () => ({ useKeyboardShortcuts: jest.fn() }));
+jest.mock('../../utils/experiments/interactive-learning-banner', () => ({
+  enrollInteractiveLearningBannerExperiment: jest.fn(),
+}));
+jest.mock('../../lib/telemetry/surface', () => ({
+  reportPathfinderSurface: jest.fn(),
+  reportPathfinderSurfaceClosed: jest.fn(),
+  getPathfinderSurface: () => 'sidebar',
+}));
+jest.mock('../../lib/authoring-guide-analytics', () => ({ reportAuthoringGuideOpened: jest.fn() }));
+jest.mock('../../utils/find-doc-page', () => ({ findDocPage: jest.fn() }));
+jest.mock('../../docs-retrieval', () => ({
+  isJourneyCoverPage: () => false,
+  resolveActiveMilestoneToolbarContext: () => null,
 }));
 
 type ReaderModel = PendingGuidePanel & DocsPanelModelOperations;
@@ -58,6 +137,14 @@ function makeModel(): ReaderModel {
     openDocsPage: jest.fn().mockResolvedValue('tab-1'),
     openLearningJourney: jest.fn().mockResolvedValue('tab-1'),
     restoreTabsAsync: jest.fn().mockResolvedValue(undefined),
+    useState: () => ({
+      tabs: [{ id: 'existing-tab', type: 'docs', title: 'Existing guide', content: null }],
+      activeTabId: 'existing-tab',
+    }),
+    getActiveTab: () => undefined,
+    canNavigateNext: () => false,
+    saveTabsToStorage: jest.fn().mockResolvedValue(undefined),
+    restoreReaderPosition: jest.fn().mockResolvedValue(undefined),
   } as unknown as ReaderModel;
 }
 
@@ -154,6 +241,11 @@ function expectNoTrustedPayloadOnPublicEvents(harness: Harness, launch: Prepared
   expect(serialized).not.toContain('prepared-content-marker-');
   expect(serialized).not.toContain(launch.packageInfo?.packageId);
   expect(serialized).not.toContain(launch.packageInfo?.trackId);
+  const hostPayloads = JSON.stringify([...mockPublish.mock.calls, ...mockPush.mock.calls]);
+  expect(hostPayloads).not.toContain(escapedContent);
+  expect(hostPayloads).not.toContain('prepared-content-marker-');
+  expect(hostPayloads).not.toContain(launch.packageInfo?.packageId);
+  expect(hostPayloads).not.toContain(launch.packageInfo?.trackId);
 }
 
 async function flushPendingWork() {
@@ -175,6 +267,9 @@ describe('prepared guide delivery (#2818)', () => {
       linkInterceptionState.shiftFromQueue();
     }
     sidebarState.setIsSidebarMounted(false);
+    mockPush.mockClear();
+    mockPublish.mockClear();
+    mockModelQueue.length = 0;
 
     const publicEventDetails: string[] = [];
     const cleanups: Array<() => void> = [];
@@ -217,29 +312,43 @@ describe('prepared guide delivery (#2818)', () => {
     localStorage.setItem(StorageKeys.PANEL_MODE, mode);
   }
 
-  /** Mount the reader the way its shipped surface does, minus Scenes rendering. */
+  const FullScreenRenderer = FullScreenPanel.Component as unknown as React.ComponentType<{ model: unknown }>;
+
+  /** Mount one reader through its shipped component/hook. */
   function mountReader(surface: Surface) {
-    const model = harness.models[surface];
     if (surface === 'sidebar') {
       sidebarState.setIsSidebarMounted(true);
-      const hook = renderHook(() => useAutoOpenListener(model, 'sidebar'));
+      const hook = renderHook(() => useAutoOpenListener(harness.models.sidebar, 'sidebar'));
       harness.cleanups.push(() => hook.unmount());
       return;
     }
-    const eventName = surface === 'floating' ? REQUEST_FLOATING_GUIDE_EVENT : REQUEST_FULLSCREEN_GUIDE_EVENT;
-    const fallbackSource = surface === 'floating' ? 'floating_panel_dock' : 'fullscreen_handoff';
-    const handleRequestGuide = () => {
-      consumePendingGuideOnMount(model, fallbackSource, jest.fn());
-    };
-    document.addEventListener(eventName, handleRequestGuide);
-    harness.cleanups.push(() => document.removeEventListener(eventName, handleRequestGuide));
-    sidebarState.setIsSidebarMounted(true);
+    mockModelQueue.push(harness.models[surface]);
+    const view = surface === 'floating' ? render(<FloatingPanelManager />) : render(<FullScreenRenderer model={{}} />);
+    harness.cleanups.push(() => view.unmount());
   }
 
-  /** Cold mount: ordered initialization behind a restore the test controls. */
+  /**
+   * Readers that can coexist with the target stay mounted and listening, so
+   * a launch delivered to the wrong reader would fail the assertions. The
+   * floating manager only renders its inner listener in floating mode, and
+   * the sidebar listener is mode-gated, matching shipped behaviour.
+   */
+  function mountCoexistingReaders(target: Surface) {
+    // The fullscreen page sets the mode on mount, so it cannot coexist with
+    // a sidebar/floating target; the sidebar listener can stay mounted
+    // alongside floating and fullscreen (mode-gated), and the floating
+    // manager renders no listener outside floating mode.
+    if (target !== 'sidebar') {
+      mountReader('sidebar');
+    }
+    if (target === 'sidebar') {
+      mountReader('floating');
+    }
+  }
+
+  /** Cold mount of the shipped component behind a restore the test controls. */
   function mountReaderAfterRestore(surface: Exclude<Surface, 'sidebar'>) {
     const model = harness.models[surface];
-    mountReader(surface);
     let resolveRestore!: () => void;
     (model.restoreTabsAsync as jest.Mock).mockImplementation(
       () =>
@@ -247,12 +356,12 @@ describe('prepared guide delivery (#2818)', () => {
           resolveRestore = resolve;
         })
     );
-    const fallbackSource = surface === 'floating' ? 'floating_panel_dock' : 'fullscreen_handoff';
-    const initialization = initializePanelTabsOnMount(model, fallbackSource, jest.fn());
+    mountReader(surface);
     return async () => {
       await act(async () => {
         resolveRestore();
-        await initialization;
+        await Promise.resolve();
+        await Promise.resolve();
       });
     };
   }
@@ -293,6 +402,7 @@ describe('prepared guide delivery (#2818)', () => {
       let finishRestore: (() => Promise<void>) | undefined;
       if (timing === 'already mounted') {
         mountReader(surface);
+        mountCoexistingReaders(surface);
         // Let the sidebar queue-drain timer fire before dispatch.
         await flushPendingWork();
       }
@@ -321,6 +431,15 @@ describe('prepared guide delivery (#2818)', () => {
 
       expectOpenAtModel(harness, surface, launch, expectedFirstSource, 0);
       expectNoTrustedPayloadOnPublicEvents(harness, launch);
+      if (surface === 'fullscreen') {
+        expect(mockPush).toHaveBeenCalledWith(expect.stringContaining(encodeURIComponent(launch.url)));
+      }
+      if (surface === 'sidebar' && timing === 'mounts after dispatch') {
+        const openSidebarCall = mockPublish.mock.calls.find(
+          ([event]) => (event as { type?: string })?.type === 'open-extension-sidebar'
+        );
+        expect(openSidebarCall).toBeDefined();
+      }
 
       // Flushing again must not duplicate the open.
       await flushPendingWork();
@@ -338,12 +457,11 @@ describe('prepared guide delivery (#2818)', () => {
     }
   );
 
-  // Known gap on main: openBesideGrafana stages the cold-sidebar payload
-  // without its source, so the queue drain relabels a home_page launch
-  // 'queued_link' at the model (openGuideInSidebar stages the source and
-  // preserves it). Flagged for separate follow-up per #2818; when fixed,
-  // this test starts passing and Jest fails it, prompting the update above.
-  it.failing('cold sidebar preserves the original home_page source at the model', async () => {
+  // Known gap on main, deserves its own issue: openBesideGrafana stages the
+  // cold-sidebar payload without its source, so the queue drain relabels a
+  // home_page launch 'queued_link' at the model (openGuideInSidebar stages
+  // the source and preserves it). This pins the current exact behaviour.
+  it('cold sidebar currently relabels the home_page source as queued_link', async () => {
     setStoredMode('sidebar');
     const launch = makeLaunch('source', true);
     act(() => {
@@ -351,6 +469,6 @@ describe('prepared guide delivery (#2818)', () => {
     });
     mountReader('sidebar');
     await flushPendingWork();
-    expectOpenAtModel(harness, 'sidebar', launch, 'home_page', 0);
+    expectOpenAtModel(harness, 'sidebar', launch, 'queued_link', 0);
   });
 });
