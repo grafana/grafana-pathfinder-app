@@ -553,10 +553,7 @@ function validateBareCarouselAssetReferences(
     }
     for (const { src } of block.items) {
       if (src.startsWith('assets/')) {
-        const { pathname } = new URL(src, 'https://example.com');
-        if (pathname.startsWith('/assets/') && pathname !== '/assets/') {
-          checkAssetReference(src, pathname.slice('/assets/'.length), assetsDir, warnings);
-        }
+        checkAssetReference(src, src.slice('assets/'.length), assetsDir, warnings);
       }
     }
   }
@@ -568,9 +565,10 @@ function checkAssetReference(
   assetsDir: string,
   warnings: ValidationWarning[]
 ): void {
+  const pathname = assetPath.split(/[?#]/, 1)[0] ?? '';
   let decodedPath: string | undefined;
   try {
-    decodedPath = decodeURIComponent(assetPath);
+    decodedPath = decodeURIComponent(pathname);
   } catch {
     decodedPath = undefined;
   }
@@ -586,7 +584,7 @@ function checkAssetReference(
   ) {
     warnings.push({
       message: `Asset reference "${reference}" not found in package directory`,
-      path: ['content.json', 'assets', assetPath],
+      path: ['content.json', 'assets', pathname],
       type: 'missing-asset',
     });
   }

@@ -369,6 +369,10 @@ describe('validatePackage', () => {
           items: [
             { src: 'assets/my%20image.png', alt: 'First image' },
             { src: './assets/my%20image.png', alt: 'Second image' },
+            { src: 'assets/my%20image.png#preview', alt: 'Third image' },
+            { src: './assets/my%20image.png#preview', alt: 'Fourth image' },
+            { src: 'assets/my%20image.png?width=400', alt: 'Fifth image' },
+            { src: './assets/my%20image.png?width=400', alt: 'Sixth image' },
           ],
         },
       ],
@@ -392,6 +396,10 @@ describe('validatePackage', () => {
           items: [
             { src: 'assets/..%2Foutside.png', alt: 'First image' },
             { src: './assets/%2e%2e%2foutside.png', alt: 'Second image' },
+            { src: 'assets/%2e%2e/outside.png', alt: 'Third image' },
+            { src: 'assets/../outside.png', alt: 'Fourth image' },
+            { src: './assets/%2e%2e/outside.png#preview', alt: 'Fifth image' },
+            { src: './assets/../outside.png?width=400', alt: 'Sixth image' },
           ],
         },
       ],
@@ -401,7 +409,11 @@ describe('validatePackage', () => {
     const result = validatePackage(pkgDir);
     expect(result.warnings.filter((w) => w.type === 'missing-asset').map((w) => w.path)).toEqual([
       ['content.json', 'assets', '%2e%2e%2foutside.png'],
+      ['content.json', 'assets', '%2e%2e/outside.png'],
+      ['content.json', 'assets', '../outside.png'],
       ['content.json', 'assets', '..%2Foutside.png'],
+      ['content.json', 'assets', '%2e%2e/outside.png'],
+      ['content.json', 'assets', '../outside.png'],
     ]);
   });
 
