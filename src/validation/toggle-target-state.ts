@@ -28,9 +28,10 @@ export function looksLikeToggleTarget(reftarget: string): boolean {
 }
 
 function resolvePseudoClassArguments(selector: string): string {
-  const shorter = selector.replace(PSEUDO_CLASS_ARGUMENT_PATTERN, (_, sameElement?: string, argument?: string) =>
-    sameElement && argument && !COMBINATOR_PATTERN.test(argument) ? argument : ''
-  );
+  const shorter = selector.replace(PSEUDO_CLASS_ARGUMENT_PATTERN, (_, sameElement?: string, argument = '') => {
+    const ownSelector = argument.trim();
+    return sameElement && !COMBINATOR_PATTERN.test(ownSelector) ? ownSelector : '';
+  });
   return shorter === selector ? selector : resolvePseudoClassArguments(shorter);
 }
 
