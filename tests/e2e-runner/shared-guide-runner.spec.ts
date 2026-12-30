@@ -94,9 +94,11 @@ test.describe('Shared guide runner', () => {
 
     const terminationMonitor = createBrowserTerminationMonitor(page);
     let previousGuideTabId: string | undefined;
+    let uiLocale: string | undefined;
     try {
       const outcome = await runSharedGuideChain(chainInput, {
         currentUrl: () => page.url(),
+        uiLocale: () => uiLocale,
         browserSessionEnded: () => terminationMonitor.isTerminated() || page.isClosed(),
         runGuide: (guide, index, transition) =>
           test.step(guide.id, async () => {
@@ -119,6 +121,9 @@ test.describe('Shared guide runner', () => {
               },
               onGuideOpened: (tabId) => {
                 previousGuideTabId = tabId;
+              },
+              onUiLocale: (observed) => {
+                uiLocale = observed;
               },
               allowReloadRecovery: index === 0,
               verbose,

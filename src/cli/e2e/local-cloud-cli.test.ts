@@ -13,6 +13,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { assertLocalCloudCheckoutSources } from './e2e-local-package';
+import { compilePackageLocale } from '../commands/build-repository';
 import { E2eCommand, runE2e } from '../commands/e2e';
 import { ExitCode } from './exit-codes';
 import { contentDigest, type TestResultsData } from './e2e-reporter';
@@ -219,6 +220,40 @@ describe('local cloud package CLI preflight', () => {
       artifacts: join(root, 'artifacts'),
     });
   }
+
+  it.each([
+    { run: 'a passed run', pluginInstalled: true },
+    { run: 'a failure after the lease', pluginInstalled: false },
+  ])('compiles the --locale guide before planning and reports it for $run', async ({ pluginInstalled }) => {
+    const id = 'translation-golden';
+    const packageDir = join(root, id);
+    cpSync(join(__dirname, '../../lib/guide-translation/fixtures/packages', id), packageDir, { recursive: true });
+    const manifestPath = join(packageDir, 'manifest.json');
+    const testEnvironment = { tier: 'cloud', plugins: ['required-plugin'] };
+    writeFileSync(manifestPath, JSON.stringify({ ...JSON.parse(readFileSync(manifestPath, 'utf8')), testEnvironment }));
+    writeFileSync(
+      join(root, 'repository.json'),
+      JSON.stringify({ [id]: { path: `${id}/`, type: 'guide', testEnvironment } })
+    );
+    const compiled = await compilePackageLocale(packageDir, 'ja');
+    if (pluginInstalled) {
+      allowRequiredPlugin();
+    }
+    jest.mocked(runPlaywrightTests).mockResolvedValue({
+      success: true,
+      exitCode: ExitCode.SUCCESS,
+      resultsData: fakeGuideData(id, true),
+    });
+    const reportPath = join(root, 'locale-report.json');
+
+    const run = runE2e({ ...cloudOptions(packageDir, reportPath), locale: 'ja' });
+    await (pluginInstalled ? expect(run).resolves.toBeDefined() : expect(run).rejects.toThrow('CLI exited with'));
+
+    expect(jest.mocked(runPlaywrightTests).mock.calls.map(([guide]) => guide.content)).toEqual(
+      pluginInstalled ? [compiled] : []
+    );
+    expect(JSON.parse(readFileSync(reportPath, 'utf8'))).toMatchObject({ guide: { id, contentLocale: 'ja' } });
+  });
 
   it.each(['selected root', 'required dependency'] as const)(
     'refuses a duplicated %s before network or browser execution',
@@ -1072,7 +1107,7 @@ describe('local cloud package CLI preflight', () => {
         })
       );
       expect(JSON.parse(readFileSync(reportPath, 'utf8'))).toMatchObject({
-        schemaVersion: '1.2.0',
+        schemaVersion: '1.3.0',
         outcome: 'passed',
         target: { url: `https://${host}/`, mutationAuthorization: { hostname: host, source: 'cli-explicit-host' } },
         guide: { sideEffects: { level } },

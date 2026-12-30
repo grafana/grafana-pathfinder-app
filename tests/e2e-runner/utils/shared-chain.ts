@@ -15,6 +15,8 @@ export interface SharedChainResult {
 interface SharedChainExecutor {
   currentUrl(): string;
   browserSessionEnded(): boolean;
+  /** Grafana's UI locale, once a guide has opened Grafana. */
+  uiLocale?(): string | undefined;
   runGuide(guide: E2EChainGuide, index: number, transition: MilestoneTransition): Promise<TestResultsData>;
   onPrerequisiteSkipped?(guide: E2EChainGuide, failedPrerequisite: string): Promise<void>;
   publish(results: TestResultsData[]): void;
@@ -173,6 +175,10 @@ export async function runSharedGuideChain(
         ...(fatalTransition ? { transitionKind: error.kind } : {}),
         errorMessage: `Shared runner failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
       });
+    }
+    const uiLocale = executor.uiLocale?.();
+    if (uiLocale) {
+      result.uiLocale = uiLocale;
     }
     results.push(result);
     executor.publish(results);

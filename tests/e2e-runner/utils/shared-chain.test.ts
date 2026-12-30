@@ -93,6 +93,31 @@ describe('shared guide chain', () => {
     expect(publish).toHaveBeenCalledTimes(3);
   });
 
+  it('puts the UI locale in each report of a guide that ran, also when the guide fails', async () => {
+    let uiLocale: string | undefined;
+
+    const outcome = await runSharedGuideChain(input(), {
+      currentUrl: () => 'http://localhost:3000/current',
+      uiLocale: () => uiLocale,
+      browserSessionEnded: () => false,
+      runGuide: async (guide) => {
+        uiLocale = 'ja-JP';
+        if (guide.id === 'first') {
+          throw new Error('The guide panel did not open');
+        }
+        return result(guide.id);
+      },
+      publish: jest.fn(),
+    });
+    const report = generateMultiGuideReport(outcome.results, undefined, { id: 'test-path', type: 'path' });
+
+    expect(report.reports.map((item) => [item.guide.id, item.target.uiLocale])).toEqual([
+      ['first', 'ja-JP'],
+      ['second', 'ja-JP'],
+      ['dependent', undefined],
+    ]);
+  });
+
   it('preserves an unsupported-only report and skips its dependent', async () => {
     const unsupportedOnly: TestResultsData = {
       guide: { id: 'first', title: 'First', path: '/first.json', targetUrl: 'http://localhost:3000/' },
@@ -242,7 +267,7 @@ describe('shared guide chain', () => {
 
     const report = generateMultiGuideReport(outcome.results, undefined, { id: 'test-path', type: 'path' });
 
-    expect(report.schemaVersion).toBe('1.2.0');
+    expect(report.schemaVersion).toBe('1.3.0');
     expect(report.reports.map((item) => item.guide.id)).toEqual(['first', 'second', 'dependent']);
     expect(MultiGuideReportSchema.safeParse(report).success).toBe(true);
   });

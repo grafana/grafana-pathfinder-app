@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { buildRepository } from './build-repository';
+import { buildRepository, compilePackageLocale } from './build-repository';
 
 describe('buildRepository prerequisites', () => {
   let root: string;
@@ -105,5 +105,88 @@ describe('buildRepository author inheritance', () => {
 
     expect(result.repository['learn-step']?.author).toEqual({ name: 'step-author' });
     expect(result.repository.standalone?.author).toBeUndefined();
+  });
+});
+
+describe('compilePackageLocale', () => {
+  const fixture = path.join(__dirname, '../../lib/guide-translation/fixtures/packages/translation-golden');
+  let root: string;
+  let packageDir: string;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'pathfinder-compile-locale-'));
+    packageDir = path.join(root, 'translation-golden');
+    fs.cpSync(fixture, packageDir, { recursive: true });
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  function editJapaneseBlocks(edit: (blocks: Record<string, Record<string, unknown>>) => void): void {
+    const sidecarPath = path.join(packageDir, 'i18n', 'ja.json');
+    const sidecar = JSON.parse(fs.readFileSync(sidecarPath, 'utf-8'));
+    delete sidecar._available;
+    edit(sidecar.blocks);
+    fs.writeFileSync(sidecarPath, JSON.stringify(sidecar));
+  }
+
+  it.each(['ja', 'ja-JP'])('returns the text the build writes for %s', async (locale) => {
+    const built = await buildRepository(root);
+    const expected = built.compiled[0]?.files.get(`content.${locale}.json`);
+
+    expect(expected).toBeDefined();
+    await expect(compilePackageLocale(packageDir, locale)).resolves.toBe(expected);
+  });
+
+  it('matches the tag exactly and lists the available locales', async () => {
+    fs.rmSync(path.join(packageDir, 'i18n', 'ja-JP.json'));
+
+    await expect(compilePackageLocale(packageDir, 'ja-JP')).rejects.toThrow(
+      'the package has no i18n/ja-JP.json (available locales: ja)'
+    );
+  });
+
+  it('says how many entries are not reviewed', async () => {
+    editJapaneseBlocks((blocks) => {
+      blocks.intro!.reviewed = false;
+    });
+
+    await expect(compilePackageLocale(packageDir, 'ja')).rejects.toThrow(
+      'Locale is not available. ja: 1 entry not reviewed'
+    );
+  });
+
+  it('says how many entries are not fully translated', async () => {
+    editJapaneseBlocks((blocks) => {
+      delete blocks.intro;
+      delete blocks['add-panel'];
+    });
+
+    await expect(compilePackageLocale(packageDir, 'ja')).rejects.toThrow('ja: 2 entries not fully translated');
+  });
+
+  it('stops at a broken sidecar of another locale, as the build does', async () => {
+    fs.writeFileSync(path.join(packageDir, 'i18n', 'es.json'), '{');
+
+    await expect(compilePackageLocale(packageDir, 'ja')).rejects.toThrow(/Cannot compile .*locale es/);
+  });
+
+  it('needs a manifest', async () => {
+    fs.rmSync(path.join(packageDir, 'manifest.json'));
+
+    await expect(compilePackageLocale(packageDir, 'ja')).rejects.toThrow('the package has no manifest.json');
+  });
+
+  it('reports why a manifest cannot be read', async () => {
+    fs.writeFileSync(path.join(packageDir, 'manifest.json'), '{');
+
+    await expect(compilePackageLocale(packageDir, 'ja')).rejects.toThrow(/Cannot compile .*using content\.json only/);
+  });
+
+  it('says when a package has no translations', async () => {
+    fs.rmSync(path.join(packageDir, 'i18n'), { recursive: true });
+
+    await expect(compilePackageLocale(packageDir, 'ja')).rejects.toThrow('the package has no translations in i18n/');
   });
 });

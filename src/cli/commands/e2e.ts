@@ -12,6 +12,7 @@ import { z } from 'zod';
 
 import { validateGuideFromString, toLegacyResult } from '../../validation';
 import { defineCommand } from '../contracts';
+import { compilePackageLocale } from './build-repository';
 import { loadGuideFiles, loadBundledGuides, type LoadedGuide } from '../utils/file-loader';
 import type { CommandOutcome } from '../utils/output';
 import { deriveGuideId, planGuideExecution, type ExecutionPlan } from '../e2e/guide-chains';
@@ -36,6 +37,7 @@ import {
   hasInteractiveBlocks,
   resolveLocalCloudGuide,
   resolveLocalMetapackage,
+  withLocalizedContent,
   type LocalRepositorySource,
 } from '../e2e/e2e-local-package';
 import {
@@ -45,6 +47,7 @@ import {
   type ResolvedRemoteGuide,
 } from '../e2e/e2e-package';
 import { checkGrafanaHealth } from '../e2e/grafana-health';
+import { resolveGuideLocale } from '../e2e/guide-locale';
 import { preflightLocalCloudGuides } from '../e2e/local-cloud-preflight';
 import { CleanEnvironment, CLEAN_COMPOSE_PROJECT, CLEAN_GRAFANA_URL } from '../e2e/clean-environment';
 import { ExitCode } from '../e2e/exit-codes';
@@ -128,6 +131,11 @@ export const E2eCommand = z.object({
     .describe(
       'Test a guide, path, or journey package: a local directory, or a bare package ID resolved via the recommender'
     )
+    .meta(io),
+  locale: z
+    .string()
+    .optional()
+    .describe('Test the guide of a local --package directory in this language, compiled from its translations')
     .meta(io),
   tier: z.enum(['local', 'cloud']).default('local').describe('Current test environment tier').meta(control),
   trace: z.boolean().default(false).describe('Generate Playwright trace file').meta(control),
@@ -238,6 +246,8 @@ interface RunInputs {
   localPackageDir?: string;
   /** Local package plus explicit repository source whose cloud checks run after provisioning. */
   localCloudSource?: boolean;
+  /** Set only with `--locale`: the language of the selected guide. Auto-included prerequisites keep their own. */
+  contentLocale?: string;
 }
 
 type GuideValidationError = { file: string; errors: string[] };
@@ -271,7 +281,8 @@ function writeCommandFailureReport(
   guide: LoadedGuide | undefined,
   selection: ExecutionSelection | undefined,
   targetUrl: string | undefined,
-  cleanupWarnings: string[] = []
+  cleanupWarnings: string[] = [],
+  contentLocale?: string
 ): number {
   const message = error instanceof Error ? error.message : 'Unknown error';
   const commandError = error instanceof E2ECommandError ? error : undefined;
@@ -314,6 +325,7 @@ function writeCommandFailureReport(
       path: guide?.path ?? selection?.id ?? 'unknown',
       ...(targetUrl ? { targetUrl } : {}),
       ...(guide ? { contentDigest: contentDigest(guide.content) } : {}),
+      ...(guide && contentLocale ? { contentLocale } : {}),
     },
     outcome: outcomeByCode[errorCode] ?? 'configuration_error',
     errorCode,
@@ -402,13 +414,13 @@ function loadGuideFromPackageDir(packageDir: string): LoadedGuide | null {
  * Resolve guide inputs to LoadedGuide array.
  * Supports: file paths, --bundled flag, bundled:name syntax, and --package <dir>.
  */
-function resolveGuides(files: string[], options: E2ECommandOptions): LoadedGuide[] {
+function resolveGuides(files: string[], options: E2ECommandOptions, localizedContent?: string): LoadedGuide[] {
   const guides: LoadedGuide[] = [];
 
   if (options.package) {
     const guide = loadGuideFromPackageDir(options.package);
     if (guide) {
-      guides.push(guide);
+      guides.push(withLocalizedContent(guide, localizedContent));
     }
     return guides;
   }
@@ -494,8 +506,8 @@ function installTeardownHandlers(cleanEnv: CleanEnvironment, cloudChainCleanup: 
  * Resolve guide inputs, fail fast on an empty set, and return the guides that
  * pass schema validation. Exits with a configuration-error code on any failure.
  */
-function resolveValidGuides(files: string[], options: E2ECommandOptions): LoadedGuide[] {
-  const guides = resolveGuides(files, options);
+function resolveValidGuides(files: string[], options: E2ECommandOptions, localizedContent?: string): LoadedGuide[] {
+  const guides = resolveGuides(files, options, localizedContent);
 
   if (guides.length === 0) {
     if (options.package) {
@@ -1250,7 +1262,12 @@ function skippedLocalCloudPackage(
   };
 }
 
-function resolveLocalRunInputs(files: string[], options: E2ECommandOptions): RunInputs {
+async function resolveLocalRunInputs(
+  files: string[],
+  options: E2ECommandOptions,
+  contentLocale: string | undefined
+): Promise<RunInputs> {
+  let localizedContent: string | undefined;
   if (options.package) {
     try {
       const explicitLocalCloudPackage = options.tier === 'cloud';
@@ -1267,6 +1284,9 @@ function resolveLocalRunInputs(files: string[], options: E2ECommandOptions): Run
       }
       if (explicitLocalCloudPackage && options.repository) {
         assertLocalCloudCheckoutSources(options.repository, options.package);
+      }
+      if (contentLocale) {
+        localizedContent = await compilePackageLocale(options.package, contentLocale);
       }
       const cloudAuth = explicitLocalCloudPackage
         ? createCloudAuthPolicy({
@@ -1293,6 +1313,7 @@ function resolveLocalRunInputs(files: string[], options: E2ECommandOptions): Run
         cloudUrl: options.cloudUrl,
         verbose: options.verbose,
         cloudTargetCapabilities,
+        localizedContent,
       };
       if (explicitLocalCloudPackage) {
         try {
@@ -1320,6 +1341,7 @@ function resolveLocalRunInputs(files: string[], options: E2ECommandOptions): Run
             cloudAuth,
             cloudStackPoolManagerConfig,
             localCloudSource: true,
+            contentLocale,
           };
         } catch (error) {
           if (error instanceof LocalCloudNonExecutionError && manifest) {
@@ -1357,11 +1379,12 @@ function resolveLocalRunInputs(files: string[], options: E2ECommandOptions): Run
 
   return {
     mode: 'local',
-    guides: resolveValidGuides(files, options),
+    guides: resolveValidGuides(files, options, localizedContent),
     repoSource,
     preRunSkipped: [],
     packageMetaById: new Map(),
     localPackageDir: options.package,
+    contentLocale,
   };
 }
 
@@ -1372,6 +1395,7 @@ function resolveLocalRunInputs(files: string[], options: E2ECommandOptions): Run
  * resolution errors; local validation failures exit inside `resolveValidGuides`.
  */
 async function resolveRunInputs(files: string[], options: E2ECommandOptions): Promise<RunInputs> {
+  const contentLocale = resolveGuideLocale(options);
   const mode = resolveRunMode(options);
 
   if (mode === 'local') {
@@ -1381,7 +1405,7 @@ async function resolveRunInputs(files: string[], options: E2ECommandOptions): Pr
         allowCloudInstanceMutations: options.allowCloudInstanceMutations,
       });
     }
-    return resolveLocalRunInputs(files, options);
+    return resolveLocalRunInputs(files, options, contentLocale);
   }
 
   const cloudAuth = createCloudAuthPolicy({
@@ -1445,6 +1469,7 @@ export async function runE2e(options: E2eInput): Promise<CommandOutcome> {
   const cloudChainCleanup = new CloudChainCleanupRegistry();
   let reportGuide: LoadedGuide | undefined;
   let reportSelection: ExecutionSelection | undefined;
+  let reportContentLocale: string | undefined;
 
   installTeardownHandlers(cleanEnv, cloudChainCleanup);
   if (options.clean && options.grafanaUrl === DEFAULT_GRAFANA_URL) {
@@ -1457,6 +1482,7 @@ export async function runE2e(options: E2eInput): Promise<CommandOutcome> {
     const inputs = await resolveRunInputs(files, options);
     reportGuide = !inputs.selection && inputs.guides.length === 1 ? inputs.guides[0] : undefined;
     reportSelection = inputs.selection;
+    reportContentLocale = inputs.contentLocale;
 
     // Remote runs can resolve to nothing runnable (e.g. all cloud-tier guides):
     // report the skips and exit without booting Grafana or Playwright.
@@ -1517,6 +1543,9 @@ export async function runE2e(options: E2eInput): Promise<CommandOutcome> {
 
     for (const result of outcome.results) {
       const data = result.resultsData;
+      if (data && inputs.contentLocale && !result.autoIncluded) {
+        data.guide.contentLocale = inputs.contentLocale;
+      }
       if (data?.guide.tier === 'cloud' && inputs.cloudAuth?.allowsMutationsFor(data.guide.targetUrl)) {
         data.mutationAuthorization = {
           hostname: new URL(data.guide.targetUrl!).hostname,
@@ -1545,7 +1574,8 @@ export async function runE2e(options: E2eInput): Promise<CommandOutcome> {
         (error instanceof E2ECommandError ? error.reportGuide : undefined) ?? reportGuide,
         reportSelection ?? (error instanceof E2ECommandError ? error.selection : undefined),
         failureReportTargetUrl,
-        error instanceof E2ECommandError ? error.cleanupWarnings : []
+        error instanceof E2ECommandError ? error.cleanupWarnings : [],
+        reportContentLocale
       );
     } catch {
       exitCode = error instanceof E2ECommandError ? error.exitCode : ExitCode.CONFIGURATION_ERROR;

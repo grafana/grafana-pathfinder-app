@@ -516,6 +516,29 @@ describe('runPlaywrightTests', () => {
     expect(spawnOptions.env?.STARTING_LOCATION).toBe('/d/example/example');
   });
 
+  it('reports the UI locale the runner wrote, also without a results file', async () => {
+    const child = new EventEmitter();
+    spawnMock.mockImplementation(() => child as never);
+
+    const resultPromise = runPlaywrightTests(
+      { path: 'fixture.json', content: '{}' },
+      {
+        targetUrl: 'http://localhost:3000',
+        verbose: false,
+        trace: false,
+        headed: false,
+        artifacts: 'artifacts',
+        alwaysScreenshot: false,
+        startingLocation: '/',
+      }
+    );
+    const spawnOptions = spawnMock.mock.calls[0]?.[2] as { env: NodeJS.ProcessEnv };
+    writeFileSync(spawnOptions.env.E2E_UI_LOCALE_FILE!, 'ja-JP');
+    child.emit('close', 1);
+
+    await expect(resultPromise).resolves.toMatchObject({ success: false, resultsData: { uiLocale: 'ja-JP' } });
+  });
+
   it('cleans the per-invocation Playwright output when tracing is disabled', async () => {
     const child = new EventEmitter();
     const fsModule = jest.requireActual<typeof import('fs')>('fs');

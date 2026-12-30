@@ -455,6 +455,7 @@ export async function runPlaywrightTests(guide: LoadedGuide, options: RunGuideOp
   const resultsFilePath = join(tempDir, 'results.json');
   const authStateFile = join(tempDir, 'auth.json');
   const traceOutputFilePath = join(tempDir, 'trace-path.txt');
+  const uiLocaleFilePath = join(tempDir, 'ui-locale.txt');
   const playwrightOutputDir = join(artifactsDir, `playwright-${basename(tempDir)}`);
   const traceEnabled = options.trace && !options.token;
 
@@ -503,6 +504,7 @@ export async function runPlaywrightTests(guide: LoadedGuide, options: RunGuideOp
           [E2E_ENV.ARTIFACTS_DIR]: artifactsDir,
           [E2E_ENV.ALWAYS_SCREENSHOT]: encodeEnvFlag(options.alwaysScreenshot),
           [E2E_ENV.TRACE_OUTPUT_FILE]: traceOutputFilePath,
+          [E2E_ENV.UI_LOCALE_FILE]: uiLocaleFilePath,
           PLAYWRIGHT_HTML_OPEN: 'never',
         },
         stdio: 'inherit',
@@ -569,6 +571,10 @@ export async function runPlaywrightTests(guide: LoadedGuide, options: RunGuideOp
         errorMessage: result.abortMessage ?? 'Playwright did not produce a result report.',
         abortReason: result.abortReason,
       });
+    }
+    const uiLocale = readFileIfExists(uiLocaleFilePath);
+    if (uiLocale) {
+      result.resultsData.uiLocale = uiLocale;
     }
     return result;
   } finally {

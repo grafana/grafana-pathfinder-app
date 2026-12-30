@@ -31,6 +31,13 @@ function writeTracePathFile(outputDir: string): void {
   }
 }
 
+function writeUiLocaleFile(uiLocale: string): void {
+  const uiLocaleFile = process.env[E2E_ENV.UI_LOCALE_FILE];
+  if (uiLocaleFile) {
+    writeFileSync(uiLocaleFile, uiLocale, 'utf-8');
+  }
+}
+
 test.describe('Guide runner', () => {
   test('loads and displays guide from JSON', async ({ page }, testInfo) => {
     test.setTimeout(GUIDE_INITIAL_TIMEOUT_MS);
@@ -61,6 +68,7 @@ test.describe('Guide runner', () => {
       artifactsDir: process.env[E2E_ENV.ARTIFACTS_DIR],
       alwaysScreenshot: isEnvFlagEnabled(process.env[E2E_ENV.ALWAYS_SCREENSHOT]),
       sessionValidator: createRunnerSessionValidator(targetUrl, bearerToken),
+      onUiLocale: writeUiLocaleFile,
       onTimeoutCalculated: (timeoutMs) => test.setTimeout(timeoutMs),
     });
     writeResultsFile(results);

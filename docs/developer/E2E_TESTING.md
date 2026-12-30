@@ -78,6 +78,7 @@ npx pathfinder-cli e2e [options] [files...]
 | `--clean`                                     | Run against an isolated docker-compose stack (project `pathfinder-e2e`, Grafana on `:3010`). Resets between dependency chains and tears down at the end. | `false`                           |
 | `--clean-ready-timeout-ms <ms>`               | How long to wait for the isolated Grafana to become healthy after a `--clean` reset                                                                      | `120000`                          |
 | `--package <dirOrId>`                         | Test a local or remote guide, path, or journey package. Local paths/journeys also require `--repository` so milestone IDs resolve.                       | None                              |
+| `--locale <tag>`                              | Test the guide of a local `--package` directory in this language (see [Testing a translated guide](#testing-a-translated-guide))                         | None                              |
 | `--repository <path>`                         | Repository index file, or checkout directory for an explicit local cloud package. Directory input builds an in-memory index.                             | Bundled index                     |
 | `--tier <tier>`                               | Current environment tier (`local` or `cloud`); `cloud` guides are skipped on a `local` environment                                                       | `local`                           |
 | `--remote`                                    | Resolve and test every package from the CDN repository index                                                                                             | `false`                           |
@@ -101,6 +102,20 @@ The CLI accepts these input formats:
 4. **Local package directory**: `node dist/cli/cli/index.js e2e --package ./my-package/` (reads `content.json` + `manifest.json`; use `--repository <index-file>` for a local-target path or journey, or `--repository <checkout-directory>` for an explicit cloud-tier package)
 5. **Remote package ID**: `npx pathfinder-cli e2e --package alerting-101` (guides, paths, and journeys resolve via the recommender; see [Remote package-aware testing](#remote-package-aware-testing))
 6. **Remote repository**: `npx pathfinder-cli e2e --remote` (every package in the CDN index)
+
+### Testing a translated guide
+
+`--locale` compiles one guide from its `i18n/` translation files and runs the compiled text:
+
+```bash
+node dist/cli/cli/index.js e2e --package ./my-package/ --locale ja
+```
+
+It works on both tiers, and only when `--package` names a local directory that holds one guide. Loose guide files, `--bundled`, `--remote`, a bare package ID, and a path or journey directory are rejected. To test a journey, run its guides one at a time.
+
+The tag is put in canonical form (`pt-br` becomes `pt-BR`) and then matched exactly, so a package with only `i18n/ja.json` does not offer `ja-JP`. The text is the same as the `content.<locale>.json` that `build-repository` writes. The run stops before the browser opens when the locale is not available, or when the build would report an error for that package. Guides that the run adds because of `depends` stay in their own language.
+
+`--locale` changes the guide's text, not Grafana's UI language. Known limit: the runner finds the Help button by its English label (`button[aria-label="Help"]`), so with a UI in another language, such as Japanese, the guide does not load. Keep the test identity's UI in English. Runs that set the UI language are tracked in [#2736](https://github.com/grafana/grafana-pathfinder-app/issues/2736).
 
 ## Exit codes
 
@@ -360,7 +375,7 @@ Use `--output report.json` to generate a structured report:
 
 ```json
 {
-  "schemaVersion": "1.2.0",
+  "schemaVersion": "1.3.0",
   "outcome": "passed",
   "runner": {
     "name": "pathfinder-e2e-runner",
@@ -370,8 +385,8 @@ Use `--output report.json` to generate a structured report:
   },
   "startedAt": "2026-01-01T00:00:00.000Z",
   "endedAt": "2026-01-01T00:00:01.000Z",
-  "target": { "url": "http://localhost:3000", "tier": "local" },
-  "guide": { "id": "...", "title": "...", "path": "...", "targetUrl": "..." },
+  "target": { "url": "http://localhost:3000", "tier": "local", "uiLocale": "en-US" },
+  "guide": { "id": "...", "title": "...", "path": "...", "targetUrl": "...", "contentLocale": "ja" },
   "config": { "timestamp": "..." },
   "summary": {
     "total": 10,
@@ -413,6 +428,8 @@ Key contract fields:
 - `errorCode`: structured code for failures. An unsupported-only skipped report omits this field. `TRANSITION_FAILED` identifies a fatal shared-browser transition. `REPORT_MISSING` identifies a missing report or lost browser session. Other values include `TIER_MISMATCH`, `SKIPPED_PREREQ`, `AUTH_EXPIRED`, `NO_CAPACITY`, and `PLAYWRIGHT_SPAWN_FAILED`.
 - `transitionKind`: optional fatal-transition detail. Values cover badge obstruction, guide-load ambiguity, reset ambiguity, tab-close errors, and step-detach errors.
 - `guide.contentDigest`: SHA-256 digest of the exact guide content executed
+- `guide.contentLocale`: the `--locale` the guide was compiled for; absent without `--locale` and on auto-included prerequisites
+- `target.uiLocale`: Grafana's UI language as the browser saw it (`window.grafanaBootData.user.language`), or `unknown` when Grafana gives no language tag; absent when the run did not open Grafana
 - `guide.sourceUrl`: remote package source URL when available
 - `selection`: for an explicitly selected path or journey, the multi-guide report records the root package `id` and `type` separately from its executable leaf-guide reports
 - `steps[].stepKind`: optional registered driver kind for a reported step
@@ -430,6 +447,8 @@ A guide with only unsupported roots returns `outcome: "skipped"` before executio
 The CLI shows `Skipped (unsupported steps)` and exits with code 0. The skipped guide blocks guides that declare it as a prerequisite.
 
 Multi-guide reports keep coverage inside each individual guide report. The aggregate outcome and step summary use the existing rules.
+
+Report schema `1.3.0` adds optional `guide.contentLocale` and `target.uiLocale` to each single-guide report, including nested multi-guide reports. The two are independent: a Japanese guide on an English UI reports `ja` and `en-US`. Consumers pinned to `1.2.0` must adopt the new schema and runner together; do not change a pinned schema in place.
 
 ### Report validation
 
