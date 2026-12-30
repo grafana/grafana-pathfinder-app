@@ -1153,7 +1153,7 @@ export function InteractiveSection({
       };
 
       const awaitStepOutcome = async (observationId: string, index: number) => {
-        stopSectionBlocking(sectionId);
+        stopSectionBlocking(sectionId, { runContinues: true });
         if (!(await completionCoordinator!.waitForCompletion(observationId, controller.signal))) {
           return false;
         }

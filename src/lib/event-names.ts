@@ -46,6 +46,10 @@ export const PATHFINDER_CONFIG_UPDATED_EVENT = 'pathfinder-config-updated';
 // the payload itself never rides this forgeable event.
 export const AUTO_OPEN_DOCS_EVENT = 'pathfinder-auto-open-docs';
 
+// Dispatched by GlobalInteractionBlocker when a section or multistep run ends, so work that waited for the run
+// (moving the guide out from under a drawer) can go ahead. Not dispatched while a run waits for the reader.
+export const AUTOMATED_RUN_ENDED_EVENT = 'pathfinder-automated-run-ended';
+
 export const OPEN_CATALOG_BROWSER_EVENT = 'pathfinder-open-catalog-browser';
 
 // Dispatched by integrations/coda's TerminalProvider on every connection-status
