@@ -31,7 +31,7 @@ Once you open Interactive learning:
 2. **Open content in tabs** – Click "View" or "Start" to open content in a new tab
 3. **Navigate guides** – Use the milestone navigation at the bottom to move through learning paths
 4. **Try interactive features** – Click "Show Me" to see where things are, or "Do It" to have Interactive learning guide you through actions
-5. **Enlarge guide images** – Select an image, or focus it and press Enter or Space. Press Escape or select the backdrop or close icon to return to the guide. Images that link to other pages remain links.
+5. **View guide images** – Select an image to enlarge it. You can also focus it and press Enter or Space. Press Escape or select the backdrop or close icon to return to the guide. Images that link to other pages remain links. In a carousel, use Previous, Next, or the Left and Right arrow keys to change images in the guide or preview.
 6. **Mark your progress** – A guide completes when you finish its last interactive step, or when you reach its end if it has none. In a learning path, select **Continue** to open the next milestone.
 7. **Manage your tabs** – Close tabs you're done with, or keep them open for reference
 

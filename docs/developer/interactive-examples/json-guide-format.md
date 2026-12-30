@@ -152,12 +152,12 @@ A carousel shows one related image at a time. Learners can use the navigation co
 }
 ```
 
-| Field             | Type   | Required | Description                                         |
-| ----------------- | ------ | -------- | --------------------------------------------------- |
-| `items`           | array  | Yes      | One or more images in display order                 |
-| `items[].src`     | string | Yes      | HTTP or HTTPS URL, or a guide-relative image path   |
-| `items[].alt`     | string | Yes      | Non-empty alternative text that describes the image |
-| `items[].caption` | string | No       | Plain text shown below the image                    |
+| Field             | Type   | Required | Description                                                     |
+| ----------------- | ------ | -------- | --------------------------------------------------------------- |
+| `items`           | array  | Yes      | One or more images in display order                             |
+| `items[].src`     | string | Yes      | HTTP or HTTPS URL, or a path relative to the guide package root |
+| `items[].alt`     | string | Yes      | Non-empty alternative text that describes the image             |
+| `items[].caption` | string | No       | Plain text shown below the image                                |
 
 If the carousel has one image, it does not show navigation controls. Viewing its images does not affect guide completion.
 
