@@ -1,5 +1,8 @@
 import { config } from '@grafana/runtime';
+import cloudPathsData from '../../learning-paths/paths-cloud.json';
+import ossPathsData from '../../learning-paths/paths.json';
 import type { LearningInsightsCompletion, LearningInsightsResponse } from '../../types/learning-insights';
+import { findDocPage } from '../../utils/find-doc-page';
 import { assignmentTitle, guideTitle, learningLink } from './insights.helpers';
 import fixture from '../../../pkg/provider/testdata/contract/learning-insights.default.json';
 
@@ -72,4 +75,34 @@ test('does not borrow a title from another guide or use guide evidence as a path
       completion('interactive-tutorials'),
     ])
   ).toBe('same-slug');
+});
+
+describe('built-in learning path links', () => {
+  const allPaths: Array<{ id: string; url?: string }> = [
+    ...(ossPathsData as { paths: Array<{ id: string; url?: string }> }).paths,
+    ...(cloudPathsData as { paths: Array<{ id: string; url?: string }> }).paths,
+  ];
+
+  test.each(['bundled', ''])(
+    'resolves every path in both catalogs with targetSource=%j without emitting bundled: links',
+    (source) => {
+      for (const path of allPaths) {
+        const result = learningLink(source, path.id, 'path', 'https://example.com');
+        if (path.url) {
+          expect(result).not.toBeNull();
+          const link = new URL(result!);
+          expect(link.searchParams.get('doc')).toBe(path.url);
+          expect(link.searchParams.get('doc')).not.toMatch(/^bundled:/);
+          expect(link.searchParams.get('type')).toBe('learning-journey');
+          expect(findDocPage(path.url)).toBeTruthy();
+        } else {
+          expect(result).toBeNull();
+        }
+      }
+    }
+  );
+
+  test.each(['bundled', ''])('returns null for an unknown path ID with targetSource=%j', (source) => {
+    expect(learningLink(source, 'does-not-exist', 'path', 'https://example.com')).toBeNull();
+  });
 });
