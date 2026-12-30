@@ -145,3 +145,21 @@ test('an incomplete check retains positive completion evidence without implying 
   });
   expect(within(table).getByText('1 completed · check incomplete')).toBeInTheDocument();
 });
+
+test('fixed-list built-in path shows fallback guidance without open or copy link actions', () => {
+  const { table } = show({
+    targetType: 'path',
+    targetId: 'getting-started',
+    targetSource: 'bundled',
+    guides: [{ guideId: 'first-dashboard', guideSource: 'bundled', completed: false }],
+  });
+  fireEvent.click(within(table).getAllByRole('button', { name: 'getting-started' })[0]!);
+  const details = screen.getByRole('region', { name: 'getting-started' });
+  expect(
+    within(details).getByText(
+      'Open Explore learning to find the content, or ask your administrator to check the assignment.'
+    )
+  ).toBeInTheDocument();
+  expect(within(details).queryByRole('link', { name: /Open learning content/ })).not.toBeInTheDocument();
+  expect(within(details).queryByRole('button', { name: 'Copy learning link' })).not.toBeInTheDocument();
+});

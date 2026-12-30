@@ -1,5 +1,7 @@
 import { config } from '@grafana/runtime';
 import { PLUGIN_BASE_URL } from '../../constants';
+import cloudPathsData from '../../learning-paths/paths-cloud.json';
+import ossPathsData from '../../learning-paths/paths.json';
 import type {
   LearningInsightsAssignment,
   LearningInsightsCompletion,
@@ -116,14 +118,39 @@ export function assignmentCounts(rows: LearningInsightsAssignment[]) {
   };
 }
 
+interface BuiltInPathEntry {
+  id: string;
+  url?: string;
+}
+
+const BUILTIN_PATH_URLS = new Map<string, string | undefined>(
+  [
+    ...((ossPathsData as { paths: BuiltInPathEntry[] }).paths ?? []),
+    ...((cloudPathsData as { paths: BuiltInPathEntry[] }).paths ?? []),
+  ].map((path) => [path.id, path.url])
+);
+
 export function learningLink(source: string, id: string, kind: string, origin = window.location.origin): string | null {
-  if (!id || !['guide', 'path'].includes(kind) || !['app-platform', 'bundled'].includes(source)) {
+  if (!id || !['guide', 'path'].includes(kind)) {
     return null;
   }
   const base = new URL(`${config.appSubUrl ?? ''}${PLUGIN_BASE_URL}`, origin);
   if (!['http:', 'https:'].includes(base.protocol)) {
     return null;
   }
+  if (kind === 'path') {
+    if (source === 'app-platform') {
+      return buildPathfinderShareUrl({ base, doc: `backend-guide:${id}`, guideType: 'learning-journey' });
+    }
+    if (source !== 'bundled' && source !== '') {
+      return null;
+    }
+    const url = BUILTIN_PATH_URLS.get(id);
+    return url ? buildPathfinderShareUrl({ base, doc: url, guideType: 'learning-journey' }) : null;
+  }
+  if (!['app-platform', 'bundled'].includes(source)) {
+    return null;
+  }
   const doc = source === 'app-platform' ? `backend-guide:${id}` : `bundled:${id}/content.json`;
-  return buildPathfinderShareUrl({ base, doc, guideType: kind === 'path' ? 'learning-journey' : undefined });
+  return buildPathfinderShareUrl({ base, doc });
 }
