@@ -344,6 +344,7 @@ export async function runPlaywrightChain(
   const resultsFilePath = join(tempDir, 'chain-results.json');
   const authStateFile = join(tempDir, 'auth.json');
   const traceOutputFilePath = join(tempDir, 'trace-path.txt');
+  const uiLocaleFilePath = join(tempDir, 'ui-locale.txt');
   const playwrightOutputDir = join(artifactsDir, `playwright-${basename(tempDir)}`);
   const traceEnabled = options.trace && !options.token;
 
@@ -386,7 +387,7 @@ export async function runPlaywrightChain(
       playwrightArgs.push('--headed');
     }
 
-    return await new Promise<PlaywrightChainResult>((resolveResult) => {
+    const result = await new Promise<PlaywrightChainResult>((resolveResult) => {
       const proc = spawn('npx', playwrightArgs, {
         cwd: runnerRoot,
         env: {
@@ -402,6 +403,7 @@ export async function runPlaywrightChain(
           [E2E_ENV.ARTIFACTS_DIR]: artifactsDir,
           [E2E_ENV.ALWAYS_SCREENSHOT]: encodeEnvFlag(options.alwaysScreenshot),
           [E2E_ENV.TRACE_OUTPUT_FILE]: traceOutputFilePath,
+          [E2E_ENV.UI_LOCALE_FILE]: uiLocaleFilePath,
           PLAYWRIGHT_HTML_OPEN: 'never',
         },
         stdio: 'inherit',
@@ -430,6 +432,8 @@ export async function runPlaywrightChain(
         });
       });
     });
+    const uiLocale = readFileIfExists(uiLocaleFilePath);
+    return uiLocale ? { ...result, resultsData: result.resultsData.map((data) => ({ ...data, uiLocale })) } : result;
   } finally {
     if (!traceEnabled) {
       try {

@@ -539,6 +539,34 @@ describe('runPlaywrightTests', () => {
     await expect(resultPromise).resolves.toMatchObject({ success: false, resultsData: { uiLocale: 'ja-JP' } });
   });
 
+  it('reports the UI locale on each milestone of a shared run that ends early', async () => {
+    const child = new EventEmitter();
+    spawnMock.mockImplementation(() => child as never);
+    const guides: RunChainGuide[] = ['first', 'second'].map((id) => ({
+      id,
+      guide: { path: `/${id}.json`, content: `{"title":"${id}"}` },
+      dependencies: [],
+    }));
+
+    const resultPromise = runPlaywrightChain(guides, {
+      targetUrl: 'http://localhost:3000',
+      verbose: false,
+      trace: false,
+      headed: false,
+      artifacts: 'artifacts',
+      alwaysScreenshot: false,
+    });
+    const spawnOptions = spawnMock.mock.calls[0]?.[2] as { env: NodeJS.ProcessEnv };
+    writeFileSync(spawnOptions.env.E2E_UI_LOCALE_FILE!, 'ja-JP');
+    child.emit('close', 1);
+
+    const { resultsData } = await resultPromise;
+    expect(resultsData.map((result) => [result.guide.id, result.errorCode, result.uiLocale])).toEqual([
+      ['first', 'REPORT_MISSING', 'ja-JP'],
+      ['second', 'REPORT_MISSING', 'ja-JP'],
+    ]);
+  });
+
   it('cleans the per-invocation Playwright output when tracing is disabled', async () => {
     const child = new EventEmitter();
     const fsModule = jest.requireActual<typeof import('fs')>('fs');

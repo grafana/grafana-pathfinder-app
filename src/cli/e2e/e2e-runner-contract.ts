@@ -55,7 +55,7 @@ export const E2E_ENV = {
    * can surface it without hardcoding Playwright's per-test output-dir naming.
    */
   TRACE_OUTPUT_FILE: 'E2E_TRACE_OUTPUT_FILE',
-  /** Absolute path the runner writes Grafana's UI locale to, so a guide that fails to load still reports it. */
+  /** Absolute path the runner writes Grafana's UI locale to, so a run that stops early still reports it. */
   UI_LOCALE_FILE: 'E2E_UI_LOCALE_FILE',
 } as const;
 

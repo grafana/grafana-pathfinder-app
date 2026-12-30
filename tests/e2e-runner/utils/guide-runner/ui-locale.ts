@@ -1,9 +1,13 @@
+import { existsSync, writeFileSync } from 'fs';
+
 import type { Page } from '@playwright/test';
 
+import { E2E_ENV } from '../../../../src/cli/e2e/e2e-runner-contract';
 import { parseBcp47Tag } from '../../../../src/lib/guide-language';
 import { settleWithin } from './execution';
 
 const UI_LOCALE_TIMEOUT_MS = 1_000;
+const UNKNOWN_UI_LOCALE = 'unknown';
 
 function isGrafanaOpen(page: Page, targetUrl: string): boolean {
   try {
@@ -27,5 +31,18 @@ export async function readUiLocale(page: Page, targetUrl: string): Promise<strin
     ),
     UI_LOCALE_TIMEOUT_MS
   );
-  return (language.status === 'fulfilled' ? parseBcp47Tag(language.value) : null) ?? 'unknown';
+  return (language.status === 'fulfilled' ? parseBcp47Tag(language.value) : null) ?? UNKNOWN_UI_LOCALE;
+}
+
+/**
+ * Hands the UI locale to the CLI in a file, so a run that stops early still
+ * reports it. A later `unknown` does not replace a locale that was read before.
+ */
+export async function recordUiLocale(page: Page, targetUrl: string): Promise<void> {
+  const uiLocaleFile = process.env[E2E_ENV.UI_LOCALE_FILE];
+  const uiLocale = uiLocaleFile && (await readUiLocale(page, targetUrl));
+  if (!uiLocale || (uiLocale === UNKNOWN_UI_LOCALE && existsSync(uiLocaleFile))) {
+    return;
+  }
+  writeFileSync(uiLocaleFile, uiLocale, 'utf-8');
 }

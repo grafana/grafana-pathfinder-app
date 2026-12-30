@@ -13,7 +13,7 @@ import type { SessionValidationResult } from '../../auth/grafana-auth';
 import { ensureDocsPanelOpen } from './bootstrap';
 import { ensureGuidePanelOpen } from './panel-recovery';
 import { openLegacyE2EGuide, replacePreviousE2EGuide } from './milestone-replacement';
-import { readUiLocale } from './ui-locale';
+import { recordUiLocale } from './ui-locale';
 
 const GUIDE_LOAD_TIMEOUT_MS = 15_000;
 const NAVIGATION_TIMEOUT_MS = 30_000;
@@ -34,8 +34,6 @@ export interface RunGuideOnPageOptions {
   previousGuideTabId?: string;
   onPreviousGuideCleared?: () => void;
   onGuideOpened?: (tabId: string) => void;
-  /** Called once Grafana is open, also when the guide then fails to load. */
-  onUiLocale?: (uiLocale: string) => void;
   allowReloadRecovery: boolean;
   verbose: boolean;
   artifactsDir?: string;
@@ -240,10 +238,7 @@ export async function runGuideOnPage(
   try {
     await loadGuide(page, guide, options);
   } finally {
-    const uiLocale = options.onUiLocale && (await readUiLocale(page, options.targetUrl));
-    if (uiLocale) {
-      options.onUiLocale?.(uiLocale);
-    }
+    await recordUiLocale(page, options.targetUrl);
   }
 
   if (countInteractiveBlocks(JSON.parse(guide.content)) === 0) {

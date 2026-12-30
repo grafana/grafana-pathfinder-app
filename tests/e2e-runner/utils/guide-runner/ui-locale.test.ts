@@ -1,8 +1,13 @@
 /** @jest-environment node */
 
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+
 import type { Page } from '@playwright/test';
 
-import { readUiLocale } from './ui-locale';
+import { E2E_ENV } from '../../../../src/cli/e2e/e2e-runner-contract';
+import { readUiLocale, recordUiLocale } from './ui-locale';
 
 const targetUrl = 'http://localhost:3000/';
 
@@ -62,5 +67,48 @@ describe('readUiLocale', () => {
 
     await expect(read(currentPage)).resolves.toBeUndefined();
     expect(currentPage.evaluate).not.toHaveBeenCalled();
+  });
+});
+
+describe('recordUiLocale', () => {
+  let tempRoot: string;
+  let uiLocaleFile: string;
+
+  beforeEach(() => {
+    tempRoot = mkdtempSync(join(tmpdir(), 'pathfinder-ui-locale-'));
+    uiLocaleFile = join(tempRoot, 'ui-locale.txt');
+    process.env[E2E_ENV.UI_LOCALE_FILE] = uiLocaleFile;
+  });
+
+  afterEach(() => {
+    delete process.env[E2E_ENV.UI_LOCALE_FILE];
+    delete (global as { window?: unknown }).window;
+    rmSync(tempRoot, { recursive: true, force: true });
+  });
+
+  const record = (language: unknown, overrides = {}) => {
+    setBootData({ user: { language } });
+    return recordUiLocale(page(overrides) as unknown as Page, targetUrl);
+  };
+
+  it('writes the locale, and keeps it when a later read says unknown', async () => {
+    await record('ja-JP');
+    await record(undefined);
+
+    expect(readFileSync(uiLocaleFile, 'utf-8')).toBe('ja-JP');
+  });
+
+  it('replaces an unknown locale with one that is read later', async () => {
+    await record(undefined);
+    expect(readFileSync(uiLocaleFile, 'utf-8')).toBe('unknown');
+
+    await record('ja-JP');
+    expect(readFileSync(uiLocaleFile, 'utf-8')).toBe('ja-JP');
+  });
+
+  it('writes nothing when Grafana is not open', async () => {
+    await record('ja-JP', { url: 'about:blank' });
+
+    expect(existsSync(uiLocaleFile)).toBe(false);
   });
 });

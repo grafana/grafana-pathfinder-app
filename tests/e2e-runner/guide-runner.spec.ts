@@ -8,6 +8,7 @@ import { installScopedBearerTokenRoute } from './auth/scoped-bearer-token';
 import { installDiagnosticSdkReadShim } from './auth/sdk-read-shim';
 import { GUIDE_INITIAL_TIMEOUT_MS } from './utils/guide-runner';
 import { parsePageGuide, runGuideOnPage } from './utils/guide-runner/run-guide';
+import { recordUiLocale } from './utils/guide-runner/ui-locale';
 import { createRunnerSessionValidator, runRunnerPreflight } from './utils/runner-preflight';
 
 function writeResultsFile(results: TestResultsData): void {
@@ -31,13 +32,6 @@ function writeTracePathFile(outputDir: string): void {
   }
 }
 
-function writeUiLocaleFile(uiLocale: string): void {
-  const uiLocaleFile = process.env[E2E_ENV.UI_LOCALE_FILE];
-  if (uiLocaleFile) {
-    writeFileSync(uiLocaleFile, uiLocale, 'utf-8');
-  }
-}
-
 test.describe('Guide runner', () => {
   test('loads and displays guide from JSON', async ({ page }, testInfo) => {
     test.setTimeout(GUIDE_INITIAL_TIMEOUT_MS);
@@ -55,7 +49,11 @@ test.describe('Guide runner', () => {
       await installScopedBearerTokenRoute(page, targetUrl, bearerToken);
     }
     await installDiagnosticSdkReadShim(page, targetUrl, bearerToken);
-    await runRunnerPreflight(page, targetUrl, bearerToken, verbose);
+    try {
+      await runRunnerPreflight(page, targetUrl, bearerToken, verbose);
+    } finally {
+      await recordUiLocale(page, targetUrl);
+    }
 
     const guide = parsePageGuide(guidePath, readFileSync(guidePath, 'utf-8'));
     const results = await runGuideOnPage(page, guide, {
@@ -68,7 +66,6 @@ test.describe('Guide runner', () => {
       artifactsDir: process.env[E2E_ENV.ARTIFACTS_DIR],
       alwaysScreenshot: isEnvFlagEnabled(process.env[E2E_ENV.ALWAYS_SCREENSHOT]),
       sessionValidator: createRunnerSessionValidator(targetUrl, bearerToken),
-      onUiLocale: writeUiLocaleFile,
       onTimeoutCalculated: (timeoutMs) => test.setTimeout(timeoutMs),
     });
     writeResultsFile(results);

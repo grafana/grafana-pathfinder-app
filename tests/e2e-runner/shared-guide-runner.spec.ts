@@ -14,6 +14,7 @@ import { installDiagnosticSdkReadShim } from './auth/sdk-read-shim';
 import { createBrowserTerminationMonitor } from './utils/guide-runner';
 import { estimateGuideTimeoutFromContent } from './utils/guide-runner/static-analysis';
 import { parsePageGuide, runGuideOnPage } from './utils/guide-runner/run-guide';
+import { recordUiLocale } from './utils/guide-runner/ui-locale';
 import { createRunnerSessionValidator, RunnerPreflightError, runRunnerPreflight } from './utils/runner-preflight';
 import { runSharedGuideChain } from './utils/shared-chain';
 
@@ -90,15 +91,15 @@ test.describe('Shared guide runner', () => {
         writeAbortFile(message);
       }
       throw error;
+    } finally {
+      await recordUiLocale(page, chainInput.targetUrl);
     }
 
     const terminationMonitor = createBrowserTerminationMonitor(page);
     let previousGuideTabId: string | undefined;
-    let uiLocale: string | undefined;
     try {
       const outcome = await runSharedGuideChain(chainInput, {
         currentUrl: () => page.url(),
-        uiLocale: () => uiLocale,
         browserSessionEnded: () => terminationMonitor.isTerminated() || page.isClosed(),
         runGuide: (guide, index, transition) =>
           test.step(guide.id, async () => {
@@ -121,9 +122,6 @@ test.describe('Shared guide runner', () => {
               },
               onGuideOpened: (tabId) => {
                 previousGuideTabId = tabId;
-              },
-              onUiLocale: (observed) => {
-                uiLocale = observed;
               },
               allowReloadRecovery: index === 0,
               verbose,
