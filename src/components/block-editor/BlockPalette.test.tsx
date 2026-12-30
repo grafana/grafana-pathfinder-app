@@ -36,6 +36,15 @@ describe('BlockPalette', () => {
     expect(within(group).getByTestId(testIds.blockEditor.blockTypeButton('challenge'))).toHaveTextContent('Challenge');
   });
 
+  it('offers the image carousel under Content', () => {
+    openPalette();
+
+    const group = screen.getByTestId(testIds.blockEditor.paletteGroup('content'));
+    expect(within(group).getByTestId(testIds.blockEditor.blockTypeButton('carousel'))).toHaveTextContent(
+      'Image carousel'
+    );
+  });
+
   it('offers no block type that is deliberately excluded', () => {
     openPalette();
 

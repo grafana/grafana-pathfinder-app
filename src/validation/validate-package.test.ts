@@ -325,6 +325,98 @@ describe('validatePackage', () => {
     expect(result.warnings.filter((w) => w.type === 'missing-asset')).toHaveLength(0);
   });
 
+  it('checks both forms of package-relative image sources on nested carousel items', () => {
+    const pkgDir = path.join(tmpDir, 'carousel-assets');
+    writeJson(path.join(pkgDir, 'content.json'), {
+      id: 'test',
+      title: 'Test',
+      blocks: [
+        {
+          type: 'collapsible',
+          blocks: [
+            {
+              type: 'carousel',
+              items: [
+                { src: 'assets/present.png', alt: 'Existing image' },
+                { src: './assets/missing.png', alt: 'Missing image' },
+                { src: 'assets/absent.png#details', alt: 'Another missing image' },
+                { src: 'https://example.com/assets/remote.png', alt: 'Remote image' },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    fs.mkdirSync(path.join(pkgDir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(pkgDir, 'assets', 'present.png'), 'fake-image');
+
+    const result = validatePackage(pkgDir);
+    expect(result.isValid).toBe(true);
+    expect(result.warnings.filter((w) => w.type === 'missing-asset').map((w) => w.path)).toEqual([
+      ['content.json', 'assets', 'missing.png'],
+      ['content.json', 'assets', 'absent.png'],
+    ]);
+  });
+
+  it('resolves encoded carousel asset names in both package-relative source forms', () => {
+    const pkgDir = path.join(tmpDir, 'encoded-carousel-assets');
+    writeJson(path.join(pkgDir, 'content.json'), {
+      id: 'test',
+      title: 'Test',
+      blocks: [
+        {
+          type: 'carousel',
+          items: [
+            { src: 'assets/my%20image.png', alt: 'First image' },
+            { src: './assets/my%20image.png', alt: 'Second image' },
+            { src: 'assets/my%20image.png#preview', alt: 'Third image' },
+            { src: './assets/my%20image.png#preview', alt: 'Fourth image' },
+            { src: 'assets/my%20image.png?width=400', alt: 'Fifth image' },
+            { src: './assets/my%20image.png?width=400', alt: 'Sixth image' },
+          ],
+        },
+      ],
+    });
+    fs.mkdirSync(path.join(pkgDir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(pkgDir, 'assets', 'my image.png'), 'fake-image');
+
+    const result = validatePackage(pkgDir);
+    expect(result.isValid).toBe(true);
+    expect(result.warnings.filter((w) => w.type === 'missing-asset')).toHaveLength(0);
+  });
+
+  it('does not resolve encoded carousel escapes outside the assets directory', () => {
+    const pkgDir = path.join(tmpDir, 'escaping-carousel-assets');
+    writeJson(path.join(pkgDir, 'content.json'), {
+      id: 'test',
+      title: 'Test',
+      blocks: [
+        {
+          type: 'carousel',
+          items: [
+            { src: 'assets/..%2Foutside.png', alt: 'First image' },
+            { src: './assets/%2e%2e%2foutside.png', alt: 'Second image' },
+            { src: 'assets/%2e%2e/outside.png', alt: 'Third image' },
+            { src: 'assets/../outside.png', alt: 'Fourth image' },
+            { src: './assets/%2e%2e/outside.png#preview', alt: 'Fifth image' },
+            { src: './assets/../outside.png?width=400', alt: 'Sixth image' },
+          ],
+        },
+      ],
+    });
+    fs.writeFileSync(path.join(pkgDir, 'outside.png'), 'outside-assets');
+
+    const result = validatePackage(pkgDir);
+    expect(result.warnings.filter((w) => w.type === 'missing-asset').map((w) => w.path)).toEqual([
+      ['content.json', 'assets', '%2e%2e%2foutside.png'],
+      ['content.json', 'assets', '%2e%2e/outside.png'],
+      ['content.json', 'assets', '../outside.png'],
+      ['content.json', 'assets', '..%2Foutside.png'],
+      ['content.json', 'assets', '%2e%2e/outside.png'],
+      ['content.json', 'assets', '../outside.png'],
+    ]);
+  });
+
   it('should validate testEnvironment with recognized tiers', () => {
     const pkgDir = path.join(tmpDir, 'test-env');
     writeJson(path.join(pkgDir, 'content.json'), {

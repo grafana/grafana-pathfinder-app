@@ -293,6 +293,9 @@ function matchesValueType(flag: HelpJsonFlag, value: unknown): boolean {
     case 'number':
       return typeof value === 'number' && Number.isFinite(value);
     case 'array':
+      if (flag.itemType === 'object') {
+        return Array.isArray(value);
+      }
       return (
         (flag.acceptsSingle === true && typeof value === 'string') ||
         (Array.isArray(value) &&
@@ -318,7 +321,7 @@ function expectedTypeLabel(flag: HelpJsonFlag): string {
     return flag.unionOf?.join('|') ?? 'union';
   }
   if (flag.valueType === 'array') {
-    return flag.acceptsSingle ? 'string|string[]' : 'string[]';
+    return flag.itemType === 'object' ? 'object[]' : flag.acceptsSingle ? 'string|string[]' : 'string[]';
   }
   return flag.valueType;
 }

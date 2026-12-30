@@ -56,6 +56,7 @@ export type JsonBlock =
   | JsonMultistepBlock
   | JsonGuidedBlock
   | JsonImageBlock
+  | JsonCarouselBlock
   | JsonVideoBlock
   | JsonQuizBlock
   | JsonAssistantBlock
@@ -154,6 +155,18 @@ export interface JsonImageBlock extends AuthorAnnotated {
   height?: number;
 }
 
+export interface JsonCarouselItem {
+  src: string;
+  alt: string;
+  caption?: string;
+}
+
+export interface JsonCarouselBlock extends AuthorAnnotated {
+  type: 'carousel';
+  id?: string;
+  items: JsonCarouselItem[];
+}
+
 /**
  * Video block for embedded video content.
  */
@@ -238,7 +251,13 @@ export interface JsonCollapsibleBlock extends AuthorAnnotated {
  * Mirrors `PresentationalBlockSchema` in json-guide.schema.ts.
  */
 export type PresentationalBlock =
-  JsonMarkdownBlock | JsonDividerBlock | JsonHtmlBlock | JsonImageBlock | JsonVideoBlock | JsonCalloutBlock;
+  | JsonMarkdownBlock
+  | JsonDividerBlock
+  | JsonHtmlBlock
+  | JsonImageBlock
+  | JsonCarouselBlock
+  | JsonVideoBlock
+  | JsonCalloutBlock;
 
 // ============ CALLOUT BLOCK ============
 
@@ -993,6 +1012,10 @@ export function isGuidedBlock(block: JsonBlock): block is JsonGuidedBlock {
  */
 export function isImageBlock(block: JsonBlock): block is JsonImageBlock {
   return block.type === 'image';
+}
+
+export function isCarouselBlock(block: JsonBlock): block is JsonCarouselBlock {
+  return block.type === 'carousel';
 }
 
 /**

@@ -465,6 +465,7 @@ function BlockEditorInner({
         'markdown',
         'html',
         'image',
+        'carousel',
         'video',
         'section',
         'quiz',

@@ -37,6 +37,7 @@ import { MarkdownBlockForm } from './forms/MarkdownBlockForm';
 import { DividerBlockForm } from './forms/DividerBlockForm';
 import { HtmlBlockForm } from './forms/HtmlBlockForm';
 import { ImageBlockForm } from './forms/ImageBlockForm';
+import { CarouselBlockForm } from './forms/CarouselBlockForm';
 import { VideoBlockForm } from './forms/VideoBlockForm';
 import { CalloutBlockForm } from './forms/CalloutBlockForm';
 import { SectionBlockForm } from './forms/SectionBlockForm';
@@ -118,6 +119,7 @@ const FORM_COMPONENTS: Record<BlockType, React.ComponentType<BlockFormProps> | n
   divider: DividerBlockForm,
   html: HtmlBlockForm,
   image: ImageBlockForm,
+  carousel: CarouselBlockForm,
   video: VideoBlockForm,
   callout: CalloutBlockForm,
   section: SectionBlockForm,

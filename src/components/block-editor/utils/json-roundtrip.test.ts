@@ -9,6 +9,8 @@
 import { parseAndValidateGuide } from './block-import';
 import type {
   JsonGuide,
+  JsonBlock,
+  JsonCarouselBlock,
   JsonSectionBlock,
   JsonConditionalBlock,
   JsonMultistepBlock,
@@ -79,6 +81,31 @@ describe('JSON Round-trip Conversion', () => {
       expect(block.alt).toBe('Example image');
       expect(block.width).toBe(800);
       expect(block.height).toBe(600);
+    });
+
+    const carousel: JsonCarouselBlock = {
+      type: 'carousel',
+      id: 'screenshots',
+      items: [
+        { src: 'https://example.com/before.png', alt: 'Before adding a panel', caption: 'Before' },
+        { src: 'assets/after.png', alt: 'After adding a panel' },
+      ],
+    };
+
+    test.each<{ placement: string; block: JsonBlock }>([
+      { placement: 'the guide root', block: carousel },
+      { placement: 'a section', block: { type: 'section', id: 'example', blocks: [carousel] } },
+      { placement: 'a collapsible', block: { type: 'collapsible', blocks: [carousel] } },
+      { placement: 'an assistant container', block: { type: 'assistant', blocks: [carousel] } },
+      {
+        placement: 'a conditional branch',
+        block: { type: 'conditional', conditions: ['has-datasource:prometheus'], whenTrue: [carousel], whenFalse: [] },
+      },
+    ])('preserves the carousel and its ordered images in $placement', ({ block }) => {
+      const guide = { ...baseGuide, blocks: [block] };
+      const { result } = roundTrip(guide);
+      expect(result.errors).toEqual([]);
+      expect(result.guide?.blocks).toEqual(guide.blocks);
     });
 
     test('video preserves all fields', () => {

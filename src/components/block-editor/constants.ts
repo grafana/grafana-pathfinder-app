@@ -42,6 +42,13 @@ export const BLOCK_TYPE_METADATA: Record<BlockType, BlockTypeMetadata> = {
     name: 'Image',
     description: 'Embedded image with optional dimensions',
   },
+  carousel: {
+    type: 'carousel',
+    icon: '🖼️',
+    grafanaIcon: 'gf-landscape',
+    name: 'Image carousel',
+    description: 'Browse a collection of images one at a time',
+  },
   video: {
     type: 'video',
     icon: '🎬',
@@ -175,7 +182,7 @@ export const BLOCK_TYPE_GROUPS = [
   {
     id: 'content',
     label: 'Content',
-    types: ['markdown', 'divider', 'image', 'video', 'code-block', 'callout'],
+    types: ['markdown', 'divider', 'image', 'carousel', 'video', 'code-block', 'callout'],
   },
   {
     id: 'interactive',

@@ -291,6 +291,15 @@ interactiveguidev1alpha1: interactiveGuideKind & {
 	links?: [...#GrotGuideLink]
 }
 
+#CarouselItem: {
+	// src is an HTTP(S) URL or a path relative to the guide package root.
+	src: string
+	// alt is the alternative text describing the image.
+	alt: string & =~"\\S"
+	// caption is optional plain text shown below the image.
+	caption?: string
+}
+
 // ============ BLOCK FIELDS (fat struct pattern) ============
 
 // _blockFields holds every field shared by #Block and #NestedBlock.
@@ -311,7 +320,7 @@ interactiveguidev1alpha1: interactiveGuideKind & {
 // dropped, so the two must be kept in sync.
 _blockFields: {
 	// type is the block type discriminator (required)
-	// Valid values: "markdown", "html", "image", "video", "interactive",
+	// Valid values: "markdown", "html", "image", "carousel", "video", "interactive",
 	// "multistep", "guided", "quiz", "input", "section", "collapsible",
 	// "assistant", "conditional", "terminal", "terminal-connect",
 	// "challenge", "code-block", "grot-guide", "snippet-ref"
@@ -349,6 +358,9 @@ _blockFields: {
 	width?: number
 	// height is the display height in pixels
 	height?: number
+
+	// items are the carousel's images in display order.
+	items?: [...#CarouselItem]
 
 	// === Video block fields ===
 	// provider specifies the video provider

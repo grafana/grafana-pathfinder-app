@@ -110,6 +110,7 @@ function valueTypeOf(field: z.ZodType): HelpJsonFlag['valueType'] {
       return 'enum';
     case 'array-string':
     case 'array-enum':
+    case 'array-object':
       return 'array';
     case 'union':
       return 'union';
@@ -145,7 +146,8 @@ function flagFor(entry: SpecField, view: SurfaceView): HelpJsonFlag {
     // several types, `unionOf` says which, so an agent knows to send a string
     // or a boolean without decoding "union" as a type name.
     ...(shape.kind === 'union' ? { unionOf: shape.branches } : {}),
-    ...(valueType === 'array' ? { repeatable: true } : {}),
+    ...(shape.kind === 'array-string' || shape.kind === 'array-enum' ? { repeatable: true } : {}),
+    ...(shape.kind === 'array-object' ? { itemType: 'object' } : {}),
     ...(shape.kind === 'array-string' && shape.acceptsSingle ? { acceptsSingle: true } : {}),
     ...(fallback.present && !(Array.isArray(fallback.value) && fallback.value.length === 0)
       ? { default: fallback.value }

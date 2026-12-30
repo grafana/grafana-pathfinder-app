@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { readPackageSidecars } from '../cli/utils/package-io/sidecars';
+import { walkBlocks } from '../cli/utils/package-io/tree';
 import type { TranslationCoverage } from '../lib/guide-translation/coverage';
 import { GuideStatsSummarySchema } from '../types/guide-stats.schema';
 import { ContentJsonSchema, ManifestJsonSchema } from '../types/package.schema';
@@ -233,6 +234,7 @@ export function validatePackage(packageDir: string, options: PackageValidationOp
   // --- Asset reference validation ---
 
   validateAssetReferences(contentRaw, assetsDir, warnings);
+  validateBareCarouselAssetReferences(content as ContentJson, assetsDir, warnings);
 
   const isKnownGuide = !fs.existsSync(manifestPath) || validManifest?.type === 'guide';
   if (isKnownGuide && content.blocks.length === 0) {
@@ -536,14 +538,54 @@ function validateAssetReferences(contentRaw: string, assetsDir: string, warnings
       continue;
     }
 
-    const fullAssetPath = path.join(assetsDir, assetPath);
+    checkAssetReference(`./assets/${assetPath}`, assetPath, assetsDir, warnings);
+  }
+}
 
-    if (!fs.existsSync(fullAssetPath)) {
-      warnings.push({
-        message: `Asset reference "./assets/${assetPath}" not found in package directory`,
-        path: ['content.json', 'assets', assetPath],
-        type: 'missing-asset',
-      });
+function validateBareCarouselAssetReferences(
+  content: ContentJson,
+  assetsDir: string,
+  warnings: ValidationWarning[]
+): void {
+  for (const { block } of walkBlocks(content)) {
+    if (block.type !== 'carousel') {
+      continue;
     }
+    for (const { src } of block.items) {
+      if (src.startsWith('assets/')) {
+        checkAssetReference(src, src.slice('assets/'.length), assetsDir, warnings);
+      }
+    }
+  }
+}
+
+function checkAssetReference(
+  reference: string,
+  assetPath: string,
+  assetsDir: string,
+  warnings: ValidationWarning[]
+): void {
+  const pathname = assetPath.split(/[?#]/, 1)[0] ?? '';
+  let decodedPath: string | undefined;
+  try {
+    decodedPath = decodeURIComponent(pathname);
+  } catch {
+    decodedPath = undefined;
+  }
+  const resolvedPath = path.resolve(assetsDir, decodedPath ?? '');
+  const relativePath = path.relative(assetsDir, resolvedPath);
+  if (
+    decodedPath === undefined ||
+    relativePath === '' ||
+    relativePath === '..' ||
+    relativePath.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relativePath) ||
+    !fs.existsSync(resolvedPath)
+  ) {
+    warnings.push({
+      message: `Asset reference "${reference}" not found in package directory`,
+      path: ['content.json', 'assets', pathname],
+      type: 'missing-asset',
+    });
   }
 }

@@ -6,6 +6,7 @@ export { LearnCallout } from './learn-callout';
 export { LearnDirectory, LearnDirectoryItem } from './learn-directory';
 export { ExpandableTable } from './expandable-table';
 export { ImageRenderer } from './image-renderer';
+export { ImageCarousel } from './image-carousel';
 export { VideoRenderer } from './video-renderer';
 export { YouTubeVideoRenderer } from './youtube-video-renderer';
 export { VimeoVideoRenderer } from './vimeo-video-renderer';

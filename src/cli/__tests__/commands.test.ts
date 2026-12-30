@@ -364,7 +364,7 @@ describe('runAddBlock', () => {
     });
 
     it('tells authors which blocks to add inside it', async () => {
-      const allowed = 'markdown, divider, html, image, video, callout';
+      const allowed = 'markdown, divider, html, image, carousel, video, callout';
       expect(addBlockGroup.variants.get('collapsible')!.summary).toContain(allowed);
       const dir = await bootstrap();
       const created = await runAddBlock({ dir, type: 'collapsible', id: 'details', fields: { title: 'Details' } });

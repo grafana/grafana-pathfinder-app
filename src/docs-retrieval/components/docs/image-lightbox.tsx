@@ -5,14 +5,20 @@ import { t } from '@grafana/i18n';
 import { IconButton, useStyles2 } from '@grafana/ui';
 import { createPortal } from 'react-dom';
 
+export interface ImagePreviewNavigation {
+  controls: React.ReactNode;
+  onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
+}
+
 interface ImageLightboxProps {
   src: string;
   alt: string;
   trigger: HTMLButtonElement;
   onDismiss: () => void;
+  navigation?: ImagePreviewNavigation;
 }
 
-export function ImageLightbox({ src, alt, trigger, onDismiss }: ImageLightboxProps) {
+export function ImageLightbox({ src, alt, trigger, onDismiss, navigation }: ImageLightboxProps) {
   const styles = useStyles2(getStyles);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -46,7 +52,7 @@ export function ImageLightbox({ src, alt, trigger, onDismiss }: ImageLightboxPro
   return createPortal(
     <dialog
       ref={dialogRef}
-      className={cx('journey-image-modal', styles.dialog)}
+      className={cx('journey-image-modal', styles.dialog, navigation && styles.gallery)}
       aria-modal="true"
       aria-label={t('image-lightbox.title', 'Image preview')}
       onCancel={(event) => {
@@ -59,9 +65,15 @@ export function ImageLightbox({ src, alt, trigger, onDismiss }: ImageLightboxPro
           event.stopPropagation();
           onDismiss();
         } else if (event.key === 'Tab') {
-          // There is only one control. Keep Tab from moving into the browser chrome.
-          event.preventDefault();
-          closeRef.current?.focus();
+          const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+          const first = buttons[0];
+          const last = buttons[buttons.length - 1];
+          if (event.target === (event.shiftKey ? first : last)) {
+            event.preventDefault();
+            (event.shiftKey ? last : first)?.focus();
+          }
+        } else {
+          navigation?.onKeyDown(event);
         }
       }}
       onPointerDown={(event) => {
@@ -83,6 +95,7 @@ export function ImageLightbox({ src, alt, trigger, onDismiss }: ImageLightboxPro
         onClick={onDismiss}
       />
       <img className={styles.image} src={src} alt={alt} />
+      {navigation && <div className={styles.controls}>{navigation.controls}</div>}
     </dialog>,
     trigger.ownerDocument.body
   );
@@ -102,6 +115,22 @@ function getStyles(theme: GrafanaTheme2) {
       border: 0,
       overflow: 'visible',
       '&::backdrop': { background: theme.components.overlay.background },
+    }),
+    gallery: css({
+      '&[open]': {
+        display: 'grid',
+        gridTemplateRows: 'minmax(0, 1fr) auto',
+        gap: theme.spacing(1),
+        height: `calc(100dvh - ${2 * closeSize}px - ${theme.spacing(6)})`,
+      },
+      '& > img': { maxHeight: '100%' },
+    }),
+    controls: css({
+      justifySelf: 'center',
+      maxWidth: '100%',
+      padding: theme.spacing(0, 2, 1),
+      borderRadius: theme.shape.radius.default,
+      background: theme.colors.background.primary,
     }),
     close: css({
       '&&': {

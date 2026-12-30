@@ -33,6 +33,7 @@ import {
   LearnDirectoryItem,
   ExpandableTable,
   ImageRenderer,
+  ImageCarousel,
   ContentParsingError,
   VideoRenderer,
   YouTubeVideoRenderer,
@@ -2064,6 +2065,10 @@ function renderParsedElement(
           height={element.props.height}
           insideControl={element.props.insideControl}
         />
+      );
+    case 'image-carousel':
+      return (
+        <ImageCarousel key={key} id={element.props.id} items={element.props.items} baseUrl={element.props.baseUrl} />
       );
     case 'code-block':
       return (

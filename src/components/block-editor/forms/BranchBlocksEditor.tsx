@@ -57,6 +57,7 @@ import {
   type JsonVideoBlock,
 } from '../../../types/json-guide.types';
 import { getBlockPreview } from '../utils';
+import { CarouselBlockForm } from './CarouselBlockForm';
 import { carryOverUnownedFields } from './carry-over-fields';
 import { isVimeoDomain, isYouTubeDomain } from '../../../security';
 
@@ -283,6 +284,7 @@ const BLOCK_DEFAULT_BUILDERS = {
   divider: () => ({ type: 'divider' }),
   interactive: () => ({ type: 'interactive', action: 'highlight', reftarget: '', content: '' }),
   image: () => ({ type: 'image', src: '' }),
+  carousel: () => ({ type: 'carousel', items: [{ src: '', alt: '' }] }),
   video: () => ({ type: 'video', src: '' }),
   quiz: () => ({
     type: 'quiz',
@@ -337,6 +339,7 @@ export const ALLOWED_BRANCH_BLOCK_TYPES = [
   'divider',
   'interactive',
   'image',
+  'carousel',
   'video',
   'input',
   'callout',
@@ -345,9 +348,7 @@ export const ALLOWED_BRANCH_BLOCK_TYPES = [
   'guided',
 ] as const satisfies readonly BranchAddableBlockType[];
 
-// Block types that support inline form editing in BranchBlocksEditor
-// quiz, multistep, and guided require the dedicated editors and cannot be edited inline
-const INLINE_EDITABLE_TYPES: BlockType[] = ['markdown', 'interactive', 'image', 'video', 'input', 'callout'];
+const SHARED_FIELD_BLOCK_TYPES: BlockType[] = ['markdown', 'interactive', 'image', 'video', 'input', 'callout'];
 
 const ACTION_OPTIONS: Array<ComboboxOption<JsonInteractiveAction>> = INTERACTIVE_ACTIONS.map((a) => ({
   value: a.value as JsonInteractiveAction,
@@ -427,8 +428,8 @@ export function BranchBlocksEditor({
   const [showAddForm, setShowAddForm] = useState(false);
   const [newBlockType, setNewBlockType] = useState<BlockType>('markdown');
 
-  // Edit block state
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const editingCarousel = editingIndex !== null && blocks[editingIndex]?.type === 'carousel';
 
   // Form fields for adding/editing
   const [formContent, setFormContent] = useState('');
@@ -496,9 +497,8 @@ export function BranchBlocksEditor({
     [resetFormFields]
   );
 
-  // Build block from form fields
   const buildBlockFromForm = useCallback(
-    (type: BlockType, existing?: JsonBlock): JsonBlock => {
+    (type: Exclude<BlockType, 'carousel'>, existing?: JsonBlock): JsonBlock => {
       switch (type) {
         case 'markdown':
           return {
@@ -627,16 +627,20 @@ export function BranchBlocksEditor({
     [blocks, onChange]
   );
 
-  // Add a new block
-  const handleAddBlock = useCallback(() => {
-    const newBlock = buildBlockFromForm(newBlockType);
-    onChange([...blocks, newBlock]);
+  const handleCancelAdd = useCallback(() => {
     setShowAddForm(false);
     resetFormFields();
-    setNewBlockType('markdown');
-  }, [blocks, onChange, newBlockType, buildBlockFromForm, resetFormFields]);
+  }, [resetFormFields]);
 
-  // Start editing a block
+  const appendBlock = useCallback(
+    (block: JsonBlock) => {
+      onChange([...blocks, block]);
+      handleCancelAdd();
+      setNewBlockType('markdown');
+    },
+    [blocks, onChange, handleCancelAdd]
+  );
+
   const handleStartEdit = useCallback(
     (index: number) => {
       const block = blocks[index];
@@ -644,44 +648,25 @@ export function BranchBlocksEditor({
         return;
       }
       setEditingIndex(index);
-      setNewBlockType(block.type as BlockType);
-      populateFormFromBlock(block);
+      if (block.type !== 'carousel') {
+        populateFormFromBlock(block);
+      }
     },
     [blocks, populateFormFromBlock]
   );
 
-  // Save edited block
-  const handleSaveEdit = useCallback(() => {
-    if (editingIndex === null) {
-      return;
-    }
-    const editingBlock = blocks[editingIndex];
-    if (!editingBlock) {
-      return;
-    }
-    const blockType = editingBlock.type as BlockType;
-
-    // Safety check: prevent data loss for types without inline editing support
-    // These types should use handleCancelEdit instead (UI shows Close button, not Save)
-    if (!INLINE_EDITABLE_TYPES.includes(blockType)) {
-      setEditingIndex(null);
-      resetFormFields();
-      return;
-    }
-
-    const updatedBlock = buildBlockFromForm(blockType, editingBlock);
-    const newBlocks = [...blocks];
-    newBlocks[editingIndex] = updatedBlock;
-    onChange(newBlocks);
-    setEditingIndex(null);
-    resetFormFields();
-  }, [editingIndex, blocks, onChange, buildBlockFromForm, resetFormFields]);
-
-  // Cancel editing
   const handleCancelEdit = useCallback(() => {
     setEditingIndex(null);
     resetFormFields();
   }, [resetFormFields]);
+
+  const replaceBlock = useCallback(
+    (index: number, block: JsonBlock) => {
+      onChange(blocks.map((current, i) => (i === index ? block : current)));
+      handleCancelEdit();
+    },
+    [blocks, onChange, handleCancelEdit]
+  );
 
   // Delete a block
   const handleDeleteBlock = useCallback(
@@ -717,9 +702,7 @@ export function BranchBlocksEditor({
     });
   }, []);
 
-  // Render form fields based on block type
-  // Note: formStyles is passed from parent scope where useStyles2 was called
-  const renderFormFields = (type: BlockType) => {
+  const renderFormFields = (type: Exclude<BlockType, 'carousel'>) => {
     switch (type) {
       case 'markdown':
         return (
@@ -943,7 +926,7 @@ export function BranchBlocksEditor({
                       key={`branch-block-${index}`}
                       id={`branch-block-${index}`}
                       index={index}
-                      disabled={isEditing}
+                      disabled={isEditing || editingCarousel}
                     >
                       <div className={cx(styles.blockItem, isEditing && styles.blockItemEditing)}>
                         {/* Block header row */}
@@ -991,9 +974,13 @@ export function BranchBlocksEditor({
                                   tooltip="Delete block"
                                 />
                               </>
-                            ) : INLINE_EDITABLE_TYPES.includes(block.type as BlockType) ? (
+                            ) : block.type === 'carousel' ? null : SHARED_FIELD_BLOCK_TYPES.includes(block.type) ? (
                               <>
-                                <Button size="sm" variant="primary" onClick={handleSaveEdit}>
+                                <Button
+                                  size="sm"
+                                  variant="primary"
+                                  onClick={() => replaceBlock(index, buildBlockFromForm(block.type, block))}
+                                >
                                   Save
                                 </Button>
                                 <Button size="sm" variant="secondary" onClick={handleCancelEdit}>
@@ -1008,9 +995,20 @@ export function BranchBlocksEditor({
                           </div>
                         </div>
 
-                        {/* Inline edit form */}
                         {isEditing && (
-                          <div className={styles.editForm}>{renderFormFields(block.type as BlockType)}</div>
+                          <div className={styles.editForm}>
+                            {block.type === 'carousel' ? (
+                              <CarouselBlockForm
+                                inline
+                                isEditing
+                                initialData={block}
+                                onSubmit={(updated) => replaceBlock(index, updated)}
+                                onCancel={handleCancelEdit}
+                              />
+                            ) : (
+                              renderFormFields(block.type)
+                            )}
+                          </div>
                         )}
                       </div>
                     </SortableBlockItem>
@@ -1035,21 +1033,21 @@ export function BranchBlocksEditor({
                     onChange={(v) => setNewBlockType(v.value)}
                   />
                 </Field>
-                {renderFormFields(newBlockType)}
-                <div className={styles.formActions}>
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setShowAddForm(false);
-                      resetFormFields();
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                  <Button variant="primary" onClick={handleAddBlock}>
-                    Add block
-                  </Button>
-                </div>
+                {newBlockType === 'carousel' ? (
+                  <CarouselBlockForm inline onSubmit={appendBlock} onCancel={handleCancelAdd} />
+                ) : (
+                  <>
+                    {renderFormFields(newBlockType)}
+                    <div className={styles.formActions}>
+                      <Button variant="secondary" onClick={handleCancelAdd}>
+                        Cancel
+                      </Button>
+                      <Button variant="primary" onClick={() => appendBlock(buildBlockFromForm(newBlockType))}>
+                        Add block
+                      </Button>
+                    </div>
+                  </>
+                )}
               </div>
             ) : (
               <Button variant="secondary" icon="plus" onClick={() => setShowAddForm(true)} fullWidth>

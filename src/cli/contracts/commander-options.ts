@@ -83,6 +83,21 @@ export function buildOptionForField(
     return option;
   }
 
+  if (shape.kind === 'array-object') {
+    const option = new Option(`${lead} <${placeholder ?? 'json-array'}>`, description);
+    option.argParser((value: string): unknown => {
+      try {
+        return JSON.parse(value);
+      } catch {
+        throw new InvalidArgumentError(`--${flag} must be a valid JSON array`);
+      }
+    });
+    if (!shape.optional) {
+      option.makeOptionMandatory();
+    }
+    return option;
+  }
+
   if (shape.kind === 'union') {
     // A command line only ever hands the schema a string — there is no second
     // channel for "this token is a boolean". Coercing here, before the schema

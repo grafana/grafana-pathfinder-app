@@ -139,6 +139,7 @@ Click **Save** to save a draft, then **Publish** when the guide is ready for rea
 | Divider     | A visual separator between parts of your guide.                                                                                                                                                |
 | Callout     | A labeled box that highlights a message.                                                                                                                                                       |
 | Image       | An embedded image with optional dimensions.                                                                                                                                                    |
+| Carousel    | One or more images in order, each with required alt text and an optional caption. Add, remove, or reorder images in the editor.                                                                |
 | Video       | A YouTube or Vimeo embed, or a native HTML5 video.                                                                                                                                             |
 | Section     | A container that groups related steps and adds a **Do section** button.                                                                                                                        |
 | Collapsible | A container that hides its content behind a toggle the user expands.                                                                                                                           |

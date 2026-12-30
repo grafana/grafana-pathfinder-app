@@ -109,6 +109,7 @@ describe('PRESENTATIONAL_BLOCK_TYPES', () => {
   it('lists exactly the block types PresentationalBlockSchema accepts', () => {
     expect([...PRESENTATIONAL_BLOCK_TYPES].sort()).toEqual([
       'callout',
+      'carousel',
       'divider',
       'html',
       'image',

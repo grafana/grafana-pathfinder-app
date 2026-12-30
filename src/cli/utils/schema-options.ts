@@ -31,6 +31,7 @@ export type FieldShape =
   | { kind: 'enum'; optional: boolean; values: readonly string[]; description: string | undefined }
   | { kind: 'array-string'; optional: boolean; acceptsSingle?: true; description: string | undefined }
   | { kind: 'array-enum'; optional: boolean; values: readonly string[]; description: string | undefined }
+  | { kind: 'array-object'; optional: boolean; description: string | undefined }
   | { kind: 'union'; optional: boolean; branches: readonly UnionBranchKind[]; description: string | undefined }
   | { kind: 'literal'; optional: boolean; description: string | undefined }
   | { kind: 'unsupported'; reason: string; optional: boolean; description: string | undefined };
@@ -88,6 +89,9 @@ export function describeField(field: z.ZodType): FieldShape {
     if (elementType === 'enum') {
       const members = zodDef(def?.element)?.entries;
       return { kind: 'array-enum', optional, values: members ? Object.keys(members) : [], description };
+    }
+    if (elementType === 'object' && chain.some((link) => link.meta()?.structuredArray === true)) {
+      return { kind: 'array-object', optional, description };
     }
     // Manifest dependency lists are `z.array(z.union([z.string(), z.array(z.string())]))`
     // — the OR-group case (string[] alternatives) is rare in CLI use and

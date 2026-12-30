@@ -31,6 +31,14 @@ describe('classifyGuideSideEffects', () => {
     });
   });
 
+  it('classifies carousels as readonly', () => {
+    expect(
+      classifyGuideSideEffects(
+        guide([{ type: 'carousel', items: [{ src: 'https://example.com/demo.png', alt: 'Example dashboard' }] }])
+      )
+    ).toEqual({ level: 'readonly', reasons: [] });
+  });
+
   it('walks collapsible children and preserves the runtime fallback', () => {
     const futureBlock = { type: 'future-presentational' } as unknown as JsonBlock;
     const collapsible = { type: 'collapsible', title: 'Details', blocks: [futureBlock] } as JsonBlock;

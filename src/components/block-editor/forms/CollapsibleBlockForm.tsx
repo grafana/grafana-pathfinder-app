@@ -22,6 +22,7 @@ const PRESENTATIONAL_ADDABLE_TYPES = [
   'markdown',
   'divider',
   'image',
+  'carousel',
   'video',
   'callout',
 ] as const satisfies ReadonlyArray<DefaultableBlockType & PresentationalBlock['type']>;

@@ -1,6 +1,7 @@
 import {
   isAssistantBlock,
   isCalloutBlock,
+  isCarouselBlock,
   isChallengeBlock,
   isCodeBlockBlock,
   isCollapsibleBlock,
@@ -166,6 +167,7 @@ function classifyBlock(block: JsonBlock, path: string): SideEffectClassification
     isDividerBlock(block) ||
     isHtmlBlock(block) ||
     isImageBlock(block) ||
+    isCarouselBlock(block) ||
     isVideoBlock(block) ||
     isQuizBlock(block) ||
     isInputBlock(block) ||

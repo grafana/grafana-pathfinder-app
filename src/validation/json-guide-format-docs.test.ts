@@ -10,7 +10,7 @@ const SUMMARY_HEADING = '### Block Types Summary';
 const GUIDED_ACTIONS_HEADING = '#### Actions a guided step accepts';
 
 /** Bump deliberately: a short count means the union shrank or Zod's internals moved. */
-const EXPECTED_BLOCK_TYPE_COUNT = 21;
+const EXPECTED_BLOCK_TYPE_COUNT = 22;
 
 function unwrap(schema: any): any {
   const inner = schema?._zod?.def?.innerType;

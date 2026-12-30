@@ -19,6 +19,7 @@ describe('BranchBlocksEditor createDefaultBlock', () => {
       'divider',
       'interactive',
       'image',
+      'carousel',
       'video',
       'input',
       'callout',

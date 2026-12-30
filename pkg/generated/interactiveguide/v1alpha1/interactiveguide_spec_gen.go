@@ -172,7 +172,7 @@ func (GuideStats) OpenAPIModelName() string {
 // +k8s:openapi-gen=true
 type Block struct {
 	// type is the block type discriminator (required)
-	// Valid values: "markdown", "html", "image", "video", "interactive",
+	// Valid values: "markdown", "html", "image", "carousel", "video", "interactive",
 	// "multistep", "guided", "quiz", "input", "section", "collapsible",
 	// "assistant", "conditional", "terminal", "terminal-connect",
 	// "challenge", "code-block", "grot-guide", "snippet-ref"
@@ -207,6 +207,8 @@ type Block struct {
 	Width *float64 `json:"width,omitempty"`
 	// height is the display height in pixels
 	Height *float64 `json:"height,omitempty"`
+	// items are the carousel's images in display order.
+	Items []CarouselItem `json:"items,omitempty"`
 	// === Video block fields ===
 	// provider specifies the video provider
 	// Valid values: "youtube", "native", "vimeo"
@@ -374,6 +376,26 @@ func NewBlock() *Block {
 // OpenAPIModelName returns the OpenAPI model name for Block.
 func (Block) OpenAPIModelName() string {
 	return "com.github.grafana.grafana-pathfinder-app.pkg.generated.interactiveguide.v1alpha1.Block"
+}
+
+// +k8s:openapi-gen=true
+type CarouselItem struct {
+	// src is an HTTP(S) URL or a path relative to the guide package root.
+	Src string `json:"src"`
+	// alt is the alternative text describing the image.
+	Alt string `json:"alt"`
+	// caption is optional plain text shown below the image.
+	Caption *string `json:"caption,omitempty"`
+}
+
+// NewCarouselItem creates a new CarouselItem object.
+func NewCarouselItem() *CarouselItem {
+	return &CarouselItem{}
+}
+
+// OpenAPIModelName returns the OpenAPI model name for CarouselItem.
+func (CarouselItem) OpenAPIModelName() string {
+	return "com.github.grafana.grafana-pathfinder-app.pkg.generated.interactiveguide.v1alpha1.CarouselItem"
 }
 
 // #Step defines an individual step within multistep/guided blocks
@@ -606,7 +628,7 @@ func (GrotGuideLink) OpenAPIModelName() string {
 // +k8s:openapi-gen=true
 type NestedBlock struct {
 	// type is the block type discriminator (required)
-	// Valid values: "markdown", "html", "image", "video", "interactive",
+	// Valid values: "markdown", "html", "image", "carousel", "video", "interactive",
 	// "multistep", "guided", "quiz", "input", "section", "collapsible",
 	// "assistant", "conditional", "terminal", "terminal-connect",
 	// "challenge", "code-block", "grot-guide", "snippet-ref"
@@ -641,6 +663,8 @@ type NestedBlock struct {
 	Width *float64 `json:"width,omitempty"`
 	// height is the display height in pixels
 	Height *float64 `json:"height,omitempty"`
+	// items are the carousel's images in display order.
+	Items []CarouselItem `json:"items,omitempty"`
 	// === Video block fields ===
 	// provider specifies the video provider
 	// Valid values: "youtube", "native", "vimeo"

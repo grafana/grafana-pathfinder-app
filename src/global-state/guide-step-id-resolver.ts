@@ -134,6 +134,7 @@ export function resolveStepIdForBlock(block: JsonBlock, context: BlockStepIdCont
     case 'divider':
     case 'html':
     case 'image':
+    case 'carousel':
     case 'video':
     case 'callout':
     case 'conditional':
