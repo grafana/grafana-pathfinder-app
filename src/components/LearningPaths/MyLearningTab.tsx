@@ -146,7 +146,7 @@ export function MyLearningTab({ onOpenGuide, header: Header }: MyLearningTabProp
     resolveNavLinks: resolvePackageNavLinks,
   });
 
-  const learnJourneysEnabled = useBooleanFlag(LEARN_JOURNEY_MODE_FLAG, false);
+  const learnJourneysEnabled = useBooleanFlag(LEARN_JOURNEY_MODE_FLAG, true);
   const completedLearnJourneys = useCompletedLearnJourneys(learnJourneysEnabled);
 
   const { catalog } = useDiscoverMore();

@@ -10,7 +10,9 @@
 
 import type { LearningJourneyTab, LearningJourneyTabType, PersistedTabData } from '../../../types/content-panel.types';
 import { isAllowedContentUrl, isLocalhostUrl, isGitHubRawUrl } from '../../../security';
+import { classifyDocsUrl } from '../../../lib/docs-url-family';
 import { logger } from '../../../lib/logging';
+import { isLearnJourneyModeEnabled, learnJourneyLocation } from '../../../utils/learn-journey-mode';
 import { DEVTOOLS_TAB_ID, EDITOR_TAB_ID, RECOMMENDATIONS_TAB_ID, BROWSE_TAB_ID } from './tab-kinds';
 import { DEFAULT_GUIDE_TITLE } from '../../block-editor/editor-chrome-status';
 
@@ -79,6 +81,15 @@ function getCanonicalPersistedTabType(data: PersistedTabData): LearningJourneyTa
   }
 
   return type === 'learning-journey' || type === 'docs' || type === 'interactive' ? type : null;
+}
+
+// A saved Learn tab keeps the type it had under the earlier flag value, so the current value decides.
+function getRestoredTabType(type: LearningJourneyTabType, data: PersistedTabData): LearningJourneyTabType {
+  const isReaderTab = type === 'docs' || type === 'learning-journey';
+  if (!isReaderTab || data.packageInfo || !learnJourneyLocation(classifyDocsUrl(data.currentUrl || data.baseUrl))) {
+    return type;
+  }
+  return isLearnJourneyModeEnabled() ? 'learning-journey' : 'docs';
 }
 
 /**
@@ -194,7 +205,7 @@ export async function restoreTabsFromStorage(
         content: null, // Will be loaded when tab becomes active
         isLoading: false,
         error: null,
-        type,
+        type: getRestoredTabType(type, data),
         packageInfo: data.packageInfo,
         // Storage is untrusted; the cover page only honors a track that exists in the manifest.
         ...(typeof data.activeTrackId === 'string' && {

@@ -5,7 +5,7 @@ import { getFeatureFlagValue } from './openfeature';
 export const LEARN_JOURNEY_MODE_FLAG = 'pathfinder.learn-journey-mode';
 
 export function isLearnJourneyModeEnabled(): boolean {
-  return getFeatureFlagValue(LEARN_JOURNEY_MODE_FLAG, false);
+  return getFeatureFlagValue(LEARN_JOURNEY_MODE_FLAG, true);
 }
 
 /** The location of a Learn journey, section or step. The Learn home and every other URL give `undefined`. */

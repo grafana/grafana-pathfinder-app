@@ -16,6 +16,8 @@ import {
   PersistedTabData,
 } from '../../../types/content-panel.types';
 import type { RawContent } from '../../../types/content.types';
+import { OpenFeature, TypedInMemoryProvider } from '@openfeature/web-sdk';
+import { OPENFEATURE_DOMAIN } from '../../../utils/openfeature';
 
 // Mock TabStorage
 const createMockTabStorage = (tabs: PersistedTabData[] | null = null, activeTab: string | null = null): TabStorage => ({
@@ -673,6 +675,54 @@ describe('tab-storage-restore', () => {
       expect(mergeRestoredTabsWithExisting(restored, existing)[0]!.currentUrl).toBe(
         'https://grafana.com/docs/a/other/'
       );
+    });
+  });
+
+  describe('saved Learn tabs after the journey flag changes', () => {
+    const cover = 'https://grafana.com/docs/learning-hub/basic-alerting/';
+    const step = `${cover}01-intro/02-how-alerting-works/`;
+    afterEach(async () => {
+      await OpenFeature.clearProviders();
+    });
+
+    const turnJourneysOff = () =>
+      OpenFeature.setProviderAndWait(
+        OPENFEATURE_DOMAIN,
+        new TypedInMemoryProvider({
+          'pathfinder.learn-journey-mode': {
+            defaultVariant: 'off',
+            variants: { on: true, off: false },
+            disabled: false,
+          },
+        })
+      );
+
+    const restoreType = async (saved: Partial<PersistedTabData>) => {
+      const storage = createMockTabStorage([{ id: 'tab-1', title: 'Saved', baseUrl: cover, ...saved }]);
+      const tabs = await restoreTabsFromStorage(storage, { isDevMode: false });
+      return tabs[1]!.type;
+    };
+
+    it.each([
+      ['cover', cover],
+      ['step', step],
+    ])('restores a flat Learn %s tab as a journey with the flag on', async (_name, currentUrl) => {
+      await expect(restoreType({ type: 'docs', currentUrl })).resolves.toBe('learning-journey');
+    });
+
+    it('restores a Learn journey tab as a flat document with the flag off', async () => {
+      await turnJourneysOff();
+
+      await expect(restoreType({ type: 'learning-journey', currentUrl: step })).resolves.toBe('docs');
+    });
+
+    it.each<[string, Partial<PersistedTabData>]>([
+      ['the Learn home', { type: 'docs', baseUrl: 'https://grafana.com/docs/learning-hub/' }],
+      ['another docs page', { type: 'docs', baseUrl: 'https://grafana.com/docs/grafana/latest/' }],
+      ['an interactive guide', { type: 'interactive' }],
+      ['a package tab', { type: 'docs', packageInfo: { packageManifest: { id: 'x', type: 'guide' } } }],
+    ])('keeps the saved type of %s', async (_name, saved) => {
+      await expect(restoreType(saved)).resolves.toBe(saved.type);
     });
   });
 });
