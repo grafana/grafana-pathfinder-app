@@ -1,4 +1,5 @@
 import { NavigationManager } from './navigation-manager';
+import { INTERACTIVE_CONFIG } from '../constants/interactive-config';
 import * as elementValidator from '../lib/dom';
 import { addGlobalInteractiveStyles } from '../styles/interactive.overlay.styles';
 
@@ -670,63 +671,84 @@ describe('NavigationManager', () => {
     });
 
     describe('highlight cleanup', () => {
-      it('should cancel pending cleanup when new highlight is created', async () => {
-        jest.useFakeTimers();
+      const rectOf = (size: number) => ({
+        top: 100,
+        left: 100,
+        bottom: 100 + size,
+        right: 100 + size,
+        width: size,
+        height: size,
+      });
+      const countHighlights = () =>
+        document.querySelectorAll('.interactive-highlight-outline, .interactive-highlight-dot').length;
+      const countTooltips = () => document.querySelectorAll('.interactive-comment-box').length;
 
-        try {
-          // Create first highlight (dot mode - 4000ms timeout)
-          mockElement.getBoundingClientRect = jest.fn().mockReturnValue({
-            top: 100,
-            left: 100,
-            bottom: 105,
-            right: 105,
-            width: 5,
-            height: 5, // triggers dot mode
-          });
-          await navigationManager.highlightWithComment(mockElement, 'First');
+      describe.each([
+        ['outline', 50],
+        ['dot', 5],
+      ])('of a "Show me" %s', (_kind, size) => {
+        beforeEach(async () => {
+          jest.useFakeTimers();
+          mockElement.getBoundingClientRect = jest.fn().mockReturnValue(rectOf(size));
+          await navigationManager.highlightWithComment(mockElement, 'Read me');
+          jest.advanceTimersByTime(INTERACTIVE_CONFIG.cleanup.clickOutsideDelay);
+        });
 
-          // Verify first highlight and comment box exist
-          expect(document.querySelectorAll('.interactive-highlight-dot')).toHaveLength(1);
-          expect(document.querySelectorAll('.interactive-comment-box')).toHaveLength(1);
-
-          // Create second highlight immediately (outline mode - 5000ms timeout)
-          // This should clear the first highlight AND cancel its pending timeout
-          const secondElement = document.createElement('div');
-          secondElement.getBoundingClientRect = jest.fn().mockReturnValue({
-            top: 200,
-            left: 200,
-            bottom: 250,
-            right: 250,
-            width: 50,
-            height: 50,
-          });
-          document.body.appendChild(secondElement);
-          secondElement.scrollIntoView = jest.fn();
-          await navigationManager.highlightWithComment(secondElement, 'Second');
-
-          // Second highlight should exist, first should be gone
-          expect(document.querySelectorAll('.interactive-highlight-outline')).toHaveLength(1);
-          expect(document.querySelectorAll('.interactive-highlight-dot')).toHaveLength(0);
-          // Only one comment box should exist (the second one)
-          expect(document.querySelectorAll('.interactive-comment-box')).toHaveLength(1);
-
-          // Advance past where first highlight's timeout WOULD have fired (4000ms)
-          // but not past second highlight's timeout (5000ms)
-          jest.advanceTimersByTime(4500);
-
-          // Second highlight should still remain (its 5000ms timeout hasn't fired yet)
-          // This proves the first timeout was properly cancelled and didn't interfere
-          const highlights = document.querySelectorAll('.interactive-highlight-outline, .interactive-highlight-dot');
-          expect(highlights).toHaveLength(1);
-          expect(document.querySelectorAll('.interactive-highlight-outline')).toHaveLength(1);
-          // Comment box should still exist
-          expect(document.querySelectorAll('.interactive-comment-box')).toHaveLength(1);
-
-          // Clean up
-          document.body.removeChild(secondElement);
-        } finally {
+        afterEach(() => {
+          navigationManager.clearAllHighlights();
           jest.useRealTimers();
-        }
+        });
+
+        it('keeps the highlight and the tooltip over time and while the page scrolls', () => {
+          jest.advanceTimersByTime(60_000);
+          document.dispatchEvent(new Event('scroll'));
+          window.dispatchEvent(new Event('scroll'));
+          jest.advanceTimersByTime(1000);
+
+          expect([countHighlights(), countTooltips()]).toEqual([1, 1]);
+        });
+
+        it('removes only the tooltip with its close button', () => {
+          document.querySelector<HTMLElement>('.interactive-comment-close')!.click();
+
+          expect([countHighlights(), countTooltips()]).toEqual([1, 0]);
+        });
+
+        it('removes both when the reader clicks somewhere else', () => {
+          mockElement.click();
+          expect([countHighlights(), countTooltips()]).toEqual([1, 1]);
+
+          document.body.click();
+          expect([countHighlights(), countTooltips()]).toEqual([0, 0]);
+        });
+
+        it('still removes the highlight by a click after the tooltip was closed', () => {
+          document.querySelector<HTMLElement>('.interactive-comment-close')!.click();
+          document.body.click();
+
+          expect(countHighlights()).toBe(0);
+        });
+      });
+
+      it('leaves closing a guided step to its cancel callback', async () => {
+        mockElement.getBoundingClientRect = jest.fn().mockReturnValue(rectOf(50));
+        const onCancel = jest.fn();
+        await navigationManager.highlightWithComment(mockElement, 'Guided', false, undefined, undefined, onCancel);
+
+        document.querySelector<HTMLElement>('.interactive-comment-close')!.click();
+
+        expect(onCancel).toHaveBeenCalledTimes(1);
+        expect([countHighlights(), countTooltips()]).toEqual([1, 1]);
+      });
+
+      it('replaces the previous highlight', async () => {
+        mockElement.getBoundingClientRect = jest.fn().mockReturnValue(rectOf(5));
+        await navigationManager.highlightWithComment(mockElement, 'First');
+        mockElement.getBoundingClientRect = jest.fn().mockReturnValue(rectOf(50));
+        await navigationManager.highlightWithComment(mockElement, 'Second');
+
+        expect([countHighlights(), countTooltips()]).toEqual([1, 1]);
+        expect(document.querySelector('.interactive-comment-box')?.textContent).toContain('Second');
       });
 
       it('should remove comment box when highlight is cleared', async () => {

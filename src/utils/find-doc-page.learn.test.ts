@@ -60,12 +60,21 @@ describe('findDocPage for Grafana Learn', () => {
   });
 
   it.each([
-    ['/docs/learning-journeys/drilldown/', 'https://grafana.com/docs/learning-journeys/drilldown/'],
-    ['/docs/learning-paths/drilldown/', 'https://grafana.com/docs/learning-paths/drilldown/'],
     ['/tutorials/first-dashboard/', 'https://grafana.com/tutorials/first-dashboard/'],
     ['/docs/grafana/latest/', 'https://grafana.com/docs/grafana/latest/'],
   ])('still resolves the relative path %s to a docs page', (param, url) => {
     expect(findDocPage(param)).toEqual(expect.objectContaining({ type: 'docs-page', url }));
+  });
+
+  it.each([
+    ['a path cover', '/docs/learning-paths/deploy-dashboard-terraform/'],
+    ['a path lesson', '/docs/learning-paths/deploy-dashboard-terraform/business-value/'],
+    ['a journey cover', '/docs/learning-journeys/drilldown/'],
+    ['a journey lesson', '/docs/learning-journeys/drilldown/business-value/'],
+  ])('types %s as a learning journey, as a path and as a full URL', (_name, path) => {
+    const url = `https://grafana.com${path}`;
+    expect(findDocPage(path)).toEqual(expect.objectContaining({ type: 'learning-journey', url }));
+    expect(findDocPage(url)).toEqual(expect.objectContaining({ type: 'learning-journey', url }));
   });
 
   it.each(['/tutorials', '/about/tutorials/x/', '/blog/'])('still rejects the relative path %s', (param) => {

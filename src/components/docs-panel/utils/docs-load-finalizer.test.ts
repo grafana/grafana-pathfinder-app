@@ -38,6 +38,7 @@ const alignmentInput = {
   launchSource: 'home_page' as const,
   isAdmin: false,
   isFullScreen: false,
+  hasCompletedStep: false,
 };
 
 describe('resolveDocsLoadAlignment', () => {
@@ -62,7 +63,7 @@ describe('resolveDocsLoadAlignment', () => {
     ).toEqual({ startingLocation: '/alerting', currentPath: '/explore', launchSource: 'home_page' });
   });
 
-  it('falls back to the enclosing path manifest when the fetched manifest declares none', () => {
+  it('does not borrow the enclosing path start when the fetched manifest declares none', () => {
     expect(
       resolveDocsLoadAlignment({
         ...alignmentInput,
@@ -70,7 +71,17 @@ describe('resolveDocsLoadAlignment', () => {
         fetchedManifest: { id: 'guide-1' },
         packageManifestIsFromEnclosingPath: true,
       })
-    ).toEqual({ startingLocation: '/connections', currentPath: '/explore', launchSource: 'home_page' });
+    ).toBeUndefined();
+  });
+
+  it('does not prompt when the guide has a completed step', () => {
+    expect(
+      resolveDocsLoadAlignment({
+        ...alignmentInput,
+        packageManifest: { startingLocation: '/connections' },
+        hasCompletedStep: true,
+      })
+    ).toBeUndefined();
   });
 
   it('falls back to the fetched manifest', () => {

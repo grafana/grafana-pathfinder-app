@@ -5,6 +5,7 @@ import { InteractiveElementData, ActionExecutionResult } from '../../types/inter
 import { INTERACTIVE_CONFIG } from '../../constants/interactive-config';
 import { describeElement, isElementVisible } from '../../lib/dom';
 import { logger } from '../../lib/logging';
+import { findCurrentMatches } from '../../lib/dom/selector-pipeline';
 import { resolveWithRetry } from '../../lib/dom/selector-retry';
 import { parseTargetState } from '../../lib/dom/toggle-state';
 import { clickToTargetState, commentForTargetState } from './toggle-click';
@@ -44,7 +45,7 @@ export class FocusHandler {
       }
 
       if (!click) {
-        await this.handleShowMode(targetElements, data.targetComment, data.targetState);
+        await this.handleShowMode(targetElements, data.refTarget, data.targetComment, data.targetState);
         this.context?.signal?.throwIfAborted();
         return { outcome: 'ok' };
       }
@@ -65,6 +66,7 @@ export class FocusHandler {
 
   private async handleShowMode(
     targetElements: HTMLElement[],
+    refTarget: string,
     comment?: string,
     rawTargetState?: boolean | string
   ): Promise<void> {
@@ -80,22 +82,17 @@ export class FocusHandler {
       this.context?.signal?.throwIfAborted();
       await this.navigationManager.ensureElementVisible(element);
       this.context?.signal?.throwIfAborted();
-      await (this.context?.signal
-        ? this.navigationManager.highlightWithComment(
-            element,
-            commentForTargetState(comment, element, rawTargetState),
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            { signal: this.context.signal }
-          )
-        : this.navigationManager.highlightWithComment(
-            element,
-            commentForTargetState(comment, element, rawTargetState)
-          ));
+      await this.navigationManager.highlightWithComment(
+        element,
+        commentForTargetState(comment, element, rawTargetState),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { signal: this.context?.signal, findTargets: () => findCurrentMatches(refTarget, 'focus') }
+      );
       this.context?.signal?.throwIfAborted();
     }
   }

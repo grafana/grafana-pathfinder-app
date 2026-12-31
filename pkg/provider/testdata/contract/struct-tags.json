@@ -1179,6 +1179,13 @@
       "omitempty": true
     },
     {
+      "field": "Translations",
+      "json": "translations",
+      "type": "[]string",
+      "wire": "array<string>",
+      "omitempty": true
+    },
+    {
       "field": "Manifest",
       "json": "manifest",
       "type": "map[string]interface {}",

@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { useDrawerDodge } from './useDrawerDodge';
 import { panelModeManager } from '../../../global-state/panel-mode';
 import { clearDrawerPopOut, getDrawerPopOutDock } from '../../../global-state/drawer-pop-out';
-import { stopModalWatch } from '../../../interactive-engine';
+import { GlobalInteractionBlocker, stopModalWatch } from '../../../interactive-engine';
 
 const VIEWPORT_WIDTH = 1200;
 const DOCK = { left: 800, top: 40, width: 400, height: 760 };
@@ -77,6 +77,7 @@ describe('useDrawerDodge', () => {
   });
 
   afterEach(() => {
+    GlobalInteractionBlocker.getInstance().forceUnblock();
     jest.restoreAllMocks();
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: innerWidth });
     for (let i = 0; i < 5; i++) {
@@ -98,6 +99,80 @@ describe('useDrawerDodge', () => {
     expect(panelModeManager.setModePersisted).not.toHaveBeenCalled();
     expect(panelModeManager.setPanelGeometry).not.toHaveBeenCalled();
     expect(getDrawerPopOutDock()).toEqual({ left: 800, top: 40, right: 1200, bottom: 800 });
+  });
+
+  describe('while a step runs by itself', () => {
+    const blocker = GlobalInteractionBlocker.getInstance();
+    const startRun = () => blocker.startSectionBlocking('save', { targetAction: 'multistep' } as never);
+    const endRun = () =>
+      act(async () => {
+        blocker.stopSectionBlocking('save');
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+    it('leaves the guide in place, so the step can finish in the drawer it opened', async () => {
+      const { model } = makeModel(GUIDE_TAB);
+      renderDock(model);
+      startRun();
+
+      const drawer = addOverlay(400, 800);
+      await signalModalChange();
+      drawer.remove();
+      await endRun();
+
+      expect(setModeTransient).not.toHaveBeenCalled();
+    });
+
+    it('pops the guide out when the run ends with the drawer still open', async () => {
+      const { model } = makeModel(GUIDE_TAB);
+      renderDock(model);
+      startRun();
+      addOverlay(400, 800);
+      await signalModalChange();
+      expect(setModeTransient).not.toHaveBeenCalled();
+
+      await endRun();
+
+      expect(setModeTransient).toHaveBeenCalledWith('floating');
+    });
+
+    it('stays put while the section waits for the reader, and pops out once it ends', async () => {
+      const { model } = makeModel(GUIDE_TAB);
+      renderDock(model);
+      startRun();
+      addOverlay(400, 800);
+      await signalModalChange();
+
+      await act(async () => blocker.stopSectionBlocking('save', { runContinues: true }));
+      await signalModalChange();
+      expect(blocker.isSectionBlocking()).toBe(false);
+      expect(setModeTransient).not.toHaveBeenCalled();
+
+      // The step the reader finishes can be a multistep with a run of its own.
+      blocker.startSectionBlocking('step', { targetAction: 'multistep' } as never);
+      await act(async () => blocker.stopSectionBlocking('step'));
+      expect(setModeTransient).not.toHaveBeenCalled();
+
+      await endRun();
+      expect(setModeTransient).toHaveBeenCalledTimes(1);
+    });
+
+    it('pops out after a run that started while the tabs were saving', async () => {
+      let finishSave = () => {};
+      const { model } = makeModel(GUIDE_TAB);
+      model.saveTabsToStorage.mockReturnValueOnce(new Promise<void>((resolve) => (finishSave = resolve)));
+      renderDock(model);
+      addOverlay(400, 800);
+      await signalModalChange();
+
+      startRun();
+      await act(async () => finishSave());
+      expect(setModeTransient).not.toHaveBeenCalled();
+
+      await endRun();
+      expect(setModeTransient).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('ignores a centered dialog that overlaps the dock', async () => {

@@ -55,6 +55,8 @@ export type PackageValidationMessageCode =
   | 'manifest_dep_field_defaulted'
   /** The manifest carries a `stats` stamp that does not match the stamp shape. */
   | 'manifest_stats_malformed'
+  /** A step looks like it targets a toggle but has no `targetstate`. */
+  | 'toggle_without_targetstate'
   /** A translation sidecar finding; the codes are declared in `sidecar/codes.ts`. */
   | SidecarFindingCode;
 
@@ -130,6 +132,7 @@ export function validatePackage(packageDir: string, options: PackageValidationOp
     strict: options.strict,
     skipUnknownFieldCheck: false,
     snippetCatalogIds: options.snippetCatalogIds,
+    adviseToggleState: true,
   });
 
   if (!contentResult.isValid) {
@@ -138,7 +141,18 @@ export function validatePackage(packageDir: string, options: PackageValidationOp
     }
   }
   for (const warn of contentResult.warnings) {
-    warnings.push({ ...warn, message: `content.json: ${warn.message}` });
+    const message = `content.json: ${warn.message}`;
+    if (warn.type === 'toggle-state') {
+      // Goes in `messages` because strict mode turns every entry in `warnings` into an error.
+      messages.push({
+        severity: 'warn',
+        message,
+        path: ['content.json', ...warn.path.map(String)],
+        code: 'toggle_without_targetstate',
+      });
+    } else {
+      warnings.push({ ...warn, message });
+    }
   }
 
   // --- Validate manifest.json (optional) ---

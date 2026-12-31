@@ -2,6 +2,7 @@ import { locationService } from '@grafana/runtime';
 import { sidebarState } from '../../../global-state/sidebar';
 import { guideLaunchStore } from '../../../global-state/guide-launch';
 import { linkInterceptionState } from '../../../global-state/link-interception';
+import { isLiveSessionActive } from '../../../global-state/live-session';
 import { panelModeManager, type PendingGuide } from '../../../global-state/panel-mode';
 import { isExtensionSidebarOwnedByOther } from '../../../lib/storage/extension-sidebar';
 import {
@@ -18,7 +19,6 @@ import {
 import { reportAppInteraction, UserInteraction } from '../../../lib/analytics';
 import { buildFullScreenRouteUrl } from '../../../utils/pathfinder-search-params';
 import pluginJson from '../../../plugin.json';
-import { getPathfinderSurface } from '../../../lib/telemetry/surface';
 import { guideSource } from '../../../lib/guide-diagnostics';
 import bundledRepository from '../../../bundled-interactives/repository.json';
 import { parseUrlSafely } from '../../../security/url-validator';
@@ -47,8 +47,7 @@ function publicLaunchUrl(url: string): string | undefined {
 
 function reportSurfaceChoice(
   surface: 'sidebar' | 'floating' | 'fullscreen',
-  launch: Pick<PreparedGuideLaunch, 'url' | 'source'> &
-    Partial<Pick<PreparedGuideLaunch, 'packageInfo' | 'requiresGrafanaUi'>>
+  launch: Pick<PreparedGuideLaunch, 'url' | 'source' | 'packageInfo' | 'requiresGrafanaUi'>
 ): void {
   const contentUrl =
     guideSource(launch.url) === 'app-platform' || launch.packageInfo?.repository === 'app-platform'
@@ -57,7 +56,7 @@ function reportSurfaceChoice(
   reportAppInteraction(UserInteraction.GuideLaunchSurfaceChosen, {
     surface,
     source: launch.source,
-    ...(launch.requiresGrafanaUi !== undefined ? { requires_grafana_ui: launch.requiresGrafanaUi } : {}),
+    requires_grafana_ui: launch.requiresGrafanaUi,
     ...(contentUrl ? { content_url: contentUrl } : {}),
   });
 }
@@ -73,12 +72,24 @@ function pendingGuideFrom(launch: PreparedGuideLaunch): PendingGuide {
   };
 }
 
+function isOnFullScreenPage(): boolean {
+  return locationService.getLocation().pathname === `${PLUGIN_BASE_URL}/${ROUTES.FullScreen}`;
+}
+
+/** The full-screen page has no Grafana UI beside it, so go back to the page the reader came from. */
+function leaveFullScreenPage(): void {
+  if (isOnFullScreenPage()) {
+    locationService.push(panelModeManager.consumePriorPath() ?? PLUGIN_BASE_URL);
+  }
+}
+
 function openBesideGrafana(launch: PreparedGuideLaunch): void {
   if (isExtensionSidebarOwnedByOther(pluginJson.id) || panelModeManager.getMode() === 'floating') {
     reportSurfaceChoice('floating', launch);
     panelModeManager.setPendingGuide(pendingGuideFrom(launch));
     panelModeManager.setModeTransient('floating');
     document.dispatchEvent(new CustomEvent(REQUEST_FLOATING_GUIDE_EVENT));
+    leaveFullScreenPage();
     return;
   }
 
@@ -91,13 +102,14 @@ function openBesideGrafana(launch: PreparedGuideLaunch): void {
     preparedContent: launch.preparedContent,
     packageInfo: launch.packageInfo,
   });
-  if (sidebarState.getIsSidebarMounted()) {
-    document.dispatchEvent(
-      new CustomEvent(AUTO_OPEN_DOCS_EVENT, {
-        detail: { url: launch.url, title: launch.title, source: launch.source, launchKey },
-      })
-    );
-  } else {
+  // A mounted sidebar cancels the event; the mounted flag alone is also set by the full-screen reader.
+  const delivered = !document.dispatchEvent(
+    new CustomEvent(AUTO_OPEN_DOCS_EVENT, {
+      cancelable: true,
+      detail: { url: launch.url, title: launch.title, source: launch.source, launchKey },
+    })
+  );
+  if (!delivered) {
     sidebarState.setPendingOpenSource(launch.source);
     sidebarState.openSidebar('Interactive learning', {
       url: launch.url,
@@ -111,13 +123,24 @@ function openBesideGrafana(launch: PreparedGuideLaunch): void {
       launchKey,
     });
   }
+  leaveFullScreenPage();
+}
+
+/** Remembers the page and reader surface to return to. A launch from full screen keeps the first one. */
+function captureFullScreenOrigin(): void {
+  if (isOnFullScreenPage()) {
+    return;
+  }
+  const { pathname, search, hash } = locationService.getLocation();
+  const mode = panelModeManager.getMode();
+  const isReaderOpen = mode === 'floating' || (mode === 'sidebar' && sidebarState.getIsSidebarMounted());
+  panelModeManager.capturePriorPath(pathname + search + hash, isReaderOpen ? mode : undefined);
 }
 
 function openFullScreen(launch: PreparedGuideLaunch): void {
   reportSurfaceChoice('fullscreen', launch);
   panelModeManager.setPendingGuide(pendingGuideFrom(launch));
-  const { pathname, search, hash } = locationService.getLocation();
-  panelModeManager.capturePriorPath(pathname + search + hash);
+  captureFullScreenOrigin();
   panelModeManager.setModeTransient('fullscreen');
   document.dispatchEvent(new CustomEvent(REQUEST_FULLSCREEN_GUIDE_EVENT));
   locationService.push(
@@ -132,42 +155,10 @@ function openFullScreen(launch: PreparedGuideLaunch): void {
 
 export function openPreparedGuide(launch: PreparedGuideLaunch): void {
   cancelCatalogActivation();
-  if (launch.requiresGrafanaUi) {
+  // Full screen closes the sidebar, and a live session ends with it.
+  if (launch.requiresGrafanaUi || isLiveSessionActive()) {
     openBesideGrafana(launch);
   } else {
     openFullScreen(launch);
   }
-}
-
-export function openGuideInSidebar(
-  launch: Pick<PreparedGuideLaunch, 'url' | 'title' | 'source'> &
-    Partial<Pick<PreparedGuideLaunch, 'preparedContent' | 'packageInfo' | 'requiresGrafanaUi'>>
-): void {
-  cancelCatalogActivation();
-  const sidebarMounted =
-    panelModeManager.getMode() === 'sidebar' &&
-    getPathfinderSurface() === 'sidebar' &&
-    sidebarState.getIsSidebarMounted() &&
-    !isExtensionSidebarOwnedByOther(pluginJson.id);
-  const launchKey = guideLaunchStore.stage({
-    url: launch.url,
-    preparedContent: launch.preparedContent,
-    packageInfo: launch.packageInfo,
-    source: launch.source,
-  });
-  reportSurfaceChoice('sidebar', launch);
-  if (sidebarMounted) {
-    panelModeManager.setModeTransient('sidebar');
-    document.dispatchEvent(
-      new CustomEvent(AUTO_OPEN_DOCS_EVENT, {
-        detail: { url: launch.url, title: launch.title, source: launch.source, launchKey },
-      })
-    );
-    return;
-  }
-  sidebarState.setIsSidebarMounted(false);
-  linkInterceptionState.addToQueue({ url: launch.url, title: launch.title, timestamp: Date.now(), launchKey });
-  panelModeManager.setModeTransient('sidebar');
-  sidebarState.setPendingOpenSource(launch.source);
-  sidebarState.openSidebar('Interactive learning');
 }

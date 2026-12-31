@@ -6,6 +6,7 @@ import { INTERACTIVE_CONFIG } from '../../constants/interactive-config';
 import { describeElement, isElementVisible } from '../../lib/dom';
 import { logger } from '../../lib/logging';
 import { isCssSelector } from '../../lib/dom/selector-detector';
+import { findCurrentMatches } from '../../lib/dom/selector-pipeline';
 import { resolveWithRetry } from '../../lib/dom/selector-retry';
 import { hasStatefulControl, parseTargetState, type TargetState } from '../../lib/dom/toggle-state';
 import { clickToTargetState, commentForTargetState } from './toggle-click';
@@ -37,7 +38,7 @@ export class ButtonHandler {
         return { outcome: 'error', reason: 'target_missing' };
       }
       if (!click) {
-        await this.handleShowMode(buttons, data.targetComment, data.targetState);
+        await this.handleShowMode(buttons, data.refTarget, data.targetComment, data.targetState);
         this.context?.signal?.throwIfAborted();
         return { outcome: 'ok' };
       }
@@ -66,12 +67,7 @@ export class ButtonHandler {
       this.context?.signal?.throwIfAborted();
       if (resolved) {
         // Stateful targets may be wrappers around the actual control.
-        const buttons = resolved.elements.filter(
-          (el) =>
-            el.tagName === 'BUTTON' ||
-            el.getAttribute('role') === 'button' ||
-            (target !== null && hasStatefulControl(el))
-        );
+        const buttons = resolved.elements.filter((el) => this.isButton(el, target));
         if (buttons.length > 0) {
           return buttons;
         }
@@ -90,11 +86,24 @@ export class ButtonHandler {
     return resolved ? resolved.elements : [];
   }
 
+  private isButton(element: HTMLElement, target: TargetState | null): boolean {
+    return (
+      element.tagName === 'BUTTON' ||
+      element.getAttribute('role') === 'button' ||
+      (target !== null && hasStatefulControl(element))
+    );
+  }
+
   private async handleShowMode(
     buttons: HTMLElement[],
+    refTarget: string,
     comment?: string,
     rawTargetState?: boolean | string
   ): Promise<void> {
+    const target = parseTargetState(rawTargetState);
+    const findTargets = () =>
+      findCurrentMatches(refTarget, 'button').filter((el) => !isCssSelector(refTarget) || this.isButton(el, target));
+
     // Show mode: ensure visibility and highlight, don't click - NO step completion
     for (const button of buttons) {
       // Validate visibility before interaction
@@ -107,19 +116,17 @@ export class ButtonHandler {
       this.context?.signal?.throwIfAborted();
       await this.navigationManager.ensureElementVisible(button);
       this.context?.signal?.throwIfAborted();
-      await (this.context?.signal
-        ? this.navigationManager.highlightWithComment(
-            button,
-            commentForTargetState(comment, button, rawTargetState),
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            { signal: this.context.signal }
-          )
-        : this.navigationManager.highlightWithComment(button, commentForTargetState(comment, button, rawTargetState)));
+      await this.navigationManager.highlightWithComment(
+        button,
+        commentForTargetState(comment, button, rawTargetState),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { signal: this.context?.signal, findTargets }
+      );
       this.context?.signal?.throwIfAborted();
     }
   }

@@ -17,8 +17,9 @@ import type { PrivateGuideEntry } from './private-guide-client';
 import { buildPackageFileUrl, type PackageRecommendationsResponse } from './package-recommendations-client';
 import { GUIDE_STATS_VERSION } from './guide-stats/summary';
 import { catalogTopic } from './catalog-discovery';
+import { toBackendGuideUrl } from '../constants/backend-guide';
 
-const EXCLUDED_BUNDLED_IDS = new Set(['e2e-framework-test', 'json-guide-demo']);
+const EXCLUDED_BUNDLED_IDS = new Set(['e2e-framework-test', 'json-guide-demo', 'whats-new-cross-dashboard-variables']);
 
 function displayText(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value : undefined;
@@ -212,7 +213,7 @@ export function organizationCatalog(entries: CustomGuideRepositoryEntry[]): Cata
       format: isPath ? 'path' : 'guide',
       source: 'organization',
       category: displayText(entry.manifest?.category),
-      url: `backend-guide:${entry.id}`,
+      url: toBackendGuideUrl(entry.id),
       memberIds: members(manifest, (id) => ORGANIZATION_ID.test(id)),
       ...(isPath && { publishedMemberIds: getManifestMemberIds(manifest).filter((id) => publishedIds.has(id)) }),
       packageInfo: { packageId: entry.id, packageManifest: manifest, repository: 'app-platform' },
@@ -235,7 +236,7 @@ export function libraryCatalog(entries: CustomGuideRepositoryEntry[]): LibraryGu
       format: type === 'path' || type === 'journey' ? 'path' : 'guide',
       source: 'organization',
       category,
-      url: `backend-guide:${id}`,
+      url: toBackendGuideUrl(id),
       resourceName: entry.name,
       status: entry.status === 'published' ? 'published' : 'draft',
       topic: catalogTopic({ id, title, category }),

@@ -39,6 +39,7 @@ import { CANONICAL_CONTENT_FILE, canonicalContentFileUrl, stripContentFile } fro
  */
 
 import { sanitizeContentKey } from './content-key';
+import { toBackendGuideUrl } from '../constants/backend-guide';
 
 /** A path member, with as much identity as its parent path can supply. */
 export interface PathMember {
@@ -122,7 +123,6 @@ export interface PathMemberJoinResult {
 }
 
 const BUNDLED_PREFIX = 'bundled:';
-const BACKEND_GUIDE_PREFIX = 'backend-guide:';
 const PACKAGE_CONTENT_SUFFIX = `/${CANONICAL_CONTENT_FILE}`;
 const MIN_PERCENT = 0;
 const MAX_PERCENT = 100;
@@ -163,7 +163,7 @@ function isNormalizedCandidate(value: string): boolean {
 function idSchemeKeyGroups(memberId: string): ReadonlyArray<readonly string[]> {
   return [
     [`${BUNDLED_PREFIX}${memberId}`, `${BUNDLED_PREFIX}${memberId}${PACKAGE_CONTENT_SUFFIX}`],
-    [`${BACKEND_GUIDE_PREFIX}${memberId}`],
+    [toBackendGuideUrl(memberId)],
   ];
 }
 

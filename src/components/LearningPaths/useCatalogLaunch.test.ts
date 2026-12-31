@@ -1,13 +1,13 @@
 import { act, renderHook } from '@testing-library/react';
 import { useCatalogLaunch } from './useCatalogLaunch';
 import { prepareGuideLaunch } from '../docs-panel/utils/prepare-guide-launch';
-import { openGuideInSidebar } from '../docs-panel/utils/open-prepared-guide';
+import { openPreparedGuide } from '../docs-panel/utils/open-prepared-guide';
 import { finishGuideLoad } from '../../lib/telemetry/guide-load';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
 import type { CatalogPackage } from '../../types/package-catalog.types';
 
 jest.mock('../docs-panel/utils/prepare-guide-launch', () => ({ prepareGuideLaunch: jest.fn() }));
-jest.mock('../docs-panel/utils/open-prepared-guide', () => ({ openGuideInSidebar: jest.fn() }));
+jest.mock('../docs-panel/utils/open-prepared-guide', () => ({ openPreparedGuide: jest.fn() }));
 jest.mock('../../lib/telemetry/guide-load', () => ({
   beginGuideLoad: jest.fn(() => ({ id: 'load' })),
   finishGuideLoad: jest.fn(),
@@ -71,7 +71,7 @@ it('launches a private guide by opaque reference without reporting a bearer URL'
     await result.current.launch(privateEntry);
   });
   expect(prepareMock).toHaveBeenCalledWith(privateEntry.url, expect.objectContaining({ title: 'Private guide' }));
-  expect(openGuideInSidebar).toHaveBeenCalledWith(privateLaunch);
+  expect(openPreparedGuide).toHaveBeenCalledWith(privateLaunch);
   expect(reportAppInteraction).toHaveBeenCalledWith(
     UserInteraction.OpenResourceClick,
     expect.not.objectContaining({ content_url: expect.anything() })
@@ -86,7 +86,7 @@ it('does not open a private guide if signing is denied during preparation', asyn
     await result.current.launch(privateEntry);
   });
   expect(prepareMock).toHaveBeenCalledWith(privateEntry.url, expect.anything());
-  expect(openGuideInSidebar).not.toHaveBeenCalled();
+  expect(openPreparedGuide).not.toHaveBeenCalled();
   expect(result.current.launchError?.message).toContain('Could not open this guide');
 });
 
@@ -113,7 +113,7 @@ it('prepares once and hands the prepared result directly to the sidebar', async 
     pending.resolve({ ok: true, launch });
     await first;
   });
-  expect(openGuideInSidebar).toHaveBeenCalledWith(launch);
+  expect(openPreparedGuide).toHaveBeenCalledWith(launch);
   expect(result.current.launchingKey).toBeNull();
 });
 
@@ -133,7 +133,7 @@ it('does not open late prepared content after the user or organization changes',
     pending.resolve({ ok: true, launch });
     await first;
   });
-  expect(openGuideInSidebar).not.toHaveBeenCalled();
+  expect(openPreparedGuide).not.toHaveBeenCalled();
   expect(finishGuideLoad).toHaveBeenCalledWith(expect.anything(), 'cancelled');
 });
 
@@ -151,7 +151,7 @@ it('freshly validates a private package and rejects unpublished content without 
   });
   expect(mockResolve).toHaveBeenCalledWith('guide', { loadContent: 'metadata-only' });
   expect(prepareMock).not.toHaveBeenCalled();
-  expect(openGuideInSidebar).not.toHaveBeenCalled();
+  expect(openPreparedGuide).not.toHaveBeenCalled();
   expect(result.current.launchError?.key).toBe('app-platform:guide');
 });
 
@@ -175,7 +175,7 @@ it('resumes the next existing curated member without writing enrollment or progr
     entry.url,
     expect.objectContaining({ title: entry.title, source: 'package_browser' })
   );
-  expect(openGuideInSidebar).toHaveBeenCalledWith(launch);
+  expect(openPreparedGuide).toHaveBeenCalledWith(launch);
 });
 
 it('reports Discover and Browse separately while omitting organization identities', async () => {
@@ -273,7 +273,7 @@ it('opens a missing-catalog organization path on its own cover without a public 
       },
     })
   );
-  expect(openGuideInSidebar).toHaveBeenCalledWith(launch);
+  expect(openPreparedGuide).toHaveBeenCalledWith(launch);
   expect(mockResolveNavLinks).not.toHaveBeenCalled();
   expect(result.current.launchError).toBeNull();
 });
@@ -305,7 +305,7 @@ it('resolves a public manifest path to its cover when it is missing from the cat
       packageInfo: { packageId: path.id, packageManifest: manifest, repository: 'online-cdn' },
     })
   );
-  expect(openGuideInSidebar).toHaveBeenCalledWith(launch);
+  expect(openPreparedGuide).toHaveBeenCalledWith(launch);
   expect(mockResolve).not.toHaveBeenCalled();
   mockResolveNavLinks.mockResolvedValue([
     {
@@ -315,10 +315,10 @@ it('resolves a public manifest path to its cover when it is missing from the cat
       repository: 'app-platform',
     },
   ]);
-  jest.mocked(openGuideInSidebar).mockClear();
+  jest.mocked(openPreparedGuide).mockClear();
   await act(async () => result.current.launch(path));
   expect(prepareMock).toHaveBeenCalledTimes(1);
-  expect(openGuideInSidebar).not.toHaveBeenCalled();
+  expect(openPreparedGuide).not.toHaveBeenCalled();
   expect(result.current.launchError?.key).toBe(path.key);
 });
 
@@ -341,11 +341,11 @@ it('opens a known bundled guide missing from the catalog and rejects an unknown 
     'bundled:bundled-next',
     expect.objectContaining({ title: 'Next bundled guide', source: 'package_browser', packageInfo: undefined })
   );
-  expect(openGuideInSidebar).toHaveBeenCalledWith(launch);
+  expect(openPreparedGuide).toHaveBeenCalledWith(launch);
   mockGuideMetadata = {};
-  jest.mocked(openGuideInSidebar).mockClear();
+  jest.mocked(openPreparedGuide).mockClear();
   await act(async () => result.current.launch(path));
   expect(prepareMock).toHaveBeenCalledTimes(1);
-  expect(openGuideInSidebar).not.toHaveBeenCalled();
+  expect(openPreparedGuide).not.toHaveBeenCalled();
   expect(result.current.launchError?.key).toBe(path.key);
 });

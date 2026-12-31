@@ -34,6 +34,28 @@ export interface PipelineResult {
   retryCount: number;
 }
 
+/** Plain button text, as opposed to a CSS selector or a prefixed one. */
+function isButtonTextLookup(reftarget: string, action: string): boolean {
+  return (
+    action === 'button' &&
+    !isCssSelector(reftarget) &&
+    !reftarget.startsWith('grafana:') &&
+    !reftarget.startsWith('panel:')
+  );
+}
+
+/** Every element that matches right now, found the way {@link resolveSelectorPipeline} does but without waiting. */
+export function findCurrentMatches(reftarget: string, action = 'highlight'): HTMLElement[] {
+  const selector = resolveSelector(reftarget);
+  if (isButtonTextLookup(reftarget, action)) {
+    return attemptResolve(selector, true)?.elements ?? [];
+  }
+  const match =
+    attemptResolve(selector, false) ??
+    (selector.includes('>') ? attemptResolve(selector.replace(/\s*>\s*/g, ' '), false) : null);
+  return match?.elements ?? [];
+}
+
 /**
  * Unified selector resolution pipeline with strategy escalation.
  *
@@ -52,12 +74,7 @@ export async function resolveSelectorPipeline(config: PipelineConfig): Promise<P
   // Resolve any prefixes (grafana:, panel:, etc.)
   const resolvedSelector = resolveSelector(reftarget);
 
-  // Determine if this is a button-text lookup (plain text, not CSS selector, not prefixed)
-  const isButtonText =
-    effectiveAction === 'button' &&
-    !isCssSelector(reftarget) &&
-    !reftarget.startsWith('grafana:') &&
-    !reftarget.startsWith('panel:');
+  const isButtonText = isButtonTextLookup(reftarget, effectiveAction);
 
   // Stage 1: Exact match (confidence 1.0)
   const exactResult = attemptResolve(resolvedSelector, isButtonText);

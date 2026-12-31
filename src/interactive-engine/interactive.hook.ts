@@ -442,7 +442,8 @@ export function useInteractiveElements(_options: UseInteractiveElementsOptions =
     // Section-level blocking methods
     startSectionBlocking: (sectionId: string, data: InteractiveElementData, cancelCallback?: () => void) =>
       stateManager.startSectionBlocking(sectionId, data, cancelCallback),
-    stopSectionBlocking: (sectionId: string) => stateManager.stopSectionBlocking(sectionId),
+    stopSectionBlocking: (sectionId: string, options?: { runContinues?: boolean }) =>
+      stateManager.stopSectionBlocking(sectionId, options),
     isSectionBlocking: () => stateManager.isSectionBlocking(),
     cancelSection: () => stateManager.cancelSection(),
   };

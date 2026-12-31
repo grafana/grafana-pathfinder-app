@@ -79,6 +79,16 @@ describe('lintGuide', () => {
     expect(conditionDiag!.severity).toBe('warning');
   });
 
+  it('reports a toggle without targetstate once', () => {
+    const result = lintGuide({
+      ...baseGuide,
+      blocks: [{ type: 'interactive', action: 'button', reftarget: 'button[aria-expanded="false"]', content: 'open' }],
+    });
+    expect(result.diagnostics.filter((d) => d.path.includes('targetstate')).map((d) => d.code)).toEqual([
+      'editor.toggleWithoutTargetState',
+    ]);
+  });
+
   it('strips path prefix and CLI hint from canonical messages', () => {
     const guide: JsonGuide = {
       ...baseGuide,

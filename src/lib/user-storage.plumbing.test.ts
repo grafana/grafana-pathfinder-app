@@ -217,11 +217,13 @@ describe('createHybridStorage — debounced write queue', () => {
 
 describe('createHybridStorage — routing', () => {
   const LOCAL_ONLY_KEYS = [
+    StorageKeys.TABS,
+    StorageKeys.ACTIVE_TAB,
     StorageKeys.INTERACTIVE_COMPLETION,
     StorageKeys.MILESTONE_COMPLETION,
     `${StorageKeys.SECTION_COLLAPSE_PREFIX}guide-section`,
     // Near misses: the policy matches whole keys, not prefixes.
-    `${StorageKeys.TABS}-extra`,
+    `${StorageKeys.LEARNING_PROGRESS}-extra`,
     'grafana-pathfinder-app-some-future-record',
   ];
 
@@ -349,8 +351,6 @@ describe('syncFromGrafanaStorage', () => {
 
     expect(grafana.getItem.mock.calls.map(([key]) => key)).toEqual([
       StorageKeys.JOURNEY_COMPLETION,
-      StorageKeys.TABS,
-      StorageKeys.ACTIVE_TAB,
       StorageKeys.LEARNING_PROGRESS,
       StorageKeys.GUIDE_RESPONSES,
     ]);
@@ -370,7 +370,7 @@ describe('syncFromGrafanaStorage', () => {
   });
 
   it('pushes localStorage back to Grafana when localStorage is newer', async () => {
-    const key = StorageKeys.TABS;
+    const key = StorageKeys.JOURNEY_COMPLETION;
     localStorage.setItem(key, '"local-new"');
     localStorage.setItem(tsKey(key), '300');
 
@@ -388,7 +388,7 @@ describe('syncFromGrafanaStorage', () => {
   });
 
   it('propagates a newer Grafana deletion tombstone to localStorage', async () => {
-    const key = StorageKeys.ACTIVE_TAB;
+    const key = StorageKeys.GUIDE_RESPONSES;
     localStorage.setItem(key, '"still-here"');
     localStorage.setItem(tsKey(key), '100');
 

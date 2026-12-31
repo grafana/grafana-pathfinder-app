@@ -25,6 +25,7 @@ import { enrollInteractiveLearningBannerExperiment } from '../../utils/experimen
 import { SkeletonLoader } from '../SkeletonLoader';
 import { useGuideProgressState, useAutoLaunchTutorial } from '../../hooks';
 import { panelModeManager } from '../../global-state/panel-mode';
+import { usePopOutOffered } from '../../global-state/use-pop-out-offered';
 import { sidebarState } from '../../global-state/sidebar';
 import { getConfigWithDefaults, PLUGIN_BASE_URL, ROUTES } from '../../constants';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
@@ -43,6 +44,7 @@ import pluginJson from '../../plugin.json';
 import { isExtensionSidebarOwnedByOther } from '../../lib/storage/extension-sidebar';
 import { getCourseTitle } from '../../integrations/assistant-integration/course-context';
 import { FullScreenLayout } from './FullScreenLayout';
+import { findRestoredTab } from './find-restored-tab';
 import { ReaderAssistant } from '../reader-assistant/ReaderAssistant';
 import { isJourneyCoverPage, resolveActiveMilestoneToolbarContext } from '../../docs-retrieval';
 import {
@@ -223,8 +225,13 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
     // URL classification (which can mis-tag package URLs as 'interactive').
     const isJourney = shouldOpenAsLearningJourney(typeParam, undefined) || docsPage.type === 'learning-journey';
     guideOpenInFlightRef.current = true;
+    const restoredTab = findRestoredTab(panel.state, docsPage.url, isJourney);
     if (isJourney && readerLesson) {
       restoreLesson({ doc: docsPage.url, milestoneUrl: readerLesson, trackId: readerTrack }, docsPage.title);
+    } else if (restoredTab) {
+      if (panel.state.activeTabId !== restoredTab.id) {
+        panel.setActiveTab(restoredTab.id);
+      }
     } else if (isJourney) {
       panel.openLearningJourney(docsPage.url, docsPage.title, { source: 'url_param' });
     } else {
@@ -311,6 +318,7 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
   const { hasInteractiveProgress, progressKey } = useGuideProgressState(activeTab);
 
   const handleResetGuide = useContentReset({ model: panel });
+  const popOutOffered = usePopOutOffered();
 
   useKeyboardShortcuts({
     tabs,
@@ -660,7 +668,7 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
       // is poppable to floating via the same event/handler, and hiding the
       // button would create an inconsistency with the BlockEditor toolbar's
       // own "Pop out" button which dispatches the equivalent event.
-      onGoFloating={hasActiveGuide || isEditorTab ? handleSwitchToFloating : undefined}
+      onGoFloating={popOutOffered && (hasActiveGuide || isEditorTab) ? handleSwitchToFloating : undefined}
       subHeader={readerToolbar}
       headerActions={
         isCoverPage && activeTab?.type === 'learning-journey' ? (

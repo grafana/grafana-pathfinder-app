@@ -44,6 +44,7 @@ import {
   type OutcomeWarning,
 } from '../utils/output';
 import { normalizeBlockInput } from '../utils/input-normalizers';
+import { loadAuthoringSnippetCatalog, snippetsCatalogParam } from '../utils/snippet-catalog';
 import {
   isNonEmptySelector,
   multistepCompositionHint,
@@ -58,6 +59,7 @@ import {
   EMPTY_STEPS_MESSAGE,
 } from '../../types/json-guide.schema';
 import type { JsonBlock } from '../../types/json-guide.types';
+import { CONTENT_EDIT_TRANSLATION_NOTE } from '../utils/translation-rule';
 
 /**
  * Child collections a block schema owns that `add-block` must not expose: they are
@@ -73,6 +75,7 @@ const CHILD_COLLECTION_FIELDS = ['blocks', 'whenTrue', 'whenFalse', 'steps', 'ch
 function structuralShape(type: BlockType) {
   return {
     dir: z.string().describe('package directory containing content.json + manifest.json').meta({ role: 'io' }),
+    snippetsCatalog: snippetsCatalogParam,
     parent: z
       .string()
       .optional()
@@ -179,7 +182,7 @@ function addBlockVariant(type: BlockType): CommandSpec {
 
 export const addBlockGroup = defineCommandGroup({
   name: 'add-block',
-  summary: 'Append a block to a guide. One variant per block type.',
+  summary: `Append a block to a guide. One variant per block type. ${CONTENT_EDIT_TRANSLATION_NOTE}`,
   discriminator: 'type',
   discriminatorDescription: 'Selects the add-block subcommand.',
   variants: new Map((Object.keys(BLOCK_SCHEMA_MAP) as BlockType[]).map((type) => [type, addBlockVariant(type)])),
@@ -192,6 +195,7 @@ export const addBlockGroup = defineCommandGroup({
  */
 interface AddBlockArgs {
   dir: string;
+  snippetsCatalog?: string;
   type: BlockType;
   parent?: string;
   branch?: 'true' | 'false';
@@ -339,7 +343,10 @@ export async function runAddBlock(args: AddBlockArgs): Promise<CommandOutcome> {
           summary = `Added ${args.type} (id: ${assignedId}) at ${position}`;
         }
       },
-      shipsSidecar ? { mintIds: keepsReadTimeId } : {}
+      {
+        ...(shipsSidecar ? { mintIds: keepsReadTimeId } : {}),
+        snippetCatalogIds: loadAuthoringSnippetCatalog(args.snippetsCatalog),
+      }
     );
     if (!result.validation.ok) {
       const issues = result.validation.issues;

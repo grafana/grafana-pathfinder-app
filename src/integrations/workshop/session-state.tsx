@@ -6,6 +6,7 @@ import { usePathfinderPluginConfig } from '../../hooks';
  */
 
 import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
+import { trackLiveSession } from '../../global-state/live-session';
 import { SessionManager } from './session-manager';
 import type {
   SessionConfig,
@@ -80,6 +81,8 @@ export function SessionProvider({ children }: SessionProviderProps) {
   const [attendeeMode, setAttendeeMode] = useState<'guided' | 'follow' | null>(null);
   const [attendeeName, setAttendeeName] = useState<string>('');
   const [eventCallbacks, setEventCallbacks] = useState<Set<(event: AnySessionEvent) => void>>(new Set());
+
+  useEffect(() => trackLiveSession(() => sessionManager.isActive()), [sessionManager]);
 
   // Get PeerJS config from plugin settings
   const getPeerjsConfig = useCallback(() => {
