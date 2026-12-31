@@ -20,5 +20,6 @@ export { useCatalogBrowserListener } from './useCatalogBrowserListener';
 export { usePopOutHandoff } from './usePopOutHandoff';
 export { useDrawerDodge } from './useDrawerDodge';
 export { useFullScreenHandoff } from './useFullScreenHandoff';
+export { useAlignmentArrival } from './useAlignmentArrival';
 export { useTabRestoration } from './useTabRestoration';
 export { useRecommendationsScrollPosition } from './useRecommendationsScrollPosition';
