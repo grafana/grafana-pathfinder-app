@@ -703,6 +703,19 @@ var appManifestData = app.ManifestData{
 		},
 	},
 	Roles: map[string]app.ManifestRole{
+		"pathfinder-backend:achievement-withdrawer": {
+			Title:       "Pathfinder Achievement Withdrawer",
+			Description: "Withdraw awarded achievements",
+			Kinds: []app.ManifestRoleKind{
+				{
+					Kind: "AchievementAward",
+					Verbs: []string{
+						"delete",
+					},
+				},
+			},
+			Routes: []string{},
+		},
 		"pathfinder-backend:achievement-writer": {
 			Title:       "Pathfinder Achievement Writer",
 			Description: "Record and read achievements",
@@ -816,6 +829,7 @@ var appManifestData = app.ManifestData{
 		},
 		Admin: []string{
 			"pathfinder-backend:settings-editor",
+			"pathfinder-backend:achievement-withdrawer",
 		},
 	},
 }
