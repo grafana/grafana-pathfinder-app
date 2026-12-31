@@ -109,7 +109,8 @@ async function checkLateCompletion(
   const driver = getStepDriver(step.stepKind);
   const stepLocator = driver.root(page, step.stepId);
   const resolveMissingStep = async (): Promise<LateCompletionOutcome> =>
-    driver.waitsForMissingStep && (await waitForStepToReturn(page, step, deadline, () => true)) === 'completed'
+    driver.waitsForMissingStep &&
+    (await waitForStepToReturn(page, step, deadline, { canResume: () => true })) === 'completed'
       ? 'completed'
       : 'not-complete';
   if ((await stepLocator.count()) === 0) {
@@ -126,6 +127,31 @@ async function checkLateCompletion(
     throw err;
   }
   return state === 'completed' ? 'completed' : 'not-complete';
+}
+
+async function prepareAttachedStep<T>(
+  page: Page,
+  step: TestableStep,
+  deadline: number,
+  prepare: () => Promise<T>
+): Promise<T> {
+  const driver = getStepDriver(step.stepKind);
+  const isMissing = async () => driver.waitsForMissingStep && (await driver.root(page, step.stepId).count()) === 0;
+  for (;;) {
+    let cause: unknown;
+    try {
+      const prepared = await prepare();
+      if (!(await isMissing())) {
+        return prepared;
+      }
+    } catch (error) {
+      if (Date.now() >= deadline || !(await isMissing().catch(() => false))) {
+        throw error;
+      }
+      cause = error;
+    }
+    await waitForStepToReturn(page, step, deadline, { canResume: () => true, cause });
+  }
 }
 
 type StepErrorOutcome = { status: 'passed' } | { status: 'skipped' } | { status: 'failed'; error: unknown };
@@ -147,15 +173,14 @@ async function resolveStepError(
     if ((await driver.root(page, step.stepId).count()) > 0) {
       return { status: 'failed', error };
     }
-    await waitForStepToReturn(page, step, deadline);
+    await waitForStepToReturn(page, step, deadline, { cause: error });
     return { status: 'passed' };
   } catch (returnError) {
     if (returnError instanceof ConditionalBranchChangedError) {
       return { status: 'skipped' };
     }
     if (returnError instanceof StepDisappearedError) {
-      const cause = error instanceof Error ? error.message : String(error);
-      return { status: 'failed', error: new StepDisappearedError(`${returnError.message}: ${cause}`) };
+      return { status: 'failed', error: returnError };
     }
     return { status: 'failed', error };
   }
@@ -411,19 +436,22 @@ async function executeStepWork(
     }
 
     started = true;
-    await scrollStepIntoView(page, step, SCROLL_SETTLE_DELAY_MS);
+    const prepare = async () => {
+      await scrollStepIntoView(page, step, SCROLL_SETTLE_DELAY_MS);
 
-    if (artifactsDir && alwaysScreenshot) {
-      preScreenshotPath = await capturePreStepArtifacts(page, step.stepId, artifactsDir);
-      if (verbose && preScreenshotPath) {
-        console.log(`   📸 PRE screenshot captured`);
+      if (artifactsDir && alwaysScreenshot) {
+        preScreenshotPath = await capturePreStepArtifacts(page, step.stepId, artifactsDir);
+        if (verbose && preScreenshotPath) {
+          console.log(`   📸 PRE screenshot captured`);
+        }
       }
-    }
 
-    if (verbose) {
-      console.log(`   🔍 Checking requirements for step ${step.stepId}...`);
-    }
-    const { requirements, fixResult } = await driver.checkRequirements({ page, step, timeout, verbose, artifactsDir });
+      if (verbose) {
+        console.log(`   🔍 Checking requirements for step ${step.stepId}...`);
+      }
+      return driver.checkRequirements({ page, step, timeout, verbose, artifactsDir });
+    };
+    const { requirements, fixResult } = await prepareAttachedStep(page, step, startTime + timeout, prepare);
 
     if (!requirements.requirementsMet && requirements.status === 'unmet') {
       if (determineUnmetRequirementOutcome(step.skippable && requirements.skippable) === 'skip') {

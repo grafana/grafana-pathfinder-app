@@ -316,7 +316,12 @@ export async function runGuidedSubstepLoop(
     return (await stepLocator.count()) === 0;
   };
 
-  const waitForReturn = () => waitForStepToReturn(page, step, commentBoxDeadlineMs, (state) => state === 'executing');
+  let actionError: unknown;
+  const waitForReturn = () =>
+    waitForStepToReturn(page, step, commentBoxDeadlineMs, {
+      canResume: (state) => state === 'executing' || state === 'waiting',
+      cause: actionError,
+    });
 
   while (true) {
     if ((await stepDetached()) && (await waitForReturn()) === 'completed') {
@@ -431,7 +436,12 @@ export async function runGuidedSubstepLoop(
       } else {
         throw new Error(`Guided step: unknown data-test-action "${action}"`);
       }
+      actionError = undefined;
     } catch (err) {
+      if (await stepDetached().catch(() => false)) {
+        actionError = err;
+        continue;
+      }
       await captureLoopArtifacts();
       throw err;
     }

@@ -19,6 +19,7 @@ import type { Page } from '@playwright/test';
 import { testIds } from '../../../../src/constants/testIds';
 import { discoverStepsFromDOM } from './discovery';
 import { executeAllSteps, executeStep } from './execution';
+import { handleRequirementsWithFix } from './requirements';
 import type { StepTestResult } from './types';
 
 type Kind = 'plain' | 'multistep' | 'guided';
@@ -306,5 +307,86 @@ describe.each(KINDS)('a %s step that disappears under the runner click', (kind) 
     clickRemovesStep(guide, stepHtml(kind));
 
     expect(await guide.run()).toMatchObject({ status: 'failed', error: 'click timed out' });
+  });
+});
+
+describe.each(KINDS)('a %s step that disappears while the runner checks its requirements', (kind) => {
+  const checkRemovesStep = (guide: Guide, replacement: string, requirementsMet: boolean) =>
+    jest.mocked(handleRequirementsWithFix).mockImplementationOnce(async () => {
+      guide.replaceWith(replacement);
+      return {
+        requirements: { requirementsMet, status: requirementsMet ? 'met' : 'unmet' },
+      } as Awaited<ReturnType<typeof handleRequirementsWithFix>>;
+    });
+
+  it.each([true, false])('runs as usual when it comes back; requirements met before=%s', async (requirementsMet) => {
+    const guide = await setup(stepHtml(kind));
+    checkRemovesStep(guide, '', requirementsMet);
+    guide.after(1000, () => guide.replaceWith(stepHtml(kind)));
+    guide.onClick(doIt(), () => setState('completed'));
+
+    expect(await guide.run()).toMatchObject({ status: 'passed' });
+    expect(guide.clicks.filter((id) => id === doIt())).toHaveLength(1);
+  });
+
+  it('is skipped when its conditional block switched, also with unmet requirements', async () => {
+    const guide = await setup(conditionalHtml(true, stepHtml(kind)));
+    checkRemovesStep(guide, conditionalHtml(false, ''), false);
+
+    expect(await guide.run()).toMatchObject({ status: 'skipped', skipReason: 'conditional_branch_changed' });
+  });
+
+  it('fails when it does not come back', async () => {
+    const guide = await setup(stepHtml(kind));
+    checkRemovesStep(guide, '', false);
+
+    expect(await guide.run()).toMatchObject({ status: 'failed', error: 'Step step disappeared before completion' });
+  });
+});
+
+describe('a guided step that disappears under a guided action', () => {
+  const CONTINUE = 'guided-continue';
+  const setupGuided = async (stateAfterReturn: string | null) => {
+    const guide = await setup(stepHtml('guided'));
+    document.querySelector('aside button')!.setAttribute('data-testid', CONTINUE);
+    let attempts = 0;
+    guide.onClick(doIt(), () => setState('executing'));
+    guide.onClick(CONTINUE, () => {
+      attempts += 1;
+      if (attempts > 1) {
+        setState('completed');
+        return;
+      }
+      guide.replaceWith('');
+      if (stateAfterReturn) {
+        guide.after(1000, () => guide.replaceWith(stepHtml('guided', stateAfterReturn)));
+      }
+      throw new Error('action timed out');
+    });
+    return guide;
+  };
+
+  it('continues when the step comes back and still runs', async () => {
+    const guide = await setupGuided('executing');
+
+    expect(await guide.run()).toMatchObject({ status: 'passed' });
+    expect(guide.clicks.filter((id) => id === CONTINUE)).toHaveLength(2);
+  });
+
+  it('waits for the objectives when the step comes back waiting', async () => {
+    const guide = await setupGuided('waiting');
+    guide.after(2500, () => setState('completed'));
+
+    expect(await guide.run()).toMatchObject({ status: 'passed' });
+    expect(guide.clicks.filter((id) => id === CONTINUE)).toHaveLength(1);
+  });
+
+  it('keeps the action error when the step does not come back', async () => {
+    const guide = await setupGuided(null);
+
+    expect(await guide.run()).toMatchObject({
+      status: 'failed',
+      error: 'Step step disappeared before completion: action timed out',
+    });
   });
 });

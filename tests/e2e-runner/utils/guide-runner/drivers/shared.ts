@@ -144,7 +144,7 @@ export async function waitForStepToReturn(
   page: Page,
   step: RecoverableStep,
   deadline: number,
-  canResume: (state: string) => boolean = () => false
+  { canResume = () => false, cause }: { canResume?: (state: string) => boolean; cause?: unknown } = {}
 ): Promise<string> {
   const stepLocator = page.getByTestId(testIds.interactive.step(step.stepId));
   const remaining = () => Math.max(1, deadline - Date.now());
@@ -158,9 +158,9 @@ export async function waitForStepToReturn(
       throw new ConditionalBranchChangedError(`A conditional block removed step ${step.stepId}`);
     }
     if (Date.now() >= deadline) {
-      throw new StepDisappearedError(
-        `Step ${step.stepId} disappeared before completion${state === null ? '' : ` and came back in the "${state}" state`}`
-      );
+      const cameBack = state === null ? '' : ` and came back in the "${state}" state`;
+      const reason = cause === undefined ? '' : `: ${cause instanceof Error ? cause.message : String(cause)}`;
+      throw new StepDisappearedError(`Step ${step.stepId} disappeared before completion${cameBack}${reason}`);
     }
     if (state === null && !expanded) {
       expanded = await expandCompletedSection(page, step.sectionId, remaining());
@@ -252,7 +252,7 @@ export async function startStepAction(
     action = await waitForStepActionToAppear(page, step.stepId, discoveredAction ? 1000 : BUTTON_APPEAR_TIMEOUT_MS);
   }
   if (!action && (await page.getByTestId(testIds.interactive.step(step.stepId)).count()) === 0) {
-    if ((await waitForStepToReturn(page, step, deadline, () => true)) === 'completed') {
+    if ((await waitForStepToReturn(page, step, deadline, { canResume: () => true })) === 'completed') {
       return { outcome: 'completed' };
     }
     action = await waitForStepActionToAppear(page, step.stepId);
