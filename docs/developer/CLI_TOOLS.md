@@ -518,6 +518,25 @@ npm run snippets:build -- <dir>
 
 ---
 
+## Snippet checks in authoring commands
+
+`add-block`, `add-step`, `add-choice`, `add-hint`, `edit-block`, `move-block`, `remove-block`, `rename-block`, `rename-id`, `set-manifest` and `stamp-ids` accept `--snippets-catalog <file>`, the same generated snippet `index.json` that `validate` takes:
+
+```bash
+node dist/cli/cli/index.js rename-id guides/my-guide new-id --snippets-catalog /tmp/snippets-index.json
+```
+
+- A write fails, and changes nothing, when a `snippet-ref` in the result is not a key in the catalog.
+- A missing or invalid catalog fails the command with `INVALID_OPTIONS` before any change.
+- The check covers the whole guide, not only what the command changes. A dangling reference that was already there blocks every write until it is removed.
+- Leaving the flag off skips the check. Nothing looks for a catalog by convention.
+- The check also runs while a block is unfinished, such as a `multistep` with no steps or a `conditional` with no conditions.
+- `stamp-ids --check` writes nothing, so it loads the catalog but does not check the guide.
+
+The MCP authoring tools do not take a catalog.
+
+---
+
 ## Stamp-ids command
 
 Gives an `id` to every translatable block, and to every step of a `multistep` or `guided` block, that has none ([`docs/design/I18N.md`](../design/I18N.md) §6.5, §12.2). A translation sidecar addresses a block or step by `id`, so this is how an English-only guide becomes translatable. It never changes an existing `id`. The rule is the pure function `stampIds` in `src/cli/utils/package-io/stamp-ids.ts`; the command reads the package, applies it, checks the result with the same validation as the authoring commands, and writes `content.json` only.

@@ -44,6 +44,7 @@ import {
   type OutcomeWarning,
 } from '../utils/output';
 import { normalizeBlockInput } from '../utils/input-normalizers';
+import { loadAuthoringSnippetCatalog, snippetsCatalogParam } from '../utils/snippet-catalog';
 import {
   isNonEmptySelector,
   multistepCompositionHint,
@@ -73,6 +74,7 @@ const CHILD_COLLECTION_FIELDS = ['blocks', 'whenTrue', 'whenFalse', 'steps', 'ch
 function structuralShape(type: BlockType) {
   return {
     dir: z.string().describe('package directory containing content.json + manifest.json').meta({ role: 'io' }),
+    snippetsCatalog: snippetsCatalogParam,
     parent: z
       .string()
       .optional()
@@ -192,6 +194,7 @@ export const addBlockGroup = defineCommandGroup({
  */
 interface AddBlockArgs {
   dir: string;
+  snippetsCatalog?: string;
   type: BlockType;
   parent?: string;
   branch?: 'true' | 'false';
@@ -339,7 +342,10 @@ export async function runAddBlock(args: AddBlockArgs): Promise<CommandOutcome> {
           summary = `Added ${args.type} (id: ${assignedId}) at ${position}`;
         }
       },
-      shipsSidecar ? { mintIds: keepsReadTimeId } : {}
+      {
+        ...(shipsSidecar ? { mintIds: keepsReadTimeId } : {}),
+        snippetCatalogIds: loadAuthoringSnippetCatalog(args.snippetsCatalog),
+      }
     );
     if (!result.validation.ok) {
       const issues = result.validation.issues;

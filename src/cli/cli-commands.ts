@@ -63,36 +63,43 @@ const PRESENTATIONS: Record<string, CommanderPresentation> = {
   create: { positionals: ['dir'], placeholders: { type: 'type' } },
   'add-block': {
     positionals: ['dir'],
-    placeholders: { parent: 'id', branch: 'branch', before: 'id', after: 'id', position: 'n' },
+    placeholders: { parent: 'id', branch: 'branch', before: 'id', after: 'id', position: 'n', snippetsCatalog: 'file' },
   },
-  'add-step': { positionals: ['dir'], placeholders: { parent: 'id' } },
-  'add-choice': { positionals: ['dir'], placeholders: { parent: 'id' } },
-  'add-hint': { positionals: ['dir'], placeholders: { parent: 'id' } },
+  'add-step': { positionals: ['dir'], placeholders: { parent: 'id', snippetsCatalog: 'file' } },
+  'add-choice': { positionals: ['dir'], placeholders: { parent: 'id', snippetsCatalog: 'file' } },
+  'add-hint': { positionals: ['dir'], placeholders: { parent: 'id', snippetsCatalog: 'file' } },
   'set-manifest': {
     positionals: ['dir'],
     // `<semver>`, `<platform>`, and `<json>` read better than the type-derived `<string>`.
-    placeholders: { testMinVersion: 'semver', targetPlatform: 'platform', targetAnd: 'json' },
+    placeholders: { testMinVersion: 'semver', targetPlatform: 'platform', targetAnd: 'json', snippetsCatalog: 'file' },
   },
   inspect: { positionals: ['dir'], placeholders: { block: 'id', at: 'jsonpath' } },
   'edit-block': {
     positionals: ['dir', 'id'],
-    placeholders: { position: 'n', before: 'id', after: 'id' },
+    placeholders: { position: 'n', before: 'id', after: 'id', snippetsCatalog: 'file' },
     // The reorder guards parse in order to refuse; listing them in help would
     // advertise a capability this command does not have.
     hidden: ['position', 'before', 'after'],
   },
-  'remove-block': { positionals: ['dir', 'id'] },
+  'remove-block': { positionals: ['dir', 'id'], placeholders: { snippetsCatalog: 'file' } },
   'move-block': {
     positionals: ['dir', 'id'],
-    placeholders: { before: 'id', after: 'id', position: 'n', toPosition: 'n', into: 'containerId' },
+    placeholders: {
+      before: 'id',
+      after: 'id',
+      position: 'n',
+      toPosition: 'n',
+      into: 'containerId',
+      snippetsCatalog: 'file',
+    },
     hidden: ['toPosition'],
   },
   'rename-id': {
     positionals: ['dir', 'newId'],
     // `<new-id>` keeps the hyphenated spelling the usage line has always shown.
-    placeholders: { newId: 'new-id' },
+    placeholders: { newId: 'new-id', snippetsCatalog: 'file' },
   },
-  'rename-block': { positionals: ['dir', 'id', 'newId'], placeholders: { newId: 'new-id' } },
+  'rename-block': { positionals: ['dir', 'id', 'newId'], placeholders: { newId: 'new-id', snippetsCatalog: 'file' } },
   validate: {
     positionals: ['files'],
     placeholders: {
@@ -149,7 +156,7 @@ const PRESENTATIONS: Record<string, CommanderPresentation> = {
     shorts: { output: 'o' },
     negatable: { lint: 'Suppress lint output' },
   },
-  'stamp-ids': { positionals: ['dir'] },
+  'stamp-ids': { positionals: ['dir'], placeholders: { snippetsCatalog: 'file' } },
   'sync-translations': {
     positionals: ['dir'],
     placeholders: { locale: 'tag', accept: 'entry...' },

@@ -30,6 +30,7 @@ import {
   type CommandOutcome,
   type OutcomeWarning,
 } from '../utils/output';
+import { loadAuthoringSnippetCatalog, snippetsCatalogParam } from '../utils/snippet-catalog';
 import { isNonEmptySelector, unverifiedSelectorWarning } from '../utils/warnings';
 
 // Read without a cast: `.refine()` returns `this` in Zod v4, so `.shape` keeps its
@@ -41,6 +42,7 @@ const STEP_CONTENT_KEYS = shapeKeys(JsonStepSchema);
 
 export const AddStepCommand = z.object({
   dir: z.string().describe('package directory').meta({ role: 'io' }),
+  snippetsCatalog: snippetsCatalogParam,
   parent: z.string().describe('Parent multistep or guided block id').meta({ role: 'addressing' }),
   ...withPolicy(stepShape, { role: 'content' }),
 });
@@ -85,7 +87,10 @@ export async function runAddStep(args: AddStepInput): Promise<CommandOutcome> {
           stampedElsewhere = stamped.filter((stamp) => stamp.id !== stepId).length;
         }
       },
-      shipsSidecar ? { mintIds: keepsReadTimeId } : {}
+      {
+        ...(shipsSidecar ? { mintIds: keepsReadTimeId } : {}),
+        snippetCatalogIds: loadAuthoringSnippetCatalog(args.snippetsCatalog),
+      }
     );
     if (!result.validation.ok) {
       const first = result.validation.issues[0];
