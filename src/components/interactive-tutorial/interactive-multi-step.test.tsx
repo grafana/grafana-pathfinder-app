@@ -124,6 +124,7 @@ beforeEach(() => {
   mockCompletionReason = 'none';
   mockExecuteInteractiveAction.mockReset();
   mockExecuteInteractiveAction.mockResolvedValue('ok');
+  mockCheckRequirementsFromData.mockReset().mockResolvedValue({ pass: true });
   mockMarkSkipped.mockReset();
   mockMarkSkipped.mockImplementation(() => {
     mockStoredCompleted = true;
@@ -153,6 +154,51 @@ function CompleteEarlyHarness({ skippable = false }: { skippable?: boolean }) {
     />
   );
 }
+
+describe('InteractiveMultiStep — runner requirements contract', () => {
+  it.each([
+    { verdict: 'unsatisfied', index: 0, entryUnmet: true },
+    { verdict: 'unsatisfied', index: 1, entryUnmet: false },
+    { verdict: 'unavailable', index: 0, entryUnmet: false },
+    { verdict: 'invalid', index: 0, entryUnmet: false },
+  ])(
+    'marks only a confirmed unmet entry requirement ($verdict, action $index)',
+    async ({ verdict, index, entryUnmet }) => {
+      if (index === 1) {
+        mockCheckRequirementsFromData.mockResolvedValueOnce({ pass: true });
+      }
+      mockCheckRequirementsFromData.mockResolvedValueOnce({
+        verdict,
+        pass: false,
+        error: [{ requirement: 'exists-reftarget', error: 'Target unavailable' }],
+      });
+      const stepId = 'fallback';
+      render(
+        <InteractiveMultiStep
+          stepId={stepId}
+          skippable
+          internalActions={[
+            { targetAction: 'highlight', refTarget: '#first', requirements: ['exists-reftarget'] },
+            { targetAction: 'highlight', refTarget: '#second', requirements: ['exists-reftarget'] },
+          ]}
+        />
+      );
+      const step = screen.getByTestId(testIds.interactive.step(stepId));
+      expect(step).toHaveAttribute('data-test-skippable', 'true');
+      fireEvent.click(screen.getByTestId(testIds.interactive.doItButton(stepId)));
+
+      const error = await screen.findByTestId(testIds.interactive.errorMessage(stepId));
+      expect(error).toHaveTextContent(`Step ${index + 1} requirements not met: Target unavailable`);
+      if (entryUnmet) {
+        expect(error).toHaveAttribute('data-test-error-reason', 'entry-requirements-unmet');
+      } else {
+        expect(error).not.toHaveAttribute('data-test-error-reason');
+      }
+      expect(step).toHaveAttribute('data-test-skippable', 'true');
+      expect(mockExecuteInteractiveAction).toHaveBeenCalledTimes(index * 2);
+    }
+  );
+});
 
 describe('InteractiveMultiStep — completeEarly lifecycle', () => {
   it('surfaces an unsupported internal action instead of failing silently', async () => {

@@ -12,6 +12,7 @@ export interface SelectorResult {
   usedFallback: boolean;
   originalSelector: string;
   effectiveSelector?: string;
+  invalid?: true;
 }
 
 /**
@@ -49,20 +50,19 @@ export function querySelectorAllEnhanced(selector: string): SelectorResult {
       };
     }
 
-    // If native selector failed (threw error), check if it's just a simple selector with no elements
-    // Don't treat standard CSS selectors as "complex" just because they failed
     if (nativeResult === null && !isComplexSelector(selector)) {
       logger.warn(`Native selector failed for standard CSS selector: "${selector}"`);
       return {
         elements: [],
         usedFallback: false,
         originalSelector: selector,
+        invalid: true,
       };
     }
 
     // If native fails or it's a complex selector (including data-testid selectors we want to trace),
     // parse and handle complex selectors
-    return handleComplexSelector(selector);
+    return handleComplexSelector(selector, nativeResult === null);
   } catch (error) {
     logger.warn(`Enhanced selector failed for "${selector}"`, { error });
     return {
@@ -105,7 +105,7 @@ function tryNativeSelector(selector: string): NodeListOf<Element> | null {
 /**
  * Handle complex selectors that need custom parsing
  */
-function handleComplexSelector(selector: string): SelectorResult {
+function handleComplexSelector(selector: string, nativeRejected: boolean): SelectorResult {
   // Check for :nth-match() first (custom pseudo-selector for getting nth occurrence globally)
   if (selector.includes(':nth-match(')) {
     return handleNthMatchSelector(selector);
@@ -144,6 +144,7 @@ function handleComplexSelector(selector: string): SelectorResult {
     usedFallback: true,
     originalSelector: selector,
     effectiveSelector: 'UNSUPPORTED',
+    ...(nativeRejected && { invalid: true }),
   };
 }
 
@@ -189,6 +190,7 @@ function handleContainsSelector(selector: string): SelectorResult {
       usedFallback: true,
       originalSelector: selector,
       effectiveSelector: 'INVALID_CONTAINS_SYNTAX',
+      invalid: true,
     };
   }
 
@@ -227,6 +229,7 @@ function handleContainsSelector(selector: string): SelectorResult {
       usedFallback: true,
       originalSelector: selector,
       effectiveSelector: 'ERROR_IN_CONTAINS',
+      invalid: true,
     };
   }
 }
@@ -303,6 +306,7 @@ function handleHasSelector(selector: string): SelectorResult {
       usedFallback: true,
       originalSelector: selector,
       effectiveSelector: 'INVALID_HAS_SYNTAX',
+      invalid: true,
     };
   }
 
@@ -465,6 +469,7 @@ function handleHasSelector(selector: string): SelectorResult {
       usedFallback: true,
       originalSelector: selector,
       effectiveSelector: 'ERROR_IN_HAS',
+      invalid: true,
     };
   }
 }
@@ -482,6 +487,7 @@ function handleTextSelector(selector: string): SelectorResult {
       usedFallback: true,
       originalSelector: selector,
       effectiveSelector: 'INVALID_TEXT_SYNTAX',
+      invalid: true,
     };
   }
 
@@ -522,6 +528,7 @@ function handleTextSelector(selector: string): SelectorResult {
       usedFallback: true,
       originalSelector: selector,
       effectiveSelector: 'ERROR_IN_TEXT',
+      invalid: true,
     };
   }
 }
@@ -611,7 +618,7 @@ function extractStableTestIdPrefix(testId: string): string | null {
  * Ensures that parent-child relationships are respected
  */
 function handleTestIdSelector(selector: string): SelectorResult {
-  // 1. Try native selector first as it's the most reliable for standard CSS
+  let invalid: true | undefined;
   try {
     const nativeResult = document.querySelectorAll(selector);
     if (nativeResult.length > 0) {
@@ -622,6 +629,7 @@ function handleTestIdSelector(selector: string): SelectorResult {
       };
     }
   } catch (error) {
+    invalid = true;
     logger.warn(`Native selector failed for testid selector: "${selector}"`, { error });
   }
 
@@ -700,6 +708,7 @@ function handleTestIdSelector(selector: string): SelectorResult {
     usedFallback: true,
     originalSelector: selector,
     effectiveSelector: 'TESTID_NOT_FOUND',
+    ...(invalid && { invalid }),
   };
 }
 
@@ -761,6 +770,7 @@ function handleNthMatchSelector(selector: string): SelectorResult {
       usedFallback: true,
       originalSelector: selector,
       effectiveSelector: 'INVALID_NTH_MATCH_SYNTAX',
+      invalid: true,
     };
   }
 
@@ -776,6 +786,7 @@ function handleNthMatchSelector(selector: string): SelectorResult {
       usedFallback: true,
       originalSelector: selector,
       effectiveSelector: 'INVALID_NTH_MATCH_INDEX',
+      invalid: true,
     };
   }
 
@@ -832,6 +843,7 @@ function handleNthMatchSelector(selector: string): SelectorResult {
       usedFallback: true,
       originalSelector: selector,
       effectiveSelector: 'ERROR_IN_NTH_MATCH',
+      invalid: true,
     };
   }
 }

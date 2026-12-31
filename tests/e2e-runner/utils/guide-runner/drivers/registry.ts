@@ -28,6 +28,7 @@ async function inspectPlain(page: Page, root: Locator, stepId: string): Promise<
 
 async function inspectMultistep(page: Page, root: Locator, stepId: string): Promise<StepDriverInspection> {
   const common = await inspectCommonStep(page, root, stepId);
+  const authoredSkippable = await root.getAttribute('data-test-skippable');
   const rawActions = await root.getAttribute('data-internal-actions');
   let actionCount = 3;
   if (rawActions) {
@@ -40,6 +41,7 @@ async function inspectMultistep(page: Page, root: Locator, stepId: string): Prom
   }
   return {
     ...common,
+    skippable: authoredSkippable === null ? common.skippable : authoredSkippable === 'true',
     actionCount,
   };
 }
