@@ -317,11 +317,14 @@ export async function runGuidedSubstepLoop(
   };
 
   let actionError: unknown;
-  const waitForReturn = () =>
-    waitForStepToReturn(page, step, commentBoxDeadlineMs, {
+  const waitForReturn = async () => {
+    const cause = actionError;
+    actionError = undefined;
+    return waitForStepToReturn(page, step, commentBoxDeadlineMs, {
       canResume: (state) => state === 'executing' || state === 'waiting',
-      cause: actionError,
+      cause,
     });
+  };
 
   while (true) {
     if ((await stepDetached()) && (await waitForReturn()) === 'completed') {
@@ -436,7 +439,6 @@ export async function runGuidedSubstepLoop(
       } else {
         throw new Error(`Guided step: unknown data-test-action "${action}"`);
       }
-      actionError = undefined;
     } catch (err) {
       if (await stepDetached().catch(() => false)) {
         actionError = err;

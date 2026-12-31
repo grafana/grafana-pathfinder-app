@@ -41,6 +41,11 @@ function createLocator(query: Query, onClick: (element: Element) => void) {
   return {
     all: async () => query().map((element) => createLocator(() => [element], onClick)),
     count: async () => query().length,
+    elementHandles: async () =>
+      query().map((element) => ({
+        evaluate: async (read: (element: Element) => unknown) => read(element),
+        dispose: async () => undefined,
+      })),
     first: () => createLocator(() => query().slice(0, 1), onClick),
     isVisible: async () => query().length > 0,
     getAttribute: async (name: string) => one().getAttribute(name),
@@ -329,6 +334,42 @@ describe.each(KINDS)('a %s step that disappears while the runner checks its requ
     expect(guide.clicks.filter((id) => id === doIt())).toHaveLength(1);
   });
 
+  it.each(['unmet', 'error'])('is checked again when it is already back; first check: %s', async (first) => {
+    const guide = await setup(stepHtml(kind));
+    jest.mocked(handleRequirementsWithFix).mockClear();
+    jest.mocked(handleRequirementsWithFix).mockImplementationOnce(async () => {
+      guide.replaceWith(stepHtml(kind));
+      if (first === 'error') {
+        throw new Error('element was detached');
+      }
+      return { requirements: { requirementsMet: false, status: 'unmet' } } as Awaited<
+        ReturnType<typeof handleRequirementsWithFix>
+      >;
+    });
+    guide.onClick(doIt(), () => setState('completed'));
+
+    expect(await guide.run()).toMatchObject({ status: 'passed' });
+    expect(handleRequirementsWithFix).toHaveBeenCalledTimes(2);
+  });
+
+  it('is checked only twice when every check replaces it', async () => {
+    const guide = await setup(stepHtml(kind));
+    jest.mocked(handleRequirementsWithFix).mockClear();
+    const replaceAndFail = async () => {
+      guide.replaceWith(stepHtml(kind));
+      return { requirements: { requirementsMet: false, status: 'unmet' } } as Awaited<
+        ReturnType<typeof handleRequirementsWithFix>
+      >;
+    };
+    jest
+      .mocked(handleRequirementsWithFix)
+      .mockImplementationOnce(replaceAndFail)
+      .mockImplementationOnce(replaceAndFail);
+
+    expect(await guide.run()).toMatchObject({ status: 'failed' });
+    expect(handleRequirementsWithFix).toHaveBeenCalledTimes(2);
+  });
+
   it('is skipped when its conditional block switched, also with unmet requirements', async () => {
     const guide = await setup(conditionalHtml(true, stepHtml(kind)));
     checkRemovesStep(guide, conditionalHtml(false, ''), false);
@@ -379,6 +420,25 @@ describe('a guided step that disappears under a guided action', () => {
 
     expect(await guide.run()).toMatchObject({ status: 'passed' });
     expect(guide.clicks.filter((id) => id === CONTINUE)).toHaveLength(1);
+  });
+
+  it('does not report an old action error when the step disappears again', async () => {
+    const guide = await setupGuided('executing');
+    let attempts = 0;
+    guide.onClick(CONTINUE, () => {
+      attempts += 1;
+      guide.replaceWith('');
+      if (attempts === 1) {
+        guide.after(1000, () => guide.replaceWith(stepHtml('guided', 'executing')));
+        throw new Error('action timed out');
+      }
+    });
+
+    expect(await guide.run()).toMatchObject({
+      status: 'failed',
+      error: 'Step step disappeared before completion',
+    });
+    expect(attempts).toBe(2);
   });
 
   it('keeps the action error when the step does not come back', async () => {

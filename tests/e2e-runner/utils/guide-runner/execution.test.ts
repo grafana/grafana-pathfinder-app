@@ -99,6 +99,11 @@ function createTestableStep(overrides: Partial<TestableStep> = {}): TestableStep
 function createLocator(overrides: Partial<Record<string, jest.Mock>> = {}): Locator {
   return {
     count: jest.fn().mockResolvedValue(1),
+    elementHandles: jest
+      .fn()
+      .mockResolvedValue([
+        { evaluate: jest.fn().mockResolvedValue(true), dispose: jest.fn().mockResolvedValue(undefined) },
+      ]),
     isVisible: jest.fn().mockResolvedValue(true),
     getAttribute: jest.fn().mockResolvedValue(null),
     click: jest.fn().mockResolvedValue(undefined),

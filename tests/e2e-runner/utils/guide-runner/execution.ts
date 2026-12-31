@@ -136,21 +136,46 @@ async function prepareAttachedStep<T>(
   prepare: () => Promise<T>
 ): Promise<T> {
   const driver = getStepDriver(step.stepKind);
-  const isMissing = async () => driver.waitsForMissingStep && (await driver.root(page, step.stepId).count()) === 0;
+  if (!driver.waitsForMissingStep) {
+    return prepare();
+  }
+  const root = driver.root(page, step.stepId);
+  let retriedReplacement = false;
   for (;;) {
+    const handles = await root.elementHandles();
+    // A step that left and is back is a new element. What was read in between can be wrong, so it is
+    // prepared once more, but only once: a requirement fix can also replace the step.
+    const findChange = async (): Promise<'missing' | 'replaced' | null> => {
+      if ((await root.count()) === 0) {
+        return 'missing';
+      }
+      const connected = await Promise.all(
+        handles.map((handle) => handle.evaluate((element) => element.isConnected).catch(() => false))
+      );
+      return retriedReplacement || (handles.length > 0 && connected.every(Boolean)) ? null : 'replaced';
+    };
+    let change: Awaited<ReturnType<typeof findChange>>;
     let cause: unknown;
     try {
       const prepared = await prepare();
-      if (!(await isMissing())) {
+      change = await findChange();
+      if (change === null) {
         return prepared;
       }
     } catch (error) {
-      if (Date.now() >= deadline || !(await isMissing().catch(() => false))) {
+      change = Date.now() < deadline ? await findChange().catch(() => null) : null;
+      if (change === null) {
         throw error;
       }
       cause = error;
+    } finally {
+      await Promise.all(handles.map((handle) => handle.dispose().catch(() => undefined)));
     }
-    await waitForStepToReturn(page, step, deadline, { canResume: () => true, cause });
+    if (change === 'missing') {
+      await waitForStepToReturn(page, step, deadline, { canResume: () => true, cause });
+    } else {
+      retriedReplacement = true;
+    }
   }
 }
 
