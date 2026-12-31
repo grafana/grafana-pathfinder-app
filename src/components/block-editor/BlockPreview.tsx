@@ -6,7 +6,7 @@
  */
 
 import React, { useMemo, useState, useEffect } from 'react';
-import { useStyles2, Alert, Icon } from '@grafana/ui';
+import { useStyles2, Alert, Button } from '@grafana/ui';
 import { getBlockPreviewStyles } from './block-editor.styles';
 import { parseJsonGuide } from '../../docs-retrieval';
 import { guideHasSnippetRefs, inlineSnippetRefsInGuide } from '../../snippet-engine';
@@ -153,16 +153,19 @@ export function BlockPreview({ guide, showTitle = true, fullGuide = false }: Blo
 
       {hasInteractiveProgress && !fullGuide && (
         <div key="preview-reset-actions" className={styles.resetActions}>
-          <button
-            className={styles.resetButton}
+          <Button
+            icon="history-alt"
+            size="sm"
+            variant="secondary"
+            fill="outline"
+            type="submit"
             onClick={() => void reset()}
             aria-label="Reset guide"
             title="Resets all interactive steps"
             data-testid={testIds.blockEditor.previewResetButton}
           >
-            <Icon name="history-alt" size="sm" />
-            <span>Reset guide</span>
-          </button>
+            Reset guide
+          </Button>
         </div>
       )}
 
