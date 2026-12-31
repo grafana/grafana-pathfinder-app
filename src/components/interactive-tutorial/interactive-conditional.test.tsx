@@ -297,6 +297,34 @@ describe('InteractiveConditional', () => {
     });
   });
 
+  it.each([
+    ['inline', true],
+    ['inline', false],
+    ['section', true],
+    ['section', false],
+  ] as const)('exposes the block ID on a populated %s wrapper when conditions pass is %s', async (display, pass) => {
+    checkRequirementsFromData.mockResolvedValue({ pass, requirements: '', error: [] });
+    render(
+      <InteractiveConditional
+        conditions={['wrapper-contract']}
+        display={display}
+        whenTrueChildren={[{ type: 'p', props: {}, children: [] }]}
+        whenFalseChildren={[{ type: 'p', props: {}, children: [] }]}
+        renderElement={(_element, childKey) => <p key={childKey}>Branch content</p>}
+        keyPrefix="wrapper"
+      />
+    );
+
+    await act(async () => {
+      jest.runOnlyPendingTimers();
+    });
+
+    const wrapper = screen.getByTestId(testIds.interactive.conditional('wrapper-contract'));
+    expect(wrapper).toHaveTextContent('Branch content');
+    expect(wrapper).toHaveAttribute('data-test-conditional-id', 'wrapper');
+    expect(wrapper).toHaveAttribute('data-passed', String(pass));
+  });
+
   it('hides the numbered item when the selected branch is empty', async () => {
     const { container } = render(
       <div className={getInteractiveStyles(createTheme())}>

@@ -150,7 +150,8 @@ export async function waitForStepToReturn(
   const remaining = () => Math.max(1, deadline - Date.now());
   let expanded = false;
   for (;;) {
-    const state = await readAttachedState(stepLocator, Math.min(STEP_STATE_READ_TIMEOUT_MS, remaining()));
+    // Not cut to the remaining time: a timed-out read at the deadline would replace the result from the step state.
+    const state = await readAttachedState(stepLocator, STEP_STATE_READ_TIMEOUT_MS);
     if (state !== null && (state === 'completed' || canResume(state))) {
       return state;
     }

@@ -18,6 +18,7 @@ import type { Page } from '@playwright/test';
 
 import { testIds } from '../../../../src/constants/testIds';
 import { discoverStepsFromDOM } from './discovery';
+import { waitForStepToReturn } from './drivers/shared';
 import { executeAllSteps, executeStep } from './execution';
 import { handleRequirementsWithFix } from './requirements';
 import type { StepTestResult } from './types';
@@ -27,6 +28,8 @@ type Query = () => Element[];
 
 const KINDS: Kind[] = ['plain', 'multistep', 'guided'];
 const TIMEOUT_MS = 5000;
+// A real read takes browser round trips, so Playwright rejects one whose timeout is too short for them.
+const READ_ROUND_TRIP_MS = 50;
 
 function createLocator(query: Query, onClick: (element: Element) => void) {
   const one = () => {
@@ -48,7 +51,13 @@ function createLocator(query: Query, onClick: (element: Element) => void) {
       })),
     first: () => createLocator(() => query().slice(0, 1), onClick),
     isVisible: async () => query().length > 0,
-    getAttribute: async (name: string) => one().getAttribute(name),
+    getAttribute: async (name: string, { timeout }: { timeout?: number } = {}) => {
+      const element = one();
+      if (timeout !== undefined && timeout < READ_ROUND_TRIP_MS) {
+        throw new Error(`locator.getAttribute: Timeout ${timeout}ms exceeded.`);
+      }
+      return element.getAttribute(name);
+    },
     textContent: async () => one().textContent,
     scrollIntoViewIfNeeded: async () => void one(),
     click: async () => onClick(one()),
@@ -248,6 +257,12 @@ describe.each(KINDS)('a %s step that comes back', (kind) => {
     });
     expect(guide.clicks.filter((id) => id === doIt())).toHaveLength(1);
   });
+});
+
+it('gives the read at the deadline enough time to succeed', async () => {
+  const guide = await setup(stepHtml('plain', 'completed'));
+
+  await expect(waitForStepToReturn(guide.page, { stepId: 'step' }, guide.now())).resolves.toBe('completed');
 });
 
 it('continues a guided step that comes back while it still runs', async () => {

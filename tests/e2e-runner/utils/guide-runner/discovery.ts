@@ -3,7 +3,14 @@ import type { Locator, Page } from '@playwright/test';
 import { CURRENT_STEP_SELECTOR, LEGACY_STEP_SELECTOR, STEP_TESTID_PREFIX } from './constants';
 import { getStepDriver, isStepTypeKind, resolveLegacyStepKind } from './drivers';
 import { calculateStepTimeout } from './execution';
-import type { StepContractSource, StepCoverage, StepDiscoveryResult, StepTestResult, TestableStep } from './types';
+import type {
+  ParentConditional,
+  StepContractSource,
+  StepCoverage,
+  StepDiscoveryResult,
+  StepTestResult,
+  TestableStep,
+} from './types';
 
 interface DiscoveryRoots {
   contractSource: StepContractSource;
@@ -69,7 +76,7 @@ export async function discoverStepsFromDOM(page: Page): Promise<StepDiscoveryRes
   const unsupportedSteps: StepCoverage['unsupportedSteps'] = [];
 
   for (let rootIndex = 0; rootIndex < roots.length; rootIndex++) {
-    const root = roots[rootIndex];
+    const root = roots[rootIndex]!;
     const { stepKind, stepId } = await readRootIdentity(root, contractSource, rootIndex);
     if (!isStepTypeKind(stepKind)) {
       unsupportedSteps.push({ stepKind, stepId });

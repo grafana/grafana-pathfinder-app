@@ -347,12 +347,12 @@ A plain, multistep, or guided step can leave the DOM before or during its run. A
 | ------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | The step comes back `completed`                                     | `PASSED`                                                                          |
 | The step was missing before its run and comes back in another state | The step runs as usual                                                            |
-| A guided step comes back while it is still `executing`              | The step continues                                                                |
+| A guided step comes back `executing` or `waiting`                   | The step continues                                                                |
 | The step's section is `completed` and collapsed                     | The runner expands the section once and looks again                               |
 | A conditional block around the step now shows its other branch      | `SKIPPED` with the reason `conditional_branch_changed`, also for a mandatory step |
 | The step does not come back, or comes back but does not complete    | `FAILED` with `Step <id> disappeared before completion`                           |
 
-The runner records the conditional blocks around each step at discovery. It skips a missing step only if one of these blocks is on the page with the opposite verdict. A block that still checks its conditions is not evidence. See [Conditional blocks](./E2E_TESTING_CONTRACT.md#conditional-blocks).
+The runner records the conditional blocks around each step at discovery. It skips a missing step only if one of these blocks is on the page with the opposite verdict. A block that still checks its conditions is not evidence. An installed plugin without `data-test-conditional-id` gives no evidence at all, so a step that a conditional block removed waits until its timeout ends and then fails. See [Conditional blocks](./E2E_TESTING_CONTRACT.md#conditional-blocks).
 
 Codeblock and terminal steps keep their own rules, described above.
 
