@@ -1,3 +1,8 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 const { checkBundleBudget } = require('../../scripts/check-bundle-budget') as {
   checkBundleBudget: (stats: unknown) => number;
 };
@@ -34,3 +39,35 @@ it.each([{}, { entrypoints: {} }, stats(), { ...stats(1), errors: ['build failed
   'fails closed for invalid build statistics: %j',
   (input) => expect(() => checkBundleBudget(input)).toThrow()
 );
+
+it.each([
+  { size: 99_999, exitCode: 0 },
+  { size: 100_000, exitCode: 1 },
+])('logs the comparison before exiting with status $exitCode at $size bytes', ({ size, exitCode }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'bundle-budget-'));
+
+  try {
+    const scriptPath = require.resolve('../../scripts/check-bundle-budget');
+    const statsPath = join(dir, 'pr-stats.json');
+    const baselinePath = join(dir, 'stats.json');
+    writeFileSync(statsPath, JSON.stringify(stats(size)));
+    writeFileSync(baselinePath, JSON.stringify(stats(80_000)));
+
+    const result = spawnSync(process.execPath, [scriptPath, statsPath, baselinePath], { encoding: 'utf8' });
+
+    expect(result.status).toBe(exitCode);
+    expect(JSON.parse(result.stdout)).toEqual({
+      event: 'bundle_stats',
+      initialJsBytes: size,
+      mainInitialJsBytes: 80_000,
+      deltaBytes: size - 80_000,
+      budgetBytes: 100_000,
+      withinBudget: exitCode === 0,
+    });
+    expect(result.stderr.trim()).toBe(
+      exitCode === 0 ? '' : 'Initial JavaScript is 100000 bytes; must be below 100000 bytes'
+    );
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});

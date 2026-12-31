@@ -9,14 +9,20 @@ on:
     branches:
       - main
 
-permissions:
-  contents: read
-  pull-requests: write
-  actions: read
+permissions: {}
 
 jobs:
   compare:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    env:
+      STATS_FILE: ${{ github.event_name == 'pull_request' && 'bundle-report/pr-stats.json' || 'stats.json' }}
+
+    outputs:
+      comment-artifact-id: ${{ steps.comment-input.outputs.artifact-id }}
 
     steps:
       - name: Checkout repository
@@ -24,12 +30,106 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: grafana/plugin-actions/bundle-size@4698961fa64137fcac207108397ebe8a738a33d1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
+          package-manager-cache: false
 
-      - name: Enforce initial JavaScript budget
-        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+      - run: npm ci
+      - name: Build production bundle and collect webpack stats
+        id: build
+        run: |
+          mkdir -p "$(dirname "$STATS_FILE")"
+          npm run build -- --profile --json "$STATS_FILE"
+
+      - name: Publish main branch stats
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: main-branch-stats
+          path: stats.json
+          if-no-files-found: error
+
+      - name: Find main branch stats
+        if: github.event_name == 'pull_request'
+        id: baseline
         env:
-          STATS_FILE: ${{ github.event_name == 'pull_request' && 'pr-stats.json' || 'stats.json' }}
-        run: node scripts/check-bundle-budget.js "$STATS_FILE"
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+        run: |
+          run_id=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/artifacts?name=main-branch-stats&per_page=100" |
+            jq -r --argjson repo_id "$REPOSITORY_ID" '
+              [.[].artifacts[] | select(
+                .expired == false and
+                .workflow_run.head_branch == "main" and
+                .workflow_run.head_repository_id == $repo_id
+              )] | max_by(.created_at) | .workflow_run.id // empty
+            ')
+          echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
+          if [[ -z "$run_id" ]]; then
+            echo "::warning title=Main stats artifact unavailable::Run Bundle Stats on main to refresh the baseline."
+          fi
+
+      - name: Download main branch stats
+        if: steps.baseline.outputs.run-id != ''
+        id: download-baseline
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: main-branch-stats
+          path: bundle-report
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.baseline.outputs.run-id }}
+
+      - name: Save inputs for the PR comment
+        if: >-
+          steps.download-baseline.outcome == 'success' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        id: comment-input
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bundle-stats-comment-input
+          path: |
+            bundle-report/pr-stats.json
+            bundle-report/stats.json
+          if-no-files-found: error
+
+      - name: Log bundle report and enforce initial JavaScript budget
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          BASELINE_FILE: ${{ steps.download-baseline.outcome == 'success' && 'bundle-report/stats.json' || '' }}
+        run: node scripts/check-bundle-budget.js "$STATS_FILE" "$BASELINE_FILE"
+
+  comment:
+    needs: compare
+    if: >-
+      !cancelled() &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.compare.outputs.comment-artifact-id != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Download report inputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.compare.outputs.comment-artifact-id }}
+
+      - name: Checkout Grafana bundle comment action
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: grafana/plugin-actions
+          ref: 4698961fa64137fcac207108397ebe8a738a33d1
+          path: plugin-actions
+          sparse-checkout: bundle-size
+          persist-credentials: false
+
+      - name: Post bundle stats comment
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          script: |
+            const path = require('node:path');
+            const postComment = require(path.resolve('plugin-actions/bundle-size/index.js'));
+            await postComment({ github, context, core }, '5', 'stats.json', 'pr-stats.json', '.');
