@@ -339,6 +339,15 @@ export function CompletionObservationProvider({ children, contentKey }: PropsWit
       document.removeEventListener('visibilitychange', visibleCheck);
     };
   }, [coordinator, mode, contentKey, observing, observationCheck, resolveGuideContentKey]);
+  // Invalidate before the subscription effect below publishes, so the first
+  // subscription already carries the new generation and is not rotated
+  // (and cancelled) shortly after connecting.
+  useEffect(() => {
+    if (mode === 'controller') {
+      coordinator.invalidate();
+    }
+  }, [connected, coordinator, mode]);
+
   useEffect(() => {
     if (!observing || mode !== 'controller' || !channel || !connected) {
       return;
@@ -396,11 +405,6 @@ export function CompletionObservationProvider({ children, contentKey }: PropsWit
       channel.post({ kind: 'observation-cancel', subscriptionId });
     };
   }, [channel, connected, contentKey, coordinator, mode, observing]);
-  useEffect(() => {
-    if (mode === 'controller') {
-      coordinator.invalidate();
-    }
-  }, [connected, coordinator, mode]);
   return (
     <CompletionObservationContext.Provider value={observing ? coordinator : null}>
       {children}
