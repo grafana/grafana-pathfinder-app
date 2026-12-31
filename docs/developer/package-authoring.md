@@ -530,13 +530,14 @@ After that, two things can change under a translation, and the command never hid
 This rule is for everyone who edits the English of a guide, people and agents alike.
 
 1. **Detect.** A guide has translation sidecars when its package directory holds `i18n/*.json`.
-2. **Same change.** An English edit is not finished until every sidecar is updated in the same change:
+2. **Same change.** An English edit that adds, changes or removes translated text is not finished until every sidecar is updated in the same change. An edit to structure only, such as a `reftarget`, needs no sidecar change. No command writes translated text, so edit `i18n/*.json` yourself:
    - Changed text: change the translated text for that block or step id in every sidecar.
    - New block or step: `add-block` and `add-step` give it an id when the guide has a sidecar. After an edit by hand, run `pathfinder-cli stamp-ids <dir>`. Then translate its text in every sidecar, if it has any: see [What a translator edits](#what-a-translator-edits). A new block of a type in the projection table gets an entry under its id. A type that is not in the table, such as `quiz` or `callout`, gets none, and `validate` rejects one. A new step goes under `steps`, by step id, in the entry of its parent block.
-   - Removed block: `remove-block --prune-translations` deletes its entries from every sidecar. After a removal by hand, delete them.
+   - Removed block, when the block is gone for good: `remove-block --prune-translations` deletes its entries from every sidecar. After a removal by hand, delete them.
+   - Rebuilt block, for example to change one step: do not prune. Keep the entries and rebuild with the same block ids and the same step ids (`add-step --id`), or the step translations match nothing. Then update the entries whose English changed, and delete the entries of removed steps.
    - Changed guide title, or manifest `description` or `category`: change the `guide` or `manifest` entry in every sidecar.
    - Renamed block: `rename-block` refuses a block that a sidecar entry is keyed by. Move the key to the new id by hand in every sidecar, then rename the block.
-3. **Check.** Run `pathfinder-cli sync-translations <dir>`, then `pathfinder-cli validate --package <dir>`. Until a reviewer acts, `sync-translations` still lists an updated entry as stale and, if it was reviewed, its review as lapsed. That is expected: `validate` passes.
+3. **Check.** Run `pathfinder-cli sync-translations <dir>`, then `pathfinder-cli validate --package <dir>`. Until a reviewer acts, `sync-translations` still lists an updated entry as stale and, if it was reviewed, its review as lapsed. That is expected: `validate` passes. A reviewed entry with nothing to update stays stale, and `validate` fails: for example, a `ja-JP` entry that overrides only fields the edit did not touch, or a translation that is still correct. The error suggests `--accept`, which an agent does not run: leave the entry and name it in the hand-off (step 6).
 4. **Why it matters.** A reviewed translation whose English changed is stale, and stale fails validation by default with `sidecar_stale_translation`:
 
    ```text
@@ -545,8 +546,8 @@ This rule is for everyone who edits the English of a guide, people and agents al
 
    The fix is to update the translation in the same change. Changing the translated text lapses its review, so the entry is no longer stale and readers see English until a reviewer checks the new text. `validate --allow-stale-translations` is a repository-level switch for content CI, not an agent's fix.
 
-5. **Human acts.** `sync-translations --accept` is a human act: a translator who confirms that the existing translation is still right, or a reviewer following the [reviewer steps](#reviewer-steps). An agent does not run it, set `reviewed`, or edit a field that starts with an underscore (`_sourceHash`, `_reviewHash`, `_available`) or `baseRef`, to clear a finding.
-6. **Gaps.** If a language cannot be updated in the change, the hand-off names it. Never hide it with `--accept`.
+5. **Human acts.** `sync-translations --accept` is a human act: a translator who confirms that the existing translation is still right, or a reviewer following the [reviewer steps](#reviewer-steps). An agent does not run it, and never, for any reason, sets `reviewed` or edits a field that starts with an underscore (`_sourceHash`, `_reviewHash`, `_available`) or `baseRef`.
+6. **Gaps.** If a language cannot be updated in the change, or an entry has nothing to update (step 3), the hand-off names the language and entry. Never hide it with `--accept`.
 
 #### Reviewer steps
 

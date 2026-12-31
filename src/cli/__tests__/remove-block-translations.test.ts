@@ -107,7 +107,7 @@ describe('remove-block with translation sidecars', () => {
     expect(textOf(outcome)).not.toContain('blocks.outro');
     expect(outcome).toMatchObject({ details: { 'translation entries orphaned': 2 } });
     expect((outcome as Loose).hints).toEqual([
-      'Delete these entries from the sidecars by hand. On the next removal, --prune-translations deletes them for you.',
+      'If the block is gone, delete these entries from the sidecars by hand; on the next such removal, --prune-translations deletes them for you. To rebuild it, keep them and reuse the same block and step ids (add-step --id).',
     ]);
     expect([sidecarText('ja'), sidecarText('ja-JP')]).toEqual(before);
   });
