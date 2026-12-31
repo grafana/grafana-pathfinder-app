@@ -295,11 +295,11 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
     }, [isStandalone, renderedStepId, resetStep, sectionId]);
 
     useEffect(() => {
-      const mountedMode = panelModeManager.getMode();
+      const modeChangesAtMount = panelModeManager.getModeChangeCount();
       const host = hostRef.current;
       session.attach(host);
       return () => {
-        session.detach(host, panelModeManager.getMode() !== mountedMode);
+        session.detach(host, panelModeManager.getModeChangeCount() !== modeChangesAtMount);
       };
     }, [session]);
 

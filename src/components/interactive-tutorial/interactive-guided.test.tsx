@@ -17,6 +17,7 @@ import { act, screen, fireEvent, waitFor } from '@testing-library/react';
 import { deriveGuidedUiState, InteractiveGuided } from './interactive-guided';
 import { useStepChecker } from '../../requirements-manager';
 import { cancelGuidedSession, handOffGuidedSession } from './guided-session';
+import { StorageKeys } from '../../lib/storage-keys';
 import { useAiFixEnabled } from '../../integrations/assistant-integration/use-ai-fix-enabled';
 import { testIds } from '../../constants/testIds';
 import {
@@ -194,21 +195,29 @@ const mockGetMode = jest.fn(() => 'sidebar');
 const mockRequestSidebarHandoffAndWait = jest.fn().mockResolvedValue(undefined);
 jest.mock('../../global-state/panel-mode', () => {
   const { GRAFANA_DRIVING_ACTIONS } = jest.requireActual('../../constants/interactive-actions');
+  const actual = jest.requireActual('../../global-state/panel-mode');
   return {
-    panelModeManager: { getMode: () => mockGetMode() },
+    panelModeManager: {
+      getMode: () => mockGetMode(),
+      getModeChangeCount: () => actual.panelModeManager.getModeChangeCount(),
+    },
     requestSidebarHandoffAndWait: (...args: unknown[]) => mockRequestSidebarHandoffAndWait(...args),
     isGrafanaDrivingHandoffNeeded: (targetAction: string) =>
       mockGetMode() === 'fullscreen' && GRAFANA_DRIVING_ACTIONS.has(targetAction),
   };
 });
 
+const { panelModeManager: realPanelModeManager } = jest.requireActual('../../global-state/panel-mode');
+
 // ─────────────────────────────────────────────────────────────────────────────
 afterEach(() => {
   clearHeldCompletionRequests();
+  localStorage.removeItem(StorageKeys.PANEL_MODE);
 });
 
 beforeEach(() => {
   mockInteractiveMode.mockReturnValue('interactive');
+  mockGetMode.mockReset().mockReturnValue('sidebar');
   mockControllerChannel.mockReturnValue(null);
   mockActionRequirements.mockReset().mockResolvedValue({ pass: true });
   mockDispatchFix.mockClear();
@@ -1625,11 +1634,33 @@ describe('InteractiveGuided — successor ownership', () => {
     next?.release();
   });
 
+  it('cancels immediately when dismissed after another tab changed the stored panel mode', async () => {
+    mockGetMode.mockImplementation(() => realPanelModeManager.getMode());
+    let signal!: AbortSignal;
+    mockExecuteGuidedStep.mockImplementationOnce((_a, _i, _n, _t, _c, options) => {
+      signal = options.signal;
+      return new Promise((resolve) => signal.addEventListener('abort', () => resolve('cancelled'), { once: true }));
+    });
+    const view = render(<InteractiveGuided stepId="other-tab-mode" internalActions={[{ targetAction: 'noop' }]} />);
+    fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
+    await waitFor(() => expect(mockExecuteGuidedStep).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      localStorage.setItem(StorageKeys.PANEL_MODE, 'floating');
+      view.unmount();
+    });
+    expect(signal.aborted).toBe(true);
+    const next = acquireGuidedRun();
+    expect(next).not.toBeNull();
+    next?.release();
+  });
+
   it.each([
     ['sidebar', 'floating'],
     ['floating', 'sidebar'],
+    ['sidebar', 'fullscreen'],
+    ['fullscreen', 'sidebar'],
   ])('hands the run over when Pathfinder moves its panel from %s to %s', async (from, to) => {
-    mockGetMode.mockReturnValue(from);
+    realPanelModeManager.setModePersisted(from);
     let finishStep!: (result: string) => void;
     mockExecuteGuidedStep.mockImplementationOnce(
       () =>
@@ -1644,7 +1675,7 @@ describe('InteractiveGuided — successor ownership', () => {
     await waitFor(() => expect(mockExecuteGuidedStep).toHaveBeenCalledTimes(1));
     await act(async () => {
       window.history.pushState(null, '', '/?drawer=open');
-      mockGetMode.mockReturnValue(to);
+      realPanelModeManager.setModePersisted(to);
       original.unmount();
     });
     render(<InteractiveGuided {...props} onComplete={nextComplete} />);
@@ -1696,7 +1727,7 @@ describe('InteractiveGuided — successor ownership', () => {
     ['keeps the run for a successor after an announced move', handOffGuidedSession, false],
     ['cancels the run on close although the panel mode then changes', cancelGuidedSession, true],
   ])('%s', async (_name, announce, aborted) => {
-    mockGetMode.mockReturnValue('floating');
+    realPanelModeManager.setModePersisted('floating');
     let signal!: AbortSignal;
     mockExecuteGuidedStep.mockImplementationOnce((_a, _i, _n, _t, _c, options) => {
       signal = options.signal;
@@ -1708,7 +1739,7 @@ describe('InteractiveGuided — successor ownership', () => {
     await act(async () => {
       announce();
       if (aborted) {
-        mockGetMode.mockReturnValue('sidebar');
+        realPanelModeManager.setMode('sidebar');
       }
       view.unmount();
     });
@@ -1736,7 +1767,7 @@ describe('InteractiveGuided — successor ownership', () => {
     fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
     await waitFor(() => expect(mockExecuteGuidedStep).toHaveBeenCalledTimes(1));
     await act(async () => {
-      mockGetMode.mockReturnValue('floating');
+      realPanelModeManager.setModePersisted('floating');
       original.unmount();
       finishFirst('completed');
     });
