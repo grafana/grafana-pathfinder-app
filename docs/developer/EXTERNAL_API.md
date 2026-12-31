@@ -1,9 +1,9 @@
 # External guide-import API
 
 Pathfinder's custom-guide storage is exposed as a Kubernetes-style HTTP
-API on every Grafana Cloud stack where the Pathfinder Backend
-aggregator is enabled. External tooling — CI pipelines, Terraform,
-ad-hoc scripts — can read, write, and delete `InteractiveGuide`
+API on Grafana Cloud and on self-managed Grafana with guide storage
+set up (see [Prerequisites](#prerequisites)). External tooling — CI
+pipelines, Terraform, ad-hoc scripts — can read, write, and delete `InteractiveGuide`
 resources directly with a Grafana service-account token. This is the
 **same API the in-product editor uses** when you save a guide via
 **Library → Save** or **Publish**, so guides written via this API are
@@ -13,21 +13,31 @@ indistinguishable from ones authored in the editor.
 
 - CI / Terraform / scripts that push guides into a stack on merge.
 - One-off bulk imports or migrations between stacks.
-- Anything that needs full lifecycle (`list`/`get`/`create`/`update`/`delete`); the editor only exposes save/publish/unpublish.
+- Anything that needs full lifecycle (`list`/`get`/`create`/`update`/`delete`); the editor covers save, publish, unpublish, and deleting one guide at a time from its library.
 
 For one-off authoring, the in-product editor is still the easier path.
 
 ## Prerequisites
 
-- **Grafana Cloud** (or any stack where the
-  `aggregation.pathfinderbackend-ext-grafana-app.enabled` feature
-  toggle is on). The aggregator does **not** run in OSS Grafana.
+- **A Grafana instance with guide storage:**
+  - **Grafana Cloud** — no setup.
+  - **Self-managed Grafana (OSS and Enterprise)** — Grafana 13.3.0 or
+    later, plugin 3.2.0 or later, and the feature toggles
+    `appplugins.loadAppManifest`, `appplugins.registerAPIServer` and
+    `grafana.useRouterMiddleware`. Follow
+    [Set up guide storage](../sources/administrators-reference/_index.md#set-up-guide-storage)
+    for the configuration and restart steps.
 - A **Grafana service-account token** with at least the **Editor**
   role on the stack. Create one in **Administration → Users and
   access → Service accounts**.
-- The stack's **namespace** — `stacks-<numeric-id>` in Cloud,
-  `default` in OSS. The numeric id is the same as the stack id; you
-  can also fetch it from `/api/frontend/settings` (key `namespace`).
+- The **namespace** — `stacks-<numeric-id>` on Cloud, where the
+  numeric id is the stack id. On self-managed Grafana it is `default`
+  for the main organization and `org-<id>` for any other. Either way,
+  `/api/frontend/settings` returns it as `namespace`.
+- An **HTTPS** endpoint if you use the scripts below: they refuse
+  plain HTTP so the token never travels in cleartext. For a
+  self-managed instance served over plain HTTP, use `curl` (see
+  [Examples](#examples)) or another client directly.
 
 ## Endpoint
 
@@ -78,7 +88,7 @@ The script:
 
 To upload as a draft instead of publishing, set `"status": "draft"` explicitly in the spec — values you supply are always preserved.
 
-Requirements: `curl`, `jq`. Run `scripts/upsert-guide.sh --help` for the full reference.
+Requirements: `curl`, `jq`, and an HTTPS endpoint. Run `scripts/upsert-guide.sh --help` for the full reference.
 
 ## Uploading a learning path
 
@@ -283,7 +293,7 @@ path-ordering pattern, and what Terraform does and does not solve.
 ## Authentication
 
 Every request needs a `Authorization: Bearer <service-account-token>`
-header. The aggregator's RBAC checks the user's permissions for the
+header. Grafana's RBAC checks the user's permissions for the
 operation:
 
 | Verb                           | Required role      |
@@ -322,7 +332,7 @@ The wire format is the standard Kubernetes envelope:
 | `apiVersion`               | yes      | Always `pathfinderbackend.ext.grafana.app/v1alpha1`.                                                                                                                                                                                                               |
 | `kind`                     | yes      | Always `InteractiveGuide`.                                                                                                                                                                                                                                         |
 | `metadata.name`            | yes      | Resource name, typically a slug — see [Resource-name slug rule](#resource-name-slug-rule).                                                                                                                                                                         |
-| `metadata.namespace`       | yes      | Must match the namespace in the URL (`stacks-<id>` in Cloud).                                                                                                                                                                                                      |
+| `metadata.namespace`       | yes      | Must match the namespace in the URL (`stacks-<id>` on Cloud; `default` or `org-<id>` on self-managed).                                                                                                                                                             |
 | `metadata.resourceVersion` | on PUT   | Echoed from a prior GET. Required for updates so the server can detect concurrent writes (you'll get 409 on a stale value — re-GET and retry).                                                                                                                     |
 | `spec.id`                  | yes      | Stable identifier for the guide. Persisted alongside the resource name.                                                                                                                                                                                            |
 | `spec.title`               | yes      | Human-readable title shown in the editor library and docs panel.                                                                                                                                                                                                   |
@@ -570,7 +580,7 @@ applies it for you.
 
 ## Errors
 
-The aggregator returns standard Kubernetes `Status` envelopes:
+The API returns standard Kubernetes `Status` envelopes:
 
 ```json
 {

@@ -1,6 +1,7 @@
 # Provisioning guides with Terraform
 
-Private guides can be provisioned into a Grafana Cloud stack with Terraform
+Private guides can be provisioned into Grafana Cloud, or into self-managed
+Grafana with guide storage set up, with Terraform
 today, using the Grafana provider's `grafana_apps_generic_resource`. No
 provider change and no backend change are needed: `InteractiveGuide` is an App
 Platform kind, and that resource manages any namespaced App Platform kind from
@@ -21,8 +22,9 @@ solve](#what-this-does-not-solve).
 
 ## Prerequisites
 
-- **A Grafana Cloud stack.** The aggregator
-  (`pathfinderbackend.ext.grafana.app/v1alpha1`) does not run in OSS Grafana.
+- **A Grafana instance with guide storage.** Grafana Cloud needs no setup;
+  self-managed Grafana needs the [EXTERNAL_API.md
+  prerequisites](EXTERNAL_API.md#prerequisites).
   Confirm it is serving with
   `curl -H "Authorization: Bearer $TOKEN" https://slug.grafana.net/apis/pathfinderbackend.ext.grafana.app/v1alpha1`
   — a healthy stack lists `interactiveguides` with `create`, `update` and
