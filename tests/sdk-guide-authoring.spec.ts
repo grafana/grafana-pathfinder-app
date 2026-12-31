@@ -153,8 +153,16 @@ test('OSS SDK guide authoring persists across reload and publishes', async ({ pa
     expect((await insights).ok()).toBe(true);
     expect(legacyRequests).toEqual([]);
   } finally {
-    await request.delete(`${assignmentsUrl}/${repeatAssignmentName}`);
-    await request.delete(`${assignmentsUrl}/${assignmentName}`);
+    // Learning admin cannot delete assignments, so cleanup withdraws them.
+    for (const name of [repeatAssignmentName, assignmentName]) {
+      const response = await request.get(`${assignmentsUrl}/${name}`);
+      if (response.ok()) {
+        const record = await response.json();
+        await request.put(`${assignmentsUrl}/${name}`, {
+          data: { ...record, spec: { ...record.spec, lifecycle: 'withdrawn', withdrawnAt: new Date().toISOString() } },
+        });
+      }
+    }
     const removed = await request.delete(`${prefix}custom-guide?name=${encodeURIComponent(name)}`);
     expect(removed.ok()).toBe(true);
   }
@@ -274,6 +282,118 @@ test('SDK-only runtime rejects legacy routes and unauthorized resource access', 
     expect(after).toEqual(settings);
     expect((await request.get(`${prefix}custom-guide?name=${name}`)).status()).toBe(404);
   } finally {
+    await viewer.dispose();
+    expect((await request.delete(`/api/admin/users/${id}`)).ok()).toBe(true);
+  }
+});
+
+test('Viewers cannot write assignments, and completions still satisfy them', async ({ request, playwright }) => {
+  test.skip(process.env.PATHFINDER_SDK_E2E !== '1', 'Requires the locally registered SDK provider');
+  const prefix = '/apis/pathfinderbackend.ext.grafana.app/v1alpha1/namespaces/default/backend/';
+  const assignmentsUrl = prefix.replace('/backend/', '/assignments');
+  const baseURL = process.env.GRAFANA_URL ?? 'http://localhost:3302';
+  const login = `sdk-assignee-${Date.now()}`;
+  const password = `local-${Date.now()}-Sdk!`;
+  const created = await request.post('/api/admin/users', {
+    data: { name: 'SDK E2E assignee', email: `${login}@localhost`, login, password },
+  });
+  expect(created.ok()).toBe(true);
+  const { id } = await created.json();
+  const viewer = await playwright.request.newContext({
+    baseURL,
+    storageState: { cookies: [], origins: [] },
+    httpCredentials: { username: login, password, send: 'always' },
+  });
+  const guideId = `e2e-perm-${Date.now()}`;
+  const assignment = (name: string, userId: string) => ({
+    apiVersion: 'pathfinderbackend.ext.grafana.app/v1alpha1',
+    kind: 'Assignment',
+    metadata: { name, namespace: 'default' },
+    spec: {
+      schemaVersion: 1,
+      userId,
+      targetType: 'guide',
+      targetId: guideId,
+      targetSource: 'app-platform',
+      ruleId: 'sdk-e2e-permissions',
+      assignedAt: new Date().toISOString(),
+      lifecycle: 'active',
+    },
+  });
+  const adminName = `${guideId}-admin`;
+  const viewerName = `${guideId}-viewer`;
+  const deniedName = `${guideId}-denied`;
+  try {
+    expect((await request.patch(`/api/org/users/${id}`, { data: { role: 'Viewer' } })).ok()).toBe(true);
+    expect((await (await viewer.get('/api/user')).json()).login).toBe(login);
+    const admin = await (await request.get('/api/user')).json();
+
+    const adminCreated = await request.post(assignmentsUrl, { data: assignment(adminName, `user:${admin.id}`) });
+    expect(adminCreated.ok(), await adminCreated.text()).toBe(true);
+    const adminRecord = await adminCreated.json();
+    const withdrawn = await request.put(`${assignmentsUrl}/${adminName}`, {
+      data: {
+        ...adminRecord,
+        spec: { ...adminRecord.spec, lifecycle: 'withdrawn', withdrawnAt: new Date().toISOString() },
+      },
+    });
+    expect(withdrawn.ok(), await withdrawn.text()).toBe(true);
+    expect((await request.delete(`${assignmentsUrl}/${adminName}`)).status()).toBe(403);
+
+    expect((await viewer.post(assignmentsUrl, { data: assignment(deniedName, `user:${id}`) })).status()).toBe(403);
+    expect((await request.get(`${assignmentsUrl}/${deniedName}`)).status()).toBe(404);
+    const denied = await viewer.put(`${assignmentsUrl}/${adminName}/status`, {
+      data: {
+        apiVersion: 'pathfinderbackend.ext.grafana.app/v1alpha1',
+        kind: 'Assignment',
+        metadata: { name: adminName, namespace: 'default' },
+        status: { satisfied: true },
+      },
+    });
+    expect(denied.status()).toBe(403);
+
+    const viewerCreated = await request.post(assignmentsUrl, { data: assignment(viewerName, `user:${id}`) });
+    expect(viewerCreated.ok(), await viewerCreated.text()).toBe(true);
+    const completion = await viewer.post(`${prefix}completion-records`, {
+      data: {
+        guideSource: 'app-platform',
+        guideId,
+        guideTitle: 'SDK permissions guide',
+        guideCategory: 'interactive',
+        completionPercent: 100,
+        source: 'objectives',
+        completedAt: new Date().toISOString(),
+        platform: 'oss',
+        idempotencyKey: `${guideId}-completion`,
+      },
+    });
+    expect(completion.ok(), await completion.text()).toBe(true);
+    await expect
+      .poll(async () => (await (await viewer.get(`${prefix}assignments/my`)).json()).assignments, {
+        intervals: [500, 1000, 2000],
+        timeout: 20000,
+      })
+      .toEqual(expect.arrayContaining([expect.objectContaining({ targetId: guideId, satisfied: true })]));
+    await expect
+      .poll(async () => (await (await request.get(`${assignmentsUrl}/${viewerName}`)).json()).status?.satisfied, {
+        intervals: [500, 1000, 2000],
+        timeout: 20000,
+      })
+      .toBe(true);
+  } finally {
+    // Learning admin cannot delete, so cleanup withdraws what the test created.
+    for (const name of [adminName, viewerName]) {
+      const response = await request.get(`${assignmentsUrl}/${name}`);
+      if (!response.ok()) {
+        continue;
+      }
+      const record = await response.json();
+      if (record.spec.lifecycle !== 'withdrawn') {
+        await request.put(`${assignmentsUrl}/${name}`, {
+          data: { ...record, spec: { ...record.spec, lifecycle: 'withdrawn', withdrawnAt: new Date().toISOString() } },
+        });
+      }
+    }
     await viewer.dispose();
     expect((await request.delete(`/api/admin/users/${id}`)).ok()).toBe(true);
   }

@@ -58,19 +58,27 @@ manifest: {
 			description: "Read assignments"
 			kinds: [{kind: "Assignment", permissionSet: "viewer"}]
 		}
-		// editor grants delete on Assignment, which is more than intended —
-		// an Assignment must never be deleted, only withdrawn. That
-		// invariant is awaiting more granular scoping in app-platform
+		// No longer bound to Viewer; admins get Learning admin instead. Kept for
+		// service accounts (admin CLI, provisioner) that hold it directly.
+		// permissionSet editor still includes delete; Learning admin uses
+		// verbs without delete.
 		"pathfinder-backend:assignment-writer": {
 			title:       "Pathfinder Assignment Writer"
 			description: "Create and update assignments"
 			kinds: [{kind: "Assignment", permissionSet: "editor"}]
 		}
+		"pathfinder-backend:learning-admin": {
+			title:       "Learning admin"
+			description: "Create and withdraw assignments"
+			kinds: [
+				{kind: "Assignment", verbs: ["get", "list", "create", "update"]},
+			]
+		}
 	}
 	roleBindings: {
-		viewer: ["pathfinder-backend:achievement-writer", "pathfinder-backend:reader", "pathfinder-backend:completion-writer", "pathfinder-backend:settings-reader", "pathfinder-backend:assignment-writer"]
+		viewer: ["pathfinder-backend:achievement-writer", "pathfinder-backend:reader", "pathfinder-backend:completion-writer", "pathfinder-backend:settings-reader", "pathfinder-backend:assignment-reader"]
 		editor: ["pathfinder-backend:guide-editor"]
-		admin: ["pathfinder-backend:settings-editor"]
+		admin: ["pathfinder-backend:settings-editor", "pathfinder-backend:learning-admin"]
 	}
 
 	// versions is a map of versions supported by your app. Version names should follow the format "v<integer>" or
