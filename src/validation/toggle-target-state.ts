@@ -13,6 +13,7 @@ export interface ToggleTargetStateIssue {
 
 const TOGGLE_STATE_ATTRIBUTE_PATTERN = /\baria-(expanded|selected|pressed)\b/i;
 const EXACT_TRUE_PATTERN = /\[\s*([\w-]+)\s*[\^$*~|]?=\s*true\s*(?:[is]\s*)?\]/gi;
+const CASE_INSENSITIVE_FLAG_PATTERN = /i\s*\]$/i;
 const OPEN_STATE_ATTRIBUTES = ['aria-expanded', 'aria-pressed'];
 const QUOTED_VALUE_PATTERN = /"([^"]*)"|'([^']*)'/g;
 const COMBINATOR_PATTERN = /[\s>+~]/;
@@ -91,7 +92,7 @@ function readCompound(compound: string): StateSelectors {
 
 function openAttributes(selector: string): string[] {
   return [...selector.matchAll(EXACT_TRUE_PATTERN)]
-    .filter(([match]) => match.includes('true'))
+    .filter(([match]) => match.includes('true') || CASE_INSENSITIVE_FLAG_PATTERN.test(match))
     .map(([, attribute = '']) => attribute.toLowerCase())
     .filter((attribute) => OPEN_STATE_ATTRIBUTES.includes(attribute));
 }
