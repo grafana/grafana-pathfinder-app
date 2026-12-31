@@ -12,11 +12,13 @@ import { z } from 'zod';
 import { defineCommand } from '../contracts';
 import { moveBlock, mutateAndValidate, PackageIOError } from '../utils/package-io';
 import { issueToOutcome, renderError, type CommandOutcome } from '../utils/output';
+import { loadAuthoringSnippetCatalog, snippetsCatalogParam } from '../utils/snippet-catalog';
 
 const index = (what: string) => z.number().int().nonnegative().optional().describe(what).meta({ role: 'placement' });
 
 export const MoveBlockCommand = z.object({
   dir: z.string().describe('package directory').meta({ role: 'io' }),
+  snippetsCatalog: snippetsCatalogParam,
   id: z.string().describe('id of the block to move').meta({ role: 'addressing' }),
   before: z
     .string()
@@ -71,19 +73,23 @@ export async function runMoveBlock(args: MoveBlockInput): Promise<CommandOutcome
   let toContainer: string | undefined;
   let legacyIdsMinted = 0;
   try {
-    const result = await mutateAndValidate(args.dir, ({ content }) => {
-      const r = moveBlock(content, args.id, {
-        before: args.before,
-        after: args.after,
-        toPosition,
-        into: args.into,
-        branch: args.branch,
-      });
-      from = r.from;
-      to = r.to;
-      reparented = r.reparented;
-      toContainer = r.toContainer;
-    });
+    const result = await mutateAndValidate(
+      args.dir,
+      ({ content }) => {
+        const r = moveBlock(content, args.id, {
+          before: args.before,
+          after: args.after,
+          toPosition,
+          into: args.into,
+          branch: args.branch,
+        });
+        from = r.from;
+        to = r.to;
+        reparented = r.reparented;
+        toContainer = r.toContainer;
+      },
+      { snippetCatalogIds: loadAuthoringSnippetCatalog(args.snippetsCatalog) }
+    );
     if (!result.validation.ok) {
       const first = result.validation.issues[0];
       return first

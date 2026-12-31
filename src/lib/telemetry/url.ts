@@ -1,5 +1,6 @@
 import { opaqueGuideReference } from '../guide-diagnostics';
 import { privateGuideIdFromReference } from '../private-guide-reference';
+import { isBackendGuideUrl } from '../../constants/backend-guide';
 const MAX_TELEMETRY_URL_LENGTH = 200;
 
 // Internal content identifiers, not fetchable URLs — safe and useful as-is.
@@ -12,7 +13,7 @@ export function normalizeTelemetryUrl(url: string): string {
     return '';
   }
   if (
-    url.startsWith('backend-guide:') ||
+    isBackendGuideUrl(url) ||
     url.startsWith('app-platform:') ||
     url.includes('/interactiveguides/') ||
     url.includes('/api/v1/packages/')

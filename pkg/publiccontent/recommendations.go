@@ -91,16 +91,35 @@ type PackageRecommendationsResponse struct {
 
 // rawRepositoryEntry mirrors the upstream repository.json schema. We only
 // decode the fields used by the lightweight matcher; unknown fields are
-// ignored by encoding/json.
+// ignored by encoding/json. Every field stays raw so that a wrong-typed value
+// cannot fail the decode of the whole index.
 type rawRepositoryEntry struct {
-	Path        string            `json:"path"`
-	Type        string            `json:"type,omitempty"`
-	Title       string            `json:"title,omitempty"`
-	Description string            `json:"description,omitempty"`
-	Targeting   *PackageTargeting `json:"targeting,omitempty"`
-	// Translations stays raw so that a malformed value cannot fail the decode
-	// of the whole index; packageTranslations reads it.
-	Translations json.RawMessage `json:"translations,omitempty"`
+	Path         json.RawMessage `json:"path"`
+	Type         json.RawMessage `json:"type"`
+	Title        json.RawMessage `json:"title"`
+	Description  json.RawMessage `json:"description"`
+	Targeting    json.RawMessage `json:"targeting"`
+	Translations json.RawMessage `json:"translations"`
+}
+
+// repositoryString reads a string value of a repository entry. An absent or
+// null value is "" and true; any other type is "" and false.
+func repositoryString(raw json.RawMessage) (string, bool) {
+	var value string
+	if len(raw) == 0 {
+		return value, true
+	}
+	err := json.Unmarshal(raw, &value)
+	return value, err == nil
+}
+
+func repositoryTargeting(raw json.RawMessage) *PackageTargeting {
+	// encoding/json can allocate the pointer before it reports a type error.
+	var targeting *PackageTargeting
+	if len(raw) == 0 || json.Unmarshal(raw, &targeting) != nil {
+		return nil
+	}
+	return targeting
 }
 
 // packageRepositoryFetcher abstracts the HTTP fetch so tests can inject a
@@ -249,7 +268,7 @@ func fetchAndParsePackageRepository(ctx context.Context, rawURL string) (*Packag
 		return nil, false, err
 	}
 
-	var index map[string]rawRepositoryEntry
+	var index map[string]json.RawMessage
 	if err := json.Unmarshal(body, &index); err != nil {
 		return nil, false, fmt.Errorf("parse repository.json: %w", err)
 	}
@@ -260,23 +279,31 @@ func fetchAndParsePackageRepository(ctx context.Context, rawURL string) (*Packag
 
 	baseURL := baseURLFromRepositoryURL(rawURL)
 	packages := make([]PackageEntry, 0, len(index))
-	for id, entry := range index {
-		// Skip only entries we can't build a CDN URL for. Untargeted entries
-		// stay in the response — they're how milestone / recommends / suggests
-		// IDs from learning paths get resolved by OnlineCdnPackageResolver.
-		// The frontend's matchesPackageEntry drops them from the recommendation
-		// list (no targeting → no match), matching how the upstream recommender
-		// builds virtual rules only for targeted entries.
-		if entry.Path == "" {
+	for id, rawEntry := range index {
+		var entry rawRepositoryEntry
+		if json.Unmarshal(rawEntry, &entry) != nil {
 			continue
 		}
+		// Skip entries we can't build a CDN URL for, and entries with a
+		// wrong-typed type: without it a learning path would show as a guide.
+		// Untargeted entries stay in the response — they're how milestone /
+		// recommends / suggests IDs from learning paths get resolved by
+		// OnlineCdnPackageResolver. The frontend's matchesPackageEntry drops
+		// them from the recommendation list (no targeting → no match).
+		entryPath, _ := repositoryString(entry.Path)
+		entryType, typeOK := repositoryString(entry.Type)
+		if entryPath == "" || !typeOK {
+			continue
+		}
+		title, _ := repositoryString(entry.Title)
+		description, _ := repositoryString(entry.Description)
 		packages = append(packages, PackageEntry{
 			ID:           id,
-			Path:         entry.Path,
-			Title:        entry.Title,
-			Description:  entry.Description,
-			Type:         entry.Type,
-			Targeting:    entry.Targeting,
+			Path:         entryPath,
+			Title:        title,
+			Description:  description,
+			Type:         entryType,
+			Targeting:    repositoryTargeting(entry.Targeting),
 			Translations: packageTranslations(entry.Translations),
 		})
 	}

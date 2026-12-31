@@ -23,9 +23,11 @@ import {
   type StampedId,
 } from '../utils/package-io';
 import { issueToOutcome, renderError, type CommandOutcome } from '../utils/output';
+import { loadAuthoringSnippetCatalog, snippetsCatalogParam } from '../utils/snippet-catalog';
 
 export const StampIdsCommand = z.object({
   dir: z.string().describe('package directory').meta({ role: 'io' }),
+  snippetsCatalog: snippetsCatalogParam,
   check: z
     .boolean()
     .default(false)
@@ -50,6 +52,7 @@ export async function runStampIds(args: StampIdsInput): Promise<CommandOutcome> 
   }
 
   try {
+    const snippetCatalogIds = loadAuthoringSnippetCatalog(args.snippetsCatalog);
     const state = readPackage(dir, { mintIds: false });
     const { content, stamped } = stampIds(state.content);
     const lines = stamped.map(describeStamp);
@@ -69,6 +72,7 @@ export async function runStampIds(args: StampIdsInput): Promise<CommandOutcome> 
 
     const validation = validatePackageState(content, state.manifest, {
       manifestSchemaVersionAuthored: state.manifestSchemaVersionAuthored,
+      snippetCatalogIds,
     });
     if (!validation.ok) {
       const first = validation.issues[0];

@@ -30,6 +30,7 @@ import { parseUrlSafely } from '../../../security';
 import { pickControllerTabOpenAction } from '../utils/controller-tab-open-action';
 import { ReaderActionsMenu } from './ReaderActionsMenu';
 import { RestartLearnJourneyModal } from './RestartLearnJourney';
+import { isBackendGuideUrl } from '../../../constants/backend-guide';
 
 export type MilestoneToolbarSurface = 'sidebar' | 'fullscreen' | 'floating';
 
@@ -143,7 +144,7 @@ export function LearningJourneyMilestoneToolbar({
   const websiteUrl = currentMs?.websiteUrl ?? activeMilestoneContext.websiteUrl;
   const fallbackUrl = activeTab.content?.url || activeTab.baseUrl;
   const isPrivatePath =
-    activeMilestoneContext.baseUrl.startsWith('backend-guide:') ||
+    isBackendGuideUrl(activeMilestoneContext.baseUrl) ||
     activeTab.content?.metadata.repository === 'app-platform' ||
     activeTab.content?.metadata.journeyManifest?.repository === 'app-platform' ||
     activeTab.content?.metadata.packageManifest?.repository === 'app-platform';

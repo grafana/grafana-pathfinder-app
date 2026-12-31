@@ -805,6 +805,8 @@ The CLI builds an in-memory catalog from `--repository` on every run. It resolve
 
 Catalog build errors for selected packages, dependency alternatives, or providers of required capabilities also stop the run before leasing. The error report includes the build errors, rather than silently choosing another provider. Errors in unrelated packages do not prevent a valid selected graph from running.
 
+A run checks only the selected packages, not the whole checkout. If a broken package gives no usable ID, because `content.json` has none and `manifest.json` cannot be read, the CLI cannot tell whether the selected graph needs it. The run continues when the graph resolves without it, and a warning on stderr names the directory and the build error of up to 10 such packages. A directory name is never used as a package ID.
+
 For these cloud runs, `--repository <index-file>` also works: its parent directory becomes the checkout root. The CLI rebuilds the catalog instead of trusting the index contents. Local-target paths and published-source runs retain their existing index behavior.
 
 The selected package directory and manifest are validated before the manifest is read to determine its tier. Linked or special-file manifests are rejected without reading their bytes, including when `--repository` is omitted. When a repository is supplied, the selected package must also be inside its package catalog and reached without traversing links below the checkout root.

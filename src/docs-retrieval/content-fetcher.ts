@@ -24,6 +24,7 @@ import { privateGuideIdFromReference } from '../lib/private-guide-reference';
 import { classifyDocsUrl, isJourneyContent } from '../lib/docs-url-family';
 import { getPrTestFetchId, stripPrTestMarker, withPrTestMarker } from '../lib/pr-test-marker';
 import { recordContentFetch, recordContentFetchFallback, type ContentFetchTier } from '../lib/telemetry';
+import { isBackendGuideUrl } from '../constants/backend-guide';
 
 // Re-exported to keep the barrel surface stable: `injectJourneyExtrasIntoJsonGuide`
 // is consumed by `components/docs-panel`, and `simpleMarkdownToHtml` by the
@@ -93,7 +94,7 @@ export async function fetchContent(url: string, options: ContentFetchOptions = {
         tier = 'bundled';
         return restorePrTestMarker(await fetchBundledInteractive(stripPrTestMarker(url)), url);
       }
-      if (url.startsWith('backend-guide:')) {
+      if (isBackendGuideUrl(url)) {
         tier = 'backend-guide';
         return restorePrTestMarker(await fetchBackendInteractive(stripPrTestMarker(url), options.loadContext), url);
       }
