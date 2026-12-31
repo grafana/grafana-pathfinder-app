@@ -482,6 +482,44 @@ describe('validatePackage', () => {
       expect(strictResult.isValid).toBe(false);
     }
   });
+
+  describe('a toggle step without targetstate', () => {
+    const toggleStep = {
+      type: 'interactive',
+      action: 'button',
+      reftarget: 'button[aria-expanded="false"]',
+      content: 'Open the row',
+    };
+    const advice = {
+      severity: 'warn',
+      code: 'toggle_without_targetstate',
+      path: ['content.json', 'blocks', '0', 'targetstate'],
+      message: expect.stringContaining('content.json: blocks[0].targetstate'),
+    };
+
+    it.each([false, true])('is reported and keeps the package valid with strict %s', (strict) => {
+      const pkgDir = path.join(tmpDir, 'toggle-guide');
+      writeJson(path.join(pkgDir, 'content.json'), { id: 'toggle-guide', title: 'Toggle guide', blocks: [toggleStep] });
+
+      const expected = { isValid: true, errors: [], warnings: [], messages: expect.arrayContaining([advice]) };
+      expect(validatePackage(pkgDir, { strict })).toMatchObject(expected);
+      expect(validatePackageTree(tmpDir, { strict }).get('toggle-guide')).toMatchObject(expected);
+    });
+
+    it('does not hide a real warning from strict mode', () => {
+      const pkgDir = path.join(tmpDir, 'toggle-guide');
+      writeJson(path.join(pkgDir, 'content.json'), {
+        id: 'toggle-guide',
+        title: 'Toggle guide',
+        blocks: [toggleStep, { type: 'markdown', content: 'Hello', unknownField: true }],
+      });
+
+      const result = validatePackage(pkgDir, { strict: true });
+      expect(result.isValid).toBe(false);
+      expect(result.errors.every((e) => !e.message.includes('targetstate'))).toBe(true);
+      expect(result.messages).toEqual(expect.arrayContaining([advice]));
+    });
+  });
 });
 
 describe('validatePackage — milestone/dependency overlap (Rule 3)', () => {

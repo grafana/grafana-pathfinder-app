@@ -1,8 +1,13 @@
 import { buildSidebarGuideLink } from './guide-share-link';
 import { findDocPage } from './find-doc-page';
-import { parsePathfinderDeepLink } from './pathfinder-search-params';
+import { buildFullScreenRouteUrl, buildPathfinderShareUrl, parsePathfinderDeepLink } from './pathfinder-search-params';
+import { getFeatureFlagValue } from './openfeature';
+import { createBundledResolver } from '../package-engine/resolver';
+import bundledIndex from '../bundled-interactives/index.json';
+import { learningLink } from '../pages/LearningInsights/insights.helpers';
 
 jest.mock('@grafana/runtime', () => ({ config: { appSubUrl: '' } }));
+jest.mock('./openfeature', () => ({ getFeatureFlagValue: jest.fn(() => true) }));
 
 const BUNDLED_ID = 'welcome-to-grafana';
 
@@ -76,5 +81,52 @@ describe('buildSidebarGuideLink', () => {
   it('returns null when the receiving side would reject the URL', () => {
     expect(buildSidebarGuideLink(tab('interactive', 'http://localhost:8080/guide/content.json'))).toBeNull();
     expect(buildSidebarGuideLink(tab('interactive', 'bundled:no-such-guide'))).toBeNull();
+  });
+});
+
+describe('links to a bundled guide opened through the package resolver', () => {
+  const resolver = createBundledResolver();
+  const guides = bundledIndex.interactives.map(({ id, title }) => ({ id, title }));
+
+  async function resolvedUrl(id: string): Promise<string> {
+    const resolution = await resolver.resolve(id);
+    if (!resolution.ok) {
+      throw new Error(resolution.error.message);
+    }
+    return resolution.contentUrl;
+  }
+
+  const builders: Array<[string, (doc: string, id: string) => string | null]> = [
+    [
+      'full screen address',
+      (doc) =>
+        buildFullScreenRouteUrl({
+          pluginBaseUrl: '/a/grafana-pathfinder-app',
+          fullScreenRoute: 'fullscreen',
+          doc,
+          guideType: 'docs',
+        }),
+    ],
+    ['full screen copy link', (doc) => buildPathfinderShareUrl({ doc, panelMode: 'fullscreen', guideType: 'docs' })],
+    ['floating copy link', (doc) => buildPathfinderShareUrl({ doc, panelMode: 'floating', guideType: 'docs' })],
+    ['sidebar share link', (doc) => buildSidebarGuideLink(tab('interactive', doc))],
+    ['Learning Insights link', (_doc, id) => learningLink('bundled', id, 'guide')],
+  ];
+
+  describe.each(builders)('%s', (_name, build) => {
+    it.each(guides)('opens $id without saved tabs', async ({ id, title }) => {
+      const link = build(await resolvedUrl(id), id);
+      const { doc } = parsePathfinderDeepLink(new URL(link!, window.location.origin).search);
+      const page = findDocPage(doc!);
+      expect(page).toMatchObject({ type: 'docs-page', title });
+      expect(page!.url.split(/[:/]/)[1]).toBe(id);
+    });
+
+    it('stays closed for the authoring guide when its flag is off', async () => {
+      const link = build(await resolvedUrl('create-your-first-guide'), 'create-your-first-guide');
+      jest.mocked(getFeatureFlagValue).mockReturnValueOnce(false);
+      const { doc } = parsePathfinderDeepLink(new URL(link!, window.location.origin).search);
+      expect(findDocPage(doc!)).toBeNull();
+    });
   });
 });

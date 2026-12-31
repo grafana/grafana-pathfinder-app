@@ -4,6 +4,7 @@ import { t } from '@grafana/i18n';
 import { panelModeManager, type PanelMode } from '../../../global-state/panel-mode';
 import { AssistantPathfinderEvent, parseAssistantPathfinderPayload } from '../../../lib/assistant-pathfinder-event';
 import type { LearningJourneyTab } from '../../../types/content-panel.types';
+import { toBackendGuideUrl } from '../../../constants/backend-guide';
 
 interface AssistantPathfinderModel {
   state: { tabs: LearningJourneyTab[] };
@@ -20,7 +21,7 @@ export function useAssistantPathfinderListener(model: AssistantPathfinderModel, 
         return;
       }
 
-      const url = `backend-guide:${parsed.name}`;
+      const url = toBackendGuideUrl(parsed.name);
       for (const tab of model.state.tabs) {
         if (tab.baseUrl !== url && tab.currentUrl !== url) {
           continue;

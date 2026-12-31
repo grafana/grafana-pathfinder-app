@@ -10,9 +10,13 @@ review_date: 2026-09-30
 
 This section contains the headline changes for each Interactive learning release, including breaking changes and migration steps. For the full per-release detail, see the project [CHANGELOG](https://github.com/grafana/grafana-pathfinder-app/blob/main/CHANGELOG.md).
 
-## Next release: Mark complete removed
+## Next release: Mark complete removed and tabs stay in one browser
 
 The **Mark complete** and **Mark complete and continue** buttons are gone. A guide completes when you finish its last interactive step, or when you reach its end if it has none. Guides you already marked complete stay complete. Authors whose final interactive step can be blocked should mark it `skippable`, or the guide cannot reach 100%.
+
+Open tabs no longer follow you to another browser. Each browser keeps its own tabs, and a new browser starts with the default workspace. Tabs you already have open in a browser stay there.
+
+If you downgrade to an earlier version, an older set of tabs saved from another browser can replace the tabs in this one, so tabs you closed can come back.
 
 ## Version 2.19: Organization controls and learning tracks
 

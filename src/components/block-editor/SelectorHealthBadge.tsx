@@ -14,7 +14,7 @@ import { resolveSelector } from '../../lib/dom/selector-resolver';
 import { analyzeSelectorString } from '../../lib/dom/selector-generator';
 import { findStatefulControl, readToggleState } from '../../lib/dom/toggle-state';
 import { useDebouncedValue } from './useDebouncedValue';
-import { looksLikeToggleTarget } from './lint/cross-block-checks';
+import { looksLikeToggleTarget } from '../../validation/toggle-target-state';
 
 interface SelectorHealthBadgeProps {
   reftarget: string;

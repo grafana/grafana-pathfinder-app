@@ -10,6 +10,10 @@
 export const FLOATING_PANEL_MIN_WIDTH = 320;
 export const FLOATING_PANEL_MIN_HEIGHT = 280;
 
+/** Below either viewport size the floating panel cannot avoid covering the page, so Pop out is not offered */
+export const FLOATING_PANEL_MIN_VIEWPORT_WIDTH = 480;
+export const FLOATING_PANEL_MIN_VIEWPORT_HEIGHT = 600;
+
 /** Default panel dimensions (pixels) */
 export const FLOATING_PANEL_DEFAULT_WIDTH = 400;
 export const FLOATING_PANEL_DEFAULT_HEIGHT = 400;

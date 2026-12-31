@@ -57,7 +57,8 @@ import {
   requestStepHeadingFocus,
 } from '../../lib/step-focus';
 import { usePanelReadyMeasurement } from './hooks/usePanelReadyMeasurement';
-import { tabStorage, useUserStorage } from '../../lib/user-storage';
+import { interactiveStepStorage, tabStorage, useUserStorage } from '../../lib/user-storage';
+import { contentKeyForUrl } from '../../global-state/content-key';
 import {
   useGuideProgressState,
   useAutoLaunchTutorial,
@@ -93,7 +94,12 @@ import { journeyContentHtml, docsContentHtml } from '../../styles/content-html.s
 import { getInteractiveStyles } from '../../styles/interactive.styles';
 import { getPrismStyles } from '../../styles/prism.styles';
 import { config, getAppEvents, locationService } from '@grafana/runtime';
-import { coerceLaunchSource, toAnalyticsLaunchSource, type LaunchSource } from '../../recovery';
+import {
+  coerceLaunchSource,
+  pathMatchesStartingLocation,
+  toAnalyticsLaunchSource,
+  type LaunchSource,
+} from '../../recovery';
 import { currentUserIsAdmin } from '../../utils/current-user-role';
 import { SessionProvider, useSession, ActionReplaySystem, ActionCaptureSystem } from '../../integrations/workshop';
 import { panelModeManager, requestSidebarHandoffAndWait } from '../../global-state/panel-mode';
@@ -160,6 +166,7 @@ import {
   useDrawerDodge,
   useFullScreenHandoff,
   useTabRestoration,
+  useAlignmentArrival,
 } from './hooks';
 
 // Import centralized types
@@ -257,20 +264,14 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     }
 
     const contextPanel = new ContextPanel(
-      (url: string, title: string) => this.openRecommendation(url, title, 'recommender', undefined, true),
-      (url: string, title: string, packageInfo?: PackageOpenInfo) => {
-        const contentPackageInfo = withPackageFields(packageInfo);
-        return this.openRecommendation(
+      (url: string, title: string) => this.openRecommendation(url, title, 'recommender'),
+      (url: string, title: string, packageInfo?: PackageOpenInfo) =>
+        this.openRecommendation(
           url,
           title,
           coerceLaunchSource(packageInfo?.launchSource) ?? 'recommender',
-          contentPackageInfo,
-          Boolean(contentPackageInfo?.packageManifest) ||
-            url.startsWith('bundled:') ||
-            url.startsWith('backend-guide:') ||
-            isPackageContentUrl(url)
-        );
-      },
+          withPackageFields(packageInfo)
+        ),
       () => this.openEditorTab()
     );
 
@@ -465,8 +466,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     url: string,
     title: string,
     source: LaunchSource,
-    packageInfo: PackageOpenInfo | undefined,
-    prepare: boolean
+    packageInfo?: PackageOpenInfo
   ): Promise<void> {
     if (!isAuthoringGuideAvailable(url)) {
       return;
@@ -486,15 +486,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
       openAuthoringGuide('recommender');
       return;
     }
-    const { openGuideInSidebar } = await import('./utils/open-prepared-guide');
-    if (!prepare) {
-      if (panelModeManager.getMode() !== 'sidebar') {
-        openGuideInSidebar({ url, title, source, packageInfo });
-      } else {
-        await this.openDocsPage(url, title, { source, packageInfo });
-      }
-      return;
-    }
+    const { openPreparedGuide } = await import('./utils/open-prepared-guide');
     const scope = `${config.namespace || ''}:${config.bootData?.user?.orgId ?? ''}:${config.bootData?.user?.id ?? ''}`;
     const { prepareGuideLaunch } = await import('./utils/prepare-guide-launch');
     const loadContext = beginGuideLoad(url);
@@ -508,7 +500,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
     if (!result.ok) {
       throw new Error('unavailable');
     }
-    openGuideInSidebar(result.launch);
+    openPreparedGuide(result.launch);
   }
 
   public async openLearningJourney(url: string, title?: string, options?: OpenLearningJourneyOptions): Promise<string> {
@@ -814,6 +806,23 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
 
     this.setState({
       tabs: this.state.tabs.map((t) => (t.id === tabId ? { ...t, pendingAlignment: undefined } : t)),
+    });
+  }
+
+  public clearReachedAlignments(pathname: string): void {
+    const reached = this.state.tabs.filter(
+      ({ pendingAlignment }) =>
+        pendingAlignment && pathMatchesStartingLocation(pathname, pendingAlignment.startingLocation)
+    );
+    if (reached.length === 0) {
+      return;
+    }
+
+    if (reached.some((tab) => tab.id === this.state.activeTabId)) {
+      resumeGuideLoad(this.guideLoads.get(this.state.activeTabId));
+    }
+    this.setState({
+      tabs: this.state.tabs.map((t) => (reached.includes(t) ? { ...t, pendingAlignment: undefined } : t)),
     });
   }
 
@@ -1226,6 +1235,7 @@ class CombinedLearningJourneyPanel extends SceneObjectBase<CombinedPanelState> i
           launchSource,
           isAdmin: currentUserIsAdmin(),
           isFullScreen: panelModeManager.getMode() === 'fullscreen',
+          hasCompletedStep: interactiveStepStorage.countAllCompleted(contentKeyForUrl(fetchedContent.url || url)) > 0,
         });
         const pendingAlignment = alignmentDecision ? { ...alignmentDecision, decidedAt: Date.now() } : undefined;
 
@@ -1414,6 +1424,7 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
 
   // Restore tabs after storage is initialized (fixes race condition)
   useTabRestoration({ model, panelMode, tabs });
+  useAlignmentArrival(model, tabs);
   useCatalogBrowserListener(model, panelMode);
 
   // Hand the model the config React resolved and let it re-apply the tab

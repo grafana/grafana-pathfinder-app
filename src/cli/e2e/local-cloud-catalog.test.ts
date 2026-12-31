@@ -17,6 +17,7 @@ describe('local cloud catalog from a working checkout', () => {
   let prerequisiteDir: string;
   let stdout: jest.SpyInstance;
   let stderr: jest.SpyInstance;
+  let warn: jest.SpyInstance;
   let originalFetch: typeof fetch | undefined;
   let fetchSpy: jest.Mock;
 
@@ -50,6 +51,7 @@ describe('local cloud catalog from a working checkout', () => {
     });
     stdout = jest.spyOn(console, 'log').mockImplementation(() => undefined);
     stderr = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     originalFetch = global.fetch;
     fetchSpy = jest.fn(() => {
       throw new Error('Remote content requested');
@@ -60,6 +62,7 @@ describe('local cloud catalog from a working checkout', () => {
   afterEach(() => {
     stdout.mockRestore();
     stderr.mockRestore();
+    warn.mockRestore();
     if (originalFetch) {
       Object.defineProperty(global, 'fetch', { configurable: true, value: originalFetch });
     } else {
@@ -100,6 +103,27 @@ describe('local cloud catalog from a working checkout', () => {
       title: `Duplicate in ${directory}`,
       blocks: [{ type: 'markdown', content: 'Duplicate content' }],
     });
+  }
+
+  function addUnidentifiedPackage(directory: string): void {
+    const brokenDir = join(root, directory);
+    mkdirSync(brokenDir, { recursive: true });
+    writeFileSync(join(brokenDir, 'manifest.json'), '{');
+    writeFileSync(join(brokenDir, 'content.json'), '{');
+  }
+
+  function resolveSelected(type: 'guide' | 'path') {
+    return type === 'guide'
+      ? resolveRoot(root)
+      : resolveLocalMetapackage({
+          packageDir: rootDir,
+          repositoryPath: root,
+          grafanaUrl: 'http://localhost:3000',
+          currentTier: 'cloud',
+          cloudUrl: 'https://learn.grafana.net/',
+          verbose: false,
+          cloudTargetCapabilities: { sharedStackUrls: [], isolatedStack: true },
+        });
   }
 
   it('rejects a required guide that is not declared cloud-tier', () => {
@@ -639,7 +663,118 @@ describe('local cloud catalog from a working checkout', () => {
     const resolution = resolveRoot();
 
     expect(resolution.guides.map((guide) => JSON.parse(guide.content).id)).toEqual(['prerequisite', 'cloud-root']);
+    expect(warn).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each(['guide', 'path'] as const)(
+    'warns about an alternative without a usable ID and runs the other one for a selected %s',
+    (type) => {
+      writeJson(join(rootDir, 'manifest.json'), {
+        id: 'cloud-root',
+        type,
+        ...(type === 'guide' ? { depends: [['broken', 'prerequisite']] } : { milestones: ['leaf'] }),
+        testEnvironment: { tier: 'cloud' },
+      });
+      if (type === 'path') {
+        addDuplicatePackage('leaf', 'leaf');
+        writeJson(join(root, 'leaf', 'manifest.json'), {
+          id: 'leaf',
+          type: 'guide',
+          depends: [['broken', 'prerequisite']],
+          testEnvironment: { tier: 'cloud' },
+        });
+      }
+      addUnidentifiedPackage('a-broken');
+
+      const ids = resolveSelected(type)?.guides.map((guide) => JSON.parse(guide.content).id);
+
+      expect(ids).toEqual(['prerequisite', type === 'guide' ? 'cloud-root' : 'leaf']);
+      expect(warn.mock.calls).toEqual([
+        [
+          '⚠️  1 package in this checkout has no usable ID and was not checked:\n' +
+            `   a-broken: Invalid JSON in: ${join(root, 'a-broken', 'content.json')}`,
+        ],
+      ]);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    }
+  );
+
+  it('runs a valid package whose ID is the directory name of a broken one', () => {
+    addUnidentifiedPackage('cloud-root');
+
+    expect(resolveRoot(root).guides.map((guide) => JSON.parse(guide.content).id)).toEqual([
+      'prerequisite',
+      'cloud-root',
+    ]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0].split('\n')).toEqual([
+      '⚠️  1 package in this checkout has no usable ID and was not checked:',
+      `   cloud-root: Invalid JSON in: ${join(root, 'cloud-root', 'content.json')}`,
+    ]);
+  });
+
+  it.each([
+    [10, []],
+    [15, ['   ...and 5 more']],
+  ])('lists at most 10 of %i packages without a usable ID', (count, tail) => {
+    for (let index = 0; index < count; index++) {
+      addUnidentifiedPackage(`broken-${String(index).padStart(2, '0')}`);
+    }
+
+    resolveRoot(root);
+
+    const lines: string[] = warn.mock.calls[0][0].split('\n');
+    expect(lines[0]).toBe(`⚠️  ${count} packages in this checkout have no usable ID and were not checked:`);
+    expect(lines.slice(1, 11).map((line) => line.split(':')[0]?.trim())).toEqual(
+      Array.from({ length: 10 }, (_, index) => `broken-0${index}`)
+    );
+    expect(lines.slice(11)).toEqual(tail);
+  });
+
+  it.each(['guide', 'path'] as const)(
+    'keeps the plan failure of a selected %s first and limits the build errors after it',
+    (type) => {
+      writeJson(join(rootDir, 'manifest.json'), {
+        id: 'cloud-root',
+        type,
+        ...(type === 'guide' ? { depends: ['missing-package'] } : { milestones: ['missing-package'] }),
+        testEnvironment: { tier: 'cloud' },
+      });
+      for (let index = 0; index < 12; index++) {
+        addUnidentifiedPackage(`broken-${String(index).padStart(2, '0')}`);
+      }
+
+      let message = '';
+      try {
+        resolveSelected(type);
+      } catch (error) {
+        message = (error as Error).message;
+      }
+
+      expect(message).toMatch(/^Failed to plan guide execution: [^;]*missing-package[^;]*; broken-00: /);
+      expect(message).toMatch(/; broken-09: [^;]*; \.\.\.and 2 more$/);
+      expect(message).not.toContain('broken-10');
+      expect(warn).not.toHaveBeenCalled();
+    }
+  );
+
+  it('limits the build errors after a root package that is missing from the index', () => {
+    const outsideCatalog = join(root, 'scripts', 'selected');
+    mkdirSync(outsideCatalog, { recursive: true });
+    writeJson(join(outsideCatalog, 'manifest.json'), {
+      id: 'outside-catalog',
+      type: 'guide',
+      testEnvironment: { tier: 'cloud' },
+    });
+    for (let index = 0; index < 12; index++) {
+      addUnidentifiedPackage(`broken-${String(index).padStart(2, '0')}`);
+    }
+    rootDir = outsideCatalog;
+
+    expect(() => resolveRoot(root)).toThrow(
+      /^Root package "outside-catalog" is missing from the repository index\.\nbroken-00: [\s\S]*\nbroken-09: .*\n\.\.\.and 2 more$/
+    );
   });
 
   it('does not write an executable catalog when the trusted builder finds an invalid selected package', async () => {

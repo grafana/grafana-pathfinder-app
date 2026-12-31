@@ -4,7 +4,7 @@ import { GuideReaderOverlay } from './GuideReaderOverlay';
 import { fetchUnifiedContent } from '../../docs-retrieval';
 import { resetContentKeyForTests } from '../../global-state/content-key';
 import { prepareGuideLaunch } from '../docs-panel/utils/prepare-guide-launch';
-import { openGuideInSidebar } from '../docs-panel/utils/open-prepared-guide';
+import { openPreparedGuide } from '../docs-panel/utils/open-prepared-guide';
 import { testIds } from '../../constants/testIds';
 import { guideCompletionMarkStorage } from '../../lib/user-storage';
 
@@ -25,7 +25,7 @@ jest.mock('../../docs-retrieval', () => ({
   recordGuideCompletionForSurface: jest.fn(),
 }));
 jest.mock('../docs-panel/utils/prepare-guide-launch', () => ({ prepareGuideLaunch: jest.fn() }));
-jest.mock('../docs-panel/utils/open-prepared-guide', () => ({ openGuideInSidebar: jest.fn() }));
+jest.mock('../docs-panel/utils/open-prepared-guide', () => ({ openPreparedGuide: jest.fn() }));
 jest.mock('../../learning-paths', () => ({
   ...jest.requireActual('../../learning-paths'),
   useCatalogProgress: () => new Map([['bundled:next', { percent: 0 }]]),
@@ -75,5 +75,5 @@ it('keeps completion in the controller reader without offering launches behind i
   expect(screen.queryByTestId('completion-panel')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^(Start|Resume|Explore)/ })).not.toBeInTheDocument();
   expect(screen.getByText('Completed')).toBeInTheDocument();
-  expect(openGuideInSidebar).not.toHaveBeenCalled();
+  expect(openPreparedGuide).not.toHaveBeenCalled();
 });

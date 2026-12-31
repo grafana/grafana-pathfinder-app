@@ -121,6 +121,30 @@ describe('agentView', () => {
   });
 });
 
+describe('the snippets catalog path', () => {
+  it.each([
+    'add-block',
+    'add-step',
+    'add-choice',
+    'add-hint',
+    'edit-block',
+    'move-block',
+    'remove-block',
+    'rename-block',
+    'rename-id',
+    'set-manifest',
+    'stamp-ids',
+  ])('is not published for %s', (name) => {
+    const view = agentView('add-block');
+    const group = COMMAND_GROUPS.get(name);
+    const specs = group ? [...group.variants.values()] : [COMMAND_SPECS.get(name)!];
+    for (const spec of specs) {
+      expect(specFields(spec).map((field) => field.name)).toContain('snippetsCatalog');
+      expect(publishedNames(spec, view)).not.toContain('snippetsCatalog');
+    }
+  });
+});
+
 describe('formatCommandInterface', () => {
   it('rejects a command that is not in the CLI registry', () => {
     const result = formatCommandInterface('not-a-command');

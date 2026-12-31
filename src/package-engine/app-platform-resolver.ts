@@ -38,6 +38,7 @@ import type {
   ResolveOptions,
 } from '../types/package.types';
 import { decodeAppPlatformGuideBlocks } from '../types/app-platform-guide-compat';
+import { toBackendGuideUrl } from '../constants/backend-guide';
 
 const APP_PLATFORM_REPOSITORY = 'app-platform';
 
@@ -287,7 +288,7 @@ export class AppPlatformPackageResolver implements PackageResolver {
     // not a leaked App Platform detail. manifestUrl is deliberately opaque —
     // the manifest itself is already inlined on the resolution, so nothing
     // dereferences this URL; it exists only to satisfy the resolution contract.
-    const contentUrl = `backend-guide:${packageId}`;
+    const contentUrl = toBackendGuideUrl(packageId);
     const manifestUrl = `app-platform:${namespace}/${packageId}`;
 
     const resolution: PackageResolutionSuccess = {
