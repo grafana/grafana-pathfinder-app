@@ -3,6 +3,7 @@ import { Button, Dropdown, Menu, useStyles2 } from '@grafana/ui';
 import type { ViewMode } from '../types';
 import { testIds } from '../../../constants/testIds';
 import { usePanelModeControls } from '../../../global-state/use-panel-mode';
+import { usePopOutOffered } from '../../../global-state/use-pop-out-offered';
 import { getHeaderStyles } from './header.styles';
 
 export interface HeaderKebabProps {
@@ -66,6 +67,7 @@ export function HeaderKebab({
   const styles = useStyles2(getHeaderStyles);
 
   const { panelMode, handleTogglePanelMode, handleGoFullScreen } = usePanelModeControls();
+  const popOutOffered = usePopOutOffered();
 
   // Context-sensitive publish/unpublish shortcut, rendered after the New/Library section.
   const moreMenuContextItem = () => {
@@ -135,13 +137,15 @@ export function HeaderKebab({
       {contextItem && <Menu.Divider />}
       {/* Full screen is hidden when already fullscreen (the FullScreenLayout
           back-arrow handles the inverse). */}
-      <Menu.Item
-        label={panelMode === 'sidebar' ? 'Pop out' : 'Dock'}
-        ariaLabel={panelMode === 'sidebar' ? 'Pop out editor' : 'Dock editor'}
-        icon={panelMode === 'sidebar' ? 'corner-up-right' : 'corner-down-right-alt'}
-        onClick={handleTogglePanelMode}
-        testId="pathfinder-block-editor-toggle-popout"
-      />
+      {(panelMode !== 'sidebar' || popOutOffered) && (
+        <Menu.Item
+          label={panelMode === 'sidebar' ? 'Pop out' : 'Dock'}
+          ariaLabel={panelMode === 'sidebar' ? 'Pop out editor' : 'Dock editor'}
+          icon={panelMode === 'sidebar' ? 'corner-up-right' : 'corner-down-right-alt'}
+          onClick={handleTogglePanelMode}
+          testId="pathfinder-block-editor-toggle-popout"
+        />
+      )}
       {panelMode !== 'fullscreen' && (
         <Menu.Item
           label="Full screen"
