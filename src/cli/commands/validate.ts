@@ -541,7 +541,7 @@ export const ValidateCliCommand = z.object({
   strict: z
     .boolean()
     .default(false)
-    .describe('Treat warnings as errors, except the toggle targetstate advice, which is only printed')
+    .describe('Treat warnings as errors. Some advice, such as a missing toggle targetstate, is only printed')
     .meta({ role: 'control' }),
   allowStaleTranslations: z
     .boolean()

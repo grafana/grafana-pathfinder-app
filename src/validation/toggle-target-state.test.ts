@@ -41,7 +41,24 @@ describe('toggle without targetstate', () => {
     ['li[aria-expanded="true"] > button[aria-label="Expand row"]', 'aria-expanded:true'],
     ['li[aria-expanded="true"] button[aria-pressed="false"]', 'aria-pressed:true'],
     ['li[aria-expanded="false"] button[aria-expanded="true"]', 'aria-expanded:false'],
-    ['li:has(button[aria-expanded="true"])', 'aria-expanded:true'],
+    ['li:has(button[aria-expanded="true"])', 'aria-expanded:false'],
+    ['li:has(> .header button[aria-expanded="true"])', 'aria-expanded:false'],
+    ['li:has(:is(a, button)[aria-expanded="true"])', 'aria-expanded:false'],
+    ['li:has(button[aria-expanded="false"])', 'aria-expanded:true'],
+    ['li:has(button:not([aria-expanded="true"]))', 'aria-expanded:true'],
+    ['li:has(+ li[aria-expanded="true"])', 'aria-expanded:true'],
+    ['li:has(button[aria-expanded="true"]) .title', 'aria-expanded:true'],
+    ['li[aria-expanded="false"]:has(button[aria-expanded="true"])', 'aria-expanded:true'],
+    ['button[aria-expanded="true"], .fallback', 'aria-expanded:false'],
+    ['.fallback, button[aria-pressed="true"]', 'aria-pressed:false'],
+    ['button[aria-expanded="false"], .fallback', 'aria-expanded:true'],
+    ['button:is([aria-expanded="true"], [aria-pressed="true"])', 'aria-expanded:false'],
+    ['button:is(.nav, li > [aria-pressed="true"])', 'aria-pressed:false'],
+    ['button[aria-expanded="false"][aria-pressed="true"]', 'aria-pressed:false'],
+    ['button[aria-expanded="true"][aria-pressed="false"]', 'aria-expanded:false'],
+    ['button[aria-expanded="true-x"]', 'aria-expanded:true'],
+    ['button[aria-expanded="TRUE"]', 'aria-expanded:true'],
+    ['button[aria-expanded="true" i]', 'aria-expanded:false'],
     ['button:is([aria-expanded="true"])', 'aria-expanded:false'],
     ['button:where(.nav[aria-pressed="true"])', 'aria-pressed:false'],
     ['button:is( [aria-expanded="true"] )', 'aria-expanded:false'],
@@ -55,15 +72,23 @@ describe('toggle without targetstate', () => {
     expect(suggestionFor(reftarget)).toBe(suggestion);
   });
 
-  it('suggests a state that makes the step click an open control one time', async () => {
-    const reftarget = 'button[aria-expanded="true"]';
-    const button = document.createElement('button');
-    button.setAttribute('aria-expanded', 'true');
-    const click = jest.fn(() => button.setAttribute('aria-expanded', 'false'));
-    button.addEventListener('click', click);
-    expect(button.matches(reftarget)).toBe(true);
+  it.each([
+    ['button[aria-expanded="true"]', '<button aria-expanded="true"></button>'],
+    ['li:has(button[aria-expanded="true"])', '<li><button aria-expanded="true"></button></li>'],
+    ['button[aria-expanded="true"], .fallback', '<button aria-expanded="true"></button>'],
+    ['button:is([aria-expanded="true"], [aria-pressed="true"])', '<button aria-expanded="true"></button>'],
+    [
+      'li[aria-expanded="false"]:has(button[aria-expanded="true"])',
+      '<li aria-expanded="false"><button aria-expanded="true"></button></li>',
+    ],
+  ])('suggests a state that makes the step click %s one time', async (reftarget, html) => {
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    const target = container.querySelector<HTMLElement>(reftarget)!;
+    const click = jest.fn();
+    target.addEventListener('click', click);
 
-    await clickToTargetState(button, parseTargetState(suggestionFor(reftarget))!, async () => {});
+    await clickToTargetState(target, parseTargetState(suggestionFor(reftarget))!, async () => {});
 
     expect(click).toHaveBeenCalledTimes(1);
   });
