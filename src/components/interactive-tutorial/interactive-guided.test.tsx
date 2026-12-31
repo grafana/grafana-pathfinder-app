@@ -16,6 +16,7 @@ import { acquireGuidedRun } from '../../global-state/guided-run';
 import { act, screen, fireEvent, waitFor } from '@testing-library/react';
 import { deriveGuidedUiState, InteractiveGuided } from './interactive-guided';
 import { useStepChecker } from '../../requirements-manager';
+import { cancelGuidedSession, handOffGuidedSession } from './guided-session';
 import { useAiFixEnabled } from '../../integrations/assistant-integration/use-ai-fix-enabled';
 import { testIds } from '../../constants/testIds';
 import {
@@ -1424,6 +1425,20 @@ describe('InteractiveGuided — full-screen sidebar handoff', () => {
 });
 
 describe('InteractiveGuided — successor ownership', () => {
+  function startLocationFix(url: string) {
+    let finishFix!: (result: { ok: boolean }) => void;
+    mockActionRequirements
+      .mockResolvedValueOnce({ pass: false, error: [{ canFix: true, fixType: 'location', targetHref: url }] })
+      .mockResolvedValueOnce({ pass: true });
+    mockDispatchFix.mockImplementationOnce(() => {
+      window.history.pushState(null, '', url);
+      return new Promise((resolve) => {
+        finishFix = resolve;
+      });
+    });
+    return () => finishFix({ ok: true });
+  }
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockGetMode.mockReturnValue('sidebar');
@@ -1489,45 +1504,32 @@ describe('InteractiveGuided — successor ownership', () => {
     expect(mockStoredCompleted).toBe(false);
   });
 
-  it.each([false, true])(
-    'continues after intermediate navigation with a pre-unmount render: %s',
-    async (rerenderBeforeUnmount) => {
-      let finishFirst!: (result: string) => void;
+  it.each(['/dashboards', '/?tab=query'])(
+    'hands the run to the successor when an in-run location fix navigates to %s',
+    async (url) => {
+      const finishFix = startLocationFix(url);
       let signal!: AbortSignal;
-      mockExecuteGuidedStep
-        .mockImplementationOnce(
-          () =>
-            new Promise((resolve) => {
-              finishFirst = resolve;
-            })
-        )
-        .mockImplementationOnce((_a, _i, _n, _t, _c, options) => {
-          signal = options.signal;
-          return new Promise((resolve) => signal.addEventListener('abort', () => resolve('cancelled'), { once: true }));
-        });
+      mockExecuteGuidedStep.mockImplementationOnce(async (_a, _i, _n, _t, _c, options) => {
+        signal = options.signal;
+        await options.revalidate();
+        return new Promise((resolve) => signal.addEventListener('abort', () => resolve('cancelled'), { once: true }));
+      });
       const props = {
-        stepId: 'navigation-successor',
-        internalActions: [
-          { targetAction: 'highlight' as const, refTarget: 'a[href="/dashboards"]' },
-          { targetAction: 'noop' as const, targetComment: 'Second step' },
-        ],
+        stepId: 'location-fix-successor',
+        internalActions: [{ targetAction: 'highlight' as const, refTarget: '#target', requirements: 'on-page:/x' }],
       };
       const original = render(<InteractiveGuided {...props} />);
       fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
-      await waitFor(() => expect(mockExecuteGuidedStep).toHaveBeenCalledTimes(1));
-      await act(async () => {
-        window.history.pushState(null, '', '/dashboards');
-      });
-      if (rerenderBeforeUnmount) {
-        original.rerender(<InteractiveGuided {...props} />);
-      }
+      await waitFor(() => expect(mockDispatchFix).toHaveBeenCalledTimes(1));
       await act(async () => {
         original.unmount();
-        finishFirst('completed');
       });
       const successor = render(<InteractiveGuided {...props} />);
-      await waitFor(() => expect(mockExecuteGuidedStep).toHaveBeenCalledTimes(2));
-      expect(screen.getByText('Step 2 of 2')).toBeVisible();
+      await act(async () => {
+        finishFix();
+      });
+      expect(signal.aborted).toBe(false);
+      expect(screen.getByRole('button', { name: /cancel tour/i })).toBeVisible();
       await act(async () => {
         successor.unmount();
       });
@@ -1535,9 +1537,84 @@ describe('InteractiveGuided — successor ownership', () => {
       const next = acquireGuidedRun();
       expect(next).not.toBeNull();
       next?.release();
-      expect(mockStoredCompleted).toBe(false);
     }
   );
+
+  it('cancels immediately when dismissed after a location fix the host outlived', async () => {
+    const finishFix = startLocationFix('/dashboards');
+    let signal!: AbortSignal;
+    mockExecuteGuidedStep.mockImplementationOnce(async (_a, _i, _n, _t, _c, options) => {
+      signal = options.signal;
+      await options.revalidate();
+      return new Promise((resolve) => signal.addEventListener('abort', () => resolve('cancelled'), { once: true }));
+    });
+    const view = render(
+      <InteractiveGuided
+        stepId="outlived-location-fix"
+        internalActions={[{ targetAction: 'highlight', refTarget: '#target', requirements: 'on-page:/dashboards' }]}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
+    await waitFor(() => expect(mockDispatchFix).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      finishFix();
+    });
+    await act(async () => {
+      view.unmount();
+    });
+    expect(signal.aborted).toBe(true);
+    const next = acquireGuidedRun();
+    expect(next).not.toBeNull();
+    next?.release();
+  });
+
+  it('cancels immediately when dismissed after the URL changed during the current action', async () => {
+    let signal!: AbortSignal;
+    mockExecuteGuidedStep.mockImplementationOnce((_a, _i, _n, _t, _c, options) => {
+      signal = options.signal;
+      return new Promise((resolve) => signal.addEventListener('abort', () => resolve('cancelled'), { once: true }));
+    });
+    const view = render(<InteractiveGuided stepId="time-range-update" internalActions={[{ targetAction: 'noop' }]} />);
+    fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
+    await waitFor(() => expect(mockExecuteGuidedStep).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      window.history.pushState(null, '', '/?from=now-1h&to=now');
+      view.unmount();
+    });
+    expect(signal.aborted).toBe(true);
+    const next = acquireGuidedRun();
+    expect(next).not.toBeNull();
+    next?.release();
+  });
+
+  it.each([
+    ['sidebar', 'floating'],
+    ['floating', 'sidebar'],
+  ])('hands the run over when Pathfinder moves its panel from %s to %s', async (from, to) => {
+    mockGetMode.mockReturnValue(from);
+    let finishStep!: (result: string) => void;
+    mockExecuteGuidedStep.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishStep = resolve;
+        })
+    );
+    const props = { stepId: 'moved-panel', internalActions: [{ targetAction: 'noop' as const }] };
+    const nextComplete = jest.fn();
+    const original = render(<InteractiveGuided {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
+    await waitFor(() => expect(mockExecuteGuidedStep).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      window.history.pushState(null, '', '/?drawer=open');
+      mockGetMode.mockReturnValue(to);
+      original.unmount();
+    });
+    render(<InteractiveGuided {...props} onComplete={nextComplete} />);
+    await act(async () => {
+      finishStep('completed');
+    });
+    expect(nextComplete).toHaveBeenCalledTimes(1);
+  });
 
   it('cancels immediately when dismissed after a navigation the host outlived', async () => {
     let finishFirst!: (result: string) => void;
@@ -1577,7 +1654,31 @@ describe('InteractiveGuided — successor ownership', () => {
     next?.release();
   });
 
-  it('uses the successor completion callback after navigation', async () => {
+  it.each([
+    ['keeps the run for a successor after an announced move', handOffGuidedSession, false],
+    ['cancels the run on close although the panel mode then changes', cancelGuidedSession, true],
+  ])('%s', async (_name, announce, aborted) => {
+    mockGetMode.mockReturnValue('floating');
+    let signal!: AbortSignal;
+    mockExecuteGuidedStep.mockImplementationOnce((_a, _i, _n, _t, _c, options) => {
+      signal = options.signal;
+      return new Promise((resolve) => signal.addEventListener('abort', () => resolve('cancelled'), { once: true }));
+    });
+    const view = render(<InteractiveGuided stepId="announced" internalActions={[{ targetAction: 'noop' }]} />);
+    fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
+    await waitFor(() => expect(mockExecuteGuidedStep).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      announce();
+      if (aborted) {
+        mockGetMode.mockReturnValue('sidebar');
+      }
+      view.unmount();
+    });
+    expect(signal.aborted).toBe(aborted);
+    cancelGuidedSession();
+  });
+
+  it('uses the successor completion callback after a panel move', async () => {
     let finishFirst!: (result: string) => void;
     mockExecuteGuidedStep
       .mockImplementationOnce(
@@ -1597,7 +1698,7 @@ describe('InteractiveGuided — successor ownership', () => {
     fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
     await waitFor(() => expect(mockExecuteGuidedStep).toHaveBeenCalledTimes(1));
     await act(async () => {
-      window.history.pushState(null, '', '/dashboards');
+      mockGetMode.mockReturnValue('floating');
       original.unmount();
       finishFirst('completed');
     });

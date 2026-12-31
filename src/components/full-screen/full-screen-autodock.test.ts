@@ -9,6 +9,7 @@ import { panelModeManager } from '../../global-state/panel-mode';
 import { sidebarState } from '../../global-state/sidebar';
 import { isExtensionSidebarOwnedByOther } from '../../lib/storage/extension-sidebar';
 import { reportAppInteraction } from '../../lib/analytics';
+import { handOffGuidedSession } from '../interactive-tutorial/guided-session';
 
 jest.mock('../../global-state/panel-mode', () => ({
   panelModeManager: {
@@ -18,6 +19,10 @@ jest.mock('../../global-state/panel-mode', () => ({
     isTransient: jest.fn(),
     endTransientSession: jest.fn(),
   },
+}));
+
+jest.mock('../interactive-tutorial/guided-session', () => ({
+  handOffGuidedSession: jest.fn(),
 }));
 
 jest.mock('../../global-state/sidebar', () => ({
@@ -75,6 +80,20 @@ describe('dockOnLeavingFullScreen', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  describe('guided tour handoff', () => {
+    it.each([false, true])('hands the tour over when it moves the panel (sidebar occupied: %s)', (occupied) => {
+      (isExtensionSidebarOwnedByOther as jest.Mock).mockReturnValue(occupied);
+      dockOnLeavingFullScreen(defaultInputs());
+      expect(handOffGuidedSession).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not hand the tour over when no surface opens', () => {
+      (panelModeManager.isTransient as jest.Mock).mockReturnValue(true);
+      dockOnLeavingFullScreen(defaultInputs());
+      expect(handOffGuidedSession).not.toHaveBeenCalled();
+    });
   });
 
   describe('guards', () => {

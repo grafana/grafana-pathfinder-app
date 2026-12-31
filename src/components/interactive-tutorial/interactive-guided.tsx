@@ -45,7 +45,11 @@ import { useStepCompletion } from '../../global-state/completion-store';
 import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import { useInteractiveMode } from '../../global-state/interactive-mode-context';
 import { useControllerChannel } from '../../global-state/controller-channel';
-import { isGrafanaDrivingHandoffNeeded, requestSidebarHandoffAndWait } from '../../global-state/panel-mode';
+import {
+  isGrafanaDrivingHandoffNeeded,
+  panelModeManager,
+  requestSidebarHandoffAndWait,
+} from '../../global-state/panel-mode';
 import { guidedStepWaitMs, isGuidedLocalAction, toLiveTabSubsteps } from '../../types/cross-tab.types';
 import { getTrackedStepRootAttributes } from './tracked-step-root-attributes';
 import { useReportExecuting } from './hooks/use-report-executing';
@@ -252,7 +256,6 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
     const controllerCancelledRef = useRef(false);
     const activeRunIdRef = useRef<string>('');
     const allowCompletedRetryRef = useRef(false);
-    const handoffRef = useRef(false);
     const hostRef = useRef(Symbol());
 
     // Completion lives in the store. Section-managed steps notify the parent;
@@ -292,11 +295,11 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
     }, [isStandalone, renderedStepId, resetStep, sectionId]);
 
     useEffect(() => {
-      const mountedLocation = window.location.href;
+      const mountedMode = panelModeManager.getMode();
       const host = hostRef.current;
       session.attach(host);
       return () => {
-        session.detach(host, handoffRef.current || session.hasNavigatedSince(mountedLocation));
+        session.detach(host, panelModeManager.getMode() !== mountedMode);
       };
     }, [session]);
 
@@ -418,12 +421,7 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
 
           // Guided actions bypass the hook that normally owns sidebar handoff.
           if (internalActions.some((action) => isGrafanaDrivingHandoffNeeded(action.targetAction))) {
-            handoffRef.current = true;
-            try {
-              await requestSidebarHandoffAndWait({ targetPath: fullScreenFallbackLocation });
-            } finally {
-              handoffRef.current = false;
-            }
+            await session.handOffDuring(() => requestSidebarHandoffAndWait({ targetPath: fullScreenFallbackLocation }));
           }
 
           await session.waitForHost(run.signal);
@@ -448,7 +446,6 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
           try {
             for (let i = startIndex; i < internalActions.length; i++) {
               await session.waitForHost(run.signal);
-              session.markActionStart();
               const action = internalActions[i];
               setCurrentStepIndex(i);
               setCurrentStepStatus('waiting');
@@ -482,15 +479,17 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
                   });
                 } else {
                   const navigationManager = new NavigationManager();
-                  const fixed = await dispatchFix({
-                    fixType: fixable.fixType,
-                    targetHref: fixable.targetHref,
-                    scrollContainer: action!.scrollContainer,
-                    requirements: action!.requirements,
-                    stepId: renderedStepId,
-                    navigationManager,
-                    fixNavigationRequirements: () => navigationManager.fixNavigationRequirements(),
-                  });
+                  const fixed = await session.handOffDuring(() =>
+                    dispatchFix({
+                      fixType: fixable.fixType,
+                      targetHref: fixable.targetHref,
+                      scrollContainer: action!.scrollContainer,
+                      requirements: action!.requirements,
+                      stepId: renderedStepId,
+                      navigationManager,
+                      fixNavigationRequirements: () => navigationManager.fixNavigationRequirements(),
+                    })
+                  );
                   if (!fixed.ok) {
                     return false;
                   }

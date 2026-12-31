@@ -21,6 +21,7 @@ import { panelModeManager } from '../../global-state/panel-mode';
 import { sidebarState } from '../../global-state/sidebar';
 import { isExtensionSidebarOwnedByOther } from '../../lib/storage/extension-sidebar';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
+import { handOffGuidedSession } from '../interactive-tutorial/guided-session';
 
 export type AutoDockOutcome = 'sidebar' | 'floating' | 'noop' | 'transient_back' | 'transient_navigation';
 
@@ -113,6 +114,9 @@ export function dockOnLeavingFullScreen(inputs: AutoDockInputs): AutoDockOutcome
     deferred(() => panelModeManager.endTransientSession());
     return transientExitReason;
   }
+
+  // Both branches below set the mode after this surface has unmounted.
+  handOffGuidedSession();
 
   if (isExtensionSidebarOwnedByOther(myPluginId)) {
     // Sidebar is taken — pop out as a floating overlay so we co-exist

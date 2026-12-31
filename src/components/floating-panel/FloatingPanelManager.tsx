@@ -19,6 +19,7 @@ import { useDrawerDodgeReturn } from './useDrawerDodgeReturn';
 import { dockFloatingPanel } from './dock-floating-panel';
 import { FloatingPanelContent } from './FloatingPanelContent';
 import { CompanionGuidePanel } from './CompanionGuidePanel';
+import { cancelGuidedSession } from '../interactive-tutorial/guided-session';
 import { getCompanionGuide, subscribeCompanionGuide, closeCompanionGuide } from '../../global-state/companion-guide';
 import { enrollInteractiveLearningBannerExperiment } from '../../utils/experiments/interactive-learning-banner';
 import { SkeletonLoader } from '../SkeletonLoader';
@@ -294,6 +295,8 @@ function FloatingPanelInner() {
 
   const handleClose = useCallback(async () => {
     await panel.saveTabsToStorage();
+    // Closing changes the panel mode too, which would otherwise read as a move.
+    cancelGuidedSession();
     panelModeManager.setMode('sidebar');
   }, [panel]);
 
