@@ -532,7 +532,7 @@ This rule is for everyone who edits the English of a guide, people and agents al
 1. **Detect.** A guide has translation sidecars when its package directory holds `i18n/*.json`.
 2. **Same change.** An English edit is not finished until every sidecar is updated in the same change:
    - Changed text: change the translated text for that block or step id in every sidecar.
-   - New block or step: `add-block` and `add-step` give it an id when the guide has a sidecar. After an edit by hand, run `pathfinder-cli stamp-ids <dir>`. Then add an entry under that id to every sidecar.
+   - New block or step: `add-block` and `add-step` give it an id when the guide has a sidecar. After an edit by hand, run `pathfinder-cli stamp-ids <dir>`. Then translate its text in every sidecar, if it has any: see [What a translator edits](#what-a-translator-edits). A new block of a type in the projection table gets an entry under its id. A type that is not in the table, such as `quiz` or `callout`, gets none, and `validate` rejects one. A new step goes under `steps`, by step id, in the entry of its parent block.
    - Removed block: `remove-block --prune-translations` deletes its entries from every sidecar. After a removal by hand, delete them.
    - Changed guide title, or manifest `description` or `category`: change the `guide` or `manifest` entry in every sidecar.
    - Renamed block: `rename-block` refuses a block that a sidecar entry is keyed by. Move the key to the new id by hand in every sidecar, then rename the block.
@@ -557,7 +557,7 @@ After an English edit and an updated translation, the reviewer:
 3. runs `pathfinder-cli sync-translations <dir> --locale <tag> --accept <entry>`;
 4. runs `pathfinder-cli validate --package <dir>`.
 
-Without `--accept` in step 3, `validate` fails and calls the entry stale. A plain `sync-translations` is enough only when the translation changed and the English did not. For a new entry, which has no `reviewed` field, follow [Review, and stamp](#review-and-stamp): set `"reviewed": true`, then run a plain `pathfinder-cli sync-translations <dir>`.
+Without `--accept` in step 3, `validate` fails and calls the entry stale. A plain `sync-translations` is enough only when the translation changed and the English did not. An entry that was never reviewed has no `_reviewHash` to delete: set `"reviewed": true` in step 2 instead. Step 3 still needs `--accept` if the entry has a `_sourceHash` and its English changed after that. For a new entry, which has no `_sourceHash`, a plain run is enough, as in [Review, and stamp](#review-and-stamp).
 
 ---
 

@@ -1,11 +1,12 @@
-const inSameChange = (entries: string): string =>
-  `in a package with i18n/*.json, update every language's ${entries} in the same change`;
+const inSameChange = (action: string): string => `in a package with i18n/*.json, ${action} in the same change`;
 
-export const CONTENT_EDIT_TRANSLATION_NOTE = `Edits content.json only: ${inSameChange('entry')}.`;
+export const CONTENT_EDIT_TRANSLATION_NOTE = `Edits content.json only: ${inSameChange("update every language's entry")}.`;
 
-export const BLOCK_REMOVAL_TRANSLATION_NOTE = `Edits content.json only by default: ${inSameChange('entry')}.`;
+export const BLOCK_REMOVAL_TRANSLATION_NOTE = `Edits content.json only by default: ${inSameChange('remove its entries from every language')}.`;
 
-export const MANIFEST_EDIT_TRANSLATION_NOTE = `Edits manifest.json, not the sidecars: ${inSameChange('manifest entry')} as the description or category.`;
+export const BLOCK_RENAME_TRANSLATION_NOTE = `Edits content.json only: ${inSameChange("first move the block's entry to the new id in every language")}.`;
+
+export const MANIFEST_EDIT_TRANSLATION_NOTE = `Edits manifest.json, not the sidecars: ${inSameChange("when you change description or category, update every language's manifest entry")}.`;
 
 export const STALE_TRANSLATION_NOTE =
   'A reviewed i18n/*.json translation whose English changed fails validate: update it in the same change, which lapses its review until a reviewer checks it.';

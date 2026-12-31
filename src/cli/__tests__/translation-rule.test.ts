@@ -44,7 +44,8 @@ const toolDescription = (name: string) =>
 const docPart = (file: string, start: string, end: string) => {
   const text = fs.readFileSync(path.resolve(__dirname, '../../../docs/developer', file), 'utf8');
   const from = text.indexOf(start);
-  return from < 0 ? '' : text.slice(from, text.indexOf(end, from + start.length));
+  const to = from < 0 ? -1 : text.indexOf(end, from + start.length);
+  return to < 0 ? '' : text.slice(from, to);
 };
 
 const summaryOf = (name: string) => async () => commandSummary(name) ?? '';
