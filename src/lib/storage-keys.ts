@@ -16,7 +16,9 @@ export const StorageKeys = {
   JOURNEY_COMPLETION: 'grafana-pathfinder-app-journey-completion',
   // Grafana Learn journeys whose durable journey record was written; a progress percentage cannot stand in for it.
   LEARN_JOURNEY_RECORDED: 'grafana-pathfinder-app-learn-journey-recorded',
+  LEARN_JOURNEY_RESETS: 'grafana-pathfinder-app-learn-journey-resets', // Reset tokens for the record above
   INTERACTIVE_COMPLETION: 'grafana-pathfinder-app-interactive-completion', // Stores completion percentage by contentKey
+  INTERACTIVE_COMPLETION_RESETS: 'grafana-pathfinder-app-interactive-completion-resets', // Reset tokens for the percentages above
   TABS: 'grafana-pathfinder-app-tabs',
   ACTIVE_TAB: 'grafana-pathfinder-app-active-tab',
   GUIDE_ACTION_USED_PREFIX: 'grafana-pathfinder-app-guide-action-used:',

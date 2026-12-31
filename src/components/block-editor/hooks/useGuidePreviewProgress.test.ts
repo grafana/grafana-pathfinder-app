@@ -23,6 +23,7 @@ import { resetContentKeyForTests, setActiveTabUrl } from '../../../global-state/
 
 jest.mock('../../../lib/user-storage', () => ({
   interactiveStepStorage: {
+    invalidateCountCache: jest.fn(),
     hasProgress: jest.fn(async () => false),
     clearAllForContent: jest.fn(async () => undefined),
   },

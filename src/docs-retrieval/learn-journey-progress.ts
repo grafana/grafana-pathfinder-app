@@ -45,11 +45,14 @@ export async function restartLearnJourney(
   const contentKeys = stepUrls.map((url) => sanitizeContentKey(url));
   const baseUrl = journeyBaseUrl.replace(/\/+$/, '');
 
+  // No `await` before the steps are gone, or another tab could save its old ones under the new token.
+  interactiveCompletionStorage.stampReset(contentKeys);
   await Promise.all(contentKeys.map((key) => interactiveStepStorage.clearAllForContent(key)));
-  await interactiveCompletionStorage.clearMany(contentKeys);
   await guideCompletionMarkStorage.clearMany(contentKeys);
   // The legacy slug store would otherwise backfill the progress just cleared.
   await milestoneCompletionStorage.clear(baseUrl);
+  // After everything a percentage is computed from, because this stamps the reset again.
+  await interactiveCompletionStorage.clearMany(contentKeys);
   await journeyCompletionStorage.clear(baseUrl);
   await learnJourneyRecordStorage.clear(baseUrl);
   contentKeys.forEach((key) => evictContentCache(key));

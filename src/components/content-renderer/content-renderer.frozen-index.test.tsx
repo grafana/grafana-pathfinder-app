@@ -202,7 +202,7 @@ describe('conditional completion on mount', () => {
       expect(writes).not.toHaveBeenCalled();
       expect(events).toEqual([]);
       expect(peekGuidePercentage(url)).toBe(baseline);
-      await waitFor(() => expect(writes).toHaveBeenCalledWith(url, 100));
+      await waitFor(() => expect(writes).toHaveBeenCalledWith(url, 100, expect.any(Function)));
       await waitFor(() => expect(events.length).toBeGreaterThan(0));
       expect(writes.mock.calls.every(([key, percent]) => key === url && percent === 100)).toBe(true);
       expect(

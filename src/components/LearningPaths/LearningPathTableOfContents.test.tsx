@@ -107,7 +107,11 @@ jest.mock('../../lib/user-storage', () => ({
   // percentage calculation, which folds this in for pre-existing data
   // (see `journeyMilestonePercentages`'s backfill).
   milestoneCompletionStorage: { getCompletedSync: jest.fn(() => new Set()) },
-  interactiveCompletionStorage: { peekAll: jest.fn(() => ({})), set: jest.fn(() => Promise.resolve()) },
+  interactiveCompletionStorage: {
+    peekAll: jest.fn(() => ({})),
+    set: jest.fn(() => Promise.resolve()),
+    trackResets: () => () => true,
+  },
   // Reached by the real calculation's module graph, never called from a
   // render path here.
   journeyCompletionStorage: { getAll: jest.fn(), set: jest.fn(), clear: jest.fn() },
@@ -690,7 +694,9 @@ describe('LearningPathTableOfContents', () => {
     render(<LearningPathTableOfContents milestones={milestones} baseUrl={baseUrl} />);
 
     await act(async () => {
-      await waitFor(() => expect(interactiveCompletionStorage.set).toHaveBeenCalledWith(milestones[0]!.url, 100));
+      await waitFor(() =>
+        expect(interactiveCompletionStorage.set).toHaveBeenCalledWith(milestones[0]!.url, 100, expect.any(Function))
+      );
       // Drains the announcement chained onto the backfill write, so it lands
       // inside `act` rather than after the test's own render has settled.
       await Promise.resolve();

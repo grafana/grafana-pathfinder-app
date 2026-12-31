@@ -248,8 +248,14 @@ export function resetMilestoneBackfillGuardForTests(): void {
  */
 let milestoneCompletionWriteQueue: Promise<unknown> = Promise.resolve();
 
-function queueMilestoneCompletionWrite(contentKey: string, percentage: number): Promise<void> {
-  const write = milestoneCompletionWriteQueue.then(() => interactiveCompletionStorage.set(contentKey, percentage));
+function queueMilestoneCompletionWrite(
+  contentKey: string,
+  percentage: number,
+  isCurrent: () => boolean
+): Promise<void> {
+  const write = milestoneCompletionWriteQueue.then(() =>
+    interactiveCompletionStorage.set(contentKey, percentage, isCurrent)
+  );
   // Swallow so one failed write doesn't poison the queue for writes queued
   // after it; interactiveCompletionStorage.set already logs its own errors.
   milestoneCompletionWriteQueue = write.catch(() => undefined);
@@ -276,9 +282,13 @@ function backfillLegacyMilestoneCompletion(contentKey: string, alreadyPersisted:
     return;
   }
   backfillQueuedKeys.add(contentKey);
-  void queueMilestoneCompletionWrite(contentKey, 100).then(
+  const isCurrent = interactiveCompletionStorage.trackResets([contentKey]);
+  void queueMilestoneCompletionWrite(contentKey, 100, isCurrent).then(
     () => {
       backfillQueuedKeys.delete(contentKey);
+      if (!isCurrent()) {
+        return;
+      }
       backfilledMilestoneKeys.add(contentKey);
       dispatchProgress({ kind: 'guide', contentKey, percentage: 100, hasProgress: true });
     },
@@ -865,6 +875,8 @@ export interface SurfaceCompletionInput {
   metadata?: ContentMetadata;
   /** activeTab.title. */
   guideTitle?: string;
+  /** From {@link trackSurfaceResets}, taken when the evidence for this completion was first collected. */
+  isCurrent?: () => boolean;
 }
 
 /**
@@ -987,13 +999,23 @@ export function resolveSurfaceGuideIdentity(input: SurfaceCompletionInput): Regi
     : null;
 }
 
+/** Whether the guide on this surface has stayed free of resets, in any tab, since this call. */
+export function trackSurfaceResets(contentKey: string, input?: SurfaceCompletionInput): () => boolean {
+  const milestoneUrls = input?.metadata?.learningJourney?.milestones?.map((milestone) => milestone.url);
+  const milestoneKeys = input?.currentUrl ? [resolveMilestoneContentKey(input.currentUrl, milestoneUrls)] : [];
+  return interactiveCompletionStorage.trackResets([contentKey, ...milestoneKeys]);
+}
+
 /**
  * The single surface-neutral completion emitter. ContentRenderer calls it for
  * every tracked mount, so every surface routes terminal completion through the
  * same decision, rather than each surface re-deciding (or forgetting to emit).
  */
 export function recordGuideCompletionForSurface(input: SurfaceCompletionInput): void {
-  const { metadata } = input;
+  const { metadata, isCurrent } = input;
+  if (isCurrent && !isCurrent()) {
+    return;
+  }
   const { surfaceBase, journeyBase, slug, willMarkMilestone, completionContext } = planSurfaceCompletion(input);
   // An offline member without its parent's locator must not earn standalone or wrong-path credit.
   if (metadata?.journeyManifest && !journeyBase) {
@@ -1001,7 +1023,7 @@ export function recordGuideCompletionForSurface(input: SurfaceCompletionInput): 
   }
   if (isPrTestSurface(input)) {
     if (willMarkMilestone && journeyBase) {
-      void markMilestoneDone(journeyBase, slug, input.currentUrl!);
+      void markMilestoneDone(journeyBase, slug, input.currentUrl!, undefined, undefined, isCurrent);
     }
     return;
   }
@@ -1021,7 +1043,8 @@ export function recordGuideCompletionForSurface(input: SurfaceCompletionInput): 
       metadata?.learningJourney?.hasUnavailableMilestones
         ? undefined
         : metadata?.learningJourney?.milestones?.filter((m) => !m.isLocked).map((m) => m.url),
-      completionContext
+      completionContext,
+      isCurrent
     );
     // Recommendation cards read the persisted journey percentage, not the member evidence.
     if (metadata?.learningJourney?.milestones && !metadata.learningJourney.hasUnavailableMilestones) {
@@ -1122,11 +1145,13 @@ async function completeLearnMilestone(
   if (!journey || !expectedMilestoneUrls || expectedMilestoneUrls.length === 0) {
     return;
   }
+  const recordKey = journeyBaseUrl.replace(/\/+$/, '');
+  const stepKeys = expectedMilestoneUrls.map((url) => resolveMilestoneContentKey(url, expectedMilestoneUrls));
+  const stepsAreCurrent = interactiveCompletionStorage.trackResets(stepKeys);
+  const recordIsCurrent = learnJourneyRecordStorage.trackResets([recordKey]);
   const completions = await interactiveCompletionStorage.getAll();
-  const allStepsDone = expectedMilestoneUrls.every(
-    (url) => (completions[resolveMilestoneContentKey(url, expectedMilestoneUrls)] ?? 0) >= 100
-  );
-  if (!allStepsDone) {
+  const allStepsDone = stepKeys.every((key) => (completions[key] ?? 0) >= 100);
+  if (!allStepsDone || !stepsAreCurrent() || !recordIsCurrent()) {
     return;
   }
   recordJourneyCompletion(
@@ -1142,7 +1167,9 @@ async function completeLearnMilestone(
       completedAt: new Date().toISOString(),
     },
     () => {
-      void learnJourneyRecordStorage.set(journeyBaseUrl.replace(/\/+$/, ''), 100).then(announceGuideProgressChanged);
+      void learnJourneyRecordStorage
+        .set(recordKey, 100, () => stepsAreCurrent() && recordIsCurrent())
+        .then(announceGuideProgressChanged);
     }
   );
 }
@@ -1152,14 +1179,19 @@ export async function markMilestoneDone(
   milestoneSlug: string,
   milestoneUrl: string,
   expectedMilestoneUrls?: readonly string[],
-  context?: CompletionContext
+  context?: CompletionContext,
+  completionIsCurrent?: () => boolean
 ): Promise<void> {
   if (!milestoneSlug) {
     return;
   }
   const contentKey = resolveMilestoneContentKey(milestoneUrl, expectedMilestoneUrls);
   // Order terminal writes after queued legacy backfills.
-  await queueMilestoneCompletionWrite(contentKey, 100);
+  const isCurrent = completionIsCurrent ?? interactiveCompletionStorage.trackResets([contentKey]);
+  await queueMilestoneCompletionWrite(contentKey, 100, isCurrent);
+  if (!isCurrent()) {
+    return;
+  }
   dispatchProgress({ kind: 'guide', contentKey, percentage: 100, hasProgress: true });
   // PR-tester progress stays in the per-fetch content key; the writes below are slug-keyed and real.
   if (isPrTestUrl(milestoneUrl) || isPrTestUrl(journeyBaseUrl)) {

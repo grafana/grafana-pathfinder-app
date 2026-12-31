@@ -14,7 +14,7 @@ import type { RawContent } from '../../types/content.types';
 import { dispatchProgress, subscribeProgressEvent, type ProgressEventDetail } from '../../global-state/progress-events';
 import { resetContentKeyForTests } from '../../global-state/content-key';
 import { StorageEvents } from '../../lib/event-names';
-import { interactiveStepStorage } from '../../lib/user-storage';
+import { interactiveCompletionStorage, interactiveStepStorage } from '../../lib/user-storage';
 import { resetCompletionStoreForTests } from '../../global-state/completion-store';
 import { recordGuideCompletionForSurface } from '../../docs-retrieval';
 import { UNTRACKED_COMPLETION, trackedCompletion } from '../../test-utils/content-renderer-completion';
@@ -180,6 +180,61 @@ describe('ContentRenderer — the automatic section route and reset', () => {
     completeSection('section-3');
 
     expect(recordCompletion).toHaveBeenCalledTimes(1);
+  });
+
+  describe('when another tab resets the guide', () => {
+    const resetInAnotherTab = () => act(() => interactiveCompletionStorage.clear(GUIDE_URL));
+
+    it('forgets the sections counted before the reset', async () => {
+      await renderWithSections();
+      completeSection('section-1');
+      completeSection('section-2');
+
+      await resetInAnotherTab();
+      completeSection('section-3');
+      completeSection('section-3');
+
+      expect(recordCompletion).not.toHaveBeenCalled();
+    });
+
+    it('does not record a completion it was about to check', async () => {
+      await renderWithSections();
+      const lateSection = document.getElementById('section-3')!;
+      const container = lateSection.parentElement!;
+      completeSection('section-1');
+      act(() => {
+        dispatchProgress({
+          kind: 'section',
+          contentKey: GUIDE_URL,
+          sectionId: 'section-2',
+          completed: true,
+          hydrated: false,
+        });
+      });
+      container.removeChild(lateSection);
+
+      await resetInAnotherTab();
+      act(() => {
+        jest.advanceTimersByTime(SETTLE_MS);
+      });
+
+      expect(recordCompletion).not.toHaveBeenCalled();
+    });
+
+    it('records the guide again when the reader finishes it after the reset', async () => {
+      await renderWithSections();
+      SECTION_IDS.forEach((sectionId) => completeSection(sectionId));
+      expect(recordCompletion).toHaveBeenCalledTimes(1);
+
+      await resetInAnotherTab();
+      act(() => {
+        dispatchProgress({ kind: 'step', stepId: 'step-1', completed: true, reason: 'manual' });
+      });
+      SECTION_IDS.forEach((sectionId) => completeSection(sectionId));
+
+      expect(recordCompletion).toHaveBeenCalledTimes(2);
+      expect(recordCompletion.mock.lastCall![0].isCurrent!()).toBe(true);
+    });
   });
 
   it('tags the section event a mounted section dispatches with the renderer own key', async () => {

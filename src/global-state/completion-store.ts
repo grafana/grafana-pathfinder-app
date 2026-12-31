@@ -63,7 +63,12 @@ import {
 } from './active-guide-index';
 import { getContentKey } from './content-key';
 import { useGuideContentKey } from './guide-content-key-context';
-import { dispatchProgress, type ProgressOrigin, type ProgressReason } from './progress-events';
+import {
+  announceGuideProgressChanged,
+  dispatchProgress,
+  type ProgressOrigin,
+  type ProgressReason,
+} from './progress-events';
 
 /** Synthetic section ID for steps that are not inside an `<InteractiveSection>`. */
 export const STANDALONE_SECTION_ID = '__standalone__';
@@ -190,6 +195,40 @@ function subscribeToContent(contentKey: string, listener: () => void): () => voi
   };
 }
 
+/** The reset token this tab's caches were built under, by content key. */
+const cachedResetTokens = new Map<string, string>();
+
+function noteResetToken(contentKey: string): void {
+  if (!cachedResetTokens.has(contentKey)) {
+    cachedResetTokens.set(contentKey, interactiveCompletionStorage.resetToken(contentKey));
+  }
+}
+
+/** Asks the shared token, because the `storage` event of a reset in another tab can still be queued. */
+function dropProgressFromBeforeReset(contentKey: string): boolean {
+  const token = interactiveCompletionStorage.resetToken(contentKey);
+  const cached = cachedResetTokens.get(contentKey);
+  cachedResetTokens.set(contentKey, token);
+  if (cached === undefined || cached === token) {
+    return false;
+  }
+  const prefix = `${contentKey}::`;
+  const sectionIds = [
+    ...(entries.get(contentKey)?.keys() ?? []),
+    ...[...hydratedSections].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length)),
+  ];
+  new Set(sectionIds).forEach((sectionId) => evictSectionCacheForKey(contentKey, sectionId));
+  interactiveStepStorage.invalidateCountCache(contentKey);
+  notify(contentKey);
+  return true;
+}
+
+function reloadSectionFromBeforeReset(contentKey: string, sectionId: string): void {
+  if (dropProgressFromBeforeReset(contentKey)) {
+    ensureHydrated(contentKey, sectionId);
+  }
+}
+
 const hydrationPromises = new Map<string, Promise<void>>();
 
 function ensureHydrated(contentKey: string, sectionId: string): Promise<void> {
@@ -197,16 +236,23 @@ function ensureHydrated(contentKey: string, sectionId: string): Promise<void> {
   if (hydratedSections.has(key)) {
     return hydrationPromises.get(key) ?? Promise.resolve();
   }
+  noteResetToken(contentKey);
   hydratedSections.add(key);
   hydrationClears.set(key, new Set());
   const expectedVersion = hydrationVersion.get(key) ?? 0;
+  const isCurrent = interactiveCompletionStorage.trackResets([contentKey]);
   const pending: Promise<void> = interactiveStepStorage
     .getCompleted(contentKey, sectionId)
-    .then((stored) => {
+    .then((stored): void | Promise<void> => {
       const currentVersion = hydrationVersion.get(key) ?? 0;
       if (!hydratedSections.has(key) || currentVersion !== expectedVersion) {
         hydrationClears.delete(key);
         return;
+      }
+      if (!isCurrent()) {
+        // Another tab reset the guide during this read, so the steps may be the ones it cleared.
+        dropProgressFromBeforeReset(contentKey);
+        return ensureHydrated(contentKey, sectionId);
       }
       const cleared = hydrationClears.get(key);
       hydrationClears.delete(key);
@@ -337,6 +383,7 @@ export function collectGuideCompletionEvidence(contentKey: string): CompletionEv
       evidence.push({ kind: 'mark-section-complete', blockId: sectionId });
     });
   } else {
+    noteResetToken(contentKey);
     for (const stepId of interactiveStepStorage.listAllCompleted(contentKey)) {
       evidence.push({ kind: 'do-it', blockId: stepId });
     }
@@ -447,6 +494,9 @@ function computeGuideProgress(contentKey: string): GuidePercentage | undefined {
 }
 
 function persistSection(contentKey: string, sectionId: string, origin?: ProgressOrigin): void {
+  if (dropProgressFromBeforeReset(contentKey)) {
+    return;
+  }
   const bySteps = stepsFor(contentKey, sectionId);
   const completedIds = new Set<string>();
   const skippedIds = new Set<string>();
@@ -511,6 +561,8 @@ function persistSection(contentKey: string, sectionId: string, origin?: Progress
  * already clamps a non-finite or over-range position.
  */
 function refreshGuidePercentage(contentKey: string, origin?: ProgressOrigin): void {
+  const isCurrent = interactiveCompletionStorage.trackResets([contentKey]);
+  dropProgressFromBeforeReset(contentKey);
   const progress = computeGuideProgress(contentKey);
   if (progress === undefined) {
     return;
@@ -524,7 +576,7 @@ function refreshGuidePercentage(contentKey: string, origin?: ProgressOrigin): vo
     announceGuidePercentage(contentKey, progress, origin);
     return;
   }
-  void persistAndAnnounceGuidePercentage(contentKey, progress, origin);
+  void persistAndAnnounceGuidePercentage(contentKey, progress, isCurrent, origin);
 }
 
 function settleLoadBaseline(contentKey: string, percent: number, origin?: ProgressOrigin): void {
@@ -560,6 +612,7 @@ function announceGuidePercentage(contentKey: string, progress: GuidePercentage, 
 async function persistAndAnnounceGuidePercentage(
   contentKey: string,
   progress: GuidePercentage,
+  isCurrent: () => boolean,
   origin?: ProgressOrigin
 ): Promise<void> {
   try {
@@ -567,11 +620,17 @@ async function persistAndAnnounceGuidePercentage(
     const previous =
       sharedTutorial && origin === 'load' ? (interactiveCompletionStorage.peekAll()[contentKey] ?? 0) : 0;
     progress = { ...progress, percent: Math.max(previous, progress.percent) };
-    await interactiveCompletionStorage.set(contentKey, progress.percent);
+    await interactiveCompletionStorage.set(contentKey, progress.percent, isCurrent);
   } catch (error) {
     // Announce regardless: the derived number moved whether or not the record
     // took, and a reader recomputing from evidence would otherwise stay stale.
     logger.warn('Failed to persist guide percentage', { error });
+  }
+  if (!isCurrent()) {
+    // Computed before a reset, so there is nothing to announce but that storage changed.
+    dropProgressFromBeforeReset(contentKey);
+    announceGuideProgressChanged();
+    return;
   }
   announceGuidePercentage(contentKey, progress, origin);
 }
@@ -653,6 +712,7 @@ export function markStepCompleted(
   origin: ProgressOrigin = 'change'
 ): void {
   const resolvedSection = sectionId ?? STANDALONE_SECTION_ID;
+  dropProgressFromBeforeReset(contentKey);
   ensureHydrated(contentKey, resolvedSection);
 
   const bySteps = stepsFor(contentKey, resolvedSection);
@@ -706,6 +766,7 @@ export function resetStep(
   contentKey = getContentKey()
 ): void {
   const resolvedSection = sectionId ?? STANDALONE_SECTION_ID;
+  reloadSectionFromBeforeReset(contentKey, resolvedSection);
   // Race guard: must run BEFORE the early-return below, because the
   // pending hydration snapshot may still contain this ID even when the
   // in-memory cache doesn't have it yet.
@@ -891,6 +952,7 @@ function bumpSectionVersion(contentKey: string, sectionId: string): void {
  * notify pass rather than one per step.
  */
 export function resetSection(sectionId: string, contentKey = getContentKey()): void {
+  reloadSectionFromBeforeReset(contentKey, sectionId);
   // Note the clear before inspecting the cache — pending hydration's
   // snapshot may still contain IDs even when the in-memory cache is empty.
   noteHydrationClear(contentKey, sectionId, 'all');
@@ -957,6 +1019,11 @@ export function resetSection(sectionId: string, contentKey = getContentKey()): v
  *     and this function's writes are additive merges on the same cache.
  */
 export function reconcileSection(sectionId: string, roster: readonly string[], contentKey = getContentKey()): void {
+  if (dropProgressFromBeforeReset(contentKey)) {
+    // The steps saved since the reset are only loading now, and the section won't ask again.
+    void ensureHydrated(contentKey, sectionId).then(() => reconcileSection(sectionId, roster, contentKey));
+    return;
+  }
   // Make sure the section has been hydrated so we have a complete view
   // of what's in storage. Idempotent — short-circuits if already done.
   ensureHydrated(contentKey, sectionId);
@@ -1057,6 +1124,8 @@ export function evictContentCache(contentKey: string): void {
   loadCompletionCrossings.delete(contentKey);
   pendingLoadBaselines.delete(contentKey);
   entries.delete(contentKey);
+  cachedResetTokens.delete(contentKey);
+  interactiveStepStorage.invalidateCountCache(contentKey);
   changeCompletions.delete(contentKey);
   const prefix = `${contentKey}::`;
   for (const key of Array.from(hydratedSections)) {
@@ -1093,6 +1162,7 @@ export function resetSteps(stepIds: readonly string[], sectionId: string, conten
   if (stepIds.length === 0) {
     return;
   }
+  reloadSectionFromBeforeReset(contentKey, sectionId);
   // Note the clear before the deletes — even IDs absent from the
   // in-memory cache may still be in the pending storage snapshot.
   noteHydrationClear(contentKey, sectionId, stepIds);
@@ -1143,6 +1213,7 @@ export function markStepsCompleted(
   if (stepIds.length === 0) {
     return;
   }
+  dropProgressFromBeforeReset(contentKey);
   ensureHydrated(contentKey, sectionId);
   const bySteps = stepsFor(contentKey, sectionId);
   let changed = false;
@@ -1219,6 +1290,7 @@ export function evictAllContentCaches(): void {
 /** Test-only reset. Drops the in-memory cache and forgets hydration. */
 export function resetCompletionStoreForTests(): void {
   entries.clear();
+  cachedResetTokens.clear();
   hydratedSections.clear();
   hydrationClears.clear();
   hydrationVersion.clear();
@@ -1286,6 +1358,20 @@ function handleStorageEvent(event: StorageEvent): void {
       sectionAcknowledgementStorage.invalidateAcknowledgementCache(parsed.contentKey);
       notify(parsed.contentKey);
     }
+    return;
+  }
+
+  // A reset in another tab. The caches also check the token themselves; this refreshes what is on screen.
+  if (event.key === StorageKeys.INTERACTIVE_COMPLETION_RESETS) {
+    for (const contentKey of [...cachedResetTokens.keys()]) {
+      dropProgressFromBeforeReset(contentKey);
+    }
+    return;
+  }
+
+  // Path rollups and the Completed list read these records whole, so they only need telling to read again.
+  if (event.key === StorageKeys.INTERACTIVE_COMPLETION || event.key === StorageKeys.LEARN_JOURNEY_RECORDED) {
+    announceGuideProgressChanged();
     return;
   }
 
