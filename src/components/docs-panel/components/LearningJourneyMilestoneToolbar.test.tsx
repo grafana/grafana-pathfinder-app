@@ -57,6 +57,7 @@ jest.mock('../../../lib/analytics', () => ({
     MilestoneArrowInteractionClick: 'milestone_arrow_interaction_click',
     OpenExtraResource: 'open_extra_resource',
     ResetProgressClick: 'reset_progress_click',
+    ResetProgressFailed: 'reset_progress_failed',
   },
   getContentTypeForAnalytics: () => 'learning-journey',
   tabTypeToContentType: (type?: string) => (type === 'interactive' ? 'interactive-guide' : type || 'docs'),
@@ -82,9 +83,18 @@ jest.mock('../../../docs-retrieval', () => ({
     .resolveActiveMilestoneToolbarContext,
   getMilestoneSlug: jest.requireActual('../../../lib/learning-journey-url').getMilestoneSlug,
   markMilestoneDone: (...args: unknown[]) => markMilestoneDoneMock(...args),
-  restartLearnJourney: (...args: unknown[]) => restartLearnJourneyMock(...args),
+  restartLearnJourney: (url: string, ...args: unknown[]) =>
+    jest
+      .requireActual('../../../docs-retrieval/learn-journey-restart-pending')
+      .trackLearnJourneyRestart(url, () => restartLearnJourneyMock(url, ...args)),
+  isLearnJourneyRestarting: jest.requireActual('../../../docs-retrieval/learn-journey-restart-pending')
+    .isLearnJourneyRestarting,
+  subscribeLearnJourneyRestarting: jest.requireActual('../../../docs-retrieval/learn-journey-restart-pending')
+    .subscribeLearnJourneyRestarting,
   learnJourneyRestartBlocker: jest.requireActual('../../../docs-retrieval/learn-journey-restart-guard')
     .learnJourneyRestartBlocker,
+  LearnJourneyRestartBlockedError: jest.requireActual('../../../docs-retrieval/learn-journey-restart-guard')
+    .LearnJourneyRestartBlockedError,
 }));
 
 jest.mock('../utils', () => ({
@@ -115,7 +125,7 @@ jest.mock('@grafana/ui', () => {
   return {
     ConfirmModal,
     Icon: ({ name }: { name: string }) => Real.createElement('span', { 'data-icon': name }, name),
-    IconButton: ({ name, onClick, disabled, tooltip, tooltipPlacement, ...rest }: any) => {
+    IconButton: Real.forwardRef(({ name, onClick, disabled, tooltip, tooltipPlacement, ...rest }: any, ref: any) => {
       // Drop Grafana-specific props that aren't valid DOM attributes; keep
       // only what's needed for the test to query/click the button.
       void tooltipPlacement;
@@ -123,16 +133,18 @@ jest.mock('@grafana/ui', () => {
       return Real.createElement(
         'button',
         {
+          ref,
           onClick,
           disabled,
           'aria-label': ariaLabel,
           'aria-disabled': rest['aria-disabled'],
+          'aria-busy': rest['aria-busy'],
           'data-testid': rest['data-testid'],
           name,
         },
         name
       );
-    },
+    }),
     Tooltip: ({ children }: React.PropsWithChildren) => children,
     // Renders the overlay inline alongside the trigger — these tests assert
     // menu contents/behavior directly, not open/close interaction mechanics.
@@ -624,6 +636,52 @@ describe('LearningJourneyMilestoneToolbar', () => {
       expect(screen.queryByTestId(testIds.docsPanel.restartJourneyButton)).not.toBeInTheDocument();
     });
 
+    it('reports a refused restart from the menu surface too, once, with the reason', () => {
+      withProgress([100, 0, 0]);
+      const tab = makeLearnTab(0);
+      tab.content!.metadata.learningJourney!.hasUnavailableMilestones = true;
+
+      renderToolbar({ activeTab: tab, actionsOnly: true });
+
+      expect(screen.queryByTestId(testIds.docsPanel.restartJourneyButton)).not.toBeInTheDocument();
+      expect(reportAppInteractionMock.mock.calls.filter(([name]) => name === 'reset_progress_failed')).toEqual([
+        ['reset_progress_failed', expect.objectContaining({ outcome: 'blocked', reason: 'unavailable-steps' })],
+      ]);
+    });
+
+    it('offers no second restart while the first one runs', async () => {
+      withProgress([100, 0, 0]);
+      let finish: () => void = () => {};
+      restartLearnJourneyMock.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+      renderToolbar({ activeTab: makeLearnTab(0), actionsOnly: true });
+
+      fireEvent.click(screen.getByTestId(testIds.docsPanel.restartJourneyButton));
+      fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+      await waitFor(() => expect(restartLearnJourneyMock).toHaveBeenCalledTimes(1));
+
+      expect(screen.queryByTestId(testIds.docsPanel.restartJourneyButton)).not.toBeInTheDocument();
+
+      finish();
+      await waitFor(() => expect(screen.getByTestId(testIds.docsPanel.restartJourneyButton)).toBeInTheDocument());
+    });
+
+    it('offers no restart on the menu a panel-mode change mounts while a full-screen restart still runs', async () => {
+      withProgress([100, 0, 0]);
+      let finish: () => void = () => {};
+      restartLearnJourneyMock.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+      const fullScreen = render(<FullScreenRestartJourneyButton activeTab={makeLearnTab(0)} />);
+      fireEvent.click(screen.getByTestId(testIds.docsPanel.restartJourneyButton));
+      fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+      await waitFor(() => expect(restartLearnJourneyMock).toHaveBeenCalledTimes(1));
+
+      fullScreen.unmount();
+      renderToolbar({ activeTab: makeLearnTab(0), actionsOnly: true });
+      expect(screen.queryByTestId(testIds.docsPanel.restartJourneyButton)).not.toBeInTheDocument();
+
+      finish();
+      await waitFor(() => expect(screen.getByTestId(testIds.docsPanel.restartJourneyButton)).toBeInTheDocument());
+    });
+
     it('asks first, and clears nothing until the learner confirms', async () => {
       withProgress([100, 100, 100]);
       renderToolbar({ activeTab: makeLearnTab(0), actionsOnly: true });
@@ -704,7 +762,7 @@ describe('LearningJourneyMilestoneToolbar', () => {
       await waitFor(() =>
         expect(publishMock).toHaveBeenCalledWith({
           type: 'alert-error',
-          payload: ['Restart failed', "Couldn't restart the journey. Reload the page and try again."],
+          payload: ['Restart failed', "Couldn't restart the journey. Try again."],
         })
       );
     });
@@ -728,6 +786,119 @@ describe('LearningJourneyMilestoneToolbar', () => {
           hasUnavailableMilestones: undefined,
         })
       );
+    });
+
+    it('shows a busy state while the restart runs, then moves focus to the cover heading the button leaves behind', async () => {
+      withProgress([100, 0, 0]);
+      let finish: () => void = () => {};
+      restartLearnJourneyMock.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+      const { container } = render(
+        <div data-pathfinder-content="true">
+          <FullScreenRestartJourneyButton activeTab={makeLearnTab(0)} />
+          <div data-milestone-scroll-container>
+            <h2>Contents</h2>
+            <h1>Journey title</h1>
+          </div>
+        </div>
+      );
+
+      fireEvent.click(screen.getByTestId(testIds.docsPanel.restartJourneyButton));
+      fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+
+      const button = await screen.findByTestId(testIds.docsPanel.restartJourneyButton);
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-busy', 'true');
+
+      withProgress([0, 0, 0]);
+      finish();
+      await waitFor(() => expect(document.activeElement).toBe(container.querySelector('h1')));
+      expect(screen.queryByTestId(testIds.docsPanel.restartJourneyButton)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['after the reader moved focus elsewhere', 'moved'],
+      ['after the reader left the cover', 'left'],
+    ])('does not take focus %s while the restart was running', async (_name, how) => {
+      withProgress([100, 0, 0]);
+      let finish: () => void = () => {};
+      restartLearnJourneyMock.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+      const tree = (tab: LearningJourneyTab) => (
+        <div data-pathfinder-content="true">
+          <FullScreenRestartJourneyButton activeTab={tab} />
+          <div data-milestone-scroll-container>
+            <h1>Heading</h1>
+            <button>Later control</button>
+          </div>
+        </div>
+      );
+      const { rerender } = render(tree(makeLearnTab(0)));
+
+      fireEvent.click(screen.getByTestId(testIds.docsPanel.restartJourneyButton));
+      fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+      await waitFor(() => expect(restartLearnJourneyMock).toHaveBeenCalled());
+
+      if (how === 'moved') {
+        screen.getByText('Later control').focus();
+      } else {
+        rerender(tree(makeLearnTab(2)));
+      }
+      finish();
+
+      await waitFor(() =>
+        expect(reportAppInteractionMock).toHaveBeenCalledWith('reset_progress_click', expect.anything())
+      );
+      expect(document.activeElement).not.toBe(screen.getByRole('heading', { name: 'Heading' }));
+    });
+
+    it('reports a refused restart once, with the reason, instead of hiding the button without a trace', () => {
+      withProgress([100, 0, 0]);
+      const partial = makeLearnTab(0);
+      partial.content!.metadata.learningJourney!.hasUnavailableMilestones = true;
+
+      const { rerender } = render(<FullScreenRestartJourneyButton activeTab={partial} />);
+      rerender(<FullScreenRestartJourneyButton activeTab={partial} />);
+
+      const refused = reportAppInteractionMock.mock.calls.filter(([name]) => name === 'reset_progress_failed');
+      expect(refused).toEqual([
+        [
+          'reset_progress_failed',
+          expect.objectContaining({
+            outcome: 'blocked',
+            reason: 'unavailable-steps',
+            interaction_location: 'learn_journey_cover',
+            reset_scope: 'path',
+            content_url: LEARN_JOURNEY,
+          }),
+        ],
+      ]);
+    });
+
+    it('reports no refusal for a cover with no progress, which offers no restart anyway', () => {
+      withProgress([0, 0, 0]);
+      const partial = makeLearnTab(0);
+      partial.content!.metadata.learningJourney!.hasUnavailableMilestones = true;
+
+      render(<FullScreenRestartJourneyButton activeTab={partial} />);
+
+      expect(reportAppInteractionMock).not.toHaveBeenCalledWith('reset_progress_failed', expect.anything());
+    });
+
+    it('reports a restart that threw, and focuses nothing', async () => {
+      withProgress([100, 0, 0]);
+      restartLearnJourneyMock.mockRejectedValue(new Error('storage down'));
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      render(<FullScreenRestartJourneyButton activeTab={makeLearnTab(0)} />);
+
+      fireEvent.click(screen.getByTestId(testIds.docsPanel.restartJourneyButton));
+      fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+
+      await waitFor(() =>
+        expect(reportAppInteractionMock).toHaveBeenCalledWith(
+          'reset_progress_failed',
+          expect.objectContaining({ outcome: 'failed', reason: 'storage-error' })
+        )
+      );
+      expect(screen.getByTestId(testIds.docsPanel.restartJourneyButton)).toBeEnabled();
     });
 
     it('is absent while a section of the journey is unavailable, and present once the tree is complete', () => {

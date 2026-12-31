@@ -64,12 +64,20 @@ export function focusRequestedStepHeading(
   if (Date.now() - request.requestedAt > REQUEST_LIFETIME_MS) {
     return;
   }
-  const heading = rootRef.current?.querySelector<HTMLElement>('h1, h2');
-  if (!heading) {
+  focusReaderHeading(rootRef.current);
+}
+
+/**
+ * Focuses the reader's title: the first h1, else the first h2, else the reader itself, so focus
+ * never falls back to the document body when the title is not rendered.
+ */
+export function focusReaderHeading(root: HTMLElement | ParentNode | null): void {
+  const target = root?.querySelector<HTMLElement>('h1') ?? root?.querySelector<HTMLElement>('h2') ?? root;
+  if (!(target instanceof HTMLElement)) {
     return;
   }
-  if (!heading.hasAttribute('tabindex')) {
-    heading.tabIndex = -1;
+  if (!target.hasAttribute('tabindex')) {
+    target.tabIndex = -1;
   }
-  heading.focus({ preventScroll: true });
+  target.focus({ preventScroll: true });
 }

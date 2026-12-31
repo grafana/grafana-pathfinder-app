@@ -97,7 +97,7 @@
     "restartJourneyBody": "這會清除您在此學習之旅中每個步驟的進度，並從步驟 1 重新開始。您的完成紀錄會保留。",
     "restartJourneyCancel": "取消",
     "restartJourneyConfirm": "重新開始",
-    "restartJourneyErrorMessage": "無法重新開始學習之旅。請重新載入頁面後再試一次。",
+    "restartJourneyErrorMessage": "",
     "restartJourneyErrorTitle": "重新開始失敗",
     "restartJourneyTitle": "要重新開始學習之旅嗎？",
     "settings": "設定",
