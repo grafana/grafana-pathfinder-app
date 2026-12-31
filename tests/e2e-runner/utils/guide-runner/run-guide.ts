@@ -13,6 +13,7 @@ import type { SessionValidationResult } from '../../auth/grafana-auth';
 import { ensureDocsPanelOpen } from './bootstrap';
 import { ensureGuidePanelOpen } from './panel-recovery';
 import { openLegacyE2EGuide, replacePreviousE2EGuide } from './milestone-replacement';
+import { recordUiLocale } from './ui-locale';
 
 const GUIDE_LOAD_TIMEOUT_MS = 15_000;
 const NAVIGATION_TIMEOUT_MS = 30_000;
@@ -234,7 +235,11 @@ export async function runGuideOnPage(
   options: RunGuideOnPageOptions
 ): Promise<TestResultsData> {
   const timestamp = new Date().toISOString();
-  await loadGuide(page, guide, options);
+  try {
+    await loadGuide(page, guide, options);
+  } finally {
+    await recordUiLocale(page, options.targetUrl);
+  }
 
   if (countInteractiveBlocks(JSON.parse(guide.content)) === 0) {
     printHeader(guide.title);

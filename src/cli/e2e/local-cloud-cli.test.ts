@@ -13,7 +13,9 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { assertLocalCloudCheckoutSources } from './e2e-local-package';
+import { compilePackageLocale } from '../commands/build-repository';
 import { E2eCommand, runE2e } from '../commands/e2e';
+import { CleanEnvironment } from './clean-environment';
 import { ExitCode } from './exit-codes';
 import { contentDigest, type TestResultsData } from './e2e-reporter';
 import { runPlaywrightChain, runPlaywrightTests } from './playwright-runner';
@@ -42,7 +44,14 @@ type SkipReport = {
   outcome: string;
   selection?: { id: string; type: string };
   summary: { totalGuides: number; passedGuides: number; failedGuides: number; skippedGuides: number };
-  preRunSkipped: Array<{ id: string; reason: string; message: string; failed: boolean; tier?: string }>;
+  preRunSkipped: Array<{
+    id: string;
+    reason: string;
+    message: string;
+    failed: boolean;
+    tier?: string;
+    contentLocale?: string;
+  }>;
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -219,6 +228,128 @@ describe('local cloud package CLI preflight', () => {
       artifacts: join(root, 'artifacts'),
     });
   }
+
+  it.each([
+    { run: 'a passed run', pluginInstalled: true },
+    { run: 'a failure after the lease', pluginInstalled: false },
+  ])('compiles the --locale guide before planning and reports it for $run', async ({ pluginInstalled }) => {
+    const id = 'translation-golden';
+    const packageDir = join(root, id);
+    cpSync(join(__dirname, '../../lib/guide-translation/fixtures/packages', id), packageDir, { recursive: true });
+    const manifestPath = join(packageDir, 'manifest.json');
+    const testEnvironment = { tier: 'cloud', plugins: ['required-plugin'] };
+    writeFileSync(manifestPath, JSON.stringify({ ...JSON.parse(readFileSync(manifestPath, 'utf8')), testEnvironment }));
+    writeFileSync(
+      join(root, 'repository.json'),
+      JSON.stringify({ [id]: { path: `${id}/`, type: 'guide', testEnvironment } })
+    );
+    const compiled = await compilePackageLocale(packageDir, 'ja');
+    if (pluginInstalled) {
+      allowRequiredPlugin();
+    }
+    jest.mocked(runPlaywrightTests).mockResolvedValue({
+      success: true,
+      exitCode: ExitCode.SUCCESS,
+      resultsData: fakeGuideData(id, true),
+    });
+    const reportPath = join(root, 'locale-report.json');
+
+    const run = runE2e({ ...cloudOptions(packageDir, reportPath), locale: 'ja' });
+    await (pluginInstalled ? expect(run).resolves.toBeDefined() : expect(run).rejects.toThrow('CLI exited with'));
+
+    expect(jest.mocked(runPlaywrightTests).mock.calls.map(([guide]) => guide.content)).toEqual(
+      pluginInstalled ? [compiled] : []
+    );
+    expect(JSON.parse(readFileSync(reportPath, 'utf8'))).toMatchObject({ guide: { id, contentLocale: 'ja' } });
+  });
+
+  function writeTranslatedCloudPackage(manifestChanges: Record<string, unknown> = {}): string {
+    const id = 'translation-golden';
+    const packageDir = join(root, id);
+    cpSync(join(__dirname, '../../lib/guide-translation/fixtures/packages', id), packageDir, { recursive: true });
+    const manifestPath = join(packageDir, 'manifest.json');
+    const testEnvironment = { tier: 'cloud' };
+    const manifest = { ...JSON.parse(readFileSync(manifestPath, 'utf8')), testEnvironment, ...manifestChanges };
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+    writeFileSync(
+      join(root, 'repository.json'),
+      JSON.stringify({
+        [id]: { path: `${id}/`, type: 'guide', testEnvironment: manifest.testEnvironment, depends: manifest.depends },
+      })
+    );
+    return packageDir;
+  }
+
+  function addPrerequisite(blocks: unknown[]): void {
+    const directory = join(root, 'prerequisite');
+    const testEnvironment = { tier: 'cloud' };
+    mkdirSync(directory);
+    writeFileSync(
+      join(directory, 'manifest.json'),
+      JSON.stringify({ id: 'prerequisite', type: 'guide', testEnvironment })
+    );
+    writeFileSync(
+      join(directory, 'content.json'),
+      JSON.stringify({ id: 'prerequisite', title: 'Prerequisite', blocks })
+    );
+    const repositoryPath = join(root, 'repository.json');
+    const repository = JSON.parse(readFileSync(repositoryPath, 'utf8'));
+    repository.prerequisite = { path: 'prerequisite/', type: 'guide', testEnvironment };
+    writeFileSync(repositoryPath, JSON.stringify(repository));
+  }
+
+  it('rejects a bad --locale also for a package that the cloud tier skips', async () => {
+    const packageDir = writeTranslatedCloudPackage({ testEnvironment: { tier: 'local' } });
+    const reportPath = join(root, 'skip-report.json');
+
+    await expect(runE2e({ ...cloudOptions(packageDir, reportPath), locale: 'de' })).rejects.toThrow(
+      `CLI exited with ${ExitCode.CONFIGURATION_ERROR}`
+    );
+
+    expect(JSON.parse(readFileSync(reportPath, 'utf8')).errorMessage).toContain('the package has no i18n/de.json');
+  });
+
+  it('keeps the content locale of a package that the cloud tier skips for its tier', async () => {
+    const packageDir = writeTranslatedCloudPackage({ testEnvironment: { tier: 'local' } });
+    const reportPath = join(root, 'skip-report.json');
+
+    await runE2e({ ...cloudOptions(packageDir, reportPath), locale: 'ja' });
+
+    const report = JSON.parse(readFileSync(reportPath, 'utf8')) as SkipReport;
+    expect(report.preRunSkipped).toEqual([
+      expect.objectContaining({ id: 'translation-golden', reason: 'skipped_tier_mismatch', contentLocale: 'ja' }),
+    ]);
+  });
+
+  it('gives the content locale to the selected guide of a skipped run, not to a prerequisite', async () => {
+    const packageDir = writeTranslatedCloudPackage({ depends: ['prerequisite'] });
+    addPrerequisite([{ type: 'snippet-ref', snippetId: 'shared-step' }]);
+    const reportPath = join(root, 'skip-report.json');
+
+    await runE2e({ ...cloudOptions(packageDir, reportPath), locale: 'ja' });
+
+    const report = JSON.parse(readFileSync(reportPath, 'utf8')) as SkipReport;
+    const locales = Object.fromEntries(report.preRunSkipped.map((skip) => [skip.id, skip.contentLocale]));
+    expect(locales).toEqual({ prerequisite: undefined, 'translation-golden': 'ja' });
+  });
+
+  it('reports the selected guide and its locale when a run with a prerequisite fails to start', async () => {
+    const packageDir = writeTranslatedCloudPackage({ depends: ['prerequisite'] });
+    addPrerequisite([{ type: 'interactive', action: 'highlight', reftarget: '[data-testid="a"]', content: 'Look' }]);
+    jest.spyOn(CleanEnvironment.prototype, 'reset').mockRejectedValue(new Error('compose is down'));
+    const compiled = await compilePackageLocale(packageDir, 'ja');
+    const reportPath = join(root, 'failure-report.json');
+
+    await expect(runE2e({ ...cloudOptions(packageDir, reportPath), locale: 'ja', clean: true })).rejects.toThrow(
+      'CLI exited with'
+    );
+
+    expect(JSON.parse(readFileSync(reportPath, 'utf8')).guide).toMatchObject({
+      id: 'translation-golden',
+      contentLocale: 'ja',
+      contentDigest: contentDigest(compiled),
+    });
+  });
 
   it.each(['selected root', 'required dependency'] as const)(
     'refuses a duplicated %s before network or browser execution',
@@ -1072,7 +1203,7 @@ describe('local cloud package CLI preflight', () => {
         })
       );
       expect(JSON.parse(readFileSync(reportPath, 'utf8'))).toMatchObject({
-        schemaVersion: '1.2.0',
+        schemaVersion: '1.3.0',
         outcome: 'passed',
         target: { url: `https://${host}/`, mutationAuthorization: { hostname: host, source: 'cli-explicit-host' } },
         guide: { sideEffects: { level } },

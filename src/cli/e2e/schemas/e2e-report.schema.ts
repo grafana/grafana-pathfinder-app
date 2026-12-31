@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const E2E_REPORT_SCHEMA_VERSION = '1.2.0' as const;
+export const E2E_REPORT_SCHEMA_VERSION = '1.3.0' as const;
 
 export const E2E_REPORT_SCHEMA_ID =
   `https://grafana.com/schemas/pathfinder/e2e-test-report-${E2E_REPORT_SCHEMA_VERSION}.json` as const;
@@ -85,6 +85,8 @@ export const ReportTargetSchema = z.object({
   mutationAuthorization: MutationAuthorizationSchema.optional(),
   tier: z.string().optional(),
   instance: z.string().optional(),
+  /** Grafana's UI language as the browser saw it, or `unknown` when Grafana gives no language tag. */
+  uiLocale: z.string().optional(),
 });
 
 export const ReportSummarySchema = z.object({
@@ -145,6 +147,8 @@ export const GuideMetadataSchema = z.object({
   sourceUrl: z.string().optional(),
   startingLocation: z.string().optional(),
   contentDigest: z.string().optional(),
+  /** The `--locale` the guide was compiled for. */
+  contentLocale: z.string().optional(),
   sideEffects: SideEffectClassificationSchema.optional(),
 });
 /**
@@ -170,6 +174,8 @@ export const PreRunSkipSchema = z.object({
   tier: z.string().optional(),
   sourceUrl: z.string().optional(),
   sideEffects: SideEffectClassificationSchema.optional(),
+  /** The `--locale` of the selected guide. */
+  contentLocale: z.string().optional(),
 });
 
 // ============================================

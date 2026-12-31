@@ -67,6 +67,7 @@ export interface TestResultsData {
   /** Guide metadata  */
   guide: GuideMetadata;
   mutationAuthorization?: ReportTarget['mutationAuthorization'];
+  uiLocale?: ReportTarget['uiLocale'];
   /** ISO timestamp when test started */
   timestamp: string;
   startedAt?: string;
@@ -216,6 +217,7 @@ export function generateReport(data: TestResultsData, grafanaVersion?: string): 
       ...(data.mutationAuthorization ? { mutationAuthorization: data.mutationAuthorization } : {}),
       ...(data.guide.tier ? { tier: data.guide.tier } : {}),
       ...(data.guide.instance ? { instance: data.guide.instance } : {}),
+      ...(data.uiLocale ? { uiLocale: data.uiLocale } : {}),
     },
     guide: data.guide,
     config: {

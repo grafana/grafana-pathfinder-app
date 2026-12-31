@@ -19,8 +19,8 @@ describe('schema command — e2e-report registration', () => {
     const schema = exportSchema('e2e-report', true);
 
     expect(schema).not.toBeNull();
-    expect(String(schema?.$id)).toContain('e2e-test-report-1.2.0');
-    expect(schema?.['x-schema-version']).toBe('1.2.0');
+    expect(String(schema?.$id)).toContain('e2e-test-report-1.3.0');
+    expect(schema?.['x-schema-version']).toBe('1.3.0');
     expect(JSON.stringify(schema)).toContain('"coverage"');
     expect(JSON.stringify(schema)).toContain('"stepKind"');
   });

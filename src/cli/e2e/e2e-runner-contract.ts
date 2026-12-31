@@ -9,6 +9,9 @@ import { z } from 'zod';
  * rename can never silently break the cross-process protocol.
  */
 
+/** The UI locale when Grafana is open and gives no language tag. */
+export const UNKNOWN_UI_LOCALE = 'unknown';
+
 /**
  * Environment-variable keys exchanged between the CLI and the Playwright runner.
  * The property name is the role; the value is the wire key placed in `env`.
@@ -55,6 +58,8 @@ export const E2E_ENV = {
    * can surface it without hardcoding Playwright's per-test output-dir naming.
    */
   TRACE_OUTPUT_FILE: 'E2E_TRACE_OUTPUT_FILE',
+  /** Absolute path the runner writes Grafana's UI locale to, so a run that stops early still reports it. */
+  UI_LOCALE_FILE: 'E2E_UI_LOCALE_FILE',
 } as const;
 
 const ChainIdSchema = z

@@ -31,6 +31,8 @@ export interface LocalMetapackageOptions {
   cloudUrl: string;
   verbose: boolean;
   cloudTargetCapabilities?: CloudTargetCapabilities;
+  /** Replaces the text of the selected guide's `content.json`. */
+  localizedContent?: string;
 }
 
 export interface LocalMetapackageResolution {
@@ -396,6 +398,10 @@ function validateLocalCloudPlan(plan: ExecutionPlan, repoSource: LocalRepository
   }
 }
 
+export function withLocalizedContent(guide: LoadedGuide, localizedContent: string | undefined): LoadedGuide {
+  return localizedContent === undefined ? guide : { ...guide, content: localizedContent };
+}
+
 export function resolveLocalCloudGuide(
   options: LocalMetapackageOptions
 ): Omit<LocalMetapackageResolution, 'selection'> {
@@ -409,7 +415,8 @@ export function resolveLocalCloudGuide(
   const repoSource = loadLocalRepositorySource(options.repositoryPath, true, true);
   assertUnambiguousLocalCloudGraph(repoSource, [manifest.id]);
   const rootEntry = localPackageEntry(options, repoSource, manifest);
-  const rootGuide = repoSource.loadGuideById(manifest.id, rootEntry);
+  const canonicalGuide = repoSource.loadGuideById(manifest.id, rootEntry);
+  const rootGuide = canonicalGuide && withLocalizedContent(canonicalGuide, options.localizedContent);
   if (!rootGuide || deriveGuideId(rootGuide) !== manifest.id) {
     throw new Error(`Root guide "${manifest.id}" content is missing or has a different ID.`);
   }

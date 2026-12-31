@@ -8,6 +8,7 @@ import { openLegacyE2EGuide, replacePreviousE2EGuide } from './milestone-replace
 import { ensureGuidePanelOpen } from './panel-recovery';
 import { runGuideOnPage, type RunGuideOnPageOptions } from './run-guide';
 import { countInteractiveBlocks } from './static-analysis';
+import { recordUiLocale } from './ui-locale';
 import { createBrowserTerminationMonitor } from './termination-monitor';
 import type { AllStepsResult, StepCoverage, TestableStep } from './types';
 jest.mock('../console-reporter', () => ({
@@ -43,6 +44,9 @@ jest.mock('./panel-recovery', () => ({
 jest.mock('./static-analysis', () => ({
   countInteractiveBlocks: jest.fn().mockReturnValue(0),
 }));
+jest.mock('./ui-locale', () => ({
+  recordUiLocale: jest.fn(),
+}));
 jest.mock('./termination-monitor', () => ({
   createBrowserTerminationMonitor: jest.fn(),
 }));
@@ -60,6 +64,8 @@ const countInteractiveBlocksMock = countInteractiveBlocks as jest.MockedFunction
 const createBrowserTerminationMonitorMock = createBrowserTerminationMonitor as jest.MockedFunction<
   typeof createBrowserTerminationMonitor
 >;
+
+const recordUiLocaleMock = recordUiLocale as jest.MockedFunction<typeof recordUiLocale>;
 
 function page(events: string[]): Page {
   return {
@@ -432,4 +438,30 @@ it('reports an unsupported-only guide as skipped with complete coverage', async 
   });
   expect(result.errorCode).toBeUndefined();
   expect(executeAllStepsMock).not.toHaveBeenCalled();
+});
+
+it.each([
+  { load: 'succeeds', loadError: undefined },
+  { load: 'fails', loadError: new Error('The guide panel did not open') },
+])('records the UI locale when the guide load $load', async ({ loadError }) => {
+  const events: string[] = [];
+  const currentPage = page(events);
+  recordUiLocaleMock.mockClear();
+  ensureDocsPanelOpenMock.mockResolvedValue({} as never);
+  replacePreviousE2EGuideMock.mockResolvedValue(undefined);
+  openLegacyE2EGuideMock.mockResolvedValue('new-tab');
+  ensureGuidePanelOpenMock.mockImplementation(async () => {
+    if (loadError) {
+      throw loadError;
+    }
+  });
+
+  const run = runGuideOnPage(
+    currentPage,
+    { id: 'guide', title: 'Guide', path: '/guide/content.json', content: '{"id":"guide","title":"Guide","blocks":[]}' },
+    options(events)
+  );
+  await (loadError ? expect(run).rejects.toBe(loadError) : expect(run).resolves.toMatchObject({ outcome: 'passed' }));
+
+  expect(recordUiLocaleMock).toHaveBeenCalledWith(currentPage, options(events).targetUrl);
 });

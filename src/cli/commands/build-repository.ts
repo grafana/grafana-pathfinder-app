@@ -24,7 +24,7 @@ import {
 } from '../../types/package.schema';
 import { TRANSLATION_SIDECAR_DIR } from '../../types/translation-sidecar.schema';
 import { canonicalLocaleTag, contentFileName, parseContentFileUrl } from '../../lib/guide-content-file';
-import { compileLocale, type SidecarSet } from '../../lib/guide-translation/compile-locale';
+import { compileLocale, countLocaleUnits, type SidecarSet } from '../../lib/guide-translation/compile-locale';
 import { readJsonFile } from '../../validation/package-io';
 import { validateGuide } from '../../validation/validate-guide';
 import { defineCommand } from '../contracts';
@@ -396,25 +396,28 @@ export interface BuildRepositoryResult extends RepositoryIndex {
   compiled: readonly CompiledPackageOutput[];
 }
 
+interface CompiledPackage {
+  files: Map<string, string>;
+  info: string[];
+  errors: string[];
+  locales: string[];
+  sidecars: SidecarSet;
+}
+
 async function compilePackage(
   pkg: IndexedPackage,
   label: string,
   excludePaths: string[]
-): Promise<{ files: Map<string, string>; info: string[]; errors: string[]; locales: string[] } | undefined> {
+): Promise<CompiledPackage | undefined> {
   const sidecarDir = path.join(pkg.dir, TRANSLATION_SIDECAR_DIR);
   const reads = isExcluded(sidecarDir, excludePaths) ? [] : readPackageSidecars(pkg.dir);
   if (reads.length === 0) {
     return undefined;
   }
-  const out = {
-    files: new Map<string, string>(),
-    info: [] as string[],
-    errors: [] as string[],
-    locales: [] as string[],
-  };
+  const sidecars: Record<string, SidecarSet[string]> = {};
+  const out: CompiledPackage = { files: new Map(), info: [], errors: [], locales: [], sidecars };
   const manifest = pkg.manifest ?? {};
 
-  const sidecars: Record<string, SidecarSet[string]> = {};
   for (const read of reads) {
     if (!read.ok) {
       out.errors.push(`${label}: locale ${read.tag ?? '(unknown)'}: cannot compile, ${read.message}`);
@@ -453,6 +456,59 @@ async function compilePackage(
     out.info.push(`${label}: locale ${locale}: available (${counts})`);
   }
   return out;
+}
+
+function countOf(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+async function unavailableReason(pkg: IndexedPackage, compiled: CompiledPackage, locale: string): Promise<string> {
+  if (!Object.prototype.hasOwnProperty.call(compiled.sidecars, locale)) {
+    const offered = compiled.locales.length > 0 ? compiled.locales.join(', ') : 'none';
+    return `${locale}: the package has no ${TRANSLATION_SIDECAR_DIR}/${locale}.json (available locales: ${offered})`;
+  }
+  const manifest = pkg.manifest ?? {};
+  const [translated, reviewed] = await Promise.all([
+    countLocaleUnits(pkg.content, manifest, compiled.sidecars, locale, 'all'),
+    countLocaleUnits(pkg.content, manifest, compiled.sidecars, locale, 'reviewed'),
+  ]);
+  const untranslated = translated.units - translated.complete;
+  const unreviewed = translated.complete - reviewed.complete;
+  const reasons = [
+    ...(untranslated > 0 ? [`${countOf(untranslated, 'entry', 'entries')} not fully translated`] : []),
+    ...(unreviewed > 0 ? [`${countOf(unreviewed, 'entry', 'entries')} not reviewed`] : []),
+  ];
+  return `${locale}: ${reasons.join(', ')}`;
+}
+
+/**
+ * The text the build would write to one package's `content.<locale>.json`.
+ * Throws when the locale is not available, and when the build would stop at an
+ * error in this package, because it then writes no file at all.
+ */
+export async function compilePackageLocale(packageDir: string, locale: string): Promise<string> {
+  const dir = path.resolve(packageDir);
+  const { content, manifest, errors } = readPackage(path.dirname(dir), dir);
+  if (errors.length > 0 || !content) {
+    throw new Error(`Cannot compile ${packageDir}: ${errors.join('; ')}`);
+  }
+  // The build finds packages by manifest.json, and compiles one it cannot read with an empty manifest.
+  if (!fs.existsSync(path.join(dir, 'manifest.json'))) {
+    throw new Error(`Cannot compile ${packageDir}: the package has no manifest.json`);
+  }
+  const pkg: IndexedPackage = { dir, content, manifest };
+  const compiled = await compilePackage(pkg, path.basename(dir), []);
+  if (!compiled) {
+    throw new Error(`${locale}: the package has no translations in ${TRANSLATION_SIDECAR_DIR}/`);
+  }
+  if (compiled.errors.length > 0) {
+    throw new Error(`Cannot compile ${packageDir}: ${compiled.errors.join('; ')}`);
+  }
+  const text = compiled.files.get(contentFileName(locale));
+  if (text === undefined) {
+    throw new Error(`Locale is not available. ${await unavailableReason(pkg, compiled, locale)}`);
+  }
+  return text;
 }
 
 /**

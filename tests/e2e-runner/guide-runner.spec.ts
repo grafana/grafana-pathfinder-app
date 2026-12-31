@@ -8,6 +8,7 @@ import { installScopedBearerTokenRoute } from './auth/scoped-bearer-token';
 import { installDiagnosticSdkReadShim } from './auth/sdk-read-shim';
 import { GUIDE_INITIAL_TIMEOUT_MS } from './utils/guide-runner';
 import { parsePageGuide, runGuideOnPage } from './utils/guide-runner/run-guide';
+import { recordUiLocale } from './utils/guide-runner/ui-locale';
 import { createRunnerSessionValidator, runRunnerPreflight } from './utils/runner-preflight';
 
 function writeResultsFile(results: TestResultsData): void {
@@ -48,7 +49,11 @@ test.describe('Guide runner', () => {
       await installScopedBearerTokenRoute(page, targetUrl, bearerToken);
     }
     await installDiagnosticSdkReadShim(page, targetUrl, bearerToken);
-    await runRunnerPreflight(page, targetUrl, bearerToken, verbose);
+    try {
+      await runRunnerPreflight(page, targetUrl, bearerToken, verbose);
+    } finally {
+      await recordUiLocale(page, targetUrl);
+    }
 
     const guide = parsePageGuide(guidePath, readFileSync(guidePath, 'utf-8'));
     const results = await runGuideOnPage(page, guide, {

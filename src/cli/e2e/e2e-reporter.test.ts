@@ -228,6 +228,19 @@ describe('versioned report contract', () => {
     });
   });
 
+  it('keeps the UI locale and the content locale through schema validation', () => {
+    const data = ranGuide('translated');
+    const report = generateReport({ ...data, uiLocale: 'unknown', guide: { ...data.guide, contentLocale: 'ja' } });
+    const plain = generateReport(data);
+
+    expect(E2ETestReportSchema.parse(report)).toMatchObject({
+      target: { uiLocale: 'unknown' },
+      guide: { contentLocale: 'ja' },
+    });
+    expect(plain.target).not.toHaveProperty('uiLocale');
+    expect(plain.guide).not.toHaveProperty('contentLocale');
+  });
+
   it('generated reports validate against the Zod schema', () => {
     const pass = generateReport(ranGuide('always-passes'));
     const fail = generateReport(ranGuide('always-fails', { failed: true }));
