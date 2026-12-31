@@ -139,7 +139,17 @@ describe('FormFillHandler', () => {
       expect(mockStateManager.setState).toHaveBeenCalledWith(mockData, 'running');
       expect(mockNavigationManager.ensureNavigationOpen).toHaveBeenCalledWith(mockElement);
       expect(mockNavigationManager.ensureElementVisible).toHaveBeenCalledWith(mockElement);
-      expect(mockNavigationManager.highlightWithComment).toHaveBeenCalledWith(mockElement, undefined);
+      expect(mockNavigationManager.highlightWithComment).toHaveBeenCalledWith(
+        mockElement,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        expect.objectContaining({ findTargets: expect.any(Function) })
+      );
     });
 
     it('should handle do mode with input element correctly', async () => {

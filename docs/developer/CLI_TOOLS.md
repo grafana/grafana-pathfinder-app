@@ -77,7 +77,7 @@ node dist/cli/cli/index.js validate [options] [files...]
 
 - `--bundled`: Validate all bundled guides located in `src/bundled-interactives/`. Discovery works in two modes: subdirectories containing `content.json` are validated as package guides (e.g. `first-dashboard/content.json`); flat JSON files at the root level are also loaded as legacy guides (excluding `index.json` and `repository.json`). The `static-links/` subdirectory is always skipped. The path is resolved relative to the current working directory, so when run in another repository it will look for `src/bundled-interactives/` in that repository's directory structure.
 - `--stdin`: Read a single JSON guide from stdin instead of files. Mutually exclusive with `--bundled`, `--package`, `--packages`, and file arguments.
-- `--strict`: Treat warnings as errors. The command will exit with a non-zero status code if any warnings are found.
+- `--strict`: Treat warnings as errors. The command will exit with a non-zero status code if any warnings are found. Some advice is printed but does not fail the command, for example the advice to add `targetstate` to a step that clicks a toggle.
 - `--allow-stale-translations`: Report stale translations in package sidecars (`sidecar_stale_translation`) as non-blocking warnings instead of errors. It changes no other finding, and `--strict` does not turn these warnings back into errors. Only `--package` and `--packages` read sidecars, so the option has no effect in other modes.
 - `--format <format>`: Output format. Options are `text` (default) or `json`.
 - `--package <dir>`: Validate a single package directory (expects `content.json` and optionally `manifest.json`).
@@ -169,7 +169,7 @@ Example output with condition warnings:
 
 Warnings are reported for a file even when that file also has errors.
 
-In strict mode (`--strict`), warnings become errors and cause the command to fail.
+In strict mode (`--strict`), warnings become errors and cause the command to fail. Some advice, such as the advice to add `targetstate` to a toggle step, is printed but does not fail the command.
 
 ### Package validation
 
@@ -515,6 +515,25 @@ Snippet bodies live in the content repository alongside package content, not in 
 ```bash
 npm run snippets:build -- <dir>
 ```
+
+---
+
+## Snippet checks in authoring commands
+
+`add-block`, `add-step`, `add-choice`, `add-hint`, `edit-block`, `move-block`, `remove-block`, `rename-block`, `rename-id`, `set-manifest` and `stamp-ids` accept `--snippets-catalog <file>`, the same generated snippet `index.json` that `validate` takes:
+
+```bash
+node dist/cli/cli/index.js rename-id guides/my-guide new-id --snippets-catalog /tmp/snippets-index.json
+```
+
+- A write fails, and changes nothing, when a `snippet-ref` in the result is not a key in the catalog.
+- A missing or invalid catalog fails the command with `INVALID_OPTIONS` before any change.
+- The check covers the whole guide, not only what the command changes. A dangling reference that was already there blocks every write until it is removed.
+- Leaving the flag off skips the check. Nothing looks for a catalog by convention.
+- The check also runs while a block is unfinished, such as a `multistep` with no steps or a `conditional` with no conditions.
+- `stamp-ids --check` writes nothing, so it loads the catalog but does not check the guide.
+
+The MCP authoring tools do not take a catalog.
 
 ---
 

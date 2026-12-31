@@ -57,7 +57,8 @@ export type LaunchSource =
   | 'content_link'
   // Editor authoring (also needs alignment check)
   | 'block_editor_preview'
-  | 'custom_guide';
+  | 'custom_guide'
+  | 'whats_new_card';
 
 /**
  * Sources whose launch surface guarantees the user is already on the right page,
@@ -120,6 +121,7 @@ export const NEEDS_ALIGNMENT_CHECK_SOURCES: ReadonlySet<LaunchSource> = new Set<
   'content_link',
   'block_editor_preview',
   'custom_guide',
+  'whats_new_card',
 ]);
 
 /**

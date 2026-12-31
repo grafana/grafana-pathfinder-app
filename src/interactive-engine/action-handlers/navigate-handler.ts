@@ -1,5 +1,6 @@
 import { sleep } from '../../lib/async-utils';
 import { InteractiveStateManager } from '../interactive-state-manager';
+import { dismissReaderHighlight } from '../navigation-manager';
 import { InteractiveElementData, ActionExecutionResult } from '../../types/interactive.types';
 import { INTERACTIVE_CONFIG } from '../../constants/interactive-config';
 import { locationService } from '@grafana/runtime';
@@ -59,8 +60,8 @@ export class NavigateHandler {
   }
 
   private async handleDoMode(data: InteractiveElementData): Promise<ActionExecutionResult> {
-    // Note: No need to clear highlights for navigate - user is leaving the page
-    // The page navigation will naturally clean up all DOM elements
+    // Highlights live outside the page's own DOM, so navigating does not remove them
+    dismissReaderHighlight();
 
     // Do mode: actually navigate to the target URL
     // Use Grafana's idiomatic navigation pattern via locationService

@@ -5,6 +5,7 @@ import { InteractiveElementData, ActionExecutionResult } from '../../types/inter
 import { INTERACTIVE_CONFIG, CLEAR_COMMAND } from '../../constants/interactive-config';
 import { describeElement, resetValueTracker, isElementVisible } from '../../lib/dom';
 import { logger } from '../../lib/logging';
+import { findCurrentMatches } from '../../lib/dom/selector-pipeline';
 import { resolveWithRetry } from '../../lib/dom/selector-retry';
 import { trySetMonacoModelValue } from './code-block-handler';
 
@@ -36,7 +37,7 @@ export class FormFillHandler {
       this.context?.signal?.throwIfAborted();
 
       if (!fillForm) {
-        await this.handleShowMode(targetElement, data.targetComment);
+        await this.handleShowMode(targetElement, data.refTarget, data.targetComment);
         this.context?.signal?.throwIfAborted();
         // Mark show actions as completed too for proper state cleanup
         await this.markAsCompleted(data);
@@ -88,20 +89,18 @@ export class FormFillHandler {
     this.context?.signal?.throwIfAborted();
   }
 
-  private async handleShowMode(targetElement: HTMLElement, comment?: string): Promise<void> {
-    await (this.context?.signal
-      ? this.navigationManager.highlightWithComment(
-          targetElement,
-          comment,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          { signal: this.context.signal }
-        )
-      : this.navigationManager.highlightWithComment(targetElement, comment));
+  private async handleShowMode(targetElement: HTMLElement, refTarget: string, comment?: string): Promise<void> {
+    await this.navigationManager.highlightWithComment(
+      targetElement,
+      comment,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { signal: this.context?.signal, findTargets: () => findCurrentMatches(refTarget, 'formfill') }
+    );
     this.context?.signal?.throwIfAborted();
   }
 

@@ -95,7 +95,7 @@ jest.mock('../../lib/user-storage', () => ({
     clear: jest.fn(),
   },
   useUserStorage: jest.fn(() => ({ value: null, setValue: jest.fn() })),
-  interactiveStepStorage: { get: jest.fn(), set: jest.fn() },
+  interactiveStepStorage: { countAllCompleted: jest.fn(() => 0) },
 }));
 
 jest.mock('../../lib/analytics', () => ({

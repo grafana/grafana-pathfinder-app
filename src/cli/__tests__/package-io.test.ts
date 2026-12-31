@@ -668,6 +668,56 @@ describe('mutateAndValidate', () => {
   });
 });
 
+describe('snippet catalog gate', () => {
+  const dangling = () =>
+    baseContent([
+      {
+        type: 'conditional',
+        conditions: ['is-admin'],
+        whenTrue: [{ type: 'snippet-ref', snippetId: 'missing' }],
+        whenFalse: [],
+      },
+    ]);
+
+  it('reports a missing nested snippet ID with its exact path', () => {
+    const result = validatePackageState(dangling(), undefined, { snippetCatalogIds: new Set() });
+
+    expect(result.ok).toBe(false);
+    expect(result.issues).toEqual([
+      {
+        code: 'SCHEMA_VALIDATION',
+        message: expect.stringContaining('blocks[0].whenTrue[0].snippetId'),
+        path: ['content.json', 'blocks', '0', 'whenTrue', '0', 'snippetId'],
+      },
+    ]);
+  });
+
+  it('does not check snippet references without a catalog', () => {
+    expect(validatePackageState(dangling(), undefined).ok).toBe(true);
+  });
+
+  it('leaves content.json untouched when mutateAndValidate finds a missing ID', async () => {
+    const dir = makeTempDir();
+    try {
+      writeBundle(dir, dangling(), baseManifest());
+      const before = fs.readFileSync(path.join(dir, 'content.json'), 'utf-8');
+
+      const result = await mutateAndValidate(
+        dir,
+        ({ content }) => {
+          content.title = 'Changed';
+        },
+        { snippetCatalogIds: new Set() }
+      );
+
+      expect(result.validation.ok).toBe(false);
+      expect(fs.readFileSync(path.join(dir, 'content.json'), 'utf-8')).toBe(before);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 // ---------------------------------------------------------------------------
 // newPackageState
 // ---------------------------------------------------------------------------

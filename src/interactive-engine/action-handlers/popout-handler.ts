@@ -1,5 +1,6 @@
 import { sleep } from '../../lib/async-utils';
 import { InteractiveStateManager } from '../interactive-state-manager';
+import { dismissReaderHighlight } from '../navigation-manager';
 import { InteractiveElementData, ActionExecutionResult } from '../../types/interactive.types';
 import { INTERACTIVE_CONFIG } from '../../constants/interactive-config';
 
@@ -46,6 +47,7 @@ export class PopoutHandler {
         return { outcome: 'error', reason: 'unsupported_action' };
       }
 
+      dismissReaderHighlight();
       document.dispatchEvent(new CustomEvent(POPOUT_EVENT_BY_MODE[mode]));
 
       await this.markAsCompleted(data);

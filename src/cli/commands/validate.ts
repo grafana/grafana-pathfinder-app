@@ -14,7 +14,6 @@ import {
   type CoverageAvailability,
   type TranslationCoverage,
 } from '../../lib/guide-translation/coverage';
-import { SnippetCatalogSchema } from '../../types/json-snippet.schema';
 import { ContentJsonSchema, ManifestJsonSchema } from '../../types/package.schema';
 import type { ContentJson, ManifestJson } from '../../types/package.types';
 import type { TranslationSidecar } from '../../types/translation-sidecar.schema';
@@ -25,6 +24,7 @@ import { defineCommand } from '../contracts';
 import { loadGuideFiles, loadBundledGuides, resolveCliPath, type LoadedGuide } from '../utils/file-loader';
 import { readPackageSidecars, validatePackageState } from '../utils/package-io';
 import { manyIssuesOutcome, type CommandOutcome } from '../utils/output';
+import { loadSnippetCatalogIds } from '../utils/snippet-catalog';
 import { placeholderSelectorWarnings } from '../utils/warnings';
 
 type ValidateOptions = ValidateCliInput & { snippetCatalogIds?: ReadonlySet<string> };
@@ -46,22 +46,6 @@ interface ValidationSummary {
   warnings: Array<{ file: string; warnings: string[] }>;
 }
 
-function loadSnippetCatalogIds(catalogPath: string): ReadonlySet<string> {
-  const absolutePath = resolveCliPath(catalogPath);
-  const read = readJsonFile(absolutePath, SnippetCatalogSchema);
-
-  if (!read.ok) {
-    const detail =
-      read.code === 'schema_validation'
-        ? read.issues?.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')
-        : read.message;
-
-    throw new Error(`Cannot use snippets catalog "${absolutePath}": ${detail ?? 'unknown error'}`);
-  }
-
-  return new Set(Object.keys(read.data));
-}
-
 function validateGuides(guides: LoadedGuide[], options: ValidateOptions): ValidationSummary {
   const summary: ValidationSummary = {
     totalFiles: guides.length,
@@ -76,6 +60,7 @@ function validateGuides(guides: LoadedGuide[], options: ValidateOptions): Valida
     const result = validateGuideFromString(guide.content, {
       strict: options.strict,
       snippetCatalogIds: options.snippetCatalogIds,
+      adviseToggleState: true,
     });
 
     const legacy = toLegacyResult(result);
@@ -102,7 +87,7 @@ function formatTextOutput(summary: ValidationSummary, options: ValidateOptions):
   console.log(`Total files:    ${summary.totalFiles}`);
   console.log(`Valid:          ${summary.validFiles}`);
   console.log(`Invalid:        ${summary.invalidFiles}`);
-  if (!options.strict) {
+  if (!options.strict || summary.filesWithWarnings > 0) {
     console.log(`With warnings:  ${summary.filesWithWarnings}`);
   }
   console.log('═'.repeat(50));
@@ -118,7 +103,7 @@ function formatTextOutput(summary: ValidationSummary, options: ValidateOptions):
     }
   }
 
-  if (!options.strict && summary.warnings.length > 0) {
+  if (summary.warnings.length > 0) {
     console.log('\n⚠️  Warnings:\n');
     for (const { file, warnings } of summary.warnings) {
       console.log(`  ${file}:`);
@@ -350,6 +335,7 @@ function runStdinValidation(input: string, options: ValidateOptions): CommandOut
   const result = validateGuideFromString(input, {
     strict: options.strict,
     snippetCatalogIds: options.snippetCatalogIds,
+    adviseToggleState: true,
   });
   const legacy = toLegacyResult(result);
 
@@ -366,7 +352,7 @@ function runStdinValidation(input: string, options: ValidateOptions): CommandOut
       }
     }
 
-    if (!options.strict && result.warnings.length > 0) {
+    if (result.warnings.length > 0) {
       console.log(`\n⚠️  Warnings:\n`);
       for (const warning of legacy.warnings) {
         console.log(`  - ${warning}`);
@@ -536,7 +522,11 @@ export const ValidateCliCommand = z.object({
   stdin: z.boolean().default(false).describe('Read a single JSON guide from stdin instead of files').meta({
     role: 'io',
   }),
-  strict: z.boolean().default(false).describe('Treat warnings as errors').meta({ role: 'control' }),
+  strict: z
+    .boolean()
+    .default(false)
+    .describe('Treat warnings as errors. Some advice, such as a missing toggle targetstate, is only printed')
+    .meta({ role: 'control' }),
   allowStaleTranslations: z
     .boolean()
     .default(false)
