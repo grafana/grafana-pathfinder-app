@@ -30,7 +30,9 @@ import {
   type CommandOutcome,
   type OutcomeWarning,
 } from '../utils/output';
+import { loadAuthoringSnippetCatalog, snippetsCatalogParam } from '../utils/snippet-catalog';
 import { isNonEmptySelector, unverifiedSelectorWarning } from '../utils/warnings';
+import { CONTENT_EDIT_TRANSLATION_NOTE } from '../utils/translation-rule';
 
 // Read without a cast: `.refine()` returns `this` in Zod v4, so `.shape` keeps its
 // per-field types. Casting to `ZodRawShape` would erase them invisibly — the command
@@ -41,6 +43,7 @@ const STEP_CONTENT_KEYS = shapeKeys(JsonStepSchema);
 
 export const AddStepCommand = z.object({
   dir: z.string().describe('package directory').meta({ role: 'io' }),
+  snippetsCatalog: snippetsCatalogParam,
   parent: z.string().describe('Parent multistep or guided block id').meta({ role: 'addressing' }),
   ...withPolicy(stepShape, { role: 'content' }),
 });
@@ -85,7 +88,10 @@ export async function runAddStep(args: AddStepInput): Promise<CommandOutcome> {
           stampedElsewhere = stamped.filter((stamp) => stamp.id !== stepId).length;
         }
       },
-      shipsSidecar ? { mintIds: keepsReadTimeId } : {}
+      {
+        ...(shipsSidecar ? { mintIds: keepsReadTimeId } : {}),
+        snippetCatalogIds: loadAuthoringSnippetCatalog(args.snippetsCatalog),
+      }
     );
     if (!result.validation.ok) {
       const first = result.validation.issues[0];
@@ -140,7 +146,7 @@ export async function runAddStep(args: AddStepInput): Promise<CommandOutcome> {
 
 export const addStepSpec = defineCommand({
   name: 'add-step',
-  summary: 'Append a step to a multistep or guided block',
+  summary: `Append a step to a multistep or guided block. ${CONTENT_EDIT_TRANSLATION_NOTE}`,
   schema: AddStepCommand,
   run: runAddStep,
 });

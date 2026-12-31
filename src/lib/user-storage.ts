@@ -977,7 +977,7 @@ export const interactiveCompletionStorage = createBoundedRecordStorage({
 });
 
 /**
- * Tab persistence storage operations
+ * Tab persistence storage operations. Tabs are not mirrored to Grafana, so each browser keeps its own workspace.
  */
 export const tabStorage = {
   /**

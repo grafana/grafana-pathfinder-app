@@ -29,6 +29,7 @@ import { defineCommand } from '../contracts';
 import { resolveCliPath } from '../utils/file-loader';
 import { PackageIOError, readPackage, readPackageSidecars, writePackageSidecar } from '../utils/package-io';
 import { issueToOutcome, renderError, type CommandOutcome } from '../utils/output';
+import { STALE_TRANSLATION_NOTE, TRANSLATION_ACCEPT_NOTE } from '../utils/translation-rule';
 
 const CONTENT_FILE = 'content.json';
 const GIT_TIMEOUT_MS = 10_000;
@@ -45,7 +46,7 @@ export const SyncTranslationsCommand = z.object({
     .array(z.string().min(1))
     .default([])
     .describe(
-      'Re-stamp the source hash of these entries of --locale: the translation now matches the current English. Never restores a lapsed review. Name `guide`, `manifest`, a block id, or `block:<id>` for a block called guide or manifest'
+      `Re-stamp the source hash of these entries of --locale: the translation now matches the current English. Never restores a lapsed review. Name \`guide\`, \`manifest\`, a block id, or \`block:<id>\` for a block called guide or manifest. ${TRANSLATION_ACCEPT_NOTE}`
     )
     .meta({ role: 'addressing' }),
   check: z
@@ -262,7 +263,7 @@ export async function runSyncTranslations(args: SyncTranslationsInput): Promise<
 
 export const syncTranslationsSpec = defineCommand({
   name: 'sync-translations',
-  summary: "Stamp a package's translation sidecars with source hashes, review hashes, availability and baseRef",
+  summary: `Stamp a package's translation sidecars with source hashes, review hashes, availability and baseRef. ${STALE_TRANSLATION_NOTE}`,
   schema: SyncTranslationsCommand,
   run: runSyncTranslations,
 });

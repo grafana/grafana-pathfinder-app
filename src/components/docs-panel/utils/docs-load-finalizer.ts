@@ -4,6 +4,7 @@ import type { LearningJourneyTab, PackageOpenInfo, PendingAlignment } from '../.
 import type { RawContent } from '../../../types/content.types';
 import { getPackageRenderType, isSamePackageRepository } from '../../../types/package.types';
 import { getInteractiveLearningUrlTitle, getLearnUrlPlaceholderTitle } from '../../../utils/doc-page-title';
+import { backendGuideId, isBackendGuideUrl } from '../../../constants/backend-guide';
 
 export interface DocsLoadAlignmentInput {
   requestedUrl: string;
@@ -14,6 +15,7 @@ export interface DocsLoadAlignmentInput {
   launchSource: LaunchSource | null;
   isAdmin: boolean;
   isFullScreen: boolean;
+  hasCompletedStep: boolean;
 }
 
 export interface PendingAlignmentDecision {
@@ -35,9 +37,9 @@ export interface PendingAlignmentDecision {
  * so a guide opened from inside a learning path gets the same prompt as the
  * same guide opened standalone.
  *
- * A path member (fetched content carries `journeyManifest`) inverts that
- * order: `packageManifest` is then the enclosing path's, and the guide on
- * screen is closer to the reader, so its own declaration narrows the path's.
+ * A path member (fetched content carries `journeyManifest`) uses only its own
+ * manifest: `packageManifest` is then the enclosing path's, whose start page
+ * says nothing about where this milestone runs.
  */
 export function resolveDocsLoadAlignment({
   requestedUrl,
@@ -48,10 +50,11 @@ export function resolveDocsLoadAlignment({
   launchSource,
   isAdmin,
   isFullScreen,
+  hasCompletedStep,
 }: DocsLoadAlignmentInput): PendingAlignmentDecision | undefined {
   const startingLocation = resolveStartingLocation(
     requestedUrl,
-    packageManifestIsFromEnclosingPath ? [fetchedManifest, packageManifest] : [packageManifest, fetchedManifest],
+    packageManifestIsFromEnclosingPath ? fetchedManifest : [packageManifest, fetchedManifest],
     { isAdmin }
   );
   const evaluation = evaluateAlignment({
@@ -60,7 +63,7 @@ export function resolveDocsLoadAlignment({
     launchSource: launchSource ?? undefined,
   });
 
-  if (isFullScreen || !evaluation.shouldPrompt || !startingLocation) {
+  if (isFullScreen || hasCompletedStep || !evaluation.shouldPrompt || !startingLocation) {
     return undefined;
   }
 
@@ -91,7 +94,7 @@ export function titleFromLoadedContent(
     return undefined;
   }
   const isOwnBackendGuide =
-    tab.baseUrl.startsWith('backend-guide:') && requestedUrl === tab.baseUrl && fetchedContent.url === tab.baseUrl;
+    isBackendGuideUrl(tab.baseUrl) && requestedUrl === tab.baseUrl && fetchedContent.url === tab.baseUrl;
   if (isReload && isOwnBackendGuide) {
     return fetched === tab.title ? undefined : fetched;
   }
@@ -111,12 +114,8 @@ function backendGuideResourceName(url: string | undefined): string | undefined {
   if (!url) {
     return undefined;
   }
-  const prefix = url.startsWith('backend-guide:') ? 'backend-guide:' : url.startsWith('api:') ? 'api:' : '';
-  if (!prefix) {
-    return undefined;
-  }
-  const name = url.slice(prefix.length).trim();
-  return name || undefined;
+  const name = url.startsWith('api:') ? url.slice('api:'.length) : backendGuideId(url);
+  return name?.trim() || undefined;
 }
 
 export function buildDocsLoadSuccessPatch({

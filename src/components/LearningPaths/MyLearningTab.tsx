@@ -72,6 +72,7 @@ import { HomeBadgesSummary } from './sections/HomeBadgesSummary';
 import { useCatalogLaunch } from './useCatalogLaunch';
 import { CompletedSection } from './sections/CompletedSection';
 import { useCompletedLearnJourneys } from './useCompletedLearnJourneys';
+import { isBackendGuideUrl, toBackendGuideUrl } from '../../constants/backend-guide';
 
 interface MyLearningTabProps {
   header?: React.ComponentType<{ children: React.ReactNode }>;
@@ -283,12 +284,12 @@ export function MyLearningTab({ onOpenGuide, header: Header }: MyLearningTabProp
           (item) => item.id === path.id && item.format === 'path' && item.source === 'grafana'
         );
         const [resolvedLink] = path.isPrivate
-          ? [{ contentUrl: `backend-guide:${path.id}` }]
+          ? [{ contentUrl: toBackendGuideUrl(path.id) }]
           : publicPath
             ? [{ contentUrl: publicPath.url }]
             : await resolvePackageNavLinks([path.id]);
         const navLink =
-          !path.isPrivate && resolvedLink?.contentUrl.startsWith('backend-guide:') ? undefined : resolvedLink;
+          !path.isPrivate && resolvedLink && isBackendGuideUrl(resolvedLink.contentUrl) ? undefined : resolvedLink;
         if (!mountedRef.current) {
           return;
         }
@@ -741,7 +742,7 @@ export function MyLearningTab({ onOpenGuide, header: Header }: MyLearningTabProp
       <div className={styles.footer}>
         <FeedbackButton variant="secondary" interactionLocation="my_learning_tab_feedback" />
         <button
-          className={styles.resetButton}
+          className={`${styles.resetButton} ${styles.footerResetButton}`}
           onClick={handleResetProgress}
           title="Reset all learning progress (for testing)"
           data-testid={testIds.learningPaths.resetProgressButton}

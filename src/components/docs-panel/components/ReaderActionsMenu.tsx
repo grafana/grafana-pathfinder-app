@@ -4,6 +4,7 @@ import { t } from '@grafana/i18n';
 
 import { testIds } from '../../../constants/testIds';
 import { usePanelModeControls } from '../../../global-state/use-panel-mode';
+import { usePopOutOffered } from '../../../global-state/use-pop-out-offered';
 
 interface ReaderActionsMenuProps {
   onOpen?: () => void;
@@ -30,6 +31,7 @@ export function ReaderActionsMenu({
   showPanelModeActions = true,
 }: ReaderActionsMenuProps) {
   const { panelMode, handleTogglePanelMode, handleGoFullScreen } = usePanelModeControls();
+  const popOutOffered = usePopOutOffered();
 
   const kebabMenu = (
     <Menu>
@@ -66,7 +68,7 @@ export function ReaderActionsMenu({
         />
       )}
       {showPanelModeActions && (onOpenController || onOpen || onReset || onRestart) && <Menu.Divider />}
-      {showPanelModeActions && (
+      {showPanelModeActions && (panelMode !== 'sidebar' || popOutOffered) && (
         <Menu.Item
           label={
             panelMode === 'sidebar'

@@ -211,12 +211,17 @@ export class ActionReplaySystem {
       // Use first matching element
       const element = elements[0]!;
 
-      // Show highlight with comment
-      // Pass false for enableAutoCleanup to keep highlight persistent until next action
+      // Stays until the presenter's next action, or until the attendee clicks somewhere else
       await this.navigationManager.highlightWithComment(
         element,
         action.targetComment || 'Presenter is highlighting this',
-        false // Keep highlight persistent
+        true,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { findTargets: () => this.findElements(action.refTarget, action.targetAction) }
       );
 
       console.log(`[ActionReplay] Highlighted element: ${action.refTarget}`);

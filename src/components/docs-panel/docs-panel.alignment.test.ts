@@ -2,9 +2,9 @@
  * Tests for CombinedLearningJourneyPanel implied-0th-step alignment behavior.
  *
  * The prompt is evaluated once at launch (in `loadDocsTabContent`) and
- * resolved by `confirmAlignment` / `dismissAlignment`. There is no reactive
- * re-evaluation on location changes — guides that step the user across
- * pages must not re-surface the prompt mid-flow.
+ * resolved by `confirmAlignment`, `dismissAlignment`, or the reader reaching
+ * the start page. Location changes only ever clear it — guides that step the
+ * user across pages must not re-surface the prompt mid-flow.
  */
 
 // ---------------------------------------------------------------------------
@@ -15,6 +15,8 @@ const mockLoadDocsTabContentResult = jest.fn();
 const mockLocationServicePush = jest.fn();
 const mockGetLocation = jest.fn(() => ({ pathname: '/explore', search: '' }));
 const mockReportAppInteraction = jest.fn();
+const mockResumeGuideLoad = jest.fn();
+const mockLocationListeners = new Set<(location: { pathname: string }) => void>();
 
 jest.mock('@grafana/scenes', () => {
   class SceneObjectBase {
@@ -38,6 +40,12 @@ jest.mock('@grafana/runtime', () => ({
   locationService: {
     push: (...args: unknown[]) => mockLocationServicePush(...args),
     getLocation: () => mockGetLocation(),
+    getHistory: () => ({
+      listen: (listener: (location: { pathname: string }) => void) => {
+        mockLocationListeners.add(listener);
+        return () => mockLocationListeners.delete(listener);
+      },
+    }),
   },
 }));
 
@@ -63,7 +71,15 @@ jest.mock('@grafana/ui', () => ({
 
 const mockContextPanelCallbacks: unknown[][] = [];
 
-jest.mock('./utils/open-prepared-guide', () => ({ openGuideInSidebar: jest.fn() }));
+const mockPrepareGuideLaunch = jest.fn();
+const mockOpenPreparedGuide = jest.fn();
+
+jest.mock('./utils/prepare-guide-launch', () => ({
+  prepareGuideLaunch: (...args: unknown[]) => mockPrepareGuideLaunch(...args),
+}));
+jest.mock('./utils/open-prepared-guide', () => ({
+  openPreparedGuide: (...args: unknown[]) => mockOpenPreparedGuide(...args),
+}));
 
 jest.mock('./context-panel', () => ({
   ContextPanel: class MockContextPanel {
@@ -104,8 +120,19 @@ jest.mock('../../lib/user-storage', () => ({
     clear: jest.fn(),
   },
   useUserStorage: jest.fn(() => ({ value: null, setValue: jest.fn() })),
-  interactiveStepStorage: { get: jest.fn(), set: jest.fn() },
+  interactiveStepStorage: jest.requireActual('../../lib/user-storage').interactiveStepStorage,
 }));
+
+jest.mock('../../lib/telemetry/guide-load', () => {
+  const actual = jest.requireActual('../../lib/telemetry/guide-load');
+  return {
+    ...actual,
+    resumeGuideLoad: (context: unknown) => {
+      mockResumeGuideLoad(context);
+      actual.resumeGuideLoad(context);
+    },
+  };
+});
 
 jest.mock('../../lib/analytics', () => ({
   createInteractionName: (name: string) => `pathfinder_${name}`,
@@ -266,7 +293,10 @@ jest.mock(
 // Import under test
 // ---------------------------------------------------------------------------
 
+import { renderHook } from '@testing-library/react';
 import { CombinedLearningJourneyPanel } from './docs-panel';
+import { contentKeyForUrl } from '../../global-state/content-key';
+import { interactiveStepStorage } from '../../lib/user-storage';
 import { requestSpotlightHubFocus } from '../../global-state/spotlight-pop-out';
 import type { LaunchSource } from '../../recovery';
 import type { RawContent } from '../../types/content.types';
@@ -921,6 +951,116 @@ describe('CombinedLearningJourneyPanel — implied-0th-step alignment', () => {
     });
   });
 
+  describe('a reader who has started the guide', () => {
+    const LAUNCH_URL = 'https://interactive-learning.grafana.net/packages/alerting-101/content.json';
+    const LOADED_URL = 'https://interactive-learning.grafana.net/packages/alerting-101/v1.0.0/content.json';
+    const EARLIER_MILESTONE_URL = 'https://interactive-learning.grafana.net/packages/alerting-100/v1.0.0/content.json';
+
+    beforeEach(() => localStorage.clear());
+    afterEach(() => interactiveStepStorage.clearAll());
+
+    async function loadStartedGuide(startedUrl: string) {
+      await interactiveStepStorage.setCompleted(contentKeyForUrl(startedUrl), 'section-1', new Set(['step-1']));
+      const result = makeContentResult({ startingLocation: '/connections' });
+      mockLoadDocsTabContentResult.mockResolvedValue({ content: { ...result.content, url: LOADED_URL } });
+      const panel = new CombinedLearningJourneyPanel();
+      const tabId = await openTabAndLoad(panel, LAUNCH_URL, 'home_page');
+      await new Promise((r) => setTimeout(r, 0));
+      return getTab(panel, tabId);
+    }
+
+    it('does NOT set pendingAlignment when the loaded guide has a completed step', async () => {
+      const tab = await loadStartedGuide(LOADED_URL);
+
+      expect(tab.content.url).toBe(LOADED_URL);
+      expect(tab.pendingAlignment).toBeUndefined();
+      expect(mockReportAppInteraction).not.toHaveBeenCalled();
+    });
+
+    it('still sets pendingAlignment when only an earlier milestone has a completed step', async () => {
+      const tab = await loadStartedGuide(EARLIER_MILESTONE_URL);
+
+      expect(tab.pendingAlignment?.startingLocation).toBe('/connections');
+    });
+  });
+
+  describe('reaching the start page while the prompt is open', () => {
+    beforeEach(() => mockLocationListeners.clear());
+
+    function goTo(pathname: string) {
+      mockGetLocation.mockReturnValue({ pathname, search: '' });
+      [...mockLocationListeners].forEach((listener) => listener({ pathname }));
+    }
+
+    async function openPromptedGuide(panel: CombinedLearningJourneyPanel) {
+      mockLoadDocsTabContentResult.mockResolvedValue(makeContentResult({ startingLocation: '/connections' }));
+      const tabId = await openTabAndLoad(panel, 'bundled:connections-guide', 'home_page');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(getTab(panel, tabId).pendingAlignment).toBeDefined();
+      return tabId;
+    }
+
+    function watch(panel: CombinedLearningJourneyPanel) {
+      const { useAlignmentArrival } = jest.requireActual('./hooks/useAlignmentArrival');
+      return renderHook(() => useAlignmentArrival(panel, panel.state.tabs));
+    }
+
+    it('clears the prompt, sends neither event, and stays away when the reader leaves that page', async () => {
+      const panel = new CombinedLearningJourneyPanel();
+      const tabId = await openPromptedGuide(panel);
+      const { rerender } = watch(panel);
+      mockReportAppInteraction.mockClear();
+      mockResumeGuideLoad.mockClear();
+
+      goTo('/dashboards');
+      expect(getTab(panel, tabId).pendingAlignment).toBeDefined();
+
+      goTo('/connections/datasources');
+      expect(getTab(panel, tabId).pendingAlignment).toBeUndefined();
+      expect(mockResumeGuideLoad).toHaveBeenCalledWith(getTab(panel, tabId).content.loadContext);
+      expect(mockLocationServicePush).not.toHaveBeenCalled();
+
+      rerender();
+      expect(mockLocationListeners.size).toBe(0);
+      goTo('/dashboards');
+      expect(getTab(panel, tabId).pendingAlignment).toBeUndefined();
+      expect(mockReportAppInteraction).not.toHaveBeenCalled();
+    });
+
+    it('keeps a background guide load paused when its prompt clears', async () => {
+      const panel = new CombinedLearningJourneyPanel();
+      const tabId = await openPromptedGuide(panel);
+      watch(panel);
+      panel.setActiveTab('recommendations');
+      mockResumeGuideLoad.mockClear();
+
+      goTo('/connections');
+
+      expect(getTab(panel, tabId).pendingAlignment).toBeUndefined();
+      expect(mockResumeGuideLoad).not.toHaveBeenCalled();
+
+      panel.setActiveTab(tabId);
+
+      expect(mockResumeGuideLoad).toHaveBeenCalledWith(getTab(panel, tabId).content.loadContext);
+    });
+
+    it('stops listening when the panel unmounts or the prompt is dismissed', async () => {
+      const panel = new CombinedLearningJourneyPanel();
+      const tabId = await openPromptedGuide(panel);
+
+      const first = watch(panel);
+      expect(mockLocationListeners.size).toBe(1);
+      first.unmount();
+      expect(mockLocationListeners.size).toBe(0);
+
+      const second = watch(panel);
+      expect(mockLocationListeners.size).toBe(1);
+      panel.dismissAlignment(tabId);
+      second.rerender();
+      expect(mockLocationListeners.size).toBe(0);
+    });
+  });
+
   describe('dismissAlignment', () => {
     it('clears pendingAlignment without navigating, and fires telemetry', async () => {
       mockLoadDocsTabContentResult.mockResolvedValue(makeContentResult({ startingLocation: '/connections' }));
@@ -1053,42 +1193,28 @@ describe('CombinedLearningJourneyPanel — implied-0th-step alignment', () => {
 
     it.each([
       ['whats_new_card', 'whats_new_card'],
-      [undefined, undefined],
+      [undefined, 'recommender'],
     ])(
-      'a context panel docs launch with packageInfo.launchSource=%s opens a docs tab with alignment launch source %s',
+      'a context panel docs launch with packageInfo.launchSource=%s is prepared with source %s and no packageInfo',
       async (launchSource, expected) => {
-        const docsPage = makeContentResult({ startingLocation: '/connections' });
-        mockLoadDocsTabContentResult.mockResolvedValue({ content: { ...docsPage.content, type: 'single-doc' } });
+        const url = 'https://grafana.com/docs/grafana/latest/example/';
+        const launch = { url };
+        mockPrepareGuideLaunch.mockResolvedValue({ ok: true, launch });
         mockContextPanelCallbacks.length = 0;
-        const panel = new CombinedLearningJourneyPanel();
+        new CombinedLearningJourneyPanel();
         const openFromContextPanel = mockContextPanelCallbacks[0]![1] as (
           url: string,
           title: string,
           packageInfo?: { launchSource?: string }
         ) => Promise<void>;
 
-        await openFromContextPanel(
-          'https://grafana.com/docs/grafana/latest/example/',
-          'Example',
-          launchSource ? { launchSource } : undefined
-        );
-        await new Promise((r) => setTimeout(r, 0));
+        await openFromContextPanel(url, 'Example', launchSource ? { launchSource } : undefined);
 
-        const tabs = (panel as any).state.tabs as Array<{
-          baseUrl: string;
-          type: string;
-          packageInfo?: unknown;
-          pendingAlignment?: { launchSource: string };
-        }>;
-        const tab = tabs.find((t) => t.baseUrl === 'https://grafana.com/docs/grafana/latest/example/');
-        expect(tab).toBeDefined();
-        expect(tab?.pendingAlignment?.launchSource).toBe(expected);
-        expect(tab?.type).toBe('docs');
-        expect(tab?.packageInfo).toBeUndefined();
-        expect(mockLoadDocsTabContentResult).toHaveBeenCalledWith(
-          'https://grafana.com/docs/grafana/latest/example/',
-          expect.objectContaining({ packageInfo: undefined })
+        expect(mockPrepareGuideLaunch).toHaveBeenCalledWith(
+          url,
+          expect.objectContaining({ title: 'Example', source: expected, packageInfo: undefined })
         );
+        expect(mockOpenPreparedGuide).toHaveBeenCalledWith(launch);
       }
     );
   });

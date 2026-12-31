@@ -217,7 +217,7 @@ A convenience hook that wraps `useLearningPaths()` and returns only `{ markGuide
 
 ### `useDiscoverMore()`
 
-Supplies catalogue data to Learn Home. It deliberately bypasses the context recommender's path-targeting — which returns few or zero packages on the home surface — and instead pulls the full upstream package index (`repository.json`, proxied by the backend) via `fetchOnlinePackageRecommendations`. It keeps only `path`-typed entries (whole learning paths, not individual guides), mapping each to a `DiscoverMoreItem` whose `contentUrl` points at the package's `content.json`. When an entry has an inlined manifest, the hook validates it with `ManifestJsonObjectSchema` and carries the valid result on the item. The hook returns up to `count` items (default 5), skipping any whose title is already shown elsewhere on the page (via `excludeTitles`). It fails soft: the client never throws and yields an empty index when offline, so the UI renders an empty state rather than an error.
+Supplies catalogue data to Learn Home. It loads entries through `usePackageCatalog()`, which merges bundled guides, curated paths, the online package index (`repository.json`, proxied by the backend), organization guides and private CDN guides, without filtering by the context recommender's path targeting. The hook's `items` are the `path`-format entries (whole learning paths and journeys, not individual guides), sorted by title and mapped to `DiscoverMoreItem`, with `contentUrl` set to the catalogue entry's `url`. It returns up to `count` items (default 5), skipping any whose catalogue identity (`source:id`) is in the optional `excludeIdentities` set. It also returns `isLoading` and the whole `catalog`; Learn Home reads `catalog` and passes no exclusions. A source that cannot be loaded does not make the hook throw: the catalogue keeps the other sources and flags the failure in `publicUnavailable` or `privateUnavailable`.
 
 ## Integration points
 
@@ -238,7 +238,7 @@ Static guide completion flows through `markGuideCompleted()` in `badge-coordinat
 
 ### UI components (`src/components/LearningPaths/`)
 
-The components consume these hooks to render Learn Home, full-page Explore, and the Badges page. Home places assignments first and hides member guides when their parent path is already shown. Badge details render outside the page layout through a portal. Home and full-page Explore prepare content before choosing where it opens. Reading-only content opens full screen. Content that needs the live Grafana UI opens beside Grafana in the sidebar or popout. The components use the module’s data and actions to render the UI and handle interactions.
+The components consume these hooks to render Learn Home, full-page Explore, and the Badges page. Home places assignments first and hides member guides when their parent path is already shown. Badge details render outside the page layout through a portal. Every launch prepares content before choosing where it opens. Reading-only content opens full screen. Content that needs the live Grafana UI opens beside Grafana in the sidebar or popout. The components use the module’s data and actions to render the UI and handle interactions.
 
 ### Content system (`src/docs-retrieval/`)
 

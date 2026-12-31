@@ -1,4 +1,5 @@
 import type { GuideDiagnostic, GuideSource, GuideStage } from '../types/guide-diagnostics.types';
+import { isBackendGuideUrl } from '../constants/backend-guide';
 
 const privateReferences = new Map<string, string>();
 
@@ -21,7 +22,7 @@ export function guideSource(url: string): GuideSource {
   if (typeof url !== 'string') {
     return 'other';
   }
-  if (url.startsWith('backend-guide:') || url.includes('/interactiveguides/')) {
+  if (isBackendGuideUrl(url) || url.includes('/interactiveguides/')) {
     return 'app-platform';
   }
   if (url.startsWith('bundled:')) {

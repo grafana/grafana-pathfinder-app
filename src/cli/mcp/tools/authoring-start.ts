@@ -33,6 +33,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CURRENT_SCHEMA_VERSION } from '../../../types/json-guide.schema';
 import { BLOCK_TYPES, CONTAINER_BLOCK_TYPES } from '../../utils/block-registry';
 import { renderMachineJson } from '../../utils/output';
+import { AUTHORING_START_TRANSLATION_RULE } from '../../utils/translation-rule';
 import { PATHFINDER_DOMAINS, PATHFINDER_NOT_FOR, PATHFINDER_TRIGGER_PHRASES } from '../lib/agent-routing';
 import { readOnly } from './annotations';
 import { textResult } from './result';
@@ -78,6 +79,7 @@ const AUTHORING_CONTEXT = {
     `Block ids: pass an explicit \`id\` whenever \`type\` is a container (${CONTAINER_TYPES_TEXT}) — they are rejected without one. Every other type auto-ids as <type>-<n> when you omit it.`,
     'Append-only: pathfinder_manage_block "add-block" always appends to the end of the parent. Author in display order. To reorder, remove-block and add-block in the desired order (there is no move/insert-index on this tool). Removing a populated container requires `cascade: true` and deletes its entire subtree with no undo — read the children first (pathfinder_read_session operation "get-block") if you plan to rebuild them.',
     'Tool scope: pathfinder_manage_block changes blocks inside the tree through an ordered list of operations applied in sequence. pathfinder_manage_guide changes the guide as a whole (the manifest). Guide-level fields never go through pathfinder_manage_block, and block fields never go through pathfinder_manage_guide.',
+    AUTHORING_START_TRANSLATION_RULE,
   ],
   // Modeled on the published standalone guides in grafana/interactive-tutorials
   // (git-sync-guide, knowledge-graph-guide, alerting-101).
