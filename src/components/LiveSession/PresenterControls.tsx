@@ -174,7 +174,7 @@ export function PresenterControls({ tutorialUrl }: PresenterControlsProps) {
           <div className={styles.rightColumn}>
             <div className={styles.attendeeListHeader}>
               <h4>Attendees</h4>
-              <span className={styles.attendeeCount}>{attendees.length}</span>
+              <Badge text={String(attendees.length)} color="blue" style={{ minWidth: 'max-content', flexShrink: 0 }} />
             </div>
 
             {attendees.length === 0 ? (
@@ -344,11 +344,6 @@ function getStyles(theme: GrafanaTheme2) {
         margin: 0;
         font-size: ${theme.typography.h4.fontSize};
       }
-    `,
-    attendeeCount: css`
-      font-size: ${theme.typography.h4.fontSize};
-      font-weight: ${theme.typography.fontWeightBold};
-      color: ${theme.colors.primary.text};
     `,
     scrollableAttendeeList: css`
       max-height: 400px;
