@@ -449,7 +449,9 @@ A guide loaded as a path member is not exposed to this, however it was opened
 (next/previous, a cover list, a recommendation card or My Learning): when the
 fetched content carries `journeyManifest`, `resolveDocsLoadAlignment` reads only
 the fetched manifest. A member that declares no `startingLocation`, or an invalid
-one, yields no prompt rather than falling back to the path's.
+one, yields no prompt rather than falling back to the path's. The exception is a
+`bundled:` member that declares none: it still uses the first `url` of its own
+entry in `src/bundled-interactives/index.json`.
 
 Promoting a key out of `additionalFields` into a real CUE field is additive and
 safe, and is the fix for the inert rows generally.

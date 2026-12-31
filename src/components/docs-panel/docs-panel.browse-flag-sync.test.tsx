@@ -10,6 +10,7 @@ afterEach(() => {
   delete window.__pathfinderPluginConfig;
 });
 const mockFlagListeners = new Set<() => void>();
+const mockLocationListeners = new Set<(location: { pathname: string }) => void>();
 
 function setBrowseFlag(value: boolean) {
   mockBrowseFlag = value;
@@ -57,7 +58,16 @@ jest.mock('@grafana/scenes', () => {
 jest.mock('@grafana/runtime', () => ({
   config: { bootData: { user: { id: 1 } } },
   getAppEvents: jest.fn(() => ({ publish: jest.fn(), subscribe: jest.fn() })),
-  locationService: { push: jest.fn(), getLocation: jest.fn(() => ({ pathname: '/', search: '' })) },
+  locationService: {
+    push: jest.fn(),
+    getLocation: jest.fn(() => ({ pathname: '/', search: '' })),
+    getHistory: () => ({
+      listen: (listener: (location: { pathname: string }) => void) => {
+        mockLocationListeners.add(listener);
+        return () => mockLocationListeners.delete(listener);
+      },
+    }),
+  },
 }));
 
 jest.mock('@grafana/ui', () => ({
@@ -160,7 +170,7 @@ jest.mock('./hooks', () => {
     useDrawerDodge: noop,
     useFullScreenHandoff: noop,
     useTabRestoration: noop,
-    useAlignmentArrival: noop,
+    useAlignmentArrival: jest.requireActual('./hooks/useAlignmentArrival').useAlignmentArrival,
   };
 });
 
@@ -249,4 +259,22 @@ describe('Browse flag synchronization through the renderer', () => {
     expect(screen.getByRole('tab', { name: 'Browse', selected: false })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Recommendations', selected: true })).toBeInTheDocument();
   });
+});
+
+it('clears the start prompt when the reader reaches the start page with the sidebar open', async () => {
+  const panel = new CombinedLearningJourneyPanel();
+  const pendingAlignment = {
+    startingLocation: '/connections',
+    currentPath: '/',
+    launchSource: 'home_page',
+    decidedAt: 0,
+  };
+  panel.setState({ tabs: panel.state.tabs.map((tab) => ({ ...tab, pendingAlignment })) });
+  renderPanel(panel);
+  await screen.findByRole('tab', { name: 'Recommendations' });
+  expect(panel.state.tabs[0]!.pendingAlignment).toBeDefined();
+
+  act(() => mockLocationListeners.forEach((listener) => listener({ pathname: '/connections' })));
+
+  expect(panel.state.tabs[0]!.pendingAlignment).toBeUndefined();
 });

@@ -1030,6 +1030,10 @@ describe('CombinedLearningJourneyPanel — implied-0th-step alignment', () => {
 
       expect(getTab(panel, tabId).pendingAlignment).toBeUndefined();
       expect(mockResumeGuideLoad).not.toHaveBeenCalled();
+
+      panel.setActiveTab(tabId);
+
+      expect(mockResumeGuideLoad).toHaveBeenCalledWith(getTab(panel, tabId).content.loadContext);
     });
 
     it('stops listening when the panel unmounts or the prompt is dismissed', async () => {
