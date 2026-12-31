@@ -292,6 +292,8 @@ export interface RepositoryIndex {
   info: string[];
   duplicateIds: readonly string[];
   errorsByReference: ReadonlyMap<string, readonly string[]>;
+  /** The errors of packages that give no usable ID, so no key in `errorsByReference` can name them. */
+  unidentifiedErrors: readonly string[];
   /** The packages that made it into `repository`, by package ID. */
   packages: ReadonlyMap<string, IndexedPackage>;
 }
@@ -307,6 +309,7 @@ export function indexRepository(root: string, options?: { exclude?: string[] }):
   const info: string[] = [];
   const duplicateIds = new Set<string>();
   const errorsByReference = new Map<string, string[]>();
+  const unidentifiedErrors: string[] = [];
   const repository: RepositoryJson = {};
 
   const absoluteExcludes = resolveExcludes(root, options);
@@ -314,7 +317,7 @@ export function indexRepository(root: string, options?: { exclude?: string[] }):
 
   if (discovered.length === 0) {
     warnings.push(`No package directories with manifest.json found under ${root}`);
-    return { repository, warnings, errors, info, duplicateIds: [], errorsByReference, packages };
+    return { repository, warnings, errors, info, duplicateIds: [], errorsByReference, unidentifiedErrors, packages };
   }
 
   for (const packageDir of discovered) {
@@ -338,6 +341,9 @@ export function indexRepository(root: string, options?: { exclude?: string[] }):
         ...(manifest.ok ? [manifest.data.id, ...(manifest.data.provides ?? [])] : []),
       ]);
       const packageErrors = result.errors.map((error) => `${result.dirName}: ${error}`);
+      if (references.size === 0) {
+        unidentifiedErrors.push(...packageErrors);
+      }
       for (const reference of references) {
         errorsByReference.set(reference, [...(errorsByReference.get(reference) ?? []), ...packageErrors]);
       }
@@ -365,7 +371,16 @@ export function indexRepository(root: string, options?: { exclude?: string[] }):
     errors.push(`Generated repository.json is invalid: ${messages}`);
   }
 
-  return { repository, warnings, errors, info, duplicateIds: [...duplicateIds].sort(), errorsByReference, packages };
+  return {
+    repository,
+    warnings,
+    errors,
+    info,
+    duplicateIds: [...duplicateIds].sort(),
+    errorsByReference,
+    unidentifiedErrors,
+    packages,
+  };
 }
 
 /** The compiled locale files of one package, written by the command after the error gate. */

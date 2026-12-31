@@ -71,6 +71,7 @@ jest.mock('./interactive-state-manager', () => ({
 }));
 
 jest.mock('./navigation-manager', () => ({
+  dismissReaderHighlight: jest.fn(),
   NavigationManager: jest.fn().mockImplementation(() => ({
     ensureNavigationOpen: jest.fn().mockResolvedValue(undefined),
     ensureElementVisible: jest.fn().mockResolvedValue(undefined),

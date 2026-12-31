@@ -362,16 +362,15 @@ The Requirements Manager integrates with:
 **Interactive Engine** (`src/interactive-engine/`):
 
 - `navigation-manager.ts` - Provides navigation fixes and parent expansion
-- `sequence-manager.ts` - Coordinates section-level sequential steps
 - `use-sequential-step-state.hook.ts` - React hook for subscribing to manager state
 - `interactive-state-manager.ts` - Global interactive state coordination
 
-**Step Components** (`src/docs-retrieval/components/interactive/`):
+**Step Components** (`src/components/interactive-tutorial/`):
 
 - `interactive-step.tsx` - Single action steps
 - `interactive-guided.tsx` - Multi-step guided workflows
-- `interactive-multi-step.tsx` - Sequential multi-step sections
-- `interactive-section.tsx` - Section containers with completion tracking
+- `interactive-multi-step.tsx` - Blocks that run a list of actions as one automated step
+- `interactive-section.tsx` - Section containers that run their child steps in order and track completion
 - `interactive-quiz.tsx` - Quiz components with validation
 
 **Context Engine** (`src/context-engine/`):
@@ -485,6 +484,6 @@ Check results are cached during retry cycles to avoid redundant API calls.
 
 ## Structured check verdicts
 
-Checks report `satisfied`, `unsatisfied`, `unavailable`, or `invalid`. A missing resource is unsatisfied; an API read that cannot complete is unavailable. Verification uses strict context-service reads so network failures are not converted into empty resource lists. Recommendation callers retain their availability-first fallback.
+Checks report `satisfied`, `unsatisfied`, `unavailable`, or `invalid`. A missing resource is unsatisfied; an API read that cannot complete is unavailable. Requirement checks and verification read data sources, plugins and named dashboards through the `src/lib/grafana-api.ts` helpers with `{ throwOnError: true }`, so network failures are not converted into empty resource lists. Recommendation callers retain their availability-first fallback.
 
 The legacy `pass` field remains available. Unknown prerequisite tokens retain the existing fail-open policy, with an `invalid` verdict; postcondition verification refuses them. Only an explicit `satisfied` verdict is outcome evidence. Condition arrays preserve parameter commas; comma-separated strings remain a legacy input boundary, and result labels are for display only.

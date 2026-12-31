@@ -9,10 +9,11 @@
  */
 
 import { readPackage, writePackage, type PackageState, type ReadPackageOptions } from './disk';
-import { validatePackageState, type ValidationOutcome } from './state-validation';
+import { validatePackageState, type ValidatePackageStateOptions, type ValidationOutcome } from './state-validation';
 
 export interface MutationContext extends PackageState {}
 export type Mutator = (state: MutationContext) => void | Promise<void>;
+type MutateOptions = ReadPackageOptions & Pick<ValidatePackageStateOptions, 'snippetCatalogIds'>;
 
 export interface MutationResult {
   state: PackageState;
@@ -29,13 +30,14 @@ export interface MutationResult {
 export async function mutateAndValidate(
   packageDir: string,
   mutator: Mutator,
-  readOptions: ReadPackageOptions = {}
+  { snippetCatalogIds, ...readOptions }: MutateOptions = {}
 ): Promise<MutationResult> {
   const state = readPackage(packageDir, readOptions);
   await mutator(state);
 
   const validation = validatePackageState(state.content, state.manifest, {
     manifestSchemaVersionAuthored: state.manifestSchemaVersionAuthored,
+    snippetCatalogIds,
   });
   if (validation.ok) {
     writePackage(packageDir, state);

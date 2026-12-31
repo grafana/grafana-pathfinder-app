@@ -1,10 +1,11 @@
 import { isGrafanaDocsUrl } from '../security';
+import { backendGuideId, toBackendGuideUrl } from '../constants/backend-guide';
 import { logger } from '../lib/logging';
 import { formatSlug, getInteractiveLearningUrlTitle, getLearnUrlPlaceholderTitle } from './doc-page-title';
-import { canonicalContentFileUrl, CANONICAL_CONTENT_FILE } from '../lib/guide-content-file';
+import { canonicalContentFileUrl, CANONICAL_CONTENT_FILE, stripContentFile } from '../lib/guide-content-file';
 import { loadBundledContent } from '../lib/bundled-package-files';
 import { isAuthoringGuideAvailable } from './authoring-guide-enablement';
-import { classifyDocsUrl } from '../lib/docs-url-family';
+import { classifyDocsUrl, isLegacyJourneyFamily } from '../lib/docs-url-family';
 
 export interface DocPage {
   type: 'docs-page' | 'learning-journey' | 'interactive';
@@ -43,15 +44,15 @@ function findCanonicalDocPage(param: string): DocPage | null {
   // and raw `backend-guide:` from the auto-dock + return-to-fullscreen path
   // and `FullScreenLayout`'s "Copy workshop link" (which copies the tab's
   // `baseUrl` verbatim).
-  if (param.startsWith('api:') || param.startsWith('backend-guide:')) {
-    const prefix = param.startsWith('api:') ? 'api:' : 'backend-guide:';
-    const resourceName = param.slice(prefix.length).trim();
+  const backendId = param.startsWith('api:') ? param.slice('api:'.length) : backendGuideId(param);
+  if (backendId !== undefined) {
+    const resourceName = backendId.trim();
     if (!resourceName) {
       return null;
     }
     return {
       type: 'docs-page',
-      url: `backend-guide:${resourceName}`,
+      url: toBackendGuideUrl(resourceName),
       title: resourceName,
     };
   }
@@ -64,7 +65,10 @@ function findCanonicalDocPage(param: string): DocPage | null {
     }
     try {
       const indexData = require('../bundled-interactives/index.json');
-      const interactiveId = param.replace('bundled:', '');
+      // The package resolver names a guide `bundled:<id>/content.json`, and full
+      // screen and copied links carry that form. The index lists bare IDs. `url`
+      // keeps the form it came in, so the link still matches an open tab.
+      const interactiveId = stripContentFile(param.slice('bundled:'.length));
       const interactive = indexData?.interactives?.find((item: any) => item.id === interactiveId);
 
       if (interactive) {
@@ -160,7 +164,7 @@ function findCanonicalDocPage(param: string): DocPage | null {
     const title = `${formatSlug(pageTitle)} - ${formatSlug(product)} Docs`;
 
     return {
-      type: 'docs-page',
+      type: isLegacyJourneyFamily(classifyDocsUrl(fullUrl)) ? 'learning-journey' : 'docs-page',
       url: fullUrl,
       title: title,
     };

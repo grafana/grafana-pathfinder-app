@@ -71,6 +71,7 @@ import {
 } from '../interactive-tutorial';
 import { STEP_TYPE_PARSE_KEYS } from '../interactive-tutorial/step-type-registry';
 import { GuideRequirementsProvider, SequentialRequirementsManager } from '../../requirements-manager';
+import { dismissReaderHighlight } from '../../interactive-engine';
 import { isInteractiveLearningUrl } from '../../security';
 import {
   useTextSelection,
@@ -377,6 +378,9 @@ const ContentRendererInner = React.memo(function ContentRendererInner({
       }),
     [content.url, dropTallyFromBeforeReset, resolveGuideContentKey, triggerGuideComplete]
   );
+
+  // A highlight explains a step of this guide, so it goes when the reader closes or switches the guide.
+  useEffect(() => dismissReaderHighlight, [content.url]);
 
   // Reset tracking state when content changes (new guide = fresh start)
   useEffect(() => {

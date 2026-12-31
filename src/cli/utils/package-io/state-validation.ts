@@ -26,6 +26,7 @@ import type { ContentJson, ManifestJson } from '../../../types/package.types';
 import { validateGuide } from '../../../validation/validate-guide';
 import { findNestedSections, isPathAtOrAbove } from '../../../validation/nested-sections';
 import { schemaVersionMismatchMessage } from '../../../validation/schema-version-match';
+import { validateSnippetReferences } from '../../../validation/snippet-references';
 import type { PackageIOErrorCode, PackageIOIssue } from './errors';
 
 export interface ValidationOutcome {
@@ -43,6 +44,7 @@ export interface ValidatePackageStateOptions {
    * strict behavior.
    */
   manifestSchemaVersionAuthored?: boolean;
+  snippetCatalogIds?: ReadonlySet<string>;
 }
 
 /**
@@ -93,7 +95,7 @@ export function validatePackageState(
   // Always run validateGuide too — it adds condition syntax and unknown-field
   // checks on top of the basic Zod parse. Skipping it would let an authoring
   // command drift past invalid `requirements: ['weird-condition']` strings.
-  const guideResult = validateGuide(content);
+  const guideResult = validateGuide(content, { snippetCatalogIds: options.snippetCatalogIds });
   if (!guideResult.isValid) {
     for (const err of guideResult.errors) {
       if (isEmptyContainerCompletenessMessage(err.message)) {
@@ -104,6 +106,17 @@ export function validatePackageState(
       if (issues.some((i) => i.message.includes(err.message))) {
         continue;
       }
+      issues.push({
+        code: classifyContentIssue(err.message),
+        message: `content.json: ${err.message}`,
+        path: ['content.json', ...err.path.map(String)],
+      });
+    }
+  }
+
+  // An unfinished block is allowed here, but it stops `validateGuide` before its snippet check.
+  if (guideResult.guide === null && issues.length === 0) {
+    for (const err of validateSnippetReferences(content, options.snippetCatalogIds)) {
       issues.push({
         code: classifyContentIssue(err.message),
         message: `content.json: ${err.message}`,

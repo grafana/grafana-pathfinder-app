@@ -92,6 +92,23 @@ describe('BlockEditorHeader: pop out / dock (in the more-actions kebab)', () => 
     expect(screen.queryByText('Create your first guide', { exact: true })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['sidebar', 0],
+    ['floating', 1],
+    ['fullscreen', 1],
+  ] as const)('on a small viewport in %s mode, shows %i toggle items', (mode, count) => {
+    const { innerHeight } = window;
+    window.innerHeight = 599;
+    getModeSpy.mockReturnValue(mode);
+    try {
+      render(<BlockEditorHeader {...baseProps} />);
+      openKebab();
+      expect(screen.queryAllByTestId('pathfinder-block-editor-toggle-popout')).toHaveLength(count);
+    } finally {
+      window.innerHeight = innerHeight;
+    }
+  });
+
   it('shows "Pop out" in the kebab when the panel is in sidebar mode', () => {
     getModeSpy.mockReturnValue('sidebar');
     render(<BlockEditorHeader {...baseProps} />);

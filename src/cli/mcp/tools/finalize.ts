@@ -304,7 +304,7 @@ async function finalizeImpl(args: {
             note: "Publishes or unpublishes a saved draft, only when the user asks. The tool's own description and results govern confirmation and resourceVersion.",
           },
           availability:
-            'These are Grafana Assistant frontend tools (web sidebar / Workspace surfaces). Registered only when the Pathfinder backend aggregator feature toggle is on AND the user holds Editor or Admin role. If absent from your environment, fall through to the "generic-write fallback" step below.',
+            'These are Grafana Assistant frontend tools (web sidebar / Workspace surfaces). Grafana Assistant registers them when its own feature flag `assistant.frontend.tools.pathfinder` is on AND the user holds Editor or Admin role. The Pathfinder backend aggregator toggle does not control them, so check whether the tools themselves are present. If absent from your environment, fall through to the "generic-write fallback" step below.',
         },
         steps: [
           'Resolve the current Grafana namespace from your runtime config.',

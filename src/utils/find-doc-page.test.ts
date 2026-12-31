@@ -23,13 +23,39 @@ describe('findDocPage', () => {
       url: 'bundled:create-your-first-guide/content.json',
       title: 'Create your first interactive guide',
     });
-    expect(findDocPage('bundled:welcome-to-grafana/content.json')).toBeNull();
-    expect(findDocPage('bundled:welcome-to-grafana')).toMatchObject({
-      url: 'bundled:welcome-to-grafana',
-      type: 'docs-page',
-    });
-    expect(findDocPage('bundled:missing-guide/content.json')).toBeNull();
     expect(findDocPage('bundled:../create-your-first-guide/content.json')).toBeNull();
+  });
+
+  describe('bundled: prefix (indexed guides)', () => {
+    it.each(['bundled:welcome-to-grafana', 'bundled:welcome-to-grafana/content.json'])('opens %s', (url) => {
+      expect(findDocPage(url)).toEqual({
+        type: 'docs-page',
+        url,
+        title: 'Welcome to Grafana',
+        targetPage: '/',
+      });
+    });
+
+    it('opens the canonical package form of a localized link and reports the locale', () => {
+      expect(findDocPage('bundled:welcome-to-grafana/content.ja.json')).toMatchObject({
+        url: 'bundled:welcome-to-grafana/content.json',
+        locale: 'ja',
+      });
+    });
+
+    it.each([
+      'bundled:missing-guide',
+      'bundled:missing-guide/content.json',
+      'bundled:content.json',
+      'bundled:/content.json',
+      'bundled:welcome-to-grafana/',
+      'bundled:welcome-to-grafana/manifest.json',
+      'bundled:welcome-to-grafana/extra/content.json',
+      'bundled:welcome-to-grafana/content.json/content.json',
+      'bundled:../welcome-to-grafana/content.json',
+    ])('rejects %s', (url) => {
+      expect(findDocPage(url)).toBeNull();
+    });
   });
 
   describe('api: prefix (custom backend guides)', () => {

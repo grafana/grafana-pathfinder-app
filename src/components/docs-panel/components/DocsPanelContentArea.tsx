@@ -1,6 +1,6 @@
-import { usePathfinderPluginConfig } from '../../../hooks';
+import { useGuideLanguageOverride, usePathfinderPluginConfig } from '../../../hooks';
 import { useBooleanFlag } from '../../../utils/openfeature';
-import { openGuideInSidebar } from '../utils/open-prepared-guide';
+import { openPreparedGuide } from '../utils/open-prepared-guide';
 import React, { Suspense, lazy } from 'react';
 import { Icon, IconButton } from '@grafana/ui';
 import { t } from '@grafana/i18n';
@@ -120,6 +120,9 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
 
   const { config: pluginConfig } = usePathfinderPluginConfig();
   const twoTabControllerEnabled = pluginConfig.enableTwoTabController;
+  const guideUrl = activeTab?.baseUrl || activeTab?.currentUrl || undefined;
+  // Holds the guide open while a reload shows the loading view, which unmounts the notice slot.
+  useGuideLanguageOverride(isFullScreenActive ? undefined : guideUrl);
   const browseEnabled = useBooleanFlag('pathfinder.package-browser', true);
   const contentUrl = stableContent?.url;
   const [completionPanel, setCompletionPanel] = React.useState<{ url?: string; visible: boolean } | null>(null);
@@ -186,7 +189,7 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
               fallbackMessage={t('packageBrowser.renderError', 'Unable to load the guide browser')}
             >
               <Suspense fallback={<SkeletonLoader type="recommendations" />}>
-                <PackageBrowser onOpenGuide={openGuideInSidebar} />
+                <PackageBrowser onOpenGuide={openPreparedGuide} />
               </Suspense>
             </MyLearningErrorBoundary>
           );
@@ -445,15 +448,12 @@ export function DocsPanelContentArea(props: DocsPanelContentAreaProps): React.Re
                     <div className={styles.guideNotices}>
                       <GuideVersionNotice
                         manifests={[activeTab?.packageInfo?.packageManifest, stableContent.metadata.packageManifest]}
-                        guideUrl={activeTab?.baseUrl || activeTab?.currentUrl}
+                        guideUrl={guideUrl}
                         guideTitle={activeTab?.title}
                       />
-                      <GuideLanguageSlot
-                        guideUrl={activeTab?.baseUrl || activeTab?.currentUrl}
-                        guideTitle={activeTab?.title}
-                      />
+                      <GuideLanguageSlot guideUrl={guideUrl} guideTitle={activeTab?.title} />
                       <TranslationNoticeSlot
-                        guideUrl={activeTab?.baseUrl || activeTab?.currentUrl}
+                        guideUrl={guideUrl}
                         guideTitle={activeTab?.title}
                         translation={readTranslationAnnotation(stableContent)}
                       />

@@ -90,7 +90,17 @@ describe('FocusHandler', () => {
       expect(mockQuerySelectorAll).toHaveBeenCalledWith('test-selector');
       expect(mockNavigationManager.ensureNavigationOpen).toHaveBeenCalledWith(mockElements[0]!);
       expect(mockNavigationManager.ensureElementVisible).toHaveBeenCalledWith(mockElements[0]!);
-      expect(mockNavigationManager.highlightWithComment).toHaveBeenCalledWith(mockElements[0]!, undefined);
+      expect(mockNavigationManager.highlightWithComment).toHaveBeenCalledWith(
+        mockElements[0]!,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        expect.objectContaining({ findTargets: expect.any(Function) })
+      );
       expect(mockWaitForReactUpdates).not.toHaveBeenCalled(); // No completion in show mode
     });
 

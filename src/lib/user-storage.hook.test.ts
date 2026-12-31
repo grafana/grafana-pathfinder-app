@@ -38,11 +38,15 @@ import {
   interactiveStepStorage,
   journeyCompletionStorage,
   learningProgressStorage,
+  learnJourneyRecordStorage,
+  milestoneCompletionStorage,
   sectionAcknowledgementStorage,
+  sectionCollapseStorage,
   sectionDoneStorage,
   setGlobalStorage,
   tabStorage,
   useUserStorage,
+  wrapEnvelope,
 } from './user-storage';
 import {
   StorageKeys,
@@ -59,12 +63,12 @@ jest.mock('@grafana/runtime', () => ({
   getAppEvents: jest.fn(() => ({ publish: jest.fn() })),
 }));
 
-function makeFunctionalGrafanaStorage(): GrafanaUserStorage & {
+function makeFunctionalGrafanaStorage(initial: Record<string, string> = {}): GrafanaUserStorage & {
   store: Map<string, string>;
   getItem: jest.Mock;
   setItem: jest.Mock;
 } {
-  const store = new Map<string, string>();
+  const store = new Map<string, string>(Object.entries(initial));
   return {
     store,
     getItem: jest.fn(async (key: string) => store.get(key) ?? null),
@@ -188,7 +192,7 @@ describe('useUserStorage — legacy mirror boundary', () => {
     jest.useRealTimers();
   });
 
-  it('mirrors live domain writes broadly, then restores only the five compatibility records', async () => {
+  it('mirrors only the records that startup restores', async () => {
     const grafana = makeFunctionalGrafanaStorage();
     usePluginUserStorageMock.mockReturnValue(grafana);
 
@@ -207,6 +211,8 @@ describe('useUserStorage — legacy mirror boundary', () => {
       await sectionAcknowledgementStorage.set(CONTENT_KEY, SECTION_ID, true);
       await sectionDoneStorage.set(CONTENT_KEY, SECTION_ID, true);
       await guideCompletionMarkStorage.set(CONTENT_KEY, true);
+      await sectionCollapseStorage.set(CONTENT_KEY, SECTION_ID, true);
+      await learnJourneyRecordStorage.set('journey-1', 100);
     });
 
     expect(grafana.setItem).not.toHaveBeenCalled();
@@ -216,38 +222,25 @@ describe('useUserStorage — legacy mirror boundary', () => {
 
     await jest.advanceTimersByTimeAsync(500);
 
-    const sectionStepKey = buildVersionedSectionStorageKey(
-      StorageKeys.INTERACTIVE_STEPS_PREFIX,
-      CONTENT_KEY,
-      SECTION_ID
-    );
-    const sectionAcknowledgedKey = buildVersionedSectionStorageKey(
-      StorageKeys.SECTION_ACKNOWLEDGED_PREFIX,
-      CONTENT_KEY,
-      SECTION_ID
-    );
-    const sectionDoneKey = buildVersionedSectionStorageKey(StorageKeys.SECTION_DONE_PREFIX, CONTENT_KEY, SECTION_ID);
-    const guideMarkKey = buildVersionedContentStorageKey(StorageKeys.GUIDE_COMPLETION_MARK_PREFIX, CONTENT_KEY);
-    const intendedMirroredKeys: ReadonlySet<string> = new Set(LEGACY_RESTORE_KEYS);
-    const currentOnlyMirroredKeys = [
-      StorageKeys.INTERACTIVE_COMPLETION,
-      sectionStepKey,
-      sectionAcknowledgedKey,
-      sectionDoneKey,
-      guideMarkKey,
-    ];
-    const currentMirroredKeys = [
+    const mirroredKeys = [StorageKeys.LEARNING_PROGRESS, StorageKeys.GUIDE_RESPONSES, StorageKeys.JOURNEY_COMPLETION];
+    expect(grafana.setItem.mock.calls.map(([key]) => key)).toEqual(mirroredKeys);
+    expect([...grafana.store.keys()].sort()).toEqual([...LEGACY_RESTORE_KEYS].sort());
+
+    const localOnlyKeys = [
       StorageKeys.TABS,
       StorageKeys.ACTIVE_TAB,
-      StorageKeys.LEARNING_PROGRESS,
-      StorageKeys.GUIDE_RESPONSES,
-      StorageKeys.JOURNEY_COMPLETION,
-      ...currentOnlyMirroredKeys,
+      StorageKeys.INTERACTIVE_COMPLETION,
+      buildVersionedSectionStorageKey(StorageKeys.INTERACTIVE_STEPS_PREFIX, CONTENT_KEY, SECTION_ID),
+      buildVersionedSectionStorageKey(StorageKeys.SECTION_ACKNOWLEDGED_PREFIX, CONTENT_KEY, SECTION_ID),
+      buildVersionedSectionStorageKey(StorageKeys.SECTION_DONE_PREFIX, CONTENT_KEY, SECTION_ID),
+      buildVersionedContentStorageKey(StorageKeys.GUIDE_COMPLETION_MARK_PREFIX, CONTENT_KEY),
+      buildVersionedSectionStorageKey(StorageKeys.SECTION_COLLAPSE_PREFIX, CONTENT_KEY, SECTION_ID),
+      StorageKeys.LEARN_JOURNEY_RECORDED,
     ];
-    expect(grafana.setItem.mock.calls.map(([key]) => key)).toEqual(currentMirroredKeys);
-    expect([...grafana.store.keys()]).toEqual(currentMirroredKeys);
-    expect(currentMirroredKeys.filter((key) => intendedMirroredKeys.has(key))).toHaveLength(intendedMirroredKeys.size);
-    expect(currentMirroredKeys.filter((key) => !intendedMirroredKeys.has(key))).toEqual(currentOnlyMirroredKeys);
+    for (const key of localOnlyKeys) {
+      expect([key, localStorage.getItem(key) !== null]).toEqual([key, true]);
+      expect([key, localStorage.getItem(`${key}__timestamp`)]).toEqual([key, null]);
+    }
 
     firstMount.unmount();
     localStorage.clear();
@@ -255,8 +248,8 @@ describe('useUserStorage — legacy mirror boundary', () => {
     renderHook(() => useUserStorage());
     await act(flushMicrotasks);
 
-    expect(await tabStorage.getTabs()).toEqual([{ id: 'tab-1' }]);
-    expect(await tabStorage.getActiveTab()).toBe('tab-1');
+    expect(await tabStorage.getTabs()).toEqual([]);
+    expect(await tabStorage.getActiveTab()).toBeNull();
     expect((await learningProgressStorage.get()).completedGuides).toEqual(['guide-1']);
     expect(await guideResponseStorage.getResponse('guide-1', 'region')).toBe('us-east');
     expect(await journeyCompletionStorage.get('journey-1')).toBe(40);
@@ -265,6 +258,111 @@ describe('useUserStorage — legacy mirror boundary', () => {
     expect(await sectionAcknowledgementStorage.get(CONTENT_KEY, SECTION_ID)).toBeNull();
     expect(await sectionDoneStorage.get(CONTENT_KEY, SECTION_ID)).toBeNull();
     expect(await guideCompletionMarkStorage.get(CONTENT_KEY)).toBeNull();
+  });
+
+  describe('tab workspace', () => {
+    const tab = (id: string) => ({
+      id,
+      title: id,
+      type: 'docs',
+      baseUrl: `https://grafana.com/docs/${id}/`,
+      currentUrl: `https://grafana.com/docs/${id}/`,
+    });
+    const REMOTE_WORKSPACE = {
+      [StorageKeys.TABS]: wrapEnvelope(JSON.stringify([tab('remote')]), Date.now() + 60_000),
+      [StorageKeys.ACTIVE_TAB]: wrapEnvelope('"remote"', Date.now() + 60_000),
+    };
+
+    async function mountWithRemoteWorkspace() {
+      const grafana = makeFunctionalGrafanaStorage(REMOTE_WORKSPACE);
+      usePluginUserStorageMock.mockReturnValue(grafana);
+      renderHook(() => useUserStorage());
+      await act(flushMicrotasks);
+      return grafana;
+    }
+
+    async function reloadPage() {
+      __resetSyncedForTests();
+      renderHook(() => useUserStorage());
+      await act(flushMicrotasks);
+    }
+
+    async function expectNoRemoteTabCalls(grafana: ReturnType<typeof makeFunctionalGrafanaStorage>) {
+      await jest.advanceTimersByTimeAsync(1000);
+      const touched = [...grafana.getItem.mock.calls, ...grafana.setItem.mock.calls].map(([key]) => String(key));
+      const isTabKey = (key: string) => key.startsWith(StorageKeys.TABS) || key.startsWith(StorageKeys.ACTIVE_TAB);
+      expect(touched.filter(isTabKey)).toEqual([]);
+      expect(grafana.store.get(StorageKeys.TABS)).toBe(REMOTE_WORKSPACE[StorageKeys.TABS]);
+      expect(grafana.store.get(StorageKeys.ACTIVE_TAB)).toBe(REMOTE_WORKSPACE[StorageKeys.ACTIVE_TAB]);
+    }
+
+    it('keeps the tabs of this browser when a newer remote snapshot disagrees', async () => {
+      localStorage.setItem(StorageKeys.TABS, JSON.stringify([tab('local')]));
+      localStorage.setItem(StorageKeys.ACTIVE_TAB, '"local"');
+      const timestampKeys = [`${StorageKeys.TABS}__timestamp`, `${StorageKeys.ACTIVE_TAB}__timestamp`];
+      timestampKeys.forEach((key) => localStorage.setItem(key, '1'));
+
+      const grafana = await mountWithRemoteWorkspace();
+
+      expect(await tabStorage.getTabs()).toEqual([tab('local')]);
+      expect(await tabStorage.getActiveTab()).toBe('local');
+      expect(timestampKeys.map((key) => localStorage.getItem(key))).toEqual(['1', '1']);
+      await expectNoRemoteTabCalls(grafana);
+    });
+
+    it('opens the default workspace when only another browser has tabs', async () => {
+      const grafana = await mountWithRemoteWorkspace();
+
+      expect(await tabStorage.getTabs()).toEqual([]);
+      expect(await tabStorage.getActiveTab()).toBeNull();
+      await expectNoRemoteTabCalls(grafana);
+    });
+
+    it('keeps a closed tab and a cleared workspace gone after a reload', async () => {
+      const grafana = await mountWithRemoteWorkspace();
+      await tabStorage.setTabs([tab('one'), tab('two')]);
+      await tabStorage.setActiveTab('two');
+
+      await tabStorage.setTabs([tab('one')]);
+      await tabStorage.setActiveTab('one');
+      await reloadPage();
+      expect(await tabStorage.getTabs()).toEqual([tab('one')]);
+      expect(await tabStorage.getActiveTab()).toBe('one');
+
+      await tabStorage.clear();
+      await reloadPage();
+      expect(await tabStorage.getTabs()).toEqual([]);
+      expect(await tabStorage.getActiveTab()).toBeNull();
+      await expectNoRemoteTabCalls(grafana);
+    });
+  });
+
+  it('sends nothing to Grafana when local-only records are reset', async () => {
+    const grafana = makeFunctionalGrafanaStorage();
+    usePluginUserStorageMock.mockReturnValue(grafana);
+    localStorage.setItem(StorageKeys.MILESTONE_COMPLETION, JSON.stringify({ 'https://example.com/journey/': ['one'] }));
+
+    renderHook(() => useUserStorage());
+    await act(flushMicrotasks);
+    await act(async () => {
+      await interactiveCompletionStorage.set(CONTENT_KEY, 75);
+      await interactiveStepStorage.setCompleted(CONTENT_KEY, SECTION_ID, new Set(['step-1']));
+      await guideCompletionMarkStorage.set(CONTENT_KEY, true);
+    });
+    grafana.setItem.mockClear();
+
+    await act(async () => {
+      await interactiveCompletionStorage.clear(CONTENT_KEY);
+      await interactiveStepStorage.clearAllForContent(CONTENT_KEY);
+      await guideCompletionMarkStorage.clear(CONTENT_KEY);
+      await milestoneCompletionStorage.clear('https://example.com/journey/');
+      await milestoneCompletionStorage.clearAll();
+    });
+    await jest.runAllTimersAsync();
+
+    expect(grafana.setItem).not.toHaveBeenCalled();
+    expect(localStorage.getItem(StorageKeys.MILESTONE_COMPLETION)).toBeNull();
+    expect(Object.keys(localStorage).filter((key) => key.endsWith('__timestamp'))).toEqual([]);
   });
 });
 

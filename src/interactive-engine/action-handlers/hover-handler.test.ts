@@ -99,7 +99,17 @@ describe('HoverHandler', () => {
 
       await hoverHandler.execute(data, false);
 
-      expect(mockNavigationManager.highlightWithComment).toHaveBeenCalledWith(mockElement, 'Hover over this element');
+      expect(mockNavigationManager.highlightWithComment).toHaveBeenCalledWith(
+        mockElement,
+        'Hover over this element',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        expect.objectContaining({ findTargets: expect.any(Function) })
+      );
       expect(mockNavigationManager.clearAllHighlights).not.toHaveBeenCalled();
     }, 10000);
 

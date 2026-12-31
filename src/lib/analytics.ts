@@ -27,6 +27,7 @@ import { choicePathCompletionKeys } from './guide-stats/choice-progress';
 import { getContentKey } from '../global-state/content-key';
 import type { ExperimentConfig, ExperimentAnalyticsEntry } from '../utils/openfeature';
 import type { LearningJourneyTabType } from '../types/content-panel.types';
+import { isBackendGuideUrl } from '../constants/backend-guide';
 
 type GetActiveExperimentsFn = () => ExperimentAnalyticsEntry[];
 let _getActiveExperiments: GetActiveExperimentsFn | null = null;
@@ -160,6 +161,12 @@ export enum UserInteraction {
   // Interactive-learning banner experiment
   InteractiveLearningBannerShown = 'interactive_learning_banner_shown',
   InteractiveLearningBannerDismissed = 'interactive_learning_banner_dismissed',
+
+  // What's New cards
+  WhatsNewCardShown = 'whats_new_card_shown',
+  WhatsNewReadClick = 'whats_new_read_click',
+  WhatsNewTryItClick = 'whats_new_try_it_click',
+  WhatsNewCardDismissed = 'whats_new_card_dismissed',
 
   // Guide declares a minGrafanaVersion the running instance does not meet.
   // No acted/dismissed pair — the notice offers nothing to act on.
@@ -345,7 +352,7 @@ export function reportAppInteraction(
       const privateGuide = Object.values(faroProperties).some(
         (value) =>
           typeof value === 'string' &&
-          (value.startsWith('backend-guide:') || value === 'app_platform' || value.includes('/interactiveguides/'))
+          (isBackendGuideUrl(value) || value === 'app_platform' || value.includes('/interactiveguides/'))
       );
       if (privateGuide) {
         for (const key of Object.keys(faroProperties)) {

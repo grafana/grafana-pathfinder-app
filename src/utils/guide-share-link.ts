@@ -5,13 +5,14 @@ import { canonicalContentFileUrl, stripContentFile } from '../lib/guide-content-
 import type { LearningJourneyTab } from '../types/content-panel.types';
 import { findDocPage } from './find-doc-page';
 import { buildPathfinderShareUrl } from './pathfinder-search-params';
+import { backendGuideId } from '../constants/backend-guide';
 
-const BACKEND_GUIDE_PREFIX = 'backend-guide:';
 const BUNDLED_PREFIX = 'bundled:';
 
 function toCanonicalDoc(url: string): string {
-  if (url.startsWith(BACKEND_GUIDE_PREFIX)) {
-    return `api:${url.slice(BACKEND_GUIDE_PREFIX.length)}`;
+  const backendId = backendGuideId(url);
+  if (backendId !== undefined) {
+    return `api:${backendId}`;
   }
   if (url.startsWith(BUNDLED_PREFIX)) {
     return stripContentFile(url);

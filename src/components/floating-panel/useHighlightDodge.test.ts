@@ -1,5 +1,6 @@
 import { renderHook } from '@testing-library/react';
 
+import { HIGHLIGHT_CHANGED_EVENT } from '../../lib/event-names';
 import { useHighlightDodge } from './useHighlightDodge';
 
 const GEOMETRY = { x: 50, y: 50, width: 400, height: 400 };
@@ -65,6 +66,41 @@ beforeEach(() => {
   Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
   Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
   document.body.innerHTML = '';
+});
+
+describe('useHighlightDodge — a highlight whose target is missing', () => {
+  const setHidden = (el: HTMLElement, hidden: boolean) => {
+    el.style.display = hidden ? 'none' : '';
+    document.dispatchEvent(new CustomEvent(HIGHLIGHT_CHANGED_EVENT));
+  };
+
+  it('returns the panel while the highlight is hidden and dodges again when it is back', async () => {
+    const highlight = addHighlight(0, 0, 300, 300);
+    const cap = captureEvents();
+    renderHook(() => useHighlightDodge(GEOMETRY, false));
+    expect(cap.types()).toEqual(['dodge']);
+
+    setHidden(highlight, true);
+    await settle();
+    expect(cap.types()).toEqual(['dodge', 'restore-position', 'restore-full']);
+
+    setHidden(highlight, false);
+    await settle();
+    expect(cap.types().at(-1)).toBe('dodge');
+    cap.cleanup();
+  });
+
+  it('restores a compacted panel', async () => {
+    const highlight = addHighlight(0, 0, 1280, 800);
+    const cap = captureEvents();
+    renderHook(() => useHighlightDodge(GEOMETRY, false));
+    expect(cap.types()).toEqual(['compact']);
+
+    setHidden(highlight, true);
+    await settle();
+    expect(cap.types()).toContain('restore-full');
+    cap.cleanup();
+  });
 });
 
 describe('useHighlightDodge — modal dodging', () => {

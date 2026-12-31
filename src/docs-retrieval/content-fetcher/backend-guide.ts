@@ -11,6 +11,7 @@ import { lastValueFrom } from 'rxjs';
 import { guideReadUrl } from '../../utils/interactive-guides-api';
 import { validateGuide } from '../../validation';
 import { decodeAppPlatformGuideBlocks } from '../../types/app-platform-guide-compat';
+import { backendGuideId } from '../../constants/backend-guide';
 
 export interface BackendGuideResource {
   metadata?: {
@@ -143,7 +144,7 @@ export function buildBackendGuideContent(
 // whose author flips a guide to draft mid-session. The publish gate lives at
 // fetchPackageById instead (see #1561).
 export async function fetchBackendInteractive(url: string, context?: GuideLoadContext): Promise<ContentFetchResult> {
-  const resourceName = url.replace('backend-guide:', '').trim();
+  const resourceName = (backendGuideId(url) ?? url).trim();
   const namespace = config.namespace;
 
   if (!resourceName) {

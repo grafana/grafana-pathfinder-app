@@ -16,11 +16,13 @@ import { defineCommand, pickContent, shapeKeys, withPolicy } from '../contracts'
 import { assertCliChoiceFields, CliValidationError } from '../utils/cli-validators';
 import { appendChoice, mutateAndValidate, PackageIOError } from '../utils/package-io';
 import { issueToOutcome, manyIssuesOutcome, renderError, type CommandOutcome } from '../utils/output';
+import { loadAuthoringSnippetCatalog, snippetsCatalogParam } from '../utils/snippet-catalog';
 
 const CHOICE_CONTENT_KEYS = shapeKeys(JsonQuizChoiceSchema);
 
 export const AddChoiceCommand = z.object({
   dir: z.string().describe('package directory').meta({ role: 'io' }),
+  snippetsCatalog: snippetsCatalogParam,
   parent: z.string().describe('Quiz block id').meta({ role: 'addressing' }),
   ...withPolicy(JsonQuizChoiceSchema.shape, { role: 'content' }),
 });
@@ -48,10 +50,14 @@ export async function runAddChoice(args: AddChoiceInput): Promise<CommandOutcome
   let position = '';
   let legacyIdsMinted = 0;
   try {
-    const result = await mutateAndValidate(args.dir, ({ content }) => {
-      const r = appendChoice(content, candidate.data as JsonQuizChoice, parentId);
-      position = r.position;
-    });
+    const result = await mutateAndValidate(
+      args.dir,
+      ({ content }) => {
+        const r = appendChoice(content, candidate.data as JsonQuizChoice, parentId);
+        position = r.position;
+      },
+      { snippetCatalogIds: loadAuthoringSnippetCatalog(args.snippetsCatalog) }
+    );
     if (!result.validation.ok) {
       const first = result.validation.issues[0];
       return first
