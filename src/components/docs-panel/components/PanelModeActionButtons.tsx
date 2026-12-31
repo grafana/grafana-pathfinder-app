@@ -16,6 +16,7 @@ import React from 'react';
 import { Icon } from '@grafana/ui';
 
 import { testIds } from '../../../constants/testIds';
+import { usePopOutOffered } from '../../../global-state/use-pop-out-offered';
 
 export interface PanelModeActionButtonsProps {
   /** className applied to both buttons (typically the header's `secondaryActionButton`). */
@@ -23,20 +24,23 @@ export interface PanelModeActionButtonsProps {
 }
 
 export function PanelModeActionButtons({ className }: PanelModeActionButtonsProps) {
+  const popOutOffered = usePopOutOffered();
   return (
     <>
-      <button
-        className={className}
-        aria-label="Pop out to floating panel"
-        title="Pop out guide to a floating panel"
-        data-testid={testIds.docsPanel.popOutButton}
-        onClick={() => {
-          document.dispatchEvent(new CustomEvent('pathfinder-request-pop-out'));
-        }}
-      >
-        <Icon name="corner-up-right" size="sm" />
-        <span>Pop out</span>
-      </button>
+      {popOutOffered && (
+        <button
+          className={className}
+          aria-label="Pop out to floating panel"
+          title="Pop out guide to a floating panel"
+          data-testid={testIds.docsPanel.popOutButton}
+          onClick={() => {
+            document.dispatchEvent(new CustomEvent('pathfinder-request-pop-out'));
+          }}
+        >
+          <Icon name="corner-up-right" size="sm" />
+          <span>Pop out</span>
+        </button>
+      )}
       <button
         className={className}
         aria-label="Open in full screen"
