@@ -175,6 +175,12 @@
       "toggleViewMode": "切換檢視模式"
     }
   },
+  "image-lightbox": {
+    "close": "關閉圖片",
+    "enlarge": "放大圖片",
+    "enlarge-with-alt": "放大圖片：{{alt}}",
+    "title": "圖片預覽"
+  },
   "interactiveLearningBanner": {
     "body": "互動式指南會一步一步帶您認識 Grafana。「Show me」會標示出要使用的控制項，「Do it」則會替您執行該步驟。",
     "title": "從實作中學習"

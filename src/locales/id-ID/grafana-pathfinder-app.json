@@ -175,6 +175,12 @@
       "toggleViewMode": "Alihkan mode tampilan"
     }
   },
+  "image-lightbox": {
+    "close": "Tutup gambar",
+    "enlarge": "Perbesar gambar",
+    "enlarge-with-alt": "Perbesar gambar: {{alt}}",
+    "title": "Pratinjau gambar"
+  },
   "interactiveLearningBanner": {
     "body": "",
     "title": ""

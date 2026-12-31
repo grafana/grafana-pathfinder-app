@@ -180,6 +180,12 @@
       "toggleViewMode": "보기 모드 전환"
     }
   },
+  "image-lightbox": {
+    "close": "이미지 닫기",
+    "enlarge": "이미지 확대",
+    "enlarge-with-alt": "이미지 확대: {{alt}}",
+    "title": "이미지 미리보기"
+  },
   "interactiveLearningBanner": {
     "body": "대화형 가이드가 Grafana를 한 단계씩 안내합니다. \"Show me\"는 사용할 컨트롤을 강조 표시하고, \"Do it\"은 해당 단계를 대신 수행합니다.",
     "title": "직접 해보며 배우기"

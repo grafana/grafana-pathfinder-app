@@ -175,6 +175,12 @@
       "toggleViewMode": "切换视图模式"
     }
   },
+  "image-lightbox": {
+    "close": "关闭图片",
+    "enlarge": "放大图片",
+    "enlarge-with-alt": "放大图片：{{alt}}",
+    "title": "图片预览"
+  },
   "interactiveLearningBanner": {
     "body": "",
     "title": ""

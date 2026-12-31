@@ -222,8 +222,8 @@ Do NOT read `architecture.dot` unless you're working on cross-component changes 
    - Side/related journeys → Open in new tab
    - External links → `window.open()`
    - GitHub allowed URLs → Try unstyled.html version
-   - Images → Create lightbox modal
-3. **`src/global-state/link-interception.ts`** (if `interceptGlobalDocsLinks` or the `pathfinder.intercept-docs-links` flag is on)
+3. **Guide images** → `image-renderer.tsx` opens `image-lightbox.tsx`; [image usage](../../README.md#getting-started)
+4. **`src/global-state/link-interception.ts`** (if `interceptGlobalDocsLinks` or the `pathfinder.intercept-docs-links` flag is on)
    - Listens globally (capture phase); resolves the enclosing `a[href]`, so clicks on a link's inner span/icon count
    - Filters: plain Grafana docs/guides/learning-journeys pages only (no non-`utm_*` query params, no `/docs/` home or whats-new)
    - Respects modifiers (Ctrl/Cmd+Click → new tab) and Grafana `?kiosk`

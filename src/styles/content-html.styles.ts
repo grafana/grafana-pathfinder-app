@@ -875,7 +875,8 @@ const getBaseContentStyles = (theme: GrafanaTheme2): CSSObject => ({
 
 // Journey-specific styles and overrides
 const getJourneySpecificStyles = (theme: GrafanaTheme2): CSSObject => ({
-  // Journey-specific image handling with content-image class
+  '& .journey-image-trigger': { margin: `${theme.spacing(2)} auto` },
+  '& .journey-image-trigger img.content-image': { margin: 0 },
   '& img.content-image': {
     maxWidth: '100%',
     height: 'auto',
@@ -885,7 +886,8 @@ const getJourneySpecificStyles = (theme: GrafanaTheme2): CSSObject => ({
     display: 'block',
     boxShadow: theme.shadows.z1,
     transition: 'border-color 0.2s ease',
-    cursor: 'zoom-in',
+
+    '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
 
     '&:hover': {
       borderColor: theme.colors.primary.main,

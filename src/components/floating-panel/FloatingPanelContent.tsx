@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useRef } from 'react';
 import { contentKeyForUrl } from '../../global-state/content-key';
 import { GuideContentKeyContext } from '../../global-state/guide-content-key-context';
-import { useStyles2, useTheme2 } from '@grafana/ui';
+import { useStyles2 } from '@grafana/ui';
 import {
   isJourneyCoverPage,
   resolveActiveMilestoneSequence,
@@ -107,12 +107,10 @@ function FloatingPanelContentInner({
   const prismStyles = useStyles2(getPrismStyles);
   const floatingStyles = useStyles2(getFloatingPanelStyles);
   const readerStyles = useStyles2(getContentStyles);
-  const theme = useTheme2();
 
   useLinkClickHandler({
     contentRef,
     activeTab,
-    theme,
     model,
   });
 

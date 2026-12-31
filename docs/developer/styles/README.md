@@ -73,7 +73,6 @@ addGlobalInteractiveStyles();
 - Provides theme-aware styling for all UI components
 - Organizes styles into logical groups for maintainability
 - Supports both light and dark Grafana themes
-- Includes global modal styles for image lightbox
 
 **Key Style Groups**:
 
@@ -111,13 +110,6 @@ addGlobalInteractiveStyles();
 - Progress bar animations
 - Milestone counter display
 
-#### Global Modal Styles (`addGlobalModalStyles`)
-
-- Image lightbox modal styling
-- Backdrop and container positioning
-- Responsive sizing and theming
-- Close button and header styling
-
 **Theme Integration**:
 
 ```typescript
@@ -133,7 +125,8 @@ export const getStyles = (theme: GrafanaTheme2) => ({
 **Used By**:
 
 - `src/components/docs-panel/docs-panel.tsx` - Main component styling
-- `src/utils/link-handler.hook.ts` - Image lightbox modal creation
+
+Image preview styles live in `src/docs-retrieval/components/docs/image-lightbox.tsx`. See [image usage](../../../README.md#getting-started).
 
 ---
 
@@ -153,7 +146,7 @@ export const getStyles = (theme: GrafanaTheme2) => ({
 
 - Comprehensive styling for learning path content
 - Code block styling with copy buttons
-- Image styling with lightbox cursors
+- Image styling for guide content
 - Interactive element styling
 - Admonition (note/warning/tip) styling
 - Collapsible section styling
@@ -183,7 +176,7 @@ export const getStyles = (theme: GrafanaTheme2) => ({
 
 #### Interactive Elements
 
-- Image hover effects and lightbox cursors
+- Image hover effects
 - Button styling for journey actions
 - Link styling with hover states
 - Collapsible section animations
@@ -192,7 +185,6 @@ export const getStyles = (theme: GrafanaTheme2) => ({
 
 - Responsive image sizing
 - Video iframe responsive wrappers
-- Image lightbox integration
 
 #### Special Content
 

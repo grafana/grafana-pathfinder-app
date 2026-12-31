@@ -88,7 +88,7 @@ import { BadgeUnlockedToast } from '../LearningPaths';
 import { useLegacyBadgesHidden } from '../Achievements/useLegacyBadgesHidden';
 import { getBadgeById } from '../../learning-paths';
 
-import { getStyles as getComponentStyles, addGlobalModalStyles } from '../../styles/docs-panel.styles';
+import { getStyles as getComponentStyles } from '../../styles/docs-panel.styles';
 import { journeyContentHtml, docsContentHtml } from '../../styles/content-html.styles';
 import { getInteractiveStyles } from '../../styles/interactive.styles';
 import { getPrismStyles } from '../../styles/prism.styles';
@@ -1292,9 +1292,6 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
 
   const { tabs, activeTabId, contextPanel } = model.useState();
   const { recommendationsReady = false } = contextPanel.useState();
-  React.useEffect(() => {
-    addGlobalModalStyles();
-  }, []);
 
   // Track the current panel mode (sidebar / floating / fullscreen) including
   // the fullscreen self-heal that resets stale localStorage state when the
@@ -1531,7 +1528,6 @@ function CombinedPanelRendererInner({ model }: SceneComponentProps<CombinedLearn
   useLinkClickHandler({
     contentRef,
     activeTab,
-    theme,
     model,
   });
 
