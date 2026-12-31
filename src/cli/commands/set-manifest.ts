@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { ManifestJsonObjectSchema, ManifestJsonSchema } from '../../types/package.schema';
 import type { ManifestJson } from '../../types/package.types';
 import { defineCommand, patchShape, pickSupplied, withPolicy } from '../contracts';
+import { MANIFEST_EDIT_TRANSLATION_NOTE } from '../utils/translation-rule';
 import { assertCliManifestFields, assertSemver, CliValidationError } from '../utils/cli-validators';
 import { mutateAndValidate, PackageIOError } from '../utils/package-io';
 import { issueToOutcome, manyIssuesOutcome, renderError, type CommandOutcome } from '../utils/output';
@@ -228,7 +229,7 @@ export async function runSetManifest(args: SetManifestInput): Promise<CommandOut
 
 export const setManifestSpec = defineCommand({
   name: 'set-manifest',
-  summary: 'Update manifest fields. Only the fields you pass are changed; everything else is preserved.',
+  summary: `Update manifest fields. Only the fields you pass are changed; everything else is preserved. ${MANIFEST_EDIT_TRANSLATION_NOTE}`,
   schema: SetManifestCommand,
   run: runSetManifest,
 });

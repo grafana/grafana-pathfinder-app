@@ -31,6 +31,7 @@ import {
   type OutcomeWarning,
 } from '../utils/output';
 import { isNonEmptySelector, unverifiedSelectorWarning } from '../utils/warnings';
+import { CONTENT_EDIT_TRANSLATION_NOTE } from '../utils/translation-rule';
 
 // Read without a cast: `.refine()` returns `this` in Zod v4, so `.shape` keeps its
 // per-field types. Casting to `ZodRawShape` would erase them invisibly — the command
@@ -140,7 +141,7 @@ export async function runAddStep(args: AddStepInput): Promise<CommandOutcome> {
 
 export const addStepSpec = defineCommand({
   name: 'add-step',
-  summary: 'Append a step to a multistep or guided block',
+  summary: `Append a step to a multistep or guided block. ${CONTENT_EDIT_TRANSLATION_NOTE}`,
   schema: AddStepCommand,
   run: runAddStep,
 });
