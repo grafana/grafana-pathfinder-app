@@ -639,19 +639,21 @@ describe('runGuidedSubstepLoop', () => {
     expect(retainedBox.getAttribute).not.toHaveBeenCalled();
   });
 
-  it('treats a successfully-confirmed detached step as completion (e.g. after a completeEarly navigation)', async () => {
+  it('fails a successfully-confirmed detached step that does not come back', async () => {
     const stepLocator = createLocator({ count: jest.fn().mockResolvedValue(0) });
     const page = {
       getByTestId: jest.fn().mockReturnValue(stepLocator),
+      waitForTimeout: jest.fn().mockResolvedValue(undefined),
     } as unknown as Page;
     const step = createTestableStep();
 
-    const result = await runGuidedSubstepLoop(page, step, {
-      stepLocator,
-      perSubstepTimeoutMs: 1000,
-    });
-
-    expect(result).toEqual({ completed: true });
+    await expect(
+      runGuidedSubstepLoop(page, step, {
+        stepLocator,
+        perSubstepTimeoutMs: 1000,
+        commentBoxDeadlineMs: Date.now() + 5,
+      })
+    ).rejects.toThrow('disappeared before completion');
   });
 
   it('propagates a genuine query failure instead of reporting false completion', async () => {
@@ -709,18 +711,20 @@ describe('runGuidedSubstepLoop', () => {
   it('re-resolves the step locator after a button action triggers a same-URL reload', async () => {
     // The step is present and executing with a button substep; the click
     // triggers a `framenavigated` event without changing the URL. After the
-    // reload settles successfully, the step locator is re-queried and found
-    // detached (section gone / navigated away), which is a legitimate
-    // completion signal because the fresh query itself succeeded.
+    // reload settles successfully, the step locator is re-queried. The step is
+    // still missing at first, and then comes back completed.
     const { listeners, initialStepLocator, commentBox, roleLocator } = createButtonSubstepHarness();
-    const freshStepLocator = createLocator({ count: jest.fn().mockResolvedValue(0) });
+    const freshStepLocator = createLocator({
+      count: jest.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(0).mockResolvedValue(1),
+      getAttribute: jest.fn().mockResolvedValue('completed'),
+    });
     let getByTestIdCalls = 0;
 
     const page = {
       getByTestId: jest.fn().mockImplementation(() => {
         getByTestIdCalls += 1;
         // First call resolves the initial step locator; every subsequent
-        // call (post-navigation re-resolution) returns the fresh, detached one.
+        // call (post-navigation re-resolution) returns the fresh one.
         return getByTestIdCalls === 1 ? initialStepLocator : freshStepLocator;
       }),
       locator: jest.fn().mockReturnValue({ first: jest.fn().mockReturnValue(commentBox) }),
@@ -912,7 +916,7 @@ describe('executeStep - late completion/detachment precheck', () => {
     expect(result.skipReason).toBeUndefined();
   });
 
-  it("returns 'passed' (not 'skipped') when the step's element is already detached", async () => {
+  it("returns 'failed' when the step's element is already detached and stays gone", async () => {
     const stepLocator = createLocator({ count: jest.fn().mockResolvedValue(0) });
     const page = {
       getByTestId: jest.fn().mockReturnValue(stepLocator),
@@ -923,9 +927,10 @@ describe('executeStep - late completion/detachment precheck', () => {
     } as unknown as Page;
     const step = createTestableStep({ stepKind: 'plain', actionCount: 0 });
 
-    const result = await executeStep(page, step, {});
+    const result = await executeStep(page, step, { timeout: 5 });
 
-    expect(result.status).toBe('passed');
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain('disappeared before completion');
   });
 
   it('demonstrates the summary impact: a late-completed step now counts as a verified pass', async () => {
@@ -957,7 +962,7 @@ describe('executeStep - late completion/detachment precheck', () => {
     expect(summary.success).toBe(true);
   });
 
-  it('bounds the completion read and treats a successful re-count of zero as late detachment', async () => {
+  it('bounds the completion read and waits for a step that a re-count finds detached', async () => {
     // getAttribute never resolves in time (simulating a mid-read detach); the
     // precheck must re-count rather than trust a stale "attached" result.
     let countCalls = 0;
@@ -976,11 +981,12 @@ describe('executeStep - late completion/detachment precheck', () => {
     } as unknown as Page;
     const step = createTestableStep({ stepKind: 'plain', actionCount: 0 });
 
-    const result = await executeStep(page, step, {});
+    const result = await executeStep(page, step, { timeout: 5 });
 
-    expect(result.status).toBe('passed');
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain('disappeared before completion');
     expect(getAttribute).toHaveBeenCalledWith('data-test-step-state', { timeout: LATE_COMPLETION_CHECK_TIMEOUT_MS });
-    expect(countCalls).toBe(2);
+    expect(countCalls).toBeGreaterThan(2);
   });
 
   it('propagates the original read error when the element is still attached after a failed bounded read', async () => {

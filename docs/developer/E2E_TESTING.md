@@ -182,7 +182,7 @@ The main Playwright suite and dedicated guide runner use a fixed 1920×1080 Chro
 
 To support a registered kind that is currently reported as unsupported:
 
-1. Implement the `StepDriver` contract from `drivers/types.ts`. Its methods own root lookup, DOM inspection, requirements handling, timeout calculation, completion checks, skip synchronization, and execution. Set `detachmentCompletes` explicitly. Codeblocks require an attached completed root, while existing drivers retain their legacy detachment behavior.
+1. Implement the `StepDriver` contract from `drivers/types.ts`. Its methods own root lookup, DOM inspection, requirements handling, timeout calculation, completion checks, skip synchronization, and execution. Set `waitsForMissingStep` explicitly. A driver that sets it waits for a missing root to come back, as described in [Steps that disappear](#steps-that-disappear). No driver treats a missing root as completion.
 2. Put behavior shared with existing drivers in `drivers/shared.ts`. Keep specialized behavior in a focused driver module, as `drivers/guided.ts` does.
 3. Replace the kind's `unsupportedDriver(...)` entry in `drivers/registry.ts` with a supported driver. Do not add kind-specific branches to `discovery.ts` or `execution.ts`.
 4. Update `drivers/registry.test.ts` and add focused discovery and execution tests. If the change affects unsupported-only handling or externally reported fields, also update `run-guide.test.ts`, reporter/result tests, and the report schema as required.
@@ -337,7 +337,24 @@ An unmet read without a Fix button gets a short settle window before the runner 
 The plugin's requirement check can be mid-transition right after the initial check, or right after a Fix button click. The runner polls briefly for the state to settle, instead of failing on one transient read.
 Skipping a step is a two-part handshake, not just a runner-side decision. The runner clicks the plugin's Skip control (the step's always-available Skip button, or the narrower Skip button inside the requirements-explanation banner, whichever the plugin rendered) and waits for the step to reach a terminal state: `completed`, or a successful detach. Only then does the runner record the step as `SKIPPED`. If the plugin never reaches that terminal state, for example no Skip control is found, the click fails, or it stays `requirements-unmet`, the runner records `FAILED` instead of a false `SKIPPED`. A false skip would leave the plugin gated on "Complete previous step" for every step that follows.
 
-A no-op or objective-based step can complete, or its element can detach, between discovery and this point in execution, before the runner even scrolls to it. The runner rechecks for this right before scrolling and records `PASSED`, the same outcome it records when it observes a step completing via objectives right before clicking "Do it". This keeps one DOM state, attached and `completed`, mapped to one outcome, no matter which check in the runner happens to observe it first.
+A no-op or objective-based step can complete between discovery and this point in execution, before the runner even scrolls to it. The runner rechecks for this right before scrolling and records `PASSED`, the same outcome it records when it observes a step completing via objectives right before clicking "Do it". This keeps one DOM state, attached and `completed`, mapped to one outcome, no matter which check in the runner happens to observe it first.
+
+#### Steps that disappear
+
+A plain, multistep, or guided step can leave the DOM before or during its run. A missing step is not a completed step. The runner waits for the step to come back until the step timeout ends:
+
+| What the runner finds                                               | Result                                                                            |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| The step comes back `completed`                                     | `PASSED`                                                                          |
+| The step was missing before its run and comes back in another state | The step runs as usual                                                            |
+| A guided step comes back while it is still `executing`              | The step continues                                                                |
+| The step's section is `completed` and collapsed                     | The runner expands the section once and looks again                               |
+| A conditional block around the step now shows its other branch      | `SKIPPED` with the reason `conditional_branch_changed`, also for a mandatory step |
+| The step does not come back, or comes back but does not complete    | `FAILED` with `Step <id> disappeared before completion`                           |
+
+The runner records the conditional blocks around each step at discovery. It skips a missing step only if one of these blocks is on the page with the opposite verdict. A block that still checks its conditions is not evidence. See [Conditional blocks](./E2E_TESTING_CONTRACT.md#conditional-blocks).
+
+Codeblock and terminal steps keep their own rules, described above.
 
 Overall success requires zero mandatory failures and either at least one verified pass or zero failed steps. A run where every step is skipped cleanly succeeds; a run with no verified pass and any failed skippable step fails.
 
@@ -549,7 +566,8 @@ The environment is reset **between dependency chains**, not between every guide.
 | Requirements settle window | 1s               | Poll budget before an unmet read with no Fix button counts as terminal                      |
 | Panel bootstrap            | 20s or 30s       | Uses 30s after navigation and 20s for same-page panel opening                               |
 | Scroll into view           | 5s               | Bounds scrolling a step into view, so a step completing or detaching there can't hang       |
-| Late completion check      | 2s               | Bounds the pre-scroll recheck for a step that completed or detached since discovery         |
+| Late completion check      | 2s               | Bounds the pre-scroll recheck for a step that completed since discovery                     |
+| Missing step wait          | Step timeout     | Waits for a plain, multistep, or guided step that left the DOM to come back                 |
 | Skip sync                  | 5s               | Bounds waiting for the plugin to reach a terminal state after the runner clicks Skip        |
 | Guided reload wait         | 15s              | Bounds waiting for `domcontentloaded` after a detected reload or navigation mid-guided-step |
 

@@ -265,3 +265,6 @@ export const INFRASTRUCTURE_ERROR_PATTERNS = [
   /page.*crashed/i,
   /context.*destroyed/i,
 ] as const;
+
+/** Bounds one read of `data-test-step-state` while the runner polls a step. */
+export const STEP_STATE_READ_TIMEOUT_MS = 2000;

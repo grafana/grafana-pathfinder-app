@@ -9,6 +9,7 @@ import {
   REQUIREMENTS_SETTLE_TIMEOUT_MS,
   SKIP_SYNC_TIMEOUT_MS,
 } from '../constants';
+import { expandCompletedSection } from './shared';
 import type { StepDriver } from './types';
 
 export const TERMINAL_CONNECTION_TIMEOUT_MS = 240_000;
@@ -33,21 +34,6 @@ async function readStatus(root: Locator, timeout: number) {
 async function textEvidence(root: Locator, testId: string): Promise<string | undefined> {
   const message = root.getByTestId(testId);
   return (await message.count()) > 0 ? (await message.textContent())?.trim() || undefined : undefined;
-}
-
-async function expandCompletedSection(page: Page, sectionId: string | undefined, timeout: number): Promise<boolean> {
-  if (!sectionId) {
-    return false;
-  }
-  const section = page.getByTestId(testIds.interactive.section(sectionId));
-  const collapsed = await section.evaluateAll((elements) =>
-    elements.some((element) => element.classList.contains('completed') && element.classList.contains('collapsed'))
-  );
-  if (!collapsed) {
-    return false;
-  }
-  await section.getByTestId(testIds.interactive.sectionToggle(sectionId)).click({ timeout });
-  return true;
 }
 
 async function waitForTerminal(
@@ -145,7 +131,7 @@ function terminalDriver(kind: TerminalKind): StepDriver {
     kind,
     supported: true,
     root: (page, stepId) => terminalRoot(page, kind, stepId),
-    detachmentCompletes: false,
+    waitsForMissingStep: false,
     timeout: () => TERMINAL_CONNECTION_TIMEOUT_MS + (kind === 'terminal' ? DEFAULT_STEP_TIMEOUT_MS : 0),
     async inspect(page, root, stepId) {
       return {

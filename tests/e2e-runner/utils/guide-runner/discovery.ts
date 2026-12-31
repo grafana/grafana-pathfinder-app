@@ -48,6 +48,20 @@ async function findParentSectionId(root: Locator): Promise<string | undefined> {
   return sectionId ?? undefined;
 }
 
+async function findParentConditionals(root: Locator): Promise<ParentConditional[]> {
+  return root.evaluate((element) => {
+    const conditionals: ParentConditional[] = [];
+    const selector = '[data-test-conditional-id][data-passed]';
+    for (let block = element.closest(selector); block; block = block.parentElement?.closest(selector) ?? null) {
+      conditionals.push({
+        id: block.getAttribute('data-test-conditional-id') ?? '',
+        passed: block.getAttribute('data-passed') ?? '',
+      });
+    }
+    return conditionals;
+  });
+}
+
 export async function discoverStepsFromDOM(page: Page): Promise<StepDiscoveryResult> {
   const startedAt = Date.now();
   const { contractSource, roots } = await selectDiscoveryRoots(page);
@@ -75,6 +89,7 @@ export async function discoverStepsFromDOM(page: Page): Promise<StepDiscoveryRes
       stepId,
       index: steps.length,
       sectionId: await findParentSectionId(root),
+      conditionals: await findParentConditionals(root),
       ...inspected,
       locator: root,
     });

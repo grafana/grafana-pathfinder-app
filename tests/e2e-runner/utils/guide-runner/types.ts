@@ -15,6 +15,11 @@ import type { StepTypeKind } from '../../../../src/components/interactive-tutori
 // Step Types
 // ============================================
 
+export interface ParentConditional {
+  id: string;
+  passed: string;
+}
+
 /**
  * A step discovered from the rendered DOM.
  *
@@ -35,6 +40,9 @@ export interface TestableStep {
 
   /** Parent section ID, if the step is within an interactive section */
   sectionId?: string;
+
+  /** Conditional blocks around the step, and the branch each one showed at discovery */
+  conditionals?: ParentConditional[];
 
   /** Whether the step can be skipped if requirements fail */
   skippable: boolean;
@@ -112,6 +120,7 @@ export type StepStatus = 'passed' | 'failed' | 'skipped' | 'not_reached';
  */
 export type SkipReason =
   | 'pre_completed' // Step was already completed before execution
+  | 'conditional_branch_changed' // A conditional block removed the step when its conditions changed
   | 'no_do_it_button' // Step doesn't have a "Do it" button (doIt: false or noop)
   | 'requirements_unmet'; // Step requirements couldn't be satisfied
 

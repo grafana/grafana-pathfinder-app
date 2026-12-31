@@ -9,7 +9,9 @@ import {
   GUIDED_SUBSTEP_ADVANCE_POLL_MS,
   POST_CLICK_SETTLE_DELAY_MS,
   SKIP_SYNC_TIMEOUT_MS,
+  STEP_STATE_READ_TIMEOUT_MS,
 } from '../constants';
+import type { TestableStep } from '../types';
 import type { StepDriverExecutionContext, StepDriverExecutionResult, StepDriverInspection } from './types';
 
 export type StepAction = 'do-it' | 'show-me';
@@ -83,6 +85,93 @@ export async function isStepComplete(page: Page, stepId: string): Promise<boolea
   );
 }
 
+type RecoverableStep = Pick<TestableStep, 'stepId' | 'sectionId' | 'conditionals'>;
+
+export class ConditionalBranchChangedError extends Error {}
+
+export class StepDisappearedError extends Error {}
+
+async function wasRemovedByConditional(page: Page, step: RecoverableStep): Promise<boolean> {
+  if (!step.conditionals?.length) {
+    return false;
+  }
+  return page.locator('[data-test-conditional-id]').evaluateAll(
+    (blocks, conditionals) =>
+      conditionals.some(({ id, passed }) =>
+        blocks.some((block) => {
+          const current = block.getAttribute('data-passed');
+          return block.getAttribute('data-test-conditional-id') === id && current !== null && current !== passed;
+        })
+      ),
+    step.conditionals
+  );
+}
+
+export async function expandCompletedSection(
+  page: Page,
+  sectionId: string | undefined,
+  timeout: number
+): Promise<boolean> {
+  if (!sectionId) {
+    return false;
+  }
+  const section = page.getByTestId(testIds.interactive.section(sectionId));
+  const collapsed = await section.evaluateAll((elements) =>
+    elements.some((element) => element.classList.contains('completed') && element.classList.contains('collapsed'))
+  );
+  if (!collapsed) {
+    return false;
+  }
+  await section.getByTestId(testIds.interactive.sectionToggle(sectionId)).click({ timeout });
+  return true;
+}
+
+export async function readAttachedState(stepLocator: Locator, timeout: number): Promise<string | null> {
+  if ((await stepLocator.count()) === 0) {
+    return null;
+  }
+  try {
+    return await stepLocator.getAttribute('data-test-step-state', { timeout });
+  } catch (error) {
+    if ((await stepLocator.count()) === 0) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+export async function waitForStepToReturn(
+  page: Page,
+  step: RecoverableStep,
+  deadline: number,
+  canResume: (state: string) => boolean = () => false
+): Promise<string> {
+  const stepLocator = page.getByTestId(testIds.interactive.step(step.stepId));
+  const remaining = () => Math.max(1, deadline - Date.now());
+  let expanded = false;
+  for (;;) {
+    const state = await readAttachedState(stepLocator, Math.min(STEP_STATE_READ_TIMEOUT_MS, remaining()));
+    if (state !== null && (state === 'completed' || canResume(state))) {
+      return state;
+    }
+    if (state === null && (await wasRemovedByConditional(page, step))) {
+      throw new ConditionalBranchChangedError(`A conditional block removed step ${step.stepId}`);
+    }
+    if (Date.now() >= deadline) {
+      throw new StepDisappearedError(
+        `Step ${step.stepId} disappeared before completion${state === null ? '' : ` and came back in the "${state}" state`}`
+      );
+    }
+    if (state === null && !expanded) {
+      expanded = await expandCompletedSection(page, step.sectionId, remaining());
+      if (expanded) {
+        continue;
+      }
+    }
+    await page.waitForTimeout(Math.min(COMPLETION_POLL_INTERVAL_MS, remaining()));
+  }
+}
+
 async function readStepError(page: Page, stepId: string): Promise<string | undefined> {
   const errorElement = page.getByTestId(testIds.interactive.errorMessage(stepId));
   if ((await errorElement.count()) > 0) {
@@ -98,21 +187,26 @@ async function readStepError(page: Page, stepId: string): Promise<string | undef
 export async function waitForCompletion(
   page: Page,
   stepId: string,
-  timeout: number
+  timeout: number,
+  recovery: Omit<RecoverableStep, 'stepId'> = {}
 ): Promise<{ completedViaObjectives: boolean }> {
   const startTime = Date.now();
   const stepLocator = page.getByTestId(testIds.interactive.step(stepId));
+  const waitForReturn = async () => {
+    await waitForStepToReturn(page, { ...recovery, stepId }, startTime + timeout);
+    return { completedViaObjectives: false };
+  };
 
   while (Date.now() - startTime < timeout) {
     if ((await stepLocator.count()) === 0) {
-      return { completedViaObjectives: false };
+      return waitForReturn();
     }
     let state: string | null = null;
     try {
-      state = await stepLocator.getAttribute('data-test-step-state', { timeout: 2000 });
+      state = await stepLocator.getAttribute('data-test-step-state', { timeout: STEP_STATE_READ_TIMEOUT_MS });
     } catch {
       if ((await stepLocator.count()) === 0) {
-        return { completedViaObjectives: false };
+        return waitForReturn();
       }
     }
     const errorMessage = await readStepError(page, stepId);
@@ -131,7 +225,9 @@ export async function waitForCompletion(
     await page.waitForTimeout(COMPLETION_POLL_INTERVAL_MS);
   }
 
-  const finalState = await stepLocator.getAttribute('data-test-step-state', { timeout: 2000 }).catch(() => null);
+  const finalState = await stepLocator
+    .getAttribute('data-test-step-state', { timeout: STEP_STATE_READ_TIMEOUT_MS })
+    .catch(() => null);
   if (finalState === 'waiting') {
     const reason = await page
       .getByTestId(testIds.interactive.completionWaiting(stepId))
@@ -149,10 +245,17 @@ export async function startStepAction(
   context: StepDriverExecutionContext
 ): Promise<{ outcome: 'started'; action: StepAction } | { outcome: 'completed' | 'no-control' }> {
   const { page, step, timeout, verbose } = context;
+  const deadline = Date.now() + timeout;
   const discoveredAction = selectStepAction(step);
   let action = await currentStepAction(page, step.stepId);
   if (!action) {
     action = await waitForStepActionToAppear(page, step.stepId, discoveredAction ? 1000 : BUTTON_APPEAR_TIMEOUT_MS);
+  }
+  if (!action && (await page.getByTestId(testIds.interactive.step(step.stepId)).count()) === 0) {
+    if ((await waitForStepToReturn(page, step, deadline, () => true)) === 'completed') {
+      return { outcome: 'completed' };
+    }
+    action = await waitForStepActionToAppear(page, step.stepId);
   }
   if (!action) {
     if (await isStepComplete(page, step.stepId)) {
@@ -176,7 +279,7 @@ export async function executeStandardStep(context: StepDriverExecutionContext): 
   if (action.outcome !== 'started') {
     return { outcome: action.outcome };
   }
-  const completion = await waitForCompletion(context.page, context.step.stepId, context.timeout);
+  const completion = await waitForCompletion(context.page, context.step.stepId, context.timeout, context.step);
   return { outcome: 'completed', completedViaObjectives: completion.completedViaObjectives };
 }
 

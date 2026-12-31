@@ -391,6 +391,8 @@ Applied to `InteractiveStep`, `InteractiveMultiStep`, and `InteractiveGuided` el
 - `waiting` - The run finished, or the reader's actions were observed, and completion waits for authored objectives or `verify`. Keep polling: it is not a failure. The status row is `interactive-completion-waiting-{stepId}` and its button is `interactive-check-completion-{stepId}`
 - `requirements-unmet` - Prerequisites not satisfied
 
+A plain, multistep, or guided step that disappears passes only if the guide runner sees it attached and `completed` again. See [Steps that disappear](./E2E_TESTING.md#steps-that-disappear).
+
 Steps inside a collapsed section stay mounted with the `hidden` attribute so completion observation keeps running. Their roots, including `data-test-step-state`, are attached but not visible; count visible roots when a check depends on what the reader sees.
 
 **Example**:
@@ -542,6 +544,19 @@ if (fixType === 'navigation') {
 await page.fill('input[name="email"]', 'user@example.com');
 await page.waitForSelector('[data-test-form-state="valid"]', { timeout: 3000 });
 ```
+
+---
+
+### Conditional blocks
+
+`InteractiveConditional` sets these attributes on its wrapper after it evaluates its conditions:
+
+- `data-test-conditional-id`: The ID of the block. It stays the same when the block changes its branch.
+- `data-passed`: `true` when the block shows its `whenTrue` branch, `false` when it shows its `whenFalse` branch.
+
+An empty branch has no wrapper. The block then renders a `hidden` `<span>` with the same two attributes. While the block evaluates its conditions for the first time, neither attribute is present.
+
+The guide runner uses these attributes to tell a step that a conditional block removed from a step that disappeared for another reason.
 
 ---
 

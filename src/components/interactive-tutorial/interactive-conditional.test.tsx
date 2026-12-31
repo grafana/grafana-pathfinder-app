@@ -323,7 +323,10 @@ describe('InteractiveConditional', () => {
       jest.runAllTimers();
     });
 
-    expect(item).toBeEmptyDOMElement();
+    expect(item.childElementCount).toBe(1);
+    expect(item.firstElementChild).toHaveAttribute('hidden');
+    expect(item.firstElementChild).toHaveAttribute('data-test-conditional-id', 'empty');
+    expect(item.firstElementChild).toHaveAttribute('data-passed', 'false');
     expect(getComputedStyle(item).display).toBe('none');
   });
 
@@ -569,7 +572,10 @@ describe('InteractiveConditional', () => {
       expect(screen.queryByText('Visible branch')).not.toBeInTheDocument();
     });
 
-    expect(item.querySelector('[data-section-numbering-retained="true"]')).toHaveAttribute('hidden');
+    const marker = item.querySelector('[data-section-numbering-retained="true"]');
+    expect(marker).toHaveAttribute('hidden');
+    expect(marker).toHaveAttribute('data-test-conditional-id', 'live-collapse');
+    expect(marker).toHaveAttribute('data-passed', 'false');
     expect(item).toHaveAttribute('data-numbered', 'true');
     const retainedStyle = getComputedStyle(item);
     expect(retainedStyle.display).not.toBe('none');

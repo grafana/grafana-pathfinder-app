@@ -30,7 +30,7 @@ export interface StepDriver {
   kind: StepTypeKind;
   supported: boolean;
   root(page: Page, stepId: string): Locator;
-  detachmentCompletes: boolean;
+  waitsForMissingStep: boolean;
   checkRequirements(context: StepDriverExecutionContext): Promise<{
     requirements: RequirementResult;
     fixResult?: FixResult;

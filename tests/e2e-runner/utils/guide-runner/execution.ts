@@ -28,6 +28,7 @@ import {
 } from './artifacts';
 import { validateSession } from './requirements';
 import { getStepDriver, selectStepAction as selectDriverAction, stepTimeout } from './drivers';
+import { ConditionalBranchChangedError, StepDisappearedError, waitForStepToReturn } from './drivers/shared';
 import type {
   TestableStep,
   SkipReason,
@@ -97,18 +98,22 @@ export function determineUnmetRequirementOutcome(skippable: boolean): 'skip' | '
   return skippable ? 'skip' : 'fail';
 }
 
-type LateCompletionOutcome = 'completed' | 'detached' | 'not-complete';
+type LateCompletionOutcome = 'completed' | 'not-complete';
 
-async function checkLateCompletionOrDetachment(
+async function checkLateCompletion(
   page: Page,
   step: TestableStep,
+  deadline: number,
   timeout = LATE_COMPLETION_CHECK_TIMEOUT_MS
 ): Promise<LateCompletionOutcome> {
   const driver = getStepDriver(step.stepKind);
   const stepLocator = driver.root(page, step.stepId);
-  const detachedOutcome = driver.detachmentCompletes ? 'detached' : 'not-complete';
+  const resolveMissingStep = async (): Promise<LateCompletionOutcome> =>
+    driver.waitsForMissingStep && (await waitForStepToReturn(page, step, deadline, () => true)) === 'completed'
+      ? 'completed'
+      : 'not-complete';
   if ((await stepLocator.count()) === 0) {
-    return detachedOutcome;
+    return resolveMissingStep();
   }
 
   let state: string | null;
@@ -116,11 +121,44 @@ async function checkLateCompletionOrDetachment(
     state = await stepLocator.getAttribute('data-test-step-state', { timeout });
   } catch (err) {
     if ((await stepLocator.count()) === 0) {
-      return detachedOutcome;
+      return resolveMissingStep();
     }
     throw err;
   }
   return state === 'completed' ? 'completed' : 'not-complete';
+}
+
+type StepErrorOutcome = { status: 'passed' } | { status: 'skipped' } | { status: 'failed'; error: unknown };
+
+async function resolveStepError(
+  page: Page,
+  step: TestableStep,
+  error: unknown,
+  { started, deadline }: { started: boolean; deadline: number }
+): Promise<StepErrorOutcome> {
+  if (error instanceof ConditionalBranchChangedError) {
+    return { status: 'skipped' };
+  }
+  const driver = getStepDriver(step.stepKind);
+  if (!started || error instanceof StepDisappearedError || !driver.waitsForMissingStep) {
+    return { status: 'failed', error };
+  }
+  try {
+    if ((await driver.root(page, step.stepId).count()) > 0) {
+      return { status: 'failed', error };
+    }
+    await waitForStepToReturn(page, step, deadline);
+    return { status: 'passed' };
+  } catch (returnError) {
+    if (returnError instanceof ConditionalBranchChangedError) {
+      return { status: 'skipped' };
+    }
+    if (returnError instanceof StepDisappearedError) {
+      const cause = error instanceof Error ? error.message : String(error);
+      return { status: 'failed', error: new StepDisappearedError(`${returnError.message}: ${cause}`) };
+    }
+    return { status: 'failed', error };
+  }
 }
 
 export type { GuidedCommentBoxWaitOutcome } from './drivers/guided';
@@ -336,6 +374,7 @@ async function executeStepWork(
   page.on('console', consoleHandler);
 
   let preScreenshotPath: string | undefined;
+  let started = false;
 
   try {
     if (step.isPreCompleted) {
@@ -345,7 +384,7 @@ async function executeStepWork(
       return createSkippedResult(step, page, startTime, consoleErrors, 'pre_completed');
     }
 
-    const lateOutcome = await checkLateCompletionOrDetachment(page, step);
+    const lateOutcome = await checkLateCompletion(page, step, startTime + timeout);
     if (lateOutcome !== 'not-complete') {
       const lateArtifacts = await buildSuccessArtifacts(
         page,
@@ -355,9 +394,7 @@ async function executeStepWork(
         preScreenshotPath
       );
       if (verbose) {
-        console.log(
-          `   ✓ Step ${step.stepId} ${lateOutcome === 'detached' ? 'detached' : 'completed via objectives'} before scroll`
-        );
+        console.log(`   ✓ Step ${step.stepId} completed via objectives before scroll`);
         if (lateArtifacts) {
           console.log(`   📸 Success screenshot captured`);
         }
@@ -373,6 +410,7 @@ async function executeStepWork(
       };
     }
 
+    started = true;
     await scrollStepIntoView(page, step, SCROLL_SETTLE_DELAY_MS);
 
     if (artifactsDir && alwaysScreenshot) {
@@ -492,7 +530,26 @@ async function executeStepWork(
       skippable: step.skippable,
       artifacts: successArtifacts,
     };
-  } catch (error) {
+  } catch (caughtError) {
+    const outcome = await resolveStepError(page, step, caughtError, { started, deadline: startTime + timeout });
+    if (outcome.status === 'skipped') {
+      if (verbose) {
+        console.log(`   ⊘ Step ${step.stepId} skipped: a conditional block removed it`);
+      }
+      return createSkippedResult(step, page, startTime, consoleErrors, 'conditional_branch_changed');
+    }
+    if (outcome.status === 'passed') {
+      return {
+        stepId: step.stepId,
+        status: 'passed',
+        durationMs: Date.now() - startTime,
+        currentUrl: page.url(),
+        consoleErrors,
+        skippable: step.skippable,
+        artifacts: await buildSuccessArtifacts(page, step.stepId, artifactsDir, alwaysScreenshot, preScreenshotPath),
+      };
+    }
+    const { error } = outcome;
     const errorMsg = error instanceof Error ? error.message : String(error);
 
     const artifacts = await buildFailureArtifacts(page, step.stepId, consoleErrors, artifactsDir, preScreenshotPath);
