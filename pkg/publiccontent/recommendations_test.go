@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -966,6 +967,131 @@ func TestOnlinePathGuides(t *testing.T) {
 			}
 			if fetches[tc.target] != tc.wantFetches {
 				t.Errorf("manifest fetches = %d, want %d", fetches[tc.target], tc.wantFetches)
+			}
+		})
+	}
+}
+
+func TestFetchAndParsePackageRepository_IsolatesBadEntries(t *testing.T) {
+	payload := []byte(`{
+		"full": {"path": "full/v1", "type": "path", "title": "Full", "description": "All fields",
+			"targeting": {"match": {"and": [ {"urlPrefix": "/a"}, {"cohort": "beta"} ]}}, "translations": ["ja", "pt-br"]},
+		"null-fields": {"path": "null-fields/v1", "type": null, "title": null, "description": null, "targeting": null, "translations": null},
+		"cased-keys": {"Path": "cased-keys/v1", "TITLE": "Cased"},
+		"bad-title": {"path": "bad-title/v1", "type": "guide", "title": 5, "description": "Kept",
+			"targeting": {"match": {"urlPrefix": "/b"}}},
+		"bad-description": {"path": "bad-description/v1", "type": "guide", "title": "Kept", "description": {"a": 1},
+			"targeting": {"match": {"urlPrefix": "/c"}}},
+		"targeting-string": {"path": "targeting-string/v1", "title": "T", "targeting": "x"},
+		"targeting-number": {"path": "targeting-number/v1", "targeting": 5},
+		"targeting-array": {"path": "targeting-array/v1", "targeting": []},
+		"targeting-bool": {"path": "targeting-bool/v1", "targeting": true},
+		"entry-number": 5,
+		"entry-string": "x",
+		"entry-array": [],
+		"entry-bool": true,
+		"entry-null": null,
+		"path-missing": {"targeting": {"match": {"urlPrefix": "/d"}}},
+		"path-null": {"path": null},
+		"path-number": {"path": 5, "targeting": {"match": {"urlPrefix": "/e"}}},
+		"path-array": {"path": ["p"]},
+		"type-number": {"path": "type-number/v1", "type": 5, "targeting": {"match": {"urlPrefix": "/f"}}},
+		"type-bool": {"path": "type-bool/v1", "type": false},
+		"type-object": {"path": "type-object/v1", "type": {}}
+	}`)
+
+	var mu sync.Mutex
+	var manifestRequests []string
+	withFetcherOverride(t, func(_ context.Context, rawURL string, _ int64) ([]byte, error) {
+		if rawURL == packageRepositoryURL {
+			return payload, nil
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		manifestRequests = append(manifestRequests, rawURL)
+		return nil, errors.New("no manifest")
+	})
+
+	resp, _, err := fetchAndParsePackageRepository(context.Background(), packageRepositoryURL)
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+
+	targeted := func(match string) *PackageTargeting {
+		return &PackageTargeting{Match: json.RawMessage(match)}
+	}
+	want := map[string]PackageEntry{
+		"full": {ID: "full", Path: "full/v1", Type: "path", Title: "Full", Description: "All fields",
+			Targeting: targeted(`{"and": [ {"urlPrefix": "/a"}, {"cohort": "beta"} ]}`), Translations: []string{"ja", "pt-BR"}},
+		"null-fields": {ID: "null-fields", Path: "null-fields/v1"},
+		"cased-keys":  {ID: "cased-keys", Path: "cased-keys/v1", Title: "Cased"},
+		"bad-title": {ID: "bad-title", Path: "bad-title/v1", Type: "guide", Description: "Kept",
+			Targeting: targeted(`{"urlPrefix": "/b"}`)},
+		"bad-description": {ID: "bad-description", Path: "bad-description/v1", Type: "guide", Title: "Kept",
+			Targeting: targeted(`{"urlPrefix": "/c"}`)},
+		"targeting-string": {ID: "targeting-string", Path: "targeting-string/v1", Title: "T"},
+		"targeting-number": {ID: "targeting-number", Path: "targeting-number/v1"},
+		"targeting-array":  {ID: "targeting-array", Path: "targeting-array/v1"},
+		"targeting-bool":   {ID: "targeting-bool", Path: "targeting-bool/v1"},
+	}
+
+	got := map[string]PackageEntry{}
+	for _, entry := range resp.Packages {
+		got[entry.ID] = entry
+	}
+	for id, entry := range got {
+		if _, ok := want[id]; !ok {
+			t.Errorf("%s: not skipped: %+v", id, entry)
+		}
+	}
+	for id, entry := range want {
+		if !reflect.DeepEqual(got[id], entry) {
+			t.Errorf("%s: got %+v (targeting %+v), want %+v", id, got[id], got[id].Targeting, entry)
+		}
+		if entry.Targeting != nil {
+			continue
+		}
+		body, err := json.Marshal(got[id])
+		if err != nil {
+			t.Fatalf("%s: marshal: %v", id, err)
+		}
+		if strings.Contains(string(body), `"targeting":`) {
+			t.Errorf("%s: marshalled with targeting: %s", id, body)
+		}
+	}
+
+	slices.Sort(manifestRequests)
+	wantRequests := []string{
+		"https://interactive-learning.grafana.net/packages/bad-description/v1/manifest.json",
+		"https://interactive-learning.grafana.net/packages/bad-title/v1/manifest.json",
+		"https://interactive-learning.grafana.net/packages/full/v1/manifest.json",
+	}
+	if !reflect.DeepEqual(manifestRequests, wantRequests) {
+		t.Errorf("manifest requests = %v, want %v", manifestRequests, wantRequests)
+	}
+}
+
+func TestFetchAndParsePackageRepository_RejectsNonObjectBody(t *testing.T) {
+	for name, body := range map[string]string{
+		"empty":     "",
+		"not json":  "not-json",
+		"truncated": `{"a": {"path": "a"}`,
+		"array":     `[]`,
+		"string":    `"x"`,
+		"number":    `5`,
+		"boolean":   `true`,
+		"null":      `null`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			fetcher, _ := stubFetcher(t, []byte(body), nil)
+			withFetcherOverride(t, fetcher)
+
+			resp, _, err := fetchAndParsePackageRepository(context.Background(), packageRepositoryURL)
+			if err == nil || resp != nil {
+				t.Fatalf("resp = %+v, err = %v, want nil response and an error", resp, err)
+			}
+			if reason := classifyGuideProxyError(err).Reason; reason != "invalid-json" {
+				t.Errorf("reason = %q, want invalid-json", reason)
 			}
 		})
 	}
