@@ -852,6 +852,13 @@
       "omitempty": false
     },
     {
+      "field": "ResourceVersion",
+      "json": "resourceVersion",
+      "type": "string",
+      "wire": "string",
+      "omitempty": false
+    },
+    {
       "field": "UserID",
       "json": "userId",
       "type": "string",
@@ -889,6 +896,20 @@
     {
       "field": "RuleID",
       "json": "ruleId",
+      "type": "string",
+      "wire": "string",
+      "omitempty": false
+    },
+    {
+      "field": "AssignedBy",
+      "json": "assignedBy",
+      "type": "string",
+      "wire": "string",
+      "omitempty": false
+    },
+    {
+      "field": "AcceptCompletionsFrom",
+      "json": "acceptCompletionsFrom",
       "type": "string",
       "wire": "string",
       "omitempty": false
