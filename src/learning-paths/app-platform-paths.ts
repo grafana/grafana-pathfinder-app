@@ -22,6 +22,7 @@
 import { fetchCustomGuideRepository } from '../lib/custom-guide-repository-client';
 import { getManifestMemberIds } from '../types/package.types';
 import type { LearningPath, GuideMetadataEntry } from '../types/learning-paths.types';
+import { toBackendGuideUrl } from '../constants/backend-guide';
 
 export interface AppPlatformPathsResult {
   paths: LearningPath[];
@@ -55,7 +56,7 @@ export async function fetchAppPlatformLearningPaths(namespace: string): Promise<
     guideMetadata[entry.id] = {
       title: entry.title || entry.id,
       estimatedMinutes: 5,
-      url: `backend-guide:${entry.id}`,
+      url: toBackendGuideUrl(entry.id),
     };
   }
 

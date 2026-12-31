@@ -1,4 +1,5 @@
 import { isGrafanaDocsUrl } from '../security';
+import { backendGuideId, toBackendGuideUrl } from '../constants/backend-guide';
 import { logger } from '../lib/logging';
 import { formatSlug, getInteractiveLearningUrlTitle, getLearnUrlPlaceholderTitle } from './doc-page-title';
 import { canonicalContentFileUrl, CANONICAL_CONTENT_FILE, stripContentFile } from '../lib/guide-content-file';
@@ -43,15 +44,15 @@ function findCanonicalDocPage(param: string): DocPage | null {
   // and raw `backend-guide:` from the auto-dock + return-to-fullscreen path
   // and `FullScreenLayout`'s "Copy workshop link" (which copies the tab's
   // `baseUrl` verbatim).
-  if (param.startsWith('api:') || param.startsWith('backend-guide:')) {
-    const prefix = param.startsWith('api:') ? 'api:' : 'backend-guide:';
-    const resourceName = param.slice(prefix.length).trim();
+  const backendId = param.startsWith('api:') ? param.slice('api:'.length) : backendGuideId(param);
+  if (backendId !== undefined) {
+    const resourceName = backendId.trim();
     if (!resourceName) {
       return null;
     }
     return {
       type: 'docs-page',
-      url: `backend-guide:${resourceName}`,
+      url: toBackendGuideUrl(resourceName),
       title: resourceName,
     };
   }

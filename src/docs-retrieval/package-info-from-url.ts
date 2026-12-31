@@ -30,9 +30,9 @@ import { RuntimeManifestJsonObjectSchema } from '../lib/runtime-manifest';
 import { DEFAULT_CONTENT_FETCH_TIMEOUT } from '../constants';
 import { getPackageResolver } from './content-fetcher/package-resolver-registry';
 import { contentFileSiblingUrl, parseContentFileUrl } from '../lib/guide-content-file';
+import { backendGuideId } from '../constants/backend-guide';
 
 const PACKAGE_DIRECTORY_PATTERN = /\/packages\/[^/]+$/;
-const BACKEND_GUIDE_URL_PREFIX = 'backend-guide:';
 
 /** True for `.../packages/<id>/content.json` and its localized `content.<locale>.json`. */
 function isPackageContentFileUrl(url: string): boolean {
@@ -47,11 +47,7 @@ function isInteractiveLearningPackageUrl(url: string): boolean {
 
 /** Extracts the bare package id from a `backend-guide:<id>` URL, or undefined if not that scheme. */
 function extractBackendGuideId(url: string): string | undefined {
-  if (!url.startsWith(BACKEND_GUIDE_URL_PREFIX)) {
-    return undefined;
-  }
-  const id = url.slice(BACKEND_GUIDE_URL_PREFIX.length).trim();
-  return id.length > 0 ? id : undefined;
+  return backendGuideId(url)?.trim() || undefined;
 }
 
 /** True if the URL is a package-content URL this module can resolve packageInfo for. */
