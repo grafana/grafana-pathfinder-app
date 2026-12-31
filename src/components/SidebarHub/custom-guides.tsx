@@ -20,6 +20,7 @@ import { packageInfoForPath, pathTitle } from '../../utils/custom-guide-launch';
 import { availablePathModuleCount, learningEffort } from '../LearningContentCard/learning-effort';
 import { AssignmentBadges } from '../LearningPaths/AssignmentBadges';
 import type { HubGuide } from './GuideRow';
+import { toBackendGuideUrl } from '../../constants/backend-guide';
 
 interface CustomGuidesOptions {
   guides: PublishedGuide[];
@@ -56,7 +57,7 @@ function toPathMembers(
     return undefined;
   }
   return {
-    baseUrl: `backend-guide:${guide.id}`,
+    baseUrl: toBackendGuideUrl(guide.id),
     milestoneIds,
     tracks,
     initialTrackId: tracks.some((track) => track.trackId === assignment?.trackId) ? assignment?.trackId : undefined,
@@ -113,7 +114,7 @@ export function toHubCustomGuides({
       badges: assignment && <AssignmentBadges assignment={assignment} />,
       members: isPath ? toPathMembers(guide, title, assignment, openDocsPage) : undefined,
       onLaunch: () => {
-        const guideUrl = `backend-guide:${guide.id}`;
+        const guideUrl = toBackendGuideUrl(guide.id);
         reportAppInteraction(UserInteraction.OpenResourceClick, {
           content_title: title,
           content_url: guideUrl,

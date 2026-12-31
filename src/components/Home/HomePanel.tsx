@@ -74,7 +74,7 @@ export function HomePanelRenderer() {
   return (
     <div ref={container} className={styles.container} data-testid={testIds.homePage.container}>
       <MyLearningErrorBoundary>
-        <MyLearningTab homepage header={HomePageHeader} onOpenGuide={openPreparedGuide} />
+        <MyLearningTab header={HomePageHeader} onOpenGuide={openPreparedGuide} />
       </MyLearningErrorBoundary>
     </div>
   );

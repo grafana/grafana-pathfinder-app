@@ -17,9 +17,11 @@ import { packageIdSchema } from '../../types/package.schema';
 import { defineCommand } from '../contracts';
 import { mutateAndValidate, PackageIOError } from '../utils/package-io';
 import { issueToOutcome, renderError, type CommandOutcome } from '../utils/output';
+import { loadAuthoringSnippetCatalog, snippetsCatalogParam } from '../utils/snippet-catalog';
 
 export const RenameIdCommand = z.object({
   dir: z.string().describe('package directory').meta({ role: 'io' }),
+  snippetsCatalog: snippetsCatalogParam,
   // Same schema `content.id`/`manifest.id` validate against — a bare
   // `z.string()` here would let a bad id past the CommandSpec parse and rely
   // on a second, hand-written regex check to reject it later.
@@ -32,17 +34,21 @@ export async function runRenameId(args: RenameIdInput): Promise<CommandOutcome> 
   let oldId = '';
   let renamed = false;
   try {
-    const result = await mutateAndValidate(args.dir, ({ content, manifest }) => {
-      oldId = content.id;
-      if (oldId === args.newId) {
-        return; // No-op
-      }
-      content.id = args.newId;
-      if (manifest) {
-        manifest.id = args.newId;
-      }
-      renamed = true;
-    });
+    const result = await mutateAndValidate(
+      args.dir,
+      ({ content, manifest }) => {
+        oldId = content.id;
+        if (oldId === args.newId) {
+          return; // No-op
+        }
+        content.id = args.newId;
+        if (manifest) {
+          manifest.id = args.newId;
+        }
+        renamed = true;
+      },
+      { snippetCatalogIds: loadAuthoringSnippetCatalog(args.snippetsCatalog) }
+    );
     if (!result.validation.ok) {
       const first = result.validation.issues[0];
       return first

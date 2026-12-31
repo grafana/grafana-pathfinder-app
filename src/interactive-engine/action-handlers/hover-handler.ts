@@ -5,6 +5,7 @@ import { InteractiveElementData, ActionExecutionResult } from '../../types/inter
 import { INTERACTIVE_CONFIG } from '../../constants/interactive-config';
 import { describeElement, isElementVisible } from '../../lib/dom';
 import { logger } from '../../lib/logging';
+import { findCurrentMatches } from '../../lib/dom/selector-pipeline';
 import { resolveWithRetry } from '../../lib/dom/selector-retry';
 
 /**
@@ -39,7 +40,7 @@ export class HoverHandler {
       this.context?.signal?.throwIfAborted();
 
       if (!performHover) {
-        await this.handleShowMode(targetElement, data.targetComment);
+        await this.handleShowMode(targetElement, data.refTarget, data.targetComment);
         this.context?.signal?.throwIfAborted();
         await this.markAsCompleted(data);
         this.context?.signal?.throwIfAborted();
@@ -92,21 +93,19 @@ export class HoverHandler {
     this.context?.signal?.throwIfAborted();
   }
 
-  private async handleShowMode(targetElement: HTMLElement, comment?: string): Promise<void> {
+  private async handleShowMode(targetElement: HTMLElement, refTarget: string, comment?: string): Promise<void> {
     // Show mode: highlight the element that will be hovered
-    await (this.context?.signal
-      ? this.navigationManager.highlightWithComment(
-          targetElement,
-          comment,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          { signal: this.context.signal }
-        )
-      : this.navigationManager.highlightWithComment(targetElement, comment));
+    await this.navigationManager.highlightWithComment(
+      targetElement,
+      comment,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { signal: this.context?.signal, findTargets: () => findCurrentMatches(refTarget, 'hover') }
+    );
     this.context?.signal?.throwIfAborted();
   }
 

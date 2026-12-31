@@ -251,6 +251,8 @@ A single interactive step with "Show me" and "Do it" buttons.
 
 **Choosing a `reftarget`:** follow the [selector strategy](./selectors-reference.md#selector-strategy). Verify a unique match. Packages with translation sidecars reject plain button text, `:contains()` and `:text()`.
 
+**Translated guides:** an English edit to a package with `i18n/*.json` updates every sidecar in the same change, then runs `sync-translations` and `validate`, and leaves `--accept` to a human: see [Keep translations in step with English edits](../package-authoring.md#keep-translations-in-step-with-english-edits).
+
 **Open a guide after navigation:** `openGuide` runs only after a `navigate` action
 to an internal Grafana route. Give it a resolvable `bundled:<guide-id>`, supported
 interactive-learning URL, or Grafana Docs URL. Pathfinder navigates first, then
@@ -330,6 +332,10 @@ cases warn rather than fail:
 
 So adding `targetstate` can never make a working step worse, and can never
 strand someone mid-guide.
+
+`validate` warns when a `button` or `highlight` step looks like it targets a toggle
+and has no `targetstate`. The warning names the step and never fails validation,
+even with `--strict`. Steps inside `multistep` and `guided` blocks are not checked.
 
 When there is nothing to change, the comment box says so — "Already in the right
 position — nothing to change." is prepended above your own comment, so the guide

@@ -89,7 +89,17 @@ describe('ButtonHandler', () => {
       });
       expect(mockNavigationManager.ensureNavigationOpen).toHaveBeenCalledWith(mockButtons[0]!);
       expect(mockNavigationManager.ensureElementVisible).toHaveBeenCalledWith(mockButtons[0]!);
-      expect(mockNavigationManager.highlightWithComment).toHaveBeenCalledWith(mockButtons[0]!, undefined);
+      expect(mockNavigationManager.highlightWithComment).toHaveBeenCalledWith(
+        mockButtons[0]!,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        expect.objectContaining({ findTargets: expect.any(Function) })
+      );
       expect(mockWaitForReactUpdates).not.toHaveBeenCalled();
     });
 

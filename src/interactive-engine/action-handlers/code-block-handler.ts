@@ -10,6 +10,7 @@
 import { INTERACTIVE_CONFIG } from '../../constants/interactive-config';
 import { resetValueTracker } from '../../lib/dom';
 import { resolveWithRetry } from '../../lib/dom/selector-retry';
+import { dismissReaderHighlight } from '../navigation-manager';
 
 declare global {
   interface Window {
@@ -32,6 +33,7 @@ export interface CodeBlockInsertResult {
 }
 
 export async function clearAndInsertCode(refTarget: string, code: string): Promise<CodeBlockInsertResult> {
+  dismissReaderHighlight();
   try {
     const resolved = await resolveWithRetry(refTarget, 'codeblock');
 

@@ -26,6 +26,19 @@ describe('PanelModeActionButtons', () => {
     expect(screen.getByTestId(testIds.docsPanel.fullScreenButton)).toBeInTheDocument();
   });
 
+  it('drops Pop out but keeps Full screen on a small viewport', () => {
+    const { innerWidth } = window;
+    window.innerWidth = 479;
+    try {
+      render(<PanelModeActionButtons className="ignored" />);
+
+      expect(screen.queryByTestId(testIds.docsPanel.popOutButton)).not.toBeInTheDocument();
+      expect(screen.getByTestId(testIds.docsPanel.fullScreenButton)).toBeInTheDocument();
+    } finally {
+      window.innerWidth = innerWidth;
+    }
+  });
+
   it('dispatches `pathfinder-request-pop-out` on Pop out click', () => {
     const handler = jest.fn();
     document.addEventListener('pathfinder-request-pop-out', handler);

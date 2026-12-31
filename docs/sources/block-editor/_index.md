@@ -245,7 +245,7 @@ Guided blocks do not support `navigate` or `popout` actions. If you import an ol
 
 ## The pop out button
 
-Open **More actions** > **Pop out** to move the editor into a floating window. Drag or resize the window while recording steps or comparing your guide with Grafana. Select **Dock** to return it to the sidebar.
+Open **More actions** > **Pop out** to move the editor into a floating window. Drag or resize the window while recording steps or comparing your guide with Grafana. Select **Dock** to return it to the sidebar. **Pop out** is not offered when the browser window is narrower than 480 pixels or shorter than 600 pixels, unless another app is using the sidebar.
 
 Select **More actions** > **Full screen** for a larger authoring workspace. Use the back control to leave full screen.
 

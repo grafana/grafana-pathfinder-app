@@ -11,11 +11,13 @@ import type { JsonChallengeHint } from '../../types/json-guide.types';
 import { defineCommand, pickContent, shapeKeys, withPolicy } from '../contracts';
 import { appendHint, mutateAndValidate, PackageIOError } from '../utils/package-io';
 import { issueToOutcome, manyIssuesOutcome, renderError, type CommandOutcome } from '../utils/output';
+import { loadAuthoringSnippetCatalog, snippetsCatalogParam } from '../utils/snippet-catalog';
 
 const HINT_CONTENT_KEYS = shapeKeys(JsonChallengeHintSchema);
 
 export const AddHintCommand = z.object({
   dir: z.string().describe('package directory').meta({ role: 'io' }),
+  snippetsCatalog: snippetsCatalogParam,
   parent: z.string().describe('Challenge block id').meta({ role: 'addressing' }),
   ...withPolicy(JsonChallengeHintSchema.shape, { role: 'content' }),
 });
@@ -33,10 +35,14 @@ export async function runAddHint(args: AddHintInput): Promise<CommandOutcome> {
   let position = '';
   let legacyIdsMinted = 0;
   try {
-    const result = await mutateAndValidate(args.dir, ({ content }) => {
-      const appended = appendHint(content, candidate.data as JsonChallengeHint, parentId);
-      position = appended.position;
-    });
+    const result = await mutateAndValidate(
+      args.dir,
+      ({ content }) => {
+        const appended = appendHint(content, candidate.data as JsonChallengeHint, parentId);
+        position = appended.position;
+      },
+      { snippetCatalogIds: loadAuthoringSnippetCatalog(args.snippetsCatalog) }
+    );
     if (!result.validation.ok) {
       const first = result.validation.issues[0];
       return first

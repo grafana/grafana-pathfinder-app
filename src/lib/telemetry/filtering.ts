@@ -25,6 +25,7 @@ import {
   COHORT_AUTO_OPEN_ELIGIBLE_EVENT,
   ONBOARDING_EXPLORING_ELIGIBLE_EVENT,
 } from '../../constants/auto-open-guide-experiment';
+import { BACKEND_GUIDE_SCHEME } from '../../constants/backend-guide';
 
 // Experiments that enroll while Pathfinder is closed: their control arms never open it.
 const CLOSED_SURFACE_EXPERIMENT_IDS: ReadonlySet<string> = new Set([
@@ -173,11 +174,12 @@ function isTrackedResourceUrl(resourceUrl: string | undefined): boolean {
 // `a[href="https://...token=x"]` doesn't swallow the closing `"]` into the
 // match and silently drop it along with the stripped query string.
 const EMBEDDED_URL_PATTERN = /https?:\/\/[^\s"'<>()[\]]+/g;
+const EMBEDDED_BACKEND_GUIDE_PATTERN = new RegExp(`${BACKEND_GUIDE_SCHEME}[^\\s"'<>()[\\]]+`, 'g');
 
 function redactEmbeddedUrls(text: string): string {
   return text
     .replace(EMBEDDED_URL_PATTERN, (match) => normalizeTelemetryUrl(match))
-    .replace(/backend-guide:[^\s"'<>()[\]]+/g, (match) => normalizeTelemetryUrl(match));
+    .replace(EMBEDDED_BACKEND_GUIDE_PATTERN, (match) => normalizeTelemetryUrl(match));
 }
 
 // Whitelist, not blocklist: Grafana core and other app plugins run their own

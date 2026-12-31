@@ -14,7 +14,6 @@ import {
   firstStepMissingOnPage,
   orphanSectionReference,
   requirementsImpliedByActionButNotDeclared,
-  looksLikeToggleTarget,
   runCrossBlockChecks,
   toggleWithoutTargetState,
   unusedSection,
@@ -504,11 +503,6 @@ describe('toggleWithoutTargetState', () => {
       ])
     );
     expect(issues.map((d) => d.path)).toEqual([['blocks', 0, 'blocks', 0, 'targetstate']]);
-  });
-
-  it('exposes the matcher for the selector health badge', () => {
-    expect(looksLikeToggleTarget('button[aria-expanded="true"]')).toBe(true);
-    expect(looksLikeToggleTarget('Run query')).toBe(false);
   });
 });
 

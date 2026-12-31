@@ -3,6 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import { PLUGIN_BASE_URL, ROUTES } from '../../constants';
 import { EXTENSION_SIDEBAR_DOCKED_KEY } from '../../lib/storage/extension-sidebar';
 import pluginJson from '../../plugin.json';
+import { testIds } from '../../constants/testIds';
 
 const mockPublish = jest.fn();
 const mockSetPageState = jest.fn();
@@ -29,7 +30,7 @@ jest.mock('@grafana/scenes', () => ({
 jest.mock('@grafana/ui', () => ({
   useStyles2: () => ({}),
   useTheme2: () => ({ typography: { body: {}, bodySmall: {} } }),
-  IconButton: () => null,
+  IconButton: ({ 'data-testid': testId }: { 'data-testid'?: string }) => <span data-testid={testId} />,
   Text: ({
     element: Element = 'p',
     variant,
@@ -43,6 +44,8 @@ jest.mock('@grafana/ui', () => ({
 
 const mockOpenDocsPage = jest.fn();
 const mockOpenLearningJourney = jest.fn();
+const mockSetActiveTab = jest.fn();
+let mockActiveTabId: string | undefined;
 jest.mock('../../lib/authoring-guide-analytics', () => ({ reportAuthoringGuideOpened: jest.fn() }));
 jest.mock('../../utils/find-doc-page', () => ({ findDocPage: jest.fn() }));
 
@@ -63,7 +66,8 @@ let mockTab = {
 
 jest.mock('../docs-panel/docs-panel', () => ({
   CombinedLearningJourneyPanel: class {
-    state = { tabs: [mockTab], activeTabId: mockTab.id };
+    state = { tabs: [mockTab], activeTabId: mockActiveTabId ?? mockTab.id };
+    setActiveTab = mockSetActiveTab;
     openDocsPage = mockOpenDocsPage;
     openLearningJourney = mockOpenLearningJourney;
     useState() {
@@ -179,6 +183,60 @@ it('reports a full-screen direct lesson launch once even in StrictMode', async (
 });
 
 const Renderer = FullScreenPanel.Component as unknown as React.ComponentType<{ model: unknown }>;
+
+describe('FullScreenPanel refresh', () => {
+  const previousUrl = window.location.href;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    const url = mockTab.baseUrl;
+    jest.mocked(findDocPage).mockReturnValue({ url, title: 'My guide', type: 'docs-page' });
+    window.history.replaceState(null, '', `/?doc=${encodeURIComponent(url)}`);
+  });
+  afterEach(() => {
+    mockActiveTabId = undefined;
+    window.history.replaceState(null, '', previousUrl);
+  });
+
+  it('keeps the restored tab of the guide in the URL instead of opening a second one', async () => {
+    render(<Renderer model={{}} />);
+    await act(async () => {});
+
+    expect(mockOpenDocsPage).not.toHaveBeenCalled();
+    expect(mockSetActiveTab).not.toHaveBeenCalled();
+  });
+
+  it('switches to the restored tab when another tab was active', async () => {
+    mockActiveTabId = 'recommendations';
+    render(<Renderer model={{}} />);
+    await act(async () => {});
+
+    expect(mockOpenDocsPage).not.toHaveBeenCalled();
+    expect(mockSetActiveTab).toHaveBeenCalledWith(mockTab.id);
+  });
+});
+
+describe('FullScreenPanel pop out on a small viewport', () => {
+  const { innerWidth } = window;
+  afterEach(() => {
+    window.innerWidth = innerWidth;
+    localStorage.removeItem(EXTENSION_SIDEBAR_DOCKED_KEY);
+  });
+
+  it.each([
+    ['hides it', null, 0],
+    ['keeps it when another plugin owns the sidebar', 'grafana-assistant-app', 1],
+  ])('%s', async (_name, owner, count) => {
+    window.innerWidth = 479;
+    if (owner) {
+      localStorage.setItem(EXTENSION_SIDEBAR_DOCKED_KEY, JSON.stringify({ pluginId: owner }));
+    }
+    render(<Renderer model={{}} />);
+    await act(async () => {});
+
+    expect(screen.queryAllByTestId(testIds.fullScreenMode.goFloatingButton)).toHaveLength(count);
+  });
+});
 
 describe('FullScreenPanel guide language slots', () => {
   it('mounts both slots for the active guide', async () => {

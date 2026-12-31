@@ -11,6 +11,7 @@ import type { CompletionSuggestionContext } from '../../lib/completion-suggestio
 import { isAllowedContentUrl } from '../../security';
 import { createBundledResolver, OnlineCdnPackageResolver, AppPlatformPackageResolver } from '../../package-engine';
 import { usePackageCatalog } from '../../learning-paths';
+import { toBackendGuideUrl } from '../../constants/backend-guide';
 
 type Manifest = Record<string, unknown>;
 const RESOLUTION_LIMIT = 8;
@@ -36,7 +37,7 @@ function catalogItem(resolved: PackageResolutionSuccess, source: 'grafana' | 'or
   ) {
     return null;
   }
-  if (privatePackage && resolved.contentUrl !== `backend-guide:${resolved.id}`) {
+  if (privatePackage && resolved.contentUrl !== toBackendGuideUrl(resolved.id)) {
     return null;
   }
   const publicUrl =

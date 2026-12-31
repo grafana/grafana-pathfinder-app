@@ -47,6 +47,7 @@ import { escapeHtml, sanitizeHtmlUrl } from '../security/html-sanitizer';
 
 import { getMilestoneSlug } from '../lib/learning-journey-url';
 import { isPrTestUrl } from '../lib/pr-test-marker';
+import { isBackendGuideUrl } from '../constants/backend-guide';
 export { getMilestoneSlug };
 
 import { resolveActiveMilestoneSequence, resolveActiveMilestoneToolbarContext } from './active-milestone-sequence';
@@ -655,10 +656,6 @@ export function setMilestoneCompletionPercentage(journeyBaseUrl: string, percent
   persistJourneyCompletionPercentage(journeyBaseUrl, percentage);
 }
 
-function isBackendGuideJourney(journeyBaseUrl: string): boolean {
-  return journeyBaseUrl.startsWith('backend-guide:');
-}
-
 /**
  * Extract the guide id from a bundled journey base URL: strip the `bundled:`
  * prefix, then defer to the single shared `normalizeGuideId` for the
@@ -670,7 +667,7 @@ function guideIdFromBundledJourneyBase(journeyBaseUrl: string): string {
 }
 
 function persistJourneyCompletionPercentage(journeyBaseUrl: string, percentage: number): string | undefined {
-  if (isBackendGuideJourney(journeyBaseUrl)) {
+  if (isBackendGuideUrl(journeyBaseUrl)) {
     return undefined;
   }
 
@@ -691,7 +688,7 @@ export async function setJourneyCompletionPercentageAsync(
   percentage: number,
   context?: CompletionContext
 ): Promise<void> {
-  if (isBackendGuideJourney(journeyBaseUrl)) {
+  if (isBackendGuideUrl(journeyBaseUrl)) {
     return;
   }
 
@@ -1194,7 +1191,7 @@ export async function markMilestoneDone(
       return false;
     });
     if (allMilestonesDone) {
-      if (journeyBaseUrl.startsWith('backend-guide:')) {
+      if (isBackendGuideUrl(journeyBaseUrl)) {
         await journeyCompletionStorage.set(journeyBaseUrl, 100);
       }
 

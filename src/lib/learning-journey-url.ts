@@ -1,6 +1,7 @@
 import { stripPrTestMarker } from './pr-test-marker';
 import { stripContentFile } from './guide-content-file';
 import { classifyDocsUrl } from './docs-url-family';
+import { backendGuideId } from '../constants/backend-guide';
 
 export function getLearningJourneyBaseUrl(url: string): string {
   const { journeyBaseUrl } = classifyDocsUrl(url);
@@ -19,8 +20,9 @@ export function getMilestoneSlug(rawUrl: string): string {
   // keyed the same way the read side (LearningPath.guides holds bare ids)
   // expects; without this, progress is written under `backend-guide:<id>` and
   // never matches, so the My Learning ring stays at 0%.
-  if (url.startsWith('backend-guide:')) {
-    return url.slice('backend-guide:'.length);
+  const privateId = backendGuideId(url);
+  if (privateId !== undefined) {
+    return privateId;
   }
   const withoutContentFile = stripContentFile(url).replace(/\/unstyled\.html$/, '');
   return withoutContentFile.replace(/\/+$/, '').split('/').pop() || '';

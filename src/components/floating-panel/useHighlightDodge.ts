@@ -5,7 +5,7 @@ import {
   type FloatingPanelGeometry,
 } from '../../constants/floating-panel';
 import { getVisibleModalRects, rectsOverlap } from '../../interactive-engine';
-import { FloatingPanelEvents, type FloatingPanelMoveDetail } from '../../lib/event-names';
+import { FloatingPanelEvents, HIGHLIGHT_CHANGED_EVENT, type FloatingPanelMoveDetail } from '../../lib/event-names';
 
 /** Selectors for interactive overlay elements that the panel should dodge. */
 const HIGHLIGHT_SELECTOR =
@@ -101,9 +101,10 @@ export function useHighlightDodge(geometry: FloatingPanelGeometry, isMinimized: 
 
     const checkAndDodge = () => {
       const geo = geometryRef.current;
-      const obstacles: Rect[] = Array.from(document.querySelectorAll(HIGHLIGHT_SELECTOR)).map((el) =>
-        toRect(el.getBoundingClientRect())
-      );
+      // A highlight is hidden, not removed, while its target is missing from the page.
+      const obstacles: Rect[] = Array.from(document.querySelectorAll<HTMLElement>(HIGHLIGHT_SELECTOR))
+        .filter((el) => el.style.display !== 'none')
+        .map((el) => toRect(el.getBoundingClientRect()));
       if (dodgeModalRef.current) {
         for (const r of getVisibleModalRects()) {
           obstacles.push(toRect(r));
@@ -195,7 +196,7 @@ export function useHighlightDodge(geometry: FloatingPanelGeometry, isMinimized: 
       }
     });
 
-    const handleModalStateChange = () => requestAnimationFrame(checkAndDodge);
+    const scheduleCheck = () => requestAnimationFrame(checkAndDodge);
 
     // A manual drag while a dodge is active overrides the saved position:
     // restoring would otherwise teleport the panel to a stale pre-dodge spot,
@@ -207,13 +208,15 @@ export function useHighlightDodge(geometry: FloatingPanelGeometry, isMinimized: 
     };
 
     observer.observe(document.body, { childList: true, subtree: true });
-    document.addEventListener('pathfinder-modal-state-changed', handleModalStateChange);
+    document.addEventListener('pathfinder-modal-state-changed', scheduleCheck);
+    document.addEventListener(HIGHLIGHT_CHANGED_EVENT, scheduleCheck);
     document.addEventListener(FloatingPanelEvents.ManualMove, handleManualMove);
     checkAndDodge();
 
     return () => {
       observer.disconnect();
-      document.removeEventListener('pathfinder-modal-state-changed', handleModalStateChange);
+      document.removeEventListener('pathfinder-modal-state-changed', scheduleCheck);
+      document.removeEventListener(HIGHLIGHT_CHANGED_EVENT, scheduleCheck);
       document.removeEventListener(FloatingPanelEvents.ManualMove, handleManualMove);
       previousPositionRef.current = null;
     };

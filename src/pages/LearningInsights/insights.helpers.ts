@@ -6,6 +6,7 @@ import type {
   LearningInsightsPerson,
 } from '../../types/learning-insights';
 import { buildPathfinderShareUrl } from '../../utils/pathfinder-search-params';
+import { toBackendGuideUrl } from '../../constants/backend-guide';
 
 export function personName(person: LearningInsightsPerson | undefined, userId: string): string {
   return person?.userDisplayName || person?.userLogin || userId;
@@ -124,6 +125,6 @@ export function learningLink(source: string, id: string, kind: string, origin = 
   if (!['http:', 'https:'].includes(base.protocol)) {
     return null;
   }
-  const doc = source === 'app-platform' ? `backend-guide:${id}` : `bundled:${id}/content.json`;
+  const doc = source === 'app-platform' ? toBackendGuideUrl(id) : `bundled:${id}/content.json`;
   return buildPathfinderShareUrl({ base, doc, guideType: kind === 'path' ? 'learning-journey' : undefined });
 }
