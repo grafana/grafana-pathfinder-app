@@ -1,17 +1,3 @@
-/**
- * Coda catalogue lists (sample apps, Alloy scenarios) as Combobox options, for
- * block-editor forms that let an author pick an item with autocomplete and a
- * custom-value fallback.
- *
- * Read from `/v1/capabilities`, which already carries both catalogues, rather
- * than from per-catalogue routes: the SDK does not model those, so hand-built
- * URLs and guessed response keys could drift out of the v1 contract silently —
- * a rename would empty the dropdown and look exactly like "plugin absent".
- * The shared cached read also means an author toggling between template types
- * pays one request per page load, and a plugin-absent editor gets no global
- * error toast.
- */
-
 import { useEffect, useMemo, useState } from 'react';
 import { type ComboboxOption } from '@grafana/ui';
 import { loadCodaCapabilities, useCodaTerminalGate } from '../../../integrations/coda/useCodaAvailability.hook';

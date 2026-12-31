@@ -4,14 +4,7 @@ import { isAppPluginEnabled, isAppPluginInstalled } from '@grafana/runtime';
 import { isCodaTerminalEnabled } from '../../utils/coda-enablement';
 import { recordSandboxUnavailable, type SandboxUnavailableReason } from '../../lib/telemetry/facade';
 import { assertExhaustive } from '../../lib/assert-exhaustive';
-import {
-  CODA_PLUGIN_ID,
-  codaRoleForbiddenMessage,
-  codaSessionEligibility,
-  getCapabilities,
-  type CodaCapabilities,
-  type CodaSessionRole,
-} from './coda-api';
+import { CODA_PLUGIN_ID, codaRoleForbiddenMessage, getCapabilities, type CodaCapabilities } from './coda-api';
 
 /**
  * Whether the Coda app plugin is installed and enabled. Pathfinder's terminal UI
@@ -23,14 +16,6 @@ import {
  */
 let cached: Promise<boolean> | undefined;
 
-/**
- * `/capabilities` for this page load, or `null` when it cannot be read at all —
- * the plugin is absent, or the request failed. Callers must read `null` as
- * "cannot answer", never as an answer.
- *
- * `caller` is the one per-user part of the response, which is safe to cache here
- * only because a page load has one user.
- */
 let cachedCapabilities: Promise<CodaCapabilities | null> | undefined;
 
 /**
@@ -43,13 +28,6 @@ export function isCodaProbeSupported(): boolean {
   return typeof isAppPluginEnabled === 'function';
 }
 
-/**
- * Below core 13.1, ask the provider directly instead of treating the missing
- * core helper as a missing plugin. `/capabilities` is served by
- * `grafana-coda-app` itself, so a response means installed and enabled, and a
- * failure means not reachable — the same question, answered by the party that
- * knows. `CodaClient` suppresses the error toast, so a miss is silent.
- */
 function capabilitiesOnce(): Promise<CodaCapabilities | null> {
   if (!cachedCapabilities) {
     cachedCapabilities = getCapabilities().catch(() => null);
@@ -165,38 +143,45 @@ export function loadCodaCapabilities(): Promise<CodaCapabilities | null> {
   return cachedCapabilities;
 }
 
-/**
- * Whether this user may start a sandbox, known *before* a session request is
- * spent finding out.
- *
- * Four states, not a boolean: `checking` while the probe is in flight, and
- * `unknown` for a Coda plugin older than `caller` — collapsing either into
- * `eligible` or `role_forbidden` would hide the sandbox from someone entitled to
- * it, or offer it to someone who cannot have it. On both, attempt the call and
- * keep handling `403 role_forbidden`.
- */
 export type CodaSandboxEligibility =
   | { state: 'checking' }
   | { state: 'eligible' }
-  | { state: 'unknown' }
-  | { state: 'role_forbidden'; minimumSessionRole: CodaSessionRole };
+  | { state: 'role_forbidden' }
+  | { state: 'unavailable' }
+  | { state: 'unknown' };
 
 const CHECKING: CodaSandboxEligibility = { state: 'checking' };
 
 function readEligibility(capabilities: CodaCapabilities | null): CodaSandboxEligibility {
-  if (!capabilities) {
-    return { state: 'unknown' };
+  switch (capabilities?.workspaceStatus) {
+    case 'available':
+      return { state: 'eligible' };
+    case 'restricted':
+      return { state: 'role_forbidden' };
+    case 'unavailable':
+      return { state: 'unavailable' };
+    case 'unknown':
+    case undefined:
+      return { state: 'unknown' };
   }
-  const verdict = codaSessionEligibility(capabilities);
-  if (verdict === 'eligible') {
-    return { state: 'eligible' };
+}
+
+export function workspaceAccessMessage(eligibility: CodaSandboxEligibility): string | null {
+  switch (eligibility.state) {
+    case 'checking':
+      return 'Checking sandbox access…';
+    case 'eligible':
+      return null;
+    case 'role_forbidden':
+      return codaRoleForbiddenMessage();
+    case 'unavailable':
+      return 'Workspaces are unavailable on this stack.';
+    case 'unknown':
+      return 'Could not verify workspace access. Reload the page to try again.';
+    default:
+      assertExhaustive(eligibility);
+      return 'Could not verify workspace access.';
   }
-  if (verdict === 'role_forbidden' && capabilities.caller) {
-    return { state: 'role_forbidden', minimumSessionRole: capabilities.caller.minimumSessionRole };
-  }
-  // A refusal reason this build does not recognise is deliberately `unknown`
-  // rather than `eligible`: attempt and handle the 403, do not pass it as fine.
-  return { state: 'unknown' };
 }
 
 export function useCodaSessionEligibility(shouldLoad: boolean): CodaSandboxEligibility {
@@ -220,21 +205,6 @@ export function useCodaSessionEligibility(shouldLoad: boolean): CodaSandboxEligi
   return shouldLoad ? eligibility : CHECKING;
 }
 
-/**
- * The reason a sandbox-backed block cannot run, if there is one.
- *
- * Shared by every block that needs a VM — `challenge`, `terminal`,
- * `terminal-connect` — so a learner meets one explanation rather than three, or
- * worse, a control that silently does nothing. `subject` names what is being
- * refused; everything after it is the same wherever it appears.
- *
- * The two gate cases are operator-owned and stable from first paint. The third
- * is this user's Grafana role, which the backend answers in
- * `capabilities.caller` — so a learner below the floor is told before a click
- * spends a session request, rather than after a `403 role_forbidden`.
- * `checking` and `unknown` deliberately yield null: attempt, and let the
- * reactive path handle it.
- */
 export function codaConfigGateMessage(
   gate: CodaTerminalGate,
   eligibility: CodaSandboxEligibility,
@@ -251,10 +221,8 @@ export function codaConfigGateMessage(
     default:
       assertExhaustive(gate);
   }
-  if (eligibility.state === 'role_forbidden') {
-    return `${subject}. ${codaRoleForbiddenMessage(eligibility.minimumSessionRole)}`;
-  }
-  return null;
+  const reason = workspaceAccessMessage(eligibility);
+  return reason ? `${subject}. ${reason}` : null;
 }
 
 /**

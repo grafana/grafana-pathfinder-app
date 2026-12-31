@@ -68,7 +68,7 @@ export function SandboxLifetime({
   if (!eligible && !retryPending && !busy && !error) {
     return null;
   }
-  // A legacy VM gains 30 minutes and an SDK workspace 15. Say what this one gets.
+  // Display the extension offered by this workspace.
   const minutes = lifetime.extensionMinutes || 30;
   return (
     <Button

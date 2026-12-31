@@ -10,7 +10,7 @@ import { testIds } from '../../constants/testIds';
 jest.mock('./useCodaAvailability.hook', () => ({ loadCodaCapabilities: jest.fn() }));
 const capabilities = jest.mocked(loadCodaCapabilities);
 const usable: CodaCapabilities = {
-  registered: true,
+  workspaceStatus: 'available',
   features: ['workspace-files', 'explicit-vm-attachment'],
   templates: [],
   sampleApps: [],
@@ -56,9 +56,9 @@ it.each([
   ['older backend', { ...usable, features: [] }],
   ['file access only', { ...usable, features: ['workspace-files'] }],
   ['VM attachment only', { ...usable, features: ['explicit-vm-attachment'] }],
-  ['unregistered backend', { ...usable, registered: false }],
-  ['expired credentials', { ...usable, credential: { state: 'expired' } }],
-  ['configuration error', { ...usable, configErrors: ['api_url_missing'] }],
+  ['restricted', { ...usable, workspaceStatus: 'restricted' }],
+  ['unknown', { ...usable, workspaceStatus: 'unknown' }],
+  ['unavailable', { ...usable, workspaceStatus: 'unavailable' }],
 ] as Array<[string, CodaCapabilities | null]>)('hides the action for %s', async (_label, caps) => {
   capabilities.mockResolvedValue(caps);
   await act(async () => {

@@ -1,9 +1,3 @@
-/**
- * This page used to read `registered` alone, which stays true of a refresh
- * token that expired 90 days ago while every session 401s — so it rendered a
- * green "Coda is ready" on a stack that could not provision a single VM.
- */
-
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -28,7 +22,7 @@ const mockedIsCodaProbeSupported = isCodaProbeSupported as jest.MockedFunction<t
 
 function capabilities(overrides: Partial<CodaCapabilities> = {}): CodaCapabilities {
   return {
-    registered: true,
+    workspaceStatus: 'available',
     templates: [{ id: 'vm-aws', name: 'Generic sandbox', description: '' }],
     sampleApps: [],
     alloyScenarios: [],
@@ -64,50 +58,14 @@ describe('CodaBackendStatus', () => {
     expect(mockedIsCodaPluginAvailable).not.toHaveBeenCalled();
   });
 
-  it('does not call a registered backend ready when its credential has expired', async () => {
-    mockedGetCapabilities.mockResolvedValue(
-      capabilities({ credential: { state: 'expired', checkedAt: '2026-08-01T10:00:00Z' } })
-    );
-
-    renderStatus();
-
-    await waitFor(() => expect(screen.getByText(/credential has expired/i)).toBeInTheDocument());
-    expect(screen.queryByText(/coda is ready/i)).not.toBeInTheDocument();
-  });
-
-  it('names the configuration problems that stop registration', async () => {
-    mockedGetCapabilities.mockResolvedValue(capabilities({ configErrors: ['apiUrl is not set'] }));
-
-    renderStatus();
-
-    await waitFor(() => expect(screen.getByText('apiUrl is not set')).toBeInTheDocument());
-    expect(screen.queryByText(/coda is ready/i)).not.toBeInTheDocument();
-  });
-
-  it('names them on an unregistered backend too, since that is why it is unregistered', async () => {
-    mockedGetCapabilities.mockResolvedValue(
-      capabilities({ registered: false, configErrors: ['enrollmentKey is not set'] })
-    );
-
-    renderStatus();
-
-    await waitFor(() => expect(screen.getByText(/coda is not registered/i)).toBeInTheDocument());
-    expect(screen.getByText('enrollmentKey is not set')).toBeInTheDocument();
-  });
-
-  // Absent fields mean an older Coda plugin, and `unknown` / `unreachable` are
-  // absent evidence rather than a dead credential. Neither may make this page
-  // stricter than reading `registered` was.
   it.each([
-    ['a backend that reports neither field', capabilities()],
-    ['a credential nothing has exercised yet', capabilities({ credential: { state: 'unknown' } })],
-    ['a Coda that was unreachable at the last check', capabilities({ credential: { state: 'unreachable' } })],
-    ['an empty configErrors array', capabilities({ configErrors: [] })],
-  ])('still reports ready for %s', async (_name, caps) => {
-    mockedGetCapabilities.mockResolvedValue(caps);
-
+    ['available', 'Coda is ready'],
+    ['unavailable', 'Workspaces are unavailable on this stack'],
+    ['unknown', 'Could not verify workspace access'],
+    ['restricted', 'Workspace access is restricted'],
+  ] as const)('shows %s workspace status', async (workspaceStatus, title) => {
+    mockedGetCapabilities.mockResolvedValue(capabilities({ workspaceStatus }));
     renderStatus();
-
-    await waitFor(() => expect(screen.getByText(/coda is ready/i)).toBeInTheDocument());
+    expect(await screen.findByText(title)).toBeInTheDocument();
   });
 });

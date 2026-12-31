@@ -33,7 +33,7 @@ const mockedLoadCodaCapabilities = loadCodaCapabilities as jest.MockedFunction<t
  */
 function codaCapabilities(): CodaCapabilities {
   return {
-    registered: true,
+    workspaceStatus: 'available',
     templates: [],
     sampleApps: [
       { id: 'linux-node', name: 'Linux Node', description: 'Node exporter + Alloy', status: 'validated' },

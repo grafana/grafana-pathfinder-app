@@ -1,14 +1,6 @@
-/**
- * This adapter is now a thin wrapper around `@grafana/coda-client`'s
- * `CodaClient` — request classification, `isCodaUsable`, `codaSessionEligibility`
- * and friends are plain re-exports and covered by the package's own test suite.
- * These tests cover only what's Pathfinder-local: the `execInSession` request
- * re-join, `isRoleForbidden`, and the error sentences.
- */
-
 import { of } from 'rxjs';
 import { getBackendSrv } from '@grafana/runtime';
-import { CodaError } from '@grafana/coda-client';
+import { CodaClient, CodaError } from '@grafana/coda-client';
 
 import { codaErrorCodeMessage, execInSession, isRoleForbidden, lifetimeClient, listVMs } from './coda-api';
 
@@ -30,38 +22,31 @@ beforeEach(() => {
   jest.clearAllMocks();
 });
 
-describe('execInSession', () => {
-  it('re-joins the command with the rest of the options for CodaClient.exec', async () => {
-    const fetch = mockFetch();
+it('forwards readiness and timeout to the connected session', async () => {
+  const exec = jest
+    .spyOn(CodaClient.prototype, 'exec')
+    .mockResolvedValue({ exitCode: 0, stdout: '', stderr: '', durationMs: 1 });
+  try {
     await execInSession('s_1', { command: 'true', readyFile: '/tmp/ready', timeoutMs: 5000 });
-
-    const [request] = fetch.mock.calls[0]!;
-    expect(request).toMatchObject({
-      url: expect.stringContaining('/sessions/s_1/exec'),
-      data: { command: 'true', readyFile: '/tmp/ready', timeoutMs: 5000 },
-    });
-  });
+    expect(exec).toHaveBeenCalledWith('s_1', 'true', { readyFile: '/tmp/ready', timeoutMs: 5000 });
+  } finally {
+    exec.mockRestore();
+  }
 });
 
-describe('listVMs', () => {
-  it('returns the caller VM list from the v1 endpoint', async () => {
-    const vms = [
-      {
-        id: 'vm-1',
-        template: 'vm-aws',
-        state: 'active',
-        owner: 'user-1',
-        expiresAt: '2026-09-14T12:00:00Z',
-        createdAt: '2026-09-14T11:30:00Z',
-      },
-    ];
-    const fetch = mockFetch({ data: { vms } });
-
-    await expect(listVMs()).resolves.toEqual(vms);
-    expect(fetch).toHaveBeenCalledWith(
-      expect.objectContaining({ method: 'GET', url: expect.stringMatching(/\/vms$/) })
-    );
-  });
+it('loads the workspace index after successful discovery', async () => {
+  const original = global.fetch;
+  const sdk = jest
+    .fn()
+    .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ available: true }) })
+    .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ vms: [] }) });
+  global.fetch = sdk;
+  try {
+    await expect(listVMs()).resolves.toEqual([]);
+    expect(sdk.mock.calls.map(([url]) => url.split('/').pop())).toEqual(['availability', 'workspace-index']);
+  } finally {
+    global.fetch = original;
+  }
 });
 
 describe('isRoleForbidden', () => {
@@ -92,18 +77,6 @@ describe('codaErrorCodeMessage for the retired credential codes', () => {
 // "Upstream Coda request failed". The shared client picks the route by the id.
 describe('lifetimeClient.extendVM', () => {
   const expiresAt = '2026-12-08T17:23:53.977559066Z';
-
-  it('extends a legacy VM through the plugin backend', async () => {
-    const fetch = mockFetch({ data: { id: 'vm-1', expiresAt } });
-    await lifetimeClient.extendVM('vm-1', 'request-key-000001', expiresAt);
-    expect(fetch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        method: 'POST',
-        url: expect.stringMatching(/\/v1\/vms\/vm-1\/extend$/),
-        data: { requestKey: 'request-key-000001', expiresAt },
-      })
-    );
-  });
 
   it('extends an SDK workspace through its own lifecycle route, not the legacy one', async () => {
     const legacy = mockFetch();

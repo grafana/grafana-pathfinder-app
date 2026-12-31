@@ -8,6 +8,10 @@ import { useTerminalLive } from './useTerminalLive.hook';
 import { lifetimeClient, type LifetimeVM } from './coda-api';
 import { testIds } from '../../constants/testIds';
 
+jest.mock('./useCodaAvailability.hook', () => ({
+  useCodaSessionEligibility: () => ({ state: 'eligible' }),
+  workspaceAccessMessage: () => null,
+}));
 jest.mock('./useTerminalLive.hook', () => ({ useTerminalLive: jest.fn() }));
 
 jest.mock('./WorkspaceLink', () => ({ WorkspaceLink: () => null }));

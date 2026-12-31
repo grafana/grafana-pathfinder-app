@@ -116,7 +116,7 @@ describe('codaExitZeroCheck', () => {
     const result = await codaExitZeroCheck('coda-exit-zero:true', true);
 
     expect(result.pass).toBe(false);
-    expect(result.error).toMatch(/role does not allow/i);
+    expect(result.error).toMatch(/access is restricted.*Editor and Admin/i);
     expect(result.error).not.toMatch(/not ready/i);
   });
 

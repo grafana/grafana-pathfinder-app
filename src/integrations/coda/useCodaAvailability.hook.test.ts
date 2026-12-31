@@ -1,12 +1,3 @@
-/**
- * `caller.canCreateSessions` lets the sandbox be gated before a session request
- * is spent learning the answer. The states that matter are the two that are not
- * a verdict: `checking` while the probe runs, and `unknown` for a Coda plugin
- * that predates the field. Both must attempt the call and keep handling the
- * `403`, never guess — guessing either way hides the sandbox from someone
- * entitled to it, or offers it to someone who cannot have it.
- */
-
 import { renderHook, waitFor } from '@testing-library/react';
 import { usePathfinderPluginConfig } from '../../hooks';
 import { getFeatureFlagValue } from '../../utils/openfeature';
@@ -53,7 +44,7 @@ const mockedGetFeatureFlagValue = getFeatureFlagValue as jest.MockedFunction<typ
 
 function capabilities(overrides: Partial<CodaCapabilities> = {}): CodaCapabilities {
   return {
-    registered: true,
+    workspaceStatus: 'unknown',
     templates: [],
     sampleApps: [],
     alloyScenarios: [],
@@ -78,29 +69,15 @@ describe('useCodaSessionEligibility', () => {
     expect(result.current).toEqual({ state: 'checking' });
   });
 
-  it('reports the role floor for the message when the caller is below it', async () => {
-    mockedGetCapabilities.mockResolvedValue(
-      capabilities({ caller: { canCreateSessions: false, minimumSessionRole: 'Admin' } })
-    );
+  it.each([
+    ['restricted', 'role_forbidden'],
+    ['unknown', 'unknown'],
+    ['unavailable', 'unavailable'],
+    ['available', 'eligible'],
+  ] as const)('gates the terminal for %s workspaces', async (workspaceStatus, state) => {
+    mockedGetCapabilities.mockResolvedValue(capabilities({ workspaceStatus }));
     const { result } = renderHook(() => useCodaSessionEligibility(true));
-
-    await waitFor(() => expect(result.current).toEqual({ state: 'role_forbidden', minimumSessionRole: 'Admin' }));
-  });
-
-  it('reports eligible when the backend says the caller may create sessions', async () => {
-    mockedGetCapabilities.mockResolvedValue(
-      capabilities({ caller: { canCreateSessions: true, minimumSessionRole: 'Editor' } })
-    );
-    const { result } = renderHook(() => useCodaSessionEligibility(true));
-
-    await waitFor(() => expect(result.current).toEqual({ state: 'eligible' }));
-  });
-
-  it('reports unknown against a Coda plugin that does not send caller', async () => {
-    mockedGetCapabilities.mockResolvedValue(capabilities());
-    const { result } = renderHook(() => useCodaSessionEligibility(true));
-
-    await waitFor(() => expect(result.current).toEqual({ state: 'unknown' }));
+    await waitFor(() => expect(result.current).toEqual({ state }));
   });
 
   it('reports unknown when capabilities cannot be read at all', async () => {
