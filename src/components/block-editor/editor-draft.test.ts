@@ -79,3 +79,42 @@ it('saves and publishes a new resource without targeting a previously edited pri
     undefined
   );
 });
+
+it('keeps a draft whose Grot graph has a self-loop, because the graph gate runs at publish', () => {
+  const grotGuide = {
+    id: 'grot-self-loop',
+    title: 'Self-loop guide',
+    blocks: [
+      {
+        type: 'grot-guide' as const,
+        welcome: { title: 'Welcome', body: 'Choose your journey', ctas: [{ text: 'Start', screenId: 'q1' }] },
+        screens: [
+          {
+            type: 'question' as const,
+            id: 'q1',
+            title: 'Which stack?',
+            options: [
+              { text: 'Again', screenId: 'q1' },
+              { text: 'Cloud', screenId: 'r1' },
+            ],
+          },
+          {
+            type: 'result' as const,
+            id: 'r1',
+            title: 'Cloud',
+            body: 'Cloud docs',
+            links: [{ title: 'Docs', linkText: 'Read', href: 'https://grafana.com/docs' }],
+          },
+        ],
+      },
+    ],
+  };
+
+  localStorage.setItem(
+    StorageKeys.BLOCK_EDITOR_STATE,
+    serializeEditorDraft({ guide: grotGuide as unknown as typeof guide })
+  );
+
+  expect(JSON.parse(localStorage.getItem(StorageKeys.BLOCK_EDITOR_STATE)!).guide).toEqual(grotGuide);
+  expect(hasEditorDraft()).toBe(true);
+});
