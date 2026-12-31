@@ -10,8 +10,10 @@ jest.mock('@grafana/runtime', () => ({
   },
 }));
 
+import type { CompletionWriteBody } from './completion-write-client';
 import {
   createCompletionWriteStorage,
+  createQueueStorage,
   currentCompletionQueueOwnerKey,
   type QueuedWrite,
 } from './completion-write-storage';
@@ -83,6 +85,20 @@ describe('completion write cross-tab storage', () => {
     store.put(write);
 
     expect(store.list()).toEqual([write]);
+  });
+
+  it('reports durability from localStorage only, not the volatile overlay', () => {
+    const store = createCompletionWriteStorage('user-7:org-3', 'tab-a');
+    const write = item('volatile');
+    jest.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new Error('quota exceeded');
+    });
+    store.put(write);
+    expect(store.isDurable(write.id)).toBe(false);
+
+    store.put(write);
+    expect(store.isDurable(write.id)).toBe(true);
+    expect(store.isDurable('missing')).toBe(false);
   });
 
   it('overlays a failed-persist update over its stale persisted twin', () => {
@@ -169,6 +185,91 @@ describe('completion write cross-tab storage', () => {
       throw new Error('storage blocked');
     });
     expect(store.acquireLease(0)).toEqual({ acquired: true, retryAfterMs: 0 });
+  });
+});
+
+describe('completion write reset token', () => {
+  function rejectResetToken() {
+    const setItem = Storage.prototype.setItem;
+    return jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (key.endsWith(':reset')) {
+        throw new Error('quota exceeded');
+      }
+      return setItem.call(this, key, value);
+    });
+  }
+
+  it('withdraws what every tab holds once any tab resets', () => {
+    const a = createCompletionWriteStorage('user-7:org-3', 'tab-a');
+    const b = createCompletionWriteStorage('user-7:org-3', 'tab-b');
+    const saved = item('saved');
+    a.put(saved);
+
+    b.clear();
+    expect(a.isWithdrawn(saved)).toBe(true);
+    expect(a.put(saved)).toBe(false);
+    expect(a.list()).toEqual([]);
+
+    const fresh = { ...item('fresh'), gen: a.generation() };
+    expect(fresh.gen).toBeDefined();
+    expect(a.put(fresh)).toBe(true);
+    expect(b.list()).toEqual([fresh]);
+  });
+
+  it('withdraws an item stamped before a reset even when that reset cannot save its token', () => {
+    const store = createCompletionWriteStorage('user-7:org-3', 'tab-a');
+    store.clear();
+    const stamped = { ...item('stamped'), gen: store.generation() };
+    store.put(stamped);
+
+    const spy = rejectResetToken();
+    try {
+      store.clear();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(store.isWithdrawn(stamped)).toBe(true);
+  });
+
+  it('cannot withdraw an item from before the first reset when that reset cannot save its token', () => {
+    const a = createCompletionWriteStorage('user-7:org-3', 'tab-a');
+    const b = createCompletionWriteStorage('user-7:org-3', 'tab-b');
+    const early = item('early');
+    a.put(early);
+
+    const spy = rejectResetToken();
+    try {
+      b.clear();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(a.isWithdrawn(early)).toBe(false);
+  });
+
+  it('drops only its own withdrawn copy when a peer saved a fresh item under the same id', () => {
+    const a = createCompletionWriteStorage('user-7:org-3', 'tab-a');
+    const b = createCompletionWriteStorage('user-7:org-3', 'tab-b');
+    jest.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new Error('quota exceeded');
+    });
+    a.put(item('shared'));
+
+    b.clear();
+    const fresh = { ...item('shared'), attempts: 3, gen: b.generation() };
+    b.put(fresh);
+    expect(a.list()).toEqual([fresh]);
+  });
+
+  it('writes no token and withdraws nothing for a queue without withdraw-on-reset', () => {
+    const store = createQueueStorage<CompletionWriteBody>('test-plain-queue:', 'user-7:org-3', 'tab-a');
+    const peer = createQueueStorage<CompletionWriteBody>('test-plain-queue:', 'user-7:org-3', 'tab-b');
+    const kept = item('kept');
+
+    peer.clear();
+    expect(localStorage.getItem('test-plain-queue:user-7:org-3:reset')).toBeNull();
+    expect(store.generation()).toBeUndefined();
+    expect(store.isWithdrawn(kept)).toBe(false);
+    expect(store.put(kept)).toBe(true);
   });
 });
 
