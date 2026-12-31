@@ -1568,6 +1568,44 @@ describe('InteractiveGuided — successor ownership', () => {
     next?.release();
   });
 
+  it.each(['navigation', 'expand-parent-navigation', 'expand-options-group'])(
+    'cancels immediately when dismissed while a %s fix runs',
+    async (fixType) => {
+      let finishFix!: (result: { ok: boolean }) => void;
+      mockActionRequirements.mockResolvedValueOnce({ pass: false, error: [{ canFix: true, fixType }] });
+      mockDispatchFix.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishFix = resolve;
+          })
+      );
+      let signal!: AbortSignal;
+      mockExecuteGuidedStep.mockImplementationOnce(async (_a, _i, _n, _t, _c, options) => {
+        signal = options.signal;
+        await options.revalidate();
+        return 'cancelled';
+      });
+      const view = render(
+        <InteractiveGuided
+          stepId="dismissed-during-menu-fix"
+          internalActions={[{ targetAction: 'highlight', refTarget: '#target', requirements: 'navmenu-open' }]}
+        />
+      );
+      fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
+      await waitFor(() => expect(mockDispatchFix).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        view.unmount();
+      });
+      expect(signal.aborted).toBe(true);
+      const next = acquireGuidedRun();
+      expect(next).not.toBeNull();
+      next?.release();
+      await act(async () => {
+        finishFix({ ok: true });
+      });
+    }
+  );
+
   it('cancels immediately when dismissed after the URL changed during the current action', async () => {
     let signal!: AbortSignal;
     mockExecuteGuidedStep.mockImplementationOnce((_a, _i, _n, _t, _c, options) => {

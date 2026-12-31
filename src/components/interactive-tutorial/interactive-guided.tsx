@@ -479,7 +479,7 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
                   });
                 } else {
                   const navigationManager = new NavigationManager();
-                  const fixed = await session.handOffDuring(() =>
+                  const runFix = () =>
                     dispatchFix({
                       fixType: fixable.fixType,
                       targetHref: fixable.targetHref,
@@ -488,8 +488,9 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
                       stepId: renderedStepId,
                       navigationManager,
                       fixNavigationRequirements: () => navigationManager.fixNavigationRequirements(),
-                    })
-                  );
+                    });
+                  // Only the location fix changes the route; the others click open menus and groups.
+                  const fixed = fixable.fixType === 'location' ? await session.handOffDuring(runFix) : await runFix();
                   if (!fixed.ok) {
                     return false;
                   }
