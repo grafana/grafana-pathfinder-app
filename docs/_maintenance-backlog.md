@@ -8,12 +8,11 @@ Persistent tracker for the maintain-docs skill's persistent state across runs.
 
 - 2026-05-21: No CONCERNS.md concern covers `src/snippet-engine/`. Consider adding one or extending `package-engine` / `docs-retrieval-and-rendering` to include the new tier-1 engine. Rationale: prevent-doc-drift cannot edit `docs/design/CONCERNS.md`; surfacing here for a human review pass. Blocked: the maintain-docs hard constraint also excludes `docs/design/`, so this requires a human design review.
 
-- 2026-09-15: `docs/developer/engines/context-engine.md` — Refresh API consumer descriptions after #1898: requirement consumers use the shared `src/lib/grafana-api.ts` helpers rather than ContextService plugin/dashboard methods (`fetchPlugins`, `fetchDashboardsByName`). The event-bus location, Key files, and test path already point to `src/lib/`. Rationale: this document is outside the narrow #1898 code diff.
-
 ## Validated docs
 
 <!-- Docs checked against source and found accurate. Format: date, doc path. Update date on re-validation. -->
 
+- **2026-12-30**: `docs/developer/engines/context-engine.md` — Corrected the API-ownership paragraph after #2351: the requirement checks read through `src/lib/grafana-api.ts`, with the `throwOnError` and 401/403 behaviour named per check, and the plugin and title-search reads taken off the Context Engine's own API list. Validated against `src/lib/grafana-api.ts` and `src/requirements-manager/checks/grafana-api.ts`.
 - **2026-08-26**: `docs/developer/interactive-examples/authoring-interactive-journeys.md` — Corrected the authoring entry points, public-repository scope, action versus block types, and optional-manifest package model. Validated against the current JSON guide schemas and types, package/custom-guide/API references, block-editor workflow, and external contributor README.
 - **2026-08-12**: `docs/developer/RELEASE_PROCESS.md` — Corrected dev deployment, CLI publish triggers, runtime dependencies, MCP smoke testing, Node base-image guidance, and plugin-tarball isolation. Validated against current release/publish workflows, `Dockerfile.cli`, `scripts/cli-build-utils.js`, and package scripts.
 - **2026-08-19**: `docs/developer/learning-paths/README.md` — Revalidated after the private-path split and Discover more launch changes. Documented private-path routing, schema-validated manifest propagation, and the lazy package-resolver registry lifecycle. Supersedes the 2026-08-12 entry.
