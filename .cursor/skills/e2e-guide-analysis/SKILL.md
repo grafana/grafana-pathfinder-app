@@ -44,13 +44,13 @@ After the CLI completes (pass or fail), collect:
 
 For each step in the guide, examine:
 
-| Aspect           | What to look for                                   |
-| ---------------- | -------------------------------------------------- |
-| **Status**       | passed, failed, skipped, not_reached               |
-| **Skip reason**  | pre_completed, no_do_it_button, requirements_unmet |
-| **Requirements** | Were requirements met? Did fix buttons work?       |
-| **Timing**       | How long did each step take? Timeouts?             |
-| **Screenshots**  | Visual anomalies, unexpected UI state              |
+| Aspect           | What to look for                                                               |
+| ---------------- | ------------------------------------------------------------------------------ |
+| **Status**       | passed, failed, skipped, not_reached                                           |
+| **Skip reason**  | pre_completed, conditional_branch_changed, no_do_it_button, requirements_unmet |
+| **Requirements** | Were requirements met? Did fix buttons work?                                   |
+| **Timing**       | How long did each step take? Timeouts?                                         |
+| **Screenshots**  | Visual anomalies, unexpected UI state                                          |
 
 ### Step 4: Identify learnings
 

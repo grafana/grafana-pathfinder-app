@@ -190,6 +190,8 @@ function formatSkipReason(skipReason: string, skippable: boolean): string {
       return `already completed before execution${skippableNote}`;
     case 'no_do_it_button':
       return `step has no "Do it" button${skippableNote}`;
+    case 'conditional_branch_changed':
+      return `a conditional block removed the step when its conditions changed${skippableNote}`;
     case 'requirements_unmet':
       return `requirements not met${skippableNote}`;
     default:

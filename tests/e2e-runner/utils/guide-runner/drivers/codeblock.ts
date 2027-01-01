@@ -47,7 +47,7 @@ export const codeblockDriver: StepDriver = {
   kind: 'codeblock',
   supported: true,
   root: codeblockRoot,
-  detachmentCompletes: false,
+  waitsForMissingStep: false,
   timeout: () => DEFAULT_STEP_TIMEOUT_MS,
   async inspect(page, root, stepId) {
     const isPreCompleted = (await root.getAttribute('data-test-step-state')) === 'completed';

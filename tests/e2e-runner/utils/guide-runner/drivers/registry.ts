@@ -64,7 +64,7 @@ function supportedDriver(
     kind,
     supported: true,
     root: (page, stepId) => page.getByTestId(testIds.interactive.step(stepId)),
-    detachmentCompletes: true,
+    waitsForMissingStep: true,
     checkRequirements: ({ page, step, verbose }) =>
       handleRequirementsWithFix(page, step, { verbose, attemptFix: true, maxFixAttempts: MAX_FIX_ATTEMPTS }),
     inspect,
@@ -85,7 +85,7 @@ function unsupportedDriver(
     kind,
     supported: false,
     root: unsupported,
-    detachmentCompletes: false,
+    waitsForMissingStep: false,
     checkRequirements: unsupported,
     inspect: unsupported,
     timeout: () => DEFAULT_STEP_TIMEOUT_MS,

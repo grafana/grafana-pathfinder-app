@@ -297,6 +297,34 @@ describe('InteractiveConditional', () => {
     });
   });
 
+  it.each([
+    ['inline', true],
+    ['inline', false],
+    ['section', true],
+    ['section', false],
+  ] as const)('exposes the block ID on a populated %s wrapper when conditions pass is %s', async (display, pass) => {
+    checkRequirementsFromData.mockResolvedValue({ pass, requirements: '', error: [] });
+    render(
+      <InteractiveConditional
+        conditions={['wrapper-contract']}
+        display={display}
+        whenTrueChildren={[{ type: 'p', props: {}, children: [] }]}
+        whenFalseChildren={[{ type: 'p', props: {}, children: [] }]}
+        renderElement={(_element, childKey) => <p key={childKey}>Branch content</p>}
+        keyPrefix="wrapper"
+      />
+    );
+
+    await act(async () => {
+      jest.runOnlyPendingTimers();
+    });
+
+    const wrapper = screen.getByTestId(testIds.interactive.conditional('wrapper-contract'));
+    expect(wrapper).toHaveTextContent('Branch content');
+    expect(wrapper).toHaveAttribute('data-test-conditional-id', 'wrapper');
+    expect(wrapper).toHaveAttribute('data-passed', String(pass));
+  });
+
   it('hides the numbered item when the selected branch is empty', async () => {
     const { container } = render(
       <div className={getInteractiveStyles(createTheme())}>
@@ -323,7 +351,10 @@ describe('InteractiveConditional', () => {
       jest.runAllTimers();
     });
 
-    expect(item).toBeEmptyDOMElement();
+    expect(item.childElementCount).toBe(1);
+    expect(item.firstElementChild).toHaveAttribute('hidden');
+    expect(item.firstElementChild).toHaveAttribute('data-test-conditional-id', 'empty');
+    expect(item.firstElementChild).toHaveAttribute('data-passed', 'false');
     expect(getComputedStyle(item).display).toBe('none');
   });
 
@@ -569,7 +600,10 @@ describe('InteractiveConditional', () => {
       expect(screen.queryByText('Visible branch')).not.toBeInTheDocument();
     });
 
-    expect(item.querySelector('[data-section-numbering-retained="true"]')).toHaveAttribute('hidden');
+    const marker = item.querySelector('[data-section-numbering-retained="true"]');
+    expect(marker).toHaveAttribute('hidden');
+    expect(marker).toHaveAttribute('data-test-conditional-id', 'live-collapse');
+    expect(marker).toHaveAttribute('data-passed', 'false');
     expect(item).toHaveAttribute('data-numbered', 'true');
     const retainedStyle = getComputedStyle(item);
     expect(retainedStyle.display).not.toBe('none');

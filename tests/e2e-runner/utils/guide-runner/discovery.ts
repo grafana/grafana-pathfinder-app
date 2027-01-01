@@ -3,7 +3,14 @@ import type { Locator, Page } from '@playwright/test';
 import { CURRENT_STEP_SELECTOR, LEGACY_STEP_SELECTOR, STEP_TESTID_PREFIX } from './constants';
 import { getStepDriver, isStepTypeKind, resolveLegacyStepKind } from './drivers';
 import { calculateStepTimeout } from './execution';
-import type { StepContractSource, StepCoverage, StepDiscoveryResult, StepTestResult, TestableStep } from './types';
+import type {
+  ParentConditional,
+  StepContractSource,
+  StepCoverage,
+  StepDiscoveryResult,
+  StepTestResult,
+  TestableStep,
+} from './types';
 
 interface DiscoveryRoots {
   contractSource: StepContractSource;
@@ -48,6 +55,20 @@ async function findParentSectionId(root: Locator): Promise<string | undefined> {
   return sectionId ?? undefined;
 }
 
+async function findParentConditionals(root: Locator): Promise<ParentConditional[]> {
+  return root.evaluate((element) => {
+    const conditionals: ParentConditional[] = [];
+    const selector = '[data-test-conditional-id][data-passed]';
+    for (let block = element.closest(selector); block; block = block.parentElement?.closest(selector) ?? null) {
+      conditionals.push({
+        id: block.getAttribute('data-test-conditional-id') ?? '',
+        passed: block.getAttribute('data-passed') ?? '',
+      });
+    }
+    return conditionals;
+  });
+}
+
 export async function discoverStepsFromDOM(page: Page): Promise<StepDiscoveryResult> {
   const startedAt = Date.now();
   const { contractSource, roots } = await selectDiscoveryRoots(page);
@@ -55,7 +76,7 @@ export async function discoverStepsFromDOM(page: Page): Promise<StepDiscoveryRes
   const unsupportedSteps: StepCoverage['unsupportedSteps'] = [];
 
   for (let rootIndex = 0; rootIndex < roots.length; rootIndex++) {
-    const root = roots[rootIndex];
+    const root = roots[rootIndex]!;
     const { stepKind, stepId } = await readRootIdentity(root, contractSource, rootIndex);
     if (!isStepTypeKind(stepKind)) {
       unsupportedSteps.push({ stepKind, stepId });
@@ -75,6 +96,7 @@ export async function discoverStepsFromDOM(page: Page): Promise<StepDiscoveryRes
       stepId,
       index: steps.length,
       sectionId: await findParentSectionId(root),
+      conditionals: await findParentConditionals(root),
       ...inspected,
       locator: root,
     });

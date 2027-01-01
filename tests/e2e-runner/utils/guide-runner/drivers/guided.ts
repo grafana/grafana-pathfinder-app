@@ -17,9 +17,10 @@ import {
   GUIDED_SUBSTEP_ADVANCE_POLL_MS,
   GUIDED_TARGET_RESOLUTION_TIMEOUT_MS,
   TIMEOUT_PER_GUIDED_SUBSTEP_MS,
+  STEP_STATE_READ_TIMEOUT_MS,
 } from '../constants';
 import type { TestableStep } from '../types';
-import { startStepAction, waitForCompletion } from './shared';
+import { readAttachedState, startStepAction, waitForCompletion, waitForStepToReturn } from './shared';
 import type { StepDriverExecutionContext, StepDriverExecutionResult } from './types';
 
 const GUIDED_WAIT_EXECUTING_MS = 5000;
@@ -31,7 +32,10 @@ export async function waitForGuidedExecutionStart(
 ): Promise<void> {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
-    const state = await stepLocator.getAttribute('data-test-step-state');
+    const state = await readAttachedState(stepLocator, STEP_STATE_READ_TIMEOUT_MS);
+    if (state === null && (await stepLocator.count()) === 0) {
+      return;
+    }
     if (state === 'executing' || state === 'completed' || state === 'waiting') {
       return;
     }
@@ -312,12 +316,25 @@ export async function runGuidedSubstepLoop(
     return (await stepLocator.count()) === 0;
   };
 
+  let actionError: unknown;
+  const waitForReturn = async () => {
+    const cause = actionError;
+    actionError = undefined;
+    return waitForStepToReturn(page, step, commentBoxDeadlineMs, {
+      canResume: (state) => state === 'executing' || state === 'waiting',
+      cause,
+    });
+  };
+
   while (true) {
-    if (await stepDetached()) {
+    if ((await stepDetached()) && (await waitForReturn()) === 'completed') {
       return { completed: true };
     }
 
-    const state = await stepLocator.getAttribute('data-test-step-state');
+    const state = await readAttachedState(stepLocator, STEP_STATE_READ_TIMEOUT_MS);
+    if (state === null && (await stepDetached())) {
+      continue;
+    }
     if (state === 'completed') {
       return { completed: true };
     }
@@ -357,8 +374,11 @@ export async function runGuidedSubstepLoop(
       await captureLoopArtifacts();
       throw err;
     }
-    if (commentBoxOutcome === 'completed' || commentBoxOutcome === 'detached') {
+    if (commentBoxOutcome === 'completed') {
       return { completed: true };
+    }
+    if (commentBoxOutcome === 'detached') {
+      continue;
     }
 
     const action = await commentBox.getAttribute('data-test-action');
@@ -420,12 +440,16 @@ export async function runGuidedSubstepLoop(
         throw new Error(`Guided step: unknown data-test-action "${action}"`);
       }
     } catch (err) {
+      if (await stepDetached().catch(() => false)) {
+        actionError = err;
+        continue;
+      }
       await captureLoopArtifacts();
       throw err;
     }
 
     if (await stepDetached()) {
-      return { completed: true };
+      continue;
     }
 
     await waitForSubstepAdvance(page, stepLocator, safeIndex, perSubstepTimeoutMs, { commentBox });
@@ -449,7 +473,7 @@ export async function executeGuidedStep(context: StepDriverExecutionContext): Pr
     artifactsDir: context.artifactsDir,
   });
   if (!completed) {
-    await waitForCompletion(context.page, context.step.stepId, context.timeout);
+    await waitForCompletion(context.page, context.step.stepId, context.timeout, context.step);
   }
   return { outcome: 'completed' };
 }

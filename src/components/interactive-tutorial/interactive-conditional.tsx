@@ -556,18 +556,26 @@ export function InteractiveConditional({
     );
   }
 
+  // An empty branch has no wrapper. The marker keeps its verdict in the DOM for the E2E guide runner.
+  const emptyBranchMarker = (
+    <span
+      hidden
+      className={hasOccupiedNumberingSlot ? 'section-numbering-retained' : 'section-numbering-empty'}
+      data-test-conditional-id={branchOwnerId}
+      data-passed={String(conditionsPassed)}
+      data-section-numbering-empty={hasOccupiedNumberingSlot ? undefined : 'true'}
+      data-section-numbering-retained={hasOccupiedNumberingSlot ? 'true' : undefined}
+    />
+  );
+
   if (childrenToRender.length === 0) {
-    return hasOccupiedNumberingSlot ? (
-      <span hidden className="section-numbering-retained" data-section-numbering-retained="true" />
-    ) : null;
+    return emptyBranchMarker;
   }
 
   // A direct null/false result has no child lifecycle to preserve, so it can
   // use the same null/retained fast path as an empty parsed branch.
   if (!hasRenderableChildren) {
-    return hasOccupiedNumberingSlot ? (
-      <span hidden className="section-numbering-retained" data-section-numbering-retained="true" />
-    ) : null;
+    return emptyBranchMarker;
   }
 
   // Nested components stay mounted when their DOM settles empty so their own
@@ -597,6 +605,7 @@ export function InteractiveConditional({
         ref={conditionalWrapperRef}
         className={`interactive-conditional ${conditionsPassed ? 'conditions-passed' : 'conditions-failed'}${numberingStateClass}`}
         data-testid={testIds.interactive.conditional(conditionalId)}
+        data-test-conditional-id={branchOwnerId}
         data-conditions={conditions.join(', ')}
         data-passed={String(conditionsPassed)}
         data-display="section"
@@ -625,6 +634,7 @@ export function InteractiveConditional({
       ref={conditionalWrapperRef}
       className={`interactive-conditional ${conditionsPassed ? 'conditions-passed' : 'conditions-failed'}${numberingStateClass}`}
       data-testid={testIds.interactive.conditional(conditionalId)}
+      data-test-conditional-id={branchOwnerId}
       data-conditions={conditions.join(', ')}
       data-passed={String(conditionsPassed)}
       data-section-numbering-empty={isEmptyNumberingState ? 'true' : undefined}
