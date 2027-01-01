@@ -15,7 +15,8 @@ const FULL_FORM = ['same change', 'sync-translations', '--accept'];
 const SHORT_FORM = ['same change', 'i18n/'];
 const NO_WRITER = 'no command writes translated text';
 const TOOL_FORM = [...SHORT_FORM, 'cannot read or write', NO_WRITER];
-const TEXT_EDIT_FORM = [...SHORT_FORM, 'translated text'];
+const ANY_TEXT_EDIT = 'adds, changes or removes';
+const TEXT_EDIT_FORM = [...SHORT_FORM, 'add, change or remove translated text'];
 
 async function withClient<T>(read: (client: Client) => Promise<T>): Promise<T> {
   const server = buildServer();
@@ -56,7 +57,7 @@ const summaryOf = (name: string) => async () => commandSummary(name) ?? '';
 const SURFACES: Array<[string, string[], () => Promise<string>]> = [
   [
     'pathfinder_authoring_start rules',
-    [...FULL_FORM, 'for any reason', 'cannot read or write', NO_WRITER],
+    [...FULL_FORM, ANY_TEXT_EDIT, 'for any reason', 'cannot read or write', NO_WRITER],
     async () => (await startRules()).find((rule) => rule.startsWith('Translations:')) ?? '',
   ],
   ['pathfinder_manage_block description', TOOL_FORM, () => toolDescription('pathfinder_manage_block')],
@@ -75,13 +76,17 @@ const SURFACES: Array<[string, string[], () => Promise<string>]> = [
   ],
   [
     'package-authoring.md',
-    [...FULL_FORM, 'for any reason', 'same step ids', 'stays stale'],
+    [...FULL_FORM, ANY_TEXT_EDIT, 'Removed text', 'for any reason', 'same step ids', 'stays stale'],
     async () => docPart('package-authoring.md', '### Keep translations in step with English edits', '\n## '),
   ],
-  ['MCP_SERVER.md', [...FULL_FORM, NO_WRITER], async () => docPart('MCP_SERVER.md', '**Translations.**', '\n\n')],
+  [
+    'MCP_SERVER.md',
+    [...FULL_FORM, ANY_TEXT_EDIT, NO_WRITER],
+    async () => docPart('MCP_SERVER.md', '**Translations.**', '\n\n'),
+  ],
   [
     'json-guide-format.md',
-    FULL_FORM,
+    [...FULL_FORM, ANY_TEXT_EDIT],
     async () => docPart('interactive-examples/json-guide-format.md', '**Translated guides:**', '\n\n'),
   ],
 ];

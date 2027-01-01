@@ -1,6 +1,6 @@
 const inSameChange = (action: string): string => `in a package with i18n/*.json, ${action} in the same change`;
 
-export const CONTENT_EDIT_TRANSLATION_NOTE = `Edits content.json only: ${inSameChange("when you add or change translated text (not just a selector or other structure), update every language's entry")}.`;
+export const CONTENT_EDIT_TRANSLATION_NOTE = `Edits content.json only: ${inSameChange("when you add, change or remove translated text (not just a selector or other structure), update every language's entry")}.`;
 
 export const BLOCK_REMOVAL_TRANSLATION_NOTE = `Edits content.json only by default: ${inSameChange('if the block is gone for good, remove its entries from every language')}. To rebuild a block, keep its entries, reuse the block id and the same step ids (add-step --id), update the entries whose English changed and delete those of removed steps.`;
 
