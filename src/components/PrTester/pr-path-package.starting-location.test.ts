@@ -106,6 +106,7 @@ async function promptTargetFor(build: ReturnType<typeof buildPathPackageInfo>, c
     launchSource: null,
     isAdmin: true,
     isFullScreen: false,
+    hasCompletedStep: false,
   });
 }
 
@@ -144,13 +145,13 @@ describe('PR Tester path mode milestone starting location', () => {
     expect(decision?.startingLocation).toBe('/explore');
   });
 
-  it("keeps the path's startingLocation for a milestone that declares none", async () => {
+  it("does not prompt with the path's startingLocation for a milestone that declares none", async () => {
     const decision = await promptTargetFor(
       buildPathPackageInfo(inputs({ prManifestById: new Map([[ADD, { id: ADD, type: 'guide' }]]) })),
       '/dashboards'
     );
 
-    expect(decision?.startingLocation).toBe(PATH_START);
+    expect(decision).toBeUndefined();
   });
 
   it('carries each milestone manifest and startingLocation onto the built milestone', () => {

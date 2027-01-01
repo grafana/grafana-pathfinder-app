@@ -59,6 +59,7 @@ import {
   EMPTY_STEPS_MESSAGE,
 } from '../../types/json-guide.schema';
 import type { JsonBlock } from '../../types/json-guide.types';
+import { CONTENT_EDIT_TRANSLATION_NOTE } from '../utils/translation-rule';
 
 /**
  * Child collections a block schema owns that `add-block` must not expose: they are
@@ -181,7 +182,7 @@ function addBlockVariant(type: BlockType): CommandSpec {
 
 export const addBlockGroup = defineCommandGroup({
   name: 'add-block',
-  summary: 'Append a block to a guide. One variant per block type.',
+  summary: `Append a block to a guide. One variant per block type. ${CONTENT_EDIT_TRANSLATION_NOTE}`,
   discriminator: 'type',
   discriminatorDescription: 'Selects the add-block subcommand.',
   variants: new Map((Object.keys(BLOCK_SCHEMA_MAP) as BlockType[]).map((type) => [type, addBlockVariant(type)])),

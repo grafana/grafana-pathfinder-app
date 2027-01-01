@@ -25,6 +25,7 @@ import { ARTIFACT_ETAG_FIELD, computeArtifactEtag } from '../../utils/etag';
 import type { CommandOutcome, ErrorOutcome } from '../../utils/output';
 import { bindCommandInterface, commandArgViolations } from '../lib/command-interface';
 import { COMMAND_GROUPS, COMMAND_SPECS } from '../../commands/manifest';
+import { MCP_TOOL_TRANSLATION_LIMIT } from '../../utils/translation-rule';
 import type { AuthoringSessionStore } from '../lib/session-store';
 import { writeAppend } from './annotations';
 import { resolveAndPinToken } from './read-input';
@@ -521,6 +522,7 @@ export function registerMutationTools(
         'Steps, choices, and hints are not individually editable or removable; cascade-remove their parent block and rebuild it instead.',
         "Call pathfinder_help({ command: <operation> }) with an entry's `operation` for the `opts` interface; for add-block, call help again with the chosen block type as `subcommand`.",
         'Returns a session ack (or the updated artifact in stateless mode). Read its `warnings` and `qualityHints` first: grouped by kind, with the `blockId` of each site to fix under `locations`. They never fail an edit.',
+        MCP_TOOL_TRANSLATION_LIMIT,
       ].join(' '),
       // Deliberately NOT destructive: MCP hints are per-tool (no per-operation
       // hints), and every operation here mutates an in-flight authoring
@@ -541,6 +543,7 @@ export function registerMutationTools(
         'Pass `operation` as the CLI command name: "set-manifest".',
         'Call pathfinder_help({ command: "set-manifest" }) for the `opts` interface.',
         'Returns a session ack (or the updated artifact in stateless mode).',
+        MCP_TOOL_TRANSLATION_LIMIT,
       ].join(' '),
       annotations: writeAppend('Manage Pathfinder guide'),
       inputSchema: ManageGuideInputSchema,

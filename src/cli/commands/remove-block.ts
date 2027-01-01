@@ -14,6 +14,7 @@
 import { z } from 'zod';
 
 import { defineCommand } from '../contracts';
+import { BLOCK_REMOVAL_TRANSLATION_NOTE } from '../utils/translation-rule';
 import type { TranslationSidecar } from '../../types/translation-sidecar.schema';
 import {
   findBlockById,
@@ -223,7 +224,7 @@ export async function runRemoveBlock(args: RemoveBlockInput): Promise<CommandOut
 
 export const removeBlockSpec = defineCommand({
   name: 'remove-block',
-  summary: 'Remove a block by id',
+  summary: `Remove a block by id. ${BLOCK_REMOVAL_TRANSLATION_NOTE}`,
   schema: RemoveBlockCommand,
   run: runRemoveBlock,
 });

@@ -3,7 +3,12 @@ import { ThemeContext } from '@grafana/data';
 import { config, locationService } from '@grafana/runtime';
 import { CombinedLearningJourneyPanel } from '../docs-panel/docs-panel';
 import { consumePendingGuideOnMount, initializePanelTabsOnMount } from '../docs-panel/pendingGuideRouter';
-import { useContentReset, useAutoOpenListener, useAssistantPathfinderListener } from '../docs-panel/hooks';
+import {
+  useContentReset,
+  useAutoOpenListener,
+  useAssistantPathfinderListener,
+  useAlignmentArrival,
+} from '../docs-panel/hooks';
 import { useKeyboardShortcuts } from '../docs-panel/keyboard-shortcuts.hook';
 import { isNonContentTab, RECOMMENDATIONS_TAB_ID } from '../docs-panel/utils';
 import { PathfinderFeatureProvider } from '../OpenFeatureProvider';
@@ -215,6 +220,7 @@ function FloatingPanelInner() {
   // (#1450). Mode-gated to 'floating' so a dock-back can't double-open.
   useAutoOpenListener(panel, 'floating');
   useAssistantPathfinderListener(panel, 'floating');
+  useAlignmentArrival(panel, tabs);
 
   // Get active tab content
   const activeTab = tabs.find((t) => t.id === activeTabId);

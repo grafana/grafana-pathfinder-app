@@ -16,6 +16,7 @@ import { z } from 'zod';
 
 import { ParameterizedRequirementPrefix } from '../../types/requirements.types';
 import { defineCommand } from '../contracts';
+import { BLOCK_RENAME_TRANSLATION_NOTE } from '../utils/translation-rule';
 import {
   collectAllIds,
   findBlockById,
@@ -222,7 +223,7 @@ export async function runRenameBlock(args: RenameBlockInput): Promise<CommandOut
 
 export const renameBlockSpec = defineCommand({
   name: 'rename-block',
-  summary: 'Rename a block id and rewrite its in-package section-completed references',
+  summary: `Rename a block id and rewrite its in-package section-completed references. ${BLOCK_RENAME_TRANSLATION_NOTE}`,
   schema: RenameBlockCommand,
   run: runRenameBlock,
 });

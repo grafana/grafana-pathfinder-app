@@ -25,6 +25,7 @@ import { enrollInteractiveLearningBannerExperiment } from '../../utils/experimen
 import { SkeletonLoader } from '../SkeletonLoader';
 import { useGuideProgressState, useAutoLaunchTutorial } from '../../hooks';
 import { panelModeManager } from '../../global-state/panel-mode';
+import { usePopOutOffered } from '../../global-state/use-pop-out-offered';
 import { sidebarState } from '../../global-state/sidebar';
 import { getConfigWithDefaults, PLUGIN_BASE_URL, ROUTES } from '../../constants';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
@@ -326,6 +327,7 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
   const { hasInteractiveProgress, progressKey } = useGuideProgressState(activeTab);
 
   const handleResetGuide = useContentReset({ model: panel });
+  const popOutOffered = usePopOutOffered();
 
   useKeyboardShortcuts({
     tabs,
@@ -675,7 +677,7 @@ function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {
       // is poppable to floating via the same event/handler, and hiding the
       // button would create an inconsistency with the BlockEditor toolbar's
       // own "Pop out" button which dispatches the equivalent event.
-      onGoFloating={hasActiveGuide || isEditorTab ? handleSwitchToFloating : undefined}
+      onGoFloating={popOutOffered && (hasActiveGuide || isEditorTab) ? handleSwitchToFloating : undefined}
       subHeader={readerToolbar}
       headerActions={
         isCoverPage && activeTab?.type === 'learning-journey' ? (

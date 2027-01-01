@@ -49,6 +49,7 @@ import {
   unverifiedSelectorWarning,
 } from '../utils/warnings';
 import { defineCommand, patchShape, pickSupplied, shapeKeys, withPolicy, type CommandShape } from '../contracts';
+import { CONTENT_EDIT_TRANSLATION_NOTE } from '../utils/translation-rule';
 
 /**
  * Every field any editable block type declares, first declaration winning.
@@ -249,7 +250,7 @@ export async function runEditBlock(args: EditBlockInput): Promise<CommandOutcome
 
 export const editBlockSpec = defineCommand({
   name: 'edit-block',
-  summary: "Update fields on an existing block by id. Only options valid for the block's actual type are retained.",
+  summary: `Update fields on an existing block by id. Only options valid for the block's actual type are retained. ${CONTENT_EDIT_TRANSLATION_NOTE}`,
   schema: EditBlockCommand,
   run: runEditBlock,
 });

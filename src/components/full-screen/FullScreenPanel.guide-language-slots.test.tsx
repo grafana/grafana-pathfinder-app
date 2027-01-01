@@ -3,6 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import { PLUGIN_BASE_URL, ROUTES } from '../../constants';
 import { EXTENSION_SIDEBAR_DOCKED_KEY } from '../../lib/storage/extension-sidebar';
 import pluginJson from '../../plugin.json';
+import { testIds } from '../../constants/testIds';
 
 const mockPublish = jest.fn();
 const mockSetPageState = jest.fn();
@@ -29,7 +30,7 @@ jest.mock('@grafana/scenes', () => ({
 jest.mock('@grafana/ui', () => ({
   useStyles2: () => ({}),
   useTheme2: () => ({ typography: { body: {}, bodySmall: {} } }),
-  IconButton: () => null,
+  IconButton: ({ 'data-testid': testId }: { 'data-testid'?: string }) => <span data-testid={testId} />,
   Text: ({
     element: Element = 'p',
     variant,
@@ -219,6 +220,28 @@ describe('FullScreenPanel refresh', () => {
 
     expect(mockOpenDocsPage).not.toHaveBeenCalled();
     expect(mockSetActiveTab).toHaveBeenCalledWith(mockTab.id);
+  });
+});
+
+describe('FullScreenPanel pop out on a small viewport', () => {
+  const { innerWidth } = window;
+  afterEach(() => {
+    window.innerWidth = innerWidth;
+    localStorage.removeItem(EXTENSION_SIDEBAR_DOCKED_KEY);
+  });
+
+  it.each([
+    ['hides it', null, 0],
+    ['keeps it when another plugin owns the sidebar', 'grafana-assistant-app', 1],
+  ])('%s', async (_name, owner, count) => {
+    window.innerWidth = 479;
+    if (owner) {
+      localStorage.setItem(EXTENSION_SIDEBAR_DOCKED_KEY, JSON.stringify({ pluginId: owner }));
+    }
+    render(<Renderer model={{}} />);
+    await act(async () => {});
+
+    expect(screen.queryAllByTestId(testIds.fullScreenMode.goFloatingButton)).toHaveLength(count);
   });
 });
 
