@@ -268,3 +268,6 @@ export const INFRASTRUCTURE_ERROR_PATTERNS = [
 
 /** Bounds one read of `data-test-step-state` while the runner polls a step. */
 export const STEP_STATE_READ_TIMEOUT_MS = 2000;
+
+/** Bounds the click that expands a completed section while the runner waits for a missing step. */
+export const SECTION_EXPAND_TIMEOUT_MS = 2000;

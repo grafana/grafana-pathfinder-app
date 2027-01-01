@@ -8,6 +8,7 @@ import {
   COMPLETION_POLL_INTERVAL_MS,
   GUIDED_SUBSTEP_ADVANCE_POLL_MS,
   POST_CLICK_SETTLE_DELAY_MS,
+  SECTION_EXPAND_TIMEOUT_MS,
   SKIP_SYNC_TIMEOUT_MS,
   STEP_STATE_READ_TIMEOUT_MS,
 } from '../constants';
@@ -164,7 +165,8 @@ export async function waitForStepToReturn(
       throw new StepDisappearedError(`Step ${step.stepId} disappeared before completion${cameBack}${reason}`);
     }
     if (state === null && !expanded) {
-      expanded = await expandCompletedSection(page, step.sectionId, remaining());
+      // Not cut to the remaining time either: a timed-out click would replace the result in the same way.
+      expanded = await expandCompletedSection(page, step.sectionId, SECTION_EXPAND_TIMEOUT_MS);
       if (expanded) {
         continue;
       }

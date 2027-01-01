@@ -28,8 +28,8 @@ type Query = () => Element[];
 
 const KINDS: Kind[] = ['plain', 'multistep', 'guided'];
 const TIMEOUT_MS = 5000;
-// A real read takes browser round trips, so Playwright rejects one whose timeout is too short for them.
-const READ_ROUND_TRIP_MS = 50;
+// A real read or click takes browser round trips, so Playwright rejects one whose timeout is too short for them.
+const ROUND_TRIP_MS = 50;
 
 function createLocator(query: Query, onClick: (element: Element) => void) {
   const one = () => {
@@ -53,14 +53,20 @@ function createLocator(query: Query, onClick: (element: Element) => void) {
     isVisible: async () => query().length > 0,
     getAttribute: async (name: string, { timeout }: { timeout?: number } = {}) => {
       const element = one();
-      if (timeout !== undefined && timeout < READ_ROUND_TRIP_MS) {
+      if (timeout !== undefined && timeout < ROUND_TRIP_MS) {
         throw new Error(`locator.getAttribute: Timeout ${timeout}ms exceeded.`);
       }
       return element.getAttribute(name);
     },
     textContent: async () => one().textContent,
     scrollIntoViewIfNeeded: async () => void one(),
-    click: async () => onClick(one()),
+    click: async ({ timeout }: { timeout?: number } = {}) => {
+      const element = one();
+      if (timeout !== undefined && timeout < ROUND_TRIP_MS) {
+        throw new Error(`locator.click: Timeout ${timeout}ms exceeded.`);
+      }
+      onClick(element);
+    },
     evaluate: async (read: (element: Element) => unknown) => read(one()),
     evaluateAll: async (read: (elements: Element[], argument: unknown) => unknown, argument: unknown) =>
       read(query(), argument),
@@ -464,4 +470,18 @@ describe('a guided step that disappears under a guided action', () => {
       error: 'Step step disappeared before completion: action timed out',
     });
   });
+});
+
+it('gives the section toggle time for its click when the section collapses just before the deadline', async () => {
+  const section = (classes: string, content: string) =>
+    `<div class="${classes}" data-testid="${testIds.interactive.section('setup')}"><button data-testid="${testIds.interactive.sectionToggle('setup')}"></button>${content}</div>`;
+  const guide = createGuidePage();
+  document.body.innerHTML = section('completed collapsed', '');
+  guide.onClick(testIds.interactive.sectionToggle('setup'), () => {
+    document.body.innerHTML = section('completed', stepHtml('plain', 'completed'));
+  });
+
+  await expect(waitForStepToReturn(guide.page, { stepId: 'step', sectionId: 'setup' }, guide.now() + 10)).resolves.toBe(
+    'completed'
+  );
 });
