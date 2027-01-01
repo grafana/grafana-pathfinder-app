@@ -114,15 +114,6 @@ class PanelModeManager {
    * a page reload. Does not survive a reload.
    */
   private _transientMode: PanelMode | null = null;
-  private _modeChangeCount = 0;
-
-  /**
-   * How many times this tab has switched surface. The stored preference behind
-   * `getMode()` is shared by all tabs, so it cannot tell whether this tab moved.
-   */
-  public getModeChangeCount(): number {
-    return this._modeChangeCount;
-  }
 
   /**
    * Get the current panel mode. The in-memory surface override wins over the
@@ -239,7 +230,6 @@ class PanelModeManager {
     if (mode === previous) {
       return;
     }
-    this._modeChangeCount += 1;
 
     if (mode === 'floating' || mode === 'fullscreen') {
       // Close the docked Pathfinder instance before switching surfaces. Grafana's

@@ -1,6 +1,8 @@
 import { acquireGuidedRun, type GuidedRun } from '../../global-state/guided-run';
+import { panelModeManager, type PanelMode } from '../../global-state/panel-mode';
 import { GuidedHandler, InteractiveStateManager, NavigationManager } from '../../interactive-engine';
 import { waitForReactUpdates } from '../../lib/async-utils';
+import { getPathfinderSurface } from '../../lib/telemetry/surface';
 
 interface GuidedSessionState {
   isExecuting: boolean;
@@ -19,6 +21,15 @@ export function handOffGuidedSession() {
 
 export function cancelGuidedSession() {
   activeSession?.cancel();
+}
+
+/**
+ * Whether Pathfinder has moved the guide out of the panel `from` in this tab. Both checks are needed:
+ * other tabs write the mode too, and the last surface to open can be one that is only next to the guide.
+ */
+export function hasPanelMoved(from: PanelMode): boolean {
+  const surface = getPathfinderSurface();
+  return surface !== from && surface === panelModeManager.getMode();
 }
 
 export function getGuidedSession(key: string) {

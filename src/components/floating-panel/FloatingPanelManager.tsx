@@ -23,6 +23,7 @@ import { cancelGuidedSession } from '../interactive-tutorial/guided-session';
 import { getCompanionGuide, subscribeCompanionGuide, closeCompanionGuide } from '../../global-state/companion-guide';
 import { enrollInteractiveLearningBannerExperiment } from '../../utils/experiments/interactive-learning-banner';
 import { SkeletonLoader } from '../SkeletonLoader';
+import { PanelSurfaceContext } from '../../global-state/panel-surface-context';
 import { reportPathfinderSurface } from '../../lib/telemetry/surface';
 
 // Lazy-loaded so the editor only ships when the user actually pops it out.
@@ -87,7 +88,13 @@ export function FloatingPanelManager() {
   return (
     <ThemeContext.Provider value={theme}>
       <PathfinderFeatureProvider>
-        {mode === 'sidebar' && companionGuide ? <CompanionGuidePanel guide={companionGuide} /> : <FloatingPanelInner />}
+        {mode === 'sidebar' && companionGuide ? (
+          <CompanionGuidePanel guide={companionGuide} />
+        ) : (
+          <PanelSurfaceContext.Provider value="floating">
+            <FloatingPanelInner />
+          </PanelSurfaceContext.Provider>
+        )}
       </PathfinderFeatureProvider>
     </ThemeContext.Provider>
   );
@@ -295,7 +302,7 @@ function FloatingPanelInner() {
 
   const handleClose = useCallback(async () => {
     await panel.saveTabsToStorage();
-    // Closing changes the panel mode too, which would otherwise read as a move.
+    // Closing sets the sidebar mode, which can read as a move when a sidebar is open too.
     cancelGuidedSession();
     panelModeManager.setMode('sidebar');
   }, [panel]);

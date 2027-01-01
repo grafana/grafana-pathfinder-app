@@ -26,9 +26,17 @@ jest.mock('../../hooks', () => ({
   useStepProgressFromEvents: jest.fn(),
 }));
 jest.mock('./useDrawerDodgeReturn', () => ({ useDrawerDodgeReturn: jest.fn() }));
-jest.mock('./FloatingPanelContent', () => ({ FloatingPanelContent: () => null }));
+jest.mock('./FloatingPanelContent', () => {
+  const { usePanelSurface } = jest.requireActual('../../global-state/panel-surface-context');
+  return { FloatingPanelContent: () => <output>{usePanelSurface()}</output> };
+});
 jest.mock('./FloatingPanel', () => ({
-  FloatingPanel: ({ onClose }: { onClose: () => void }) => <button onClick={onClose}>Close panel</button>,
+  FloatingPanel: ({ onClose, children }: { onClose: () => void; children: React.ReactNode }) => (
+    <>
+      <button onClick={onClose}>Close panel</button>
+      {children}
+    </>
+  ),
 }));
 jest.mock('../OpenFeatureProvider', () => ({
   PathfinderFeatureProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -53,4 +61,10 @@ it('cancels a guided tour before closing moves the panel back to sidebar mode', 
   expect(jest.mocked(cancelGuidedSession).mock.invocationCallOrder[0]).toBeLessThan(
     setMode.mock.invocationCallOrder[0]!
   );
+});
+
+it('tells its content that it is in the floating panel', () => {
+  jest.spyOn(panelModeManager, 'getMode').mockReturnValue('floating');
+  render(<FloatingPanelManager />);
+  expect(screen.getByRole('status')).toHaveTextContent('floating');
 });

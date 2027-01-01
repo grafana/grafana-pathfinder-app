@@ -2,7 +2,7 @@ import { recordGuideAction } from '../../lib/guide-action-history';
 import { useObservedCompletion } from '../../global-state/observation/use-observed-completion';
 import { resolveWithRetry } from '../../lib/dom/selector-retry';
 import { useGuideContentKey } from '../../global-state/guide-content-key-context';
-import { getGuidedSession } from './guided-session';
+import { getGuidedSession, hasPanelMoved } from './guided-session';
 import type { ConditionInput } from '../../types/requirements.types';
 import React, {
   useState,
@@ -45,11 +45,8 @@ import { useStepCompletion } from '../../global-state/completion-store';
 import { useScopedCompletionStore } from '../../global-state/use-scoped-completion-store';
 import { useInteractiveMode } from '../../global-state/interactive-mode-context';
 import { useControllerChannel } from '../../global-state/controller-channel';
-import {
-  isGrafanaDrivingHandoffNeeded,
-  panelModeManager,
-  requestSidebarHandoffAndWait,
-} from '../../global-state/panel-mode';
+import { isGrafanaDrivingHandoffNeeded, requestSidebarHandoffAndWait } from '../../global-state/panel-mode';
+import { usePanelSurface } from '../../global-state/panel-surface-context';
 import { guidedStepWaitMs, isGuidedLocalAction, toLiveTabSubsteps } from '../../types/cross-tab.types';
 import { getTrackedStepRootAttributes } from './tracked-step-root-attributes';
 import { useReportExecuting } from './hooks/use-report-executing';
@@ -257,6 +254,7 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
     const activeRunIdRef = useRef<string>('');
     const allowCompletedRetryRef = useRef(false);
     const hostRef = useRef(Symbol());
+    const panelSurface = usePanelSurface();
 
     // Completion lives in the store. Section-managed steps notify the parent;
     // standalone steps write directly.
@@ -295,13 +293,12 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
     }, [isStandalone, renderedStepId, resetStep, sectionId]);
 
     useEffect(() => {
-      const modeChangesAtMount = panelModeManager.getModeChangeCount();
       const host = hostRef.current;
       session.attach(host);
       return () => {
-        session.detach(host, panelModeManager.getModeChangeCount() !== modeChangesAtMount);
+        session.detach(host, hasPanelMoved(panelSurface));
       };
-    }, [session]);
+    }, [session, panelSurface]);
 
     useEffect(() => {
       return session.bindCompletion(hostRef.current, () => {

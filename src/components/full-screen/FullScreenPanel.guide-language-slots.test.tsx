@@ -124,11 +124,18 @@ jest.mock('../../docs-retrieval', () => ({
     .resolveActiveMilestoneToolbarContext,
   isJourneyCoverPage: () => false,
 }));
-jest.mock('../content-renderer/content-renderer', () => ({
-  ContentRenderer: ({ showGeneratedTitle }: { showGeneratedTitle?: boolean }) => (
-    <div data-testid="guide-content" data-show-generated-title={showGeneratedTitle} />
-  ),
-}));
+jest.mock('../content-renderer/content-renderer', () => {
+  const { usePanelSurface } = jest.requireActual('../../global-state/panel-surface-context');
+  return {
+    ContentRenderer: ({ showGeneratedTitle }: { showGeneratedTitle?: boolean }) => (
+      <div
+        data-testid="guide-content"
+        data-show-generated-title={showGeneratedTitle}
+        data-panel-surface={usePanelSurface()}
+      />
+    ),
+  };
+});
 jest.mock('../reader-assistant/ReaderAssistant', () => ({ ReaderAssistant: () => <button>Ask Assistant</button> }));
 jest.mock('../InteractiveLearningBanner', () => ({ InteractiveLearningBanner: () => null }));
 jest.mock('../guide-progress', () => ({
@@ -213,6 +220,13 @@ describe('FullScreenPanel refresh', () => {
     expect(mockOpenDocsPage).not.toHaveBeenCalled();
     expect(mockSetActiveTab).toHaveBeenCalledWith(mockTab.id);
   });
+});
+
+it('tells its content that it is in full screen', async () => {
+  render(<Renderer model={{}} />);
+  await act(async () => {});
+
+  expect(screen.getByTestId('guide-content')).toHaveAttribute('data-panel-surface', 'fullscreen');
 });
 
 describe('FullScreenPanel guide language slots', () => {
