@@ -88,12 +88,16 @@
     "provides": ["first-dashboard-created"],
     "targeting": {
       "match": {
-        "and": [
+        "or": [
           {
-            "urlPrefix": "/"
-          },
-          {
-            "targetPlatform": "oss"
+            "and": [
+              {
+                "urlRegex": "^/$"
+              },
+              {
+                "targetPlatform": "oss"
+              }
+            ]
           }
         ]
       }
@@ -125,12 +129,16 @@
     "provides": ["first-dashboard-created-cloud"],
     "targeting": {
       "match": {
-        "and": [
+        "or": [
           {
-            "urlPrefix": "/"
-          },
-          {
-            "targetPlatform": "cloud"
+            "and": [
+              {
+                "urlRegex": "^/$"
+              },
+              {
+                "targetPlatform": "cloud"
+              }
+            ]
           }
         ]
       }
@@ -141,10 +149,10 @@
     },
     "stats": {
       "version": 2,
-      "blockCount": 25,
+      "blockCount": 24,
       "sectionCount": 3,
-      "completableBlockCount": 19,
-      "finalCompletablePosition": 23
+      "completableBlockCount": 18,
+      "finalCompletablePosition": 22
     }
   },
   "json-guide-demo": {
@@ -185,12 +193,16 @@
     "provides": ["loki-configured"],
     "targeting": {
       "match": {
-        "and": [
+        "or": [
           {
-            "urlPrefix": "/connections"
-          },
-          {
-            "targetPlatform": "oss"
+            "and": [
+              {
+                "urlPrefix": "/connections"
+              },
+              {
+                "targetPlatform": "oss"
+              }
+            ]
           }
         ]
       }
@@ -201,10 +213,10 @@
     },
     "stats": {
       "version": 2,
-      "blockCount": 26,
+      "blockCount": 27,
       "sectionCount": 2,
-      "completableBlockCount": 21,
-      "finalCompletablePosition": 25
+      "completableBlockCount": 22,
+      "finalCompletablePosition": 26
     }
   },
   "prometheus-advanced-queries": {
@@ -255,12 +267,16 @@
     "provides": ["prometheus-configured"],
     "targeting": {
       "match": {
-        "and": [
+        "or": [
           {
-            "urlPrefix": "/connections"
-          },
-          {
-            "targetPlatform": "oss"
+            "and": [
+              {
+                "urlPrefix": "/connections"
+              },
+              {
+                "targetPlatform": "oss"
+              }
+            ]
           }
         ]
       }
@@ -271,10 +287,10 @@
     },
     "stats": {
       "version": 2,
-      "blockCount": 33,
+      "blockCount": 34,
       "sectionCount": 3,
-      "completableBlockCount": 27,
-      "finalCompletablePosition": 32
+      "completableBlockCount": 28,
+      "finalCompletablePosition": 33
     }
   },
   "welcome-to-grafana": {
@@ -291,12 +307,16 @@
     "provides": ["grafana-tour-oss"],
     "targeting": {
       "match": {
-        "and": [
+        "or": [
           {
-            "urlPrefix": "/"
-          },
-          {
-            "targetPlatform": "oss"
+            "and": [
+              {
+                "urlRegex": "^/$"
+              },
+              {
+                "targetPlatform": "oss"
+              }
+            ]
           }
         ]
       }
@@ -327,12 +347,16 @@
     "provides": ["grafana-tour-cloud"],
     "targeting": {
       "match": {
-        "and": [
+        "or": [
           {
-            "urlPrefix": "/"
-          },
-          {
-            "targetPlatform": "cloud"
+            "and": [
+              {
+                "urlRegex": "^/$"
+              },
+              {
+                "targetPlatform": "cloud"
+              }
+            ]
           }
         ]
       }

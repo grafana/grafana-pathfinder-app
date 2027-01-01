@@ -19,44 +19,38 @@
       "blocks": [
         {
           "type": "interactive",
-          "action": "highlight",
-          "reftarget": "a[data-testid=\"data-testid Nav menu item\"][href=\"/connections/add-new-connection\"]",
-          "content": "Navigate to **Add new connection** in the Connections menu.",
-          "tooltip": "The Connections menu is where you manage all your data sources. In Grafana Cloud, you add new data sources through the 'Add new connection' page.",
-          "requirements": ["navmenu-open", "exists-reftarget"]
+          "action": "navigate",
+          "reftarget": "/connections/datasources/new",
+          "content": "Open **Add data source**.",
+          "tooltip": "Choose a data source to use for this dashboard.",
+          "verify": "on-page:/connections/datasources/new"
         },
         {
           "type": "interactive",
           "action": "formfill",
-          "reftarget": "input[data-testid=\"search-input-input\"]",
+          "reftarget": "grafana:pages.AddDataSource.searchInput",
           "targetvalue": "TestData",
-          "content": "Search for **TestData** in the connections search box.",
-          "tooltip": "TestData is a built-in data source that generates sample data for learning and testing. It's perfect for this tutorial since it doesn't require any external systems or configuration.",
-          "requirements": ["on-page:/connections/add-new-connection", "exists-reftarget"]
+          "content": "Search for **TestData**.",
+          "tooltip": "TestData generates sample data without an external connection.",
+          "requirements": ["on-page:/connections/datasources/new", "exists-reftarget"]
         },
         {
           "type": "interactive",
           "action": "highlight",
-          "reftarget": "a[href=\"/connections/datasources/grafana-testdata-datasource/\"]",
-          "content": "Click on **TestData** to open the data source configuration.",
-          "tooltip": "This will take you to the TestData data source page where you can add a new instance.",
-          "requirements": []
+          "reftarget": "grafana:pages.AddDataSource.dataSourcePluginsV2:TestData",
+          "content": "Select **TestData** to create the data source.",
+          "tooltip": "Grafana opens the settings for the new data source.",
+          "requirements": ["on-page:/connections/datasources/new", "exists-reftarget"],
+          "verify": "on-page:/connections/datasources/edit"
         },
         {
           "type": "interactive",
           "action": "highlight",
-          "reftarget": "grafana:pages.DataSources.dataSourceAddButton",
-          "content": "Click **Add new data source** to create a new TestData instance.",
-          "tooltip": "This creates a new instance of the TestData data source in your Grafana Cloud environment.",
-          "requirements": ["on-page:/connections/datasources/grafana-testdata-datasource", "exists-reftarget"]
-        },
-        {
-          "type": "interactive",
-          "action": "highlight",
-          "reftarget": "button[data-testid=\"data-testid Data source settings page Save and Test button\"]",
+          "reftarget": "grafana:pages.DataSource.saveAndTest",
           "content": "Click **Save & test** to confirm the data source is working.",
-          "tooltip": "The Save & test button validates the connection to ensure everything is configured correctly. For TestData, this should always succeed since it's a built-in data source that doesn't require any external connections.",
-          "requirements": ["exists-reftarget"]
+          "tooltip": "TestData works with the default settings.",
+          "requirements": ["on-page:/connections/datasources/edit", "exists-reftarget"],
+          "verify": "has-datasource:testdata"
         }
       ]
     },
@@ -159,18 +153,18 @@
         },
         {
           "type": "multistep",
-          "content": "Open the panel editor to customize your visualization.",
+          "content": "Select **New Panel**, then click **Edit visualization**.",
           "steps": [
             {
               "action": "highlight",
-              "reftarget": "button[data-testid=\"data-testid Panel menu New Panel\"]",
-              "requirements": ["exists-reftarget"]
+              "reftarget": "grafana:components.Panels.Panel.title:New Panel",
+              "requirements": ["on-page:/dashboard/new", "exists-reftarget"]
             },
             {
               "action": "highlight",
-              "reftarget": "a[data-testid=\"data-testid Panel menu item Edit\"]",
-              "requirements": ["exists-reftarget"],
-              "tooltip": "Welcome to your new dashboard! The panel editor is where the magic happens. Each visualization on a dashboard is called a \"panel,\" and the panel editor gives you complete control over how your data looks and behaves. Let's customize this panel to better tell Jack and Jill's hiking story."
+              "reftarget": "button[aria-label^='Edit visualization'], button[data-testid='data-testid sidebar configure panel button']",
+              "requirements": ["on-page:/dashboard/new", "exists-reftarget"],
+              "tooltip": "Use the panel editor to customize the chart for Jack and Jill."
             }
           ]
         },
