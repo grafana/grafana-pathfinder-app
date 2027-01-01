@@ -18,6 +18,7 @@ jest.mock('../docs-panel/hooks', () => ({
   useContentReset: jest.fn(),
   useAutoOpenListener: jest.fn(),
   useAssistantPathfinderListener: jest.fn(),
+  useAlignmentArrival: jest.fn(),
 }));
 jest.mock('../docs-panel/keyboard-shortcuts.hook', () => ({ useKeyboardShortcuts: jest.fn() }));
 jest.mock('../../hooks', () => ({

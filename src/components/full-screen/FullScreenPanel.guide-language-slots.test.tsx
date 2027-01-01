@@ -222,13 +222,6 @@ describe('FullScreenPanel refresh', () => {
   });
 });
 
-it('tells its content that it is in full screen', async () => {
-  render(<Renderer model={{}} />);
-  await act(async () => {});
-
-  expect(screen.getByTestId('guide-content')).toHaveAttribute('data-panel-surface', 'fullscreen');
-});
-
 describe('FullScreenPanel guide language slots', () => {
   it('mounts both slots for the active guide', async () => {
     render(<Renderer model={{}} />);
@@ -387,4 +380,11 @@ describe('FullScreenPanel docked sidebar on mount', () => {
 
     expect(mockPublish.mock.calls.some(([event]) => event.type === 'close-extension-sidebar')).toBe(close);
   });
+});
+
+it('tells its content that it is in full screen', async () => {
+  render(<Renderer model={{}} />);
+  await act(async () => {});
+
+  expect(screen.getByTestId('guide-content')).toHaveAttribute('data-panel-surface', 'fullscreen');
 });
