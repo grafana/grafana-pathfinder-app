@@ -30,6 +30,7 @@ import { sidebarState } from '../../global-state/sidebar';
 import { getConfigWithDefaults, PLUGIN_BASE_URL, ROUTES } from '../../constants';
 import { reportAppInteraction, UserInteraction } from '../../lib/analytics';
 import { reportAuthoringGuideOpened } from '../../lib/authoring-guide-analytics';
+import { PanelSurfaceContext } from '../../global-state/panel-surface-context';
 import { reportPathfinderSurface } from '../../lib/telemetry/surface';
 import { REQUEST_FULLSCREEN_GUIDE_EVENT, REQUEST_SIDEBAR_HANDOFF_EVENT } from '../../lib/event-names';
 import { logger } from '../../lib/logging';
@@ -82,7 +83,15 @@ interface FullScreenPanelState extends SceneObjectState {}
  * writing to the same tab storage and active-tab global.
  */
 export class FullScreenPanel extends SceneObjectBase<FullScreenPanelState> {
-  public static Component = FullScreenPanelRenderer;
+  public static Component = FullScreenPanelRoot;
+}
+
+function FullScreenPanelRoot(props: SceneComponentProps<FullScreenPanel>) {
+  return (
+    <PanelSurfaceContext.Provider value="fullscreen">
+      <FullScreenPanelRenderer {...props} />
+    </PanelSurfaceContext.Provider>
+  );
 }
 
 function FullScreenPanelRenderer(_props: SceneComponentProps<FullScreenPanel>) {

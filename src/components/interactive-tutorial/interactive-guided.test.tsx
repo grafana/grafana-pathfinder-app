@@ -16,6 +16,11 @@ import { acquireGuidedRun } from '../../global-state/guided-run';
 import { act, screen, fireEvent, waitFor } from '@testing-library/react';
 import { deriveGuidedUiState, InteractiveGuided } from './interactive-guided';
 import { useStepChecker } from '../../requirements-manager';
+import { cancelGuidedSession, handOffGuidedSession } from './guided-session';
+import { StorageKeys } from '../../lib/storage-keys';
+import { reportPathfinderSurface } from '../../lib/telemetry/surface';
+import type { PanelMode } from '../../global-state/panel-mode';
+import { PanelSurfaceContext } from '../../global-state/panel-surface-context';
 import { useAiFixEnabled } from '../../integrations/assistant-integration/use-ai-fix-enabled';
 import { testIds } from '../../constants/testIds';
 import {
@@ -201,13 +206,17 @@ jest.mock('../../global-state/panel-mode', () => {
   };
 });
 
+const { panelModeManager: realPanelModeManager } = jest.requireActual('../../global-state/panel-mode');
+
 // ─────────────────────────────────────────────────────────────────────────────
 afterEach(() => {
   clearHeldCompletionRequests();
+  localStorage.removeItem(StorageKeys.PANEL_MODE);
 });
 
 beforeEach(() => {
   mockInteractiveMode.mockReturnValue('interactive');
+  mockGetMode.mockReset().mockReturnValue('sidebar');
   mockControllerChannel.mockReturnValue(null);
   mockActionRequirements.mockReset().mockResolvedValue({ pass: true });
   mockDispatchFix.mockClear();
@@ -1424,12 +1433,28 @@ describe('InteractiveGuided — full-screen sidebar handoff', () => {
 });
 
 describe('InteractiveGuided — successor ownership', () => {
+  function startLocationFix(url: string) {
+    let finishFix!: (result: { ok: boolean }) => void;
+    mockActionRequirements
+      .mockResolvedValueOnce({ pass: false, error: [{ canFix: true, fixType: 'location', targetHref: url }] })
+      .mockResolvedValueOnce({ pass: true });
+    mockDispatchFix.mockImplementationOnce(() => {
+      window.history.pushState(null, '', url);
+      return new Promise((resolve) => {
+        finishFix = resolve;
+      });
+    });
+    return () => finishFix({ ok: true });
+  }
+
   beforeEach(() => {
     jest.clearAllMocks();
-    mockGetMode.mockReturnValue('sidebar');
     mockRequestSidebarHandoffAndWait.mockResolvedValue(undefined);
     (useStepChecker as jest.Mock).mockReturnValue({ isEnabled: true, isChecking: false, completionReason: 'none' });
     window.__DocsPluginActiveTabUrl = 'bundled:successor-test';
+    mockGetMode.mockImplementation(() => realPanelModeManager.getMode());
+    realPanelModeManager.setModePersisted('sidebar');
+    reportPathfinderSurface('sidebar');
   });
 
   afterEach(() => {
@@ -1489,45 +1514,32 @@ describe('InteractiveGuided — successor ownership', () => {
     expect(mockStoredCompleted).toBe(false);
   });
 
-  it.each([false, true])(
-    'continues after intermediate navigation with a pre-unmount render: %s',
-    async (rerenderBeforeUnmount) => {
-      let finishFirst!: (result: string) => void;
+  it.each(['/dashboards', '/?tab=query'])(
+    'hands the run to the successor when an in-run location fix navigates to %s',
+    async (url) => {
+      const finishFix = startLocationFix(url);
       let signal!: AbortSignal;
-      mockExecuteGuidedStep
-        .mockImplementationOnce(
-          () =>
-            new Promise((resolve) => {
-              finishFirst = resolve;
-            })
-        )
-        .mockImplementationOnce((_a, _i, _n, _t, _c, options) => {
-          signal = options.signal;
-          return new Promise((resolve) => signal.addEventListener('abort', () => resolve('cancelled'), { once: true }));
-        });
+      mockExecuteGuidedStep.mockImplementationOnce(async (_a, _i, _n, _t, _c, options) => {
+        signal = options.signal;
+        await options.revalidate();
+        return new Promise((resolve) => signal.addEventListener('abort', () => resolve('cancelled'), { once: true }));
+      });
       const props = {
-        stepId: 'navigation-successor',
-        internalActions: [
-          { targetAction: 'highlight' as const, refTarget: 'a[href="/dashboards"]' },
-          { targetAction: 'noop' as const, targetComment: 'Second step' },
-        ],
+        stepId: 'location-fix-successor',
+        internalActions: [{ targetAction: 'highlight' as const, refTarget: '#target', requirements: 'on-page:/x' }],
       };
       const original = render(<InteractiveGuided {...props} />);
       fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
-      await waitFor(() => expect(mockExecuteGuidedStep).toHaveBeenCalledTimes(1));
-      await act(async () => {
-        window.history.pushState(null, '', '/dashboards');
-      });
-      if (rerenderBeforeUnmount) {
-        original.rerender(<InteractiveGuided {...props} />);
-      }
+      await waitFor(() => expect(mockDispatchFix).toHaveBeenCalledTimes(1));
       await act(async () => {
         original.unmount();
-        finishFirst('completed');
       });
       const successor = render(<InteractiveGuided {...props} />);
-      await waitFor(() => expect(mockExecuteGuidedStep).toHaveBeenCalledTimes(2));
-      expect(screen.getByText('Step 2 of 2')).toBeVisible();
+      await act(async () => {
+        finishFix();
+      });
+      expect(signal.aborted).toBe(false);
+      expect(screen.getByRole('button', { name: /cancel tour/i })).toBeVisible();
       await act(async () => {
         successor.unmount();
       });
@@ -1535,9 +1547,213 @@ describe('InteractiveGuided — successor ownership', () => {
       const next = acquireGuidedRun();
       expect(next).not.toBeNull();
       next?.release();
-      expect(mockStoredCompleted).toBe(false);
     }
   );
+
+  it('cancels immediately when dismissed after a location fix the host outlived', async () => {
+    const finishFix = startLocationFix('/dashboards');
+    let signal!: AbortSignal;
+    mockExecuteGuidedStep.mockImplementationOnce(async (_a, _i, _n, _t, _c, options) => {
+      signal = options.signal;
+      await options.revalidate();
+      return new Promise((resolve) => signal.addEventListener('abort', () => resolve('cancelled'), { once: true }));
+    });
+    const view = render(
+      <InteractiveGuided
+        stepId="outlived-location-fix"
+        internalActions={[{ targetAction: 'highlight', refTarget: '#target', requirements: 'on-page:/dashboards' }]}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
+    await waitFor(() => expect(mockDispatchFix).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      finishFix();
+    });
+    await act(async () => {
+      view.unmount();
+    });
+    expect(signal.aborted).toBe(true);
+    const next = acquireGuidedRun();
+    expect(next).not.toBeNull();
+    next?.release();
+  });
+
+  it.each(['navigation', 'expand-parent-navigation', 'expand-options-group'])(
+    'cancels immediately when dismissed while a %s fix runs',
+    async (fixType) => {
+      let finishFix!: (result: { ok: boolean }) => void;
+      mockActionRequirements.mockResolvedValueOnce({ pass: false, error: [{ canFix: true, fixType }] });
+      mockDispatchFix.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishFix = resolve;
+          })
+      );
+      let signal!: AbortSignal;
+      mockExecuteGuidedStep.mockImplementationOnce(async (_a, _i, _n, _t, _c, options) => {
+        signal = options.signal;
+        await options.revalidate();
+        return 'cancelled';
+      });
+      const view = render(
+        <InteractiveGuided
+          stepId="dismissed-during-menu-fix"
+          internalActions={[{ targetAction: 'highlight', refTarget: '#target', requirements: 'navmenu-open' }]}
+        />
+      );
+      fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
+      await waitFor(() => expect(mockDispatchFix).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        view.unmount();
+      });
+      expect(signal.aborted).toBe(true);
+      const next = acquireGuidedRun();
+      expect(next).not.toBeNull();
+      next?.release();
+      await act(async () => {
+        finishFix({ ok: true });
+      });
+    }
+  );
+
+  it('cancels immediately when dismissed after the URL changed during the current action', async () => {
+    let signal!: AbortSignal;
+    mockExecuteGuidedStep.mockImplementationOnce((_a, _i, _n, _t, _c, options) => {
+      signal = options.signal;
+      return new Promise((resolve) => signal.addEventListener('abort', () => resolve('cancelled'), { once: true }));
+    });
+    const view = render(<InteractiveGuided stepId="time-range-update" internalActions={[{ targetAction: 'noop' }]} />);
+    fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
+    await waitFor(() => expect(mockExecuteGuidedStep).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      window.history.pushState(null, '', '/?from=now-1h&to=now');
+      view.unmount();
+    });
+    expect(signal.aborted).toBe(true);
+    const next = acquireGuidedRun();
+    expect(next).not.toBeNull();
+    next?.release();
+  });
+
+  const storeModeInOtherTab = (mode: PanelMode) => localStorage.setItem(StorageKeys.PANEL_MODE, mode);
+
+  it.each<[string, PanelMode, () => void]>([
+    ['another tab stored floating', 'sidebar', () => storeModeInOtherTab('floating')],
+    [
+      'this tab asks for the sidebar that it already shows, after another tab stored floating',
+      'sidebar',
+      () => {
+        storeModeInOtherTab('floating');
+        realPanelModeManager.setModeTransient('sidebar');
+      },
+    ],
+    ['the floating panel closes', 'floating', () => realPanelModeManager.setMode('sidebar')],
+    [
+      'the floating panel closes after the kiosk overlay, which reports the sidebar when it closes',
+      'floating',
+      () => {
+        reportPathfinderSurface('sidebar');
+        cancelGuidedSession();
+        realPanelModeManager.setMode('sidebar');
+      },
+    ],
+    ['the sidebar opens next to the full-screen page', 'fullscreen', () => reportPathfinderSurface('sidebar')],
+    ['the kiosk overlay opens', 'sidebar', () => reportPathfinderSurface('kiosk')],
+    [
+      'the panel moved and came back',
+      'sidebar',
+      () => {
+        realPanelModeManager.setModeTransient('floating');
+        realPanelModeManager.setMode('sidebar');
+        reportPathfinderSurface('sidebar');
+      },
+    ],
+  ])('cancels immediately when dismissed although %s', async (_name, from, change) => {
+    realPanelModeManager.setModePersisted(from);
+    reportPathfinderSurface(from);
+    let signal!: AbortSignal;
+    mockExecuteGuidedStep.mockImplementationOnce((_a, _i, _n, _t, _c, options) => {
+      signal = options.signal;
+      return new Promise((resolve) => signal.addEventListener('abort', () => resolve('cancelled'), { once: true }));
+    });
+    const view = render(
+      <PanelSurfaceContext.Provider value={from}>
+        <InteractiveGuided stepId="not-a-move" internalActions={[{ targetAction: 'noop' }]} />
+      </PanelSurfaceContext.Provider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
+    await waitFor(() => expect(mockExecuteGuidedStep).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      change();
+      view.unmount();
+    });
+    expect(signal.aborted).toBe(true);
+    const next = acquireGuidedRun();
+    expect(next).not.toBeNull();
+    next?.release();
+  });
+
+  const moveTo = (mode: PanelMode) => () => {
+    realPanelModeManager.setModePersisted(mode);
+    reportPathfinderSurface(mode);
+  };
+
+  it.each<[string, PanelMode, PanelMode | null, () => void]>([
+    ['from sidebar to floating', 'sidebar', null, moveTo('floating')],
+    ['from floating to sidebar', 'floating', null, moveTo('sidebar')],
+    ['from sidebar to full screen', 'sidebar', null, moveTo('fullscreen')],
+    ['from full screen to sidebar', 'fullscreen', null, moveTo('sidebar')],
+    ['to full screen after another tab stored full screen', 'sidebar', 'fullscreen', moveTo('fullscreen')],
+    ['to the sidebar after another tab stored the sidebar', 'fullscreen', 'sidebar', moveTo('sidebar')],
+    [
+      'to full screen through the route alone, after another tab stored full screen',
+      'sidebar',
+      'fullscreen',
+      () => reportPathfinderSurface('fullscreen'),
+    ],
+    [
+      'to the sidebar that was already open next to the full-screen page',
+      'fullscreen',
+      null,
+      () => {
+        reportPathfinderSurface('sidebar');
+        realPanelModeManager.setMode('sidebar');
+      },
+    ],
+    ['by leaving the full-screen page, which announces the move', 'fullscreen', null, handOffGuidedSession],
+  ])('hands the run over when the panel moves %s', async (_name, from, storedByOtherTab, move) => {
+    realPanelModeManager.setModePersisted(from);
+    reportPathfinderSurface(from);
+    let finishStep!: (result: string) => void;
+    mockExecuteGuidedStep.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishStep = resolve;
+        })
+    );
+    const props = { stepId: 'moved-panel', internalActions: [{ targetAction: 'noop' as const }] };
+    const nextComplete = jest.fn();
+    const original = render(
+      <PanelSurfaceContext.Provider value={from}>
+        <InteractiveGuided {...props} />
+      </PanelSurfaceContext.Provider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
+    await waitFor(() => expect(mockExecuteGuidedStep).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      window.history.pushState(null, '', '/?drawer=open');
+      if (storedByOtherTab) {
+        storeModeInOtherTab(storedByOtherTab);
+      }
+      move();
+      original.unmount();
+    });
+    render(<InteractiveGuided {...props} onComplete={nextComplete} />);
+    await act(async () => {
+      finishStep('completed');
+    });
+    expect(nextComplete).toHaveBeenCalledTimes(1);
+  });
 
   it('cancels immediately when dismissed after a navigation the host outlived', async () => {
     let finishFirst!: (result: string) => void;
@@ -1577,7 +1793,7 @@ describe('InteractiveGuided — successor ownership', () => {
     next?.release();
   });
 
-  it('uses the successor completion callback after navigation', async () => {
+  it('uses the successor completion callback after a panel move', async () => {
     let finishFirst!: (result: string) => void;
     mockExecuteGuidedStep
       .mockImplementationOnce(
@@ -1597,7 +1813,7 @@ describe('InteractiveGuided — successor ownership', () => {
     fireEvent.click(screen.getByRole('button', { name: /start guided interaction/i }));
     await waitFor(() => expect(mockExecuteGuidedStep).toHaveBeenCalledTimes(1));
     await act(async () => {
-      window.history.pushState(null, '', '/dashboards');
+      realPanelModeManager.setModePersisted('floating');
       original.unmount();
       finishFirst('completed');
     });

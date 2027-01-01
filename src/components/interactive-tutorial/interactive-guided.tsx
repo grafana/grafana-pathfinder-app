@@ -2,7 +2,7 @@ import { recordGuideAction } from '../../lib/guide-action-history';
 import { useObservedCompletion } from '../../global-state/observation/use-observed-completion';
 import { resolveWithRetry } from '../../lib/dom/selector-retry';
 import { useGuideContentKey } from '../../global-state/guide-content-key-context';
-import { getGuidedSession } from './guided-session';
+import { getGuidedSession, hasPanelMoved } from './guided-session';
 import type { ConditionInput } from '../../types/requirements.types';
 import React, {
   useState,
@@ -46,6 +46,7 @@ import { useScopedCompletionStore } from '../../global-state/use-scoped-completi
 import { useInteractiveMode } from '../../global-state/interactive-mode-context';
 import { useControllerChannel } from '../../global-state/controller-channel';
 import { isGrafanaDrivingHandoffNeeded, requestSidebarHandoffAndWait } from '../../global-state/panel-mode';
+import { usePanelSurface } from '../../global-state/panel-surface-context';
 import { guidedStepWaitMs, isGuidedLocalAction, toLiveTabSubsteps } from '../../types/cross-tab.types';
 import { getTrackedStepRootAttributes } from './tracked-step-root-attributes';
 import { useReportExecuting } from './hooks/use-report-executing';
@@ -252,8 +253,8 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
     const controllerCancelledRef = useRef(false);
     const activeRunIdRef = useRef<string>('');
     const allowCompletedRetryRef = useRef(false);
-    const handoffRef = useRef(false);
     const hostRef = useRef(Symbol());
+    const panelSurface = usePanelSurface();
 
     // Completion lives in the store. Section-managed steps notify the parent;
     // standalone steps write directly.
@@ -292,13 +293,12 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
     }, [isStandalone, renderedStepId, resetStep, sectionId]);
 
     useEffect(() => {
-      const mountedLocation = window.location.href;
       const host = hostRef.current;
       session.attach(host);
       return () => {
-        session.detach(host, handoffRef.current || session.hasNavigatedSince(mountedLocation));
+        session.detach(host, hasPanelMoved(panelSurface));
       };
-    }, [session]);
+    }, [session, panelSurface]);
 
     useEffect(() => {
       return session.bindCompletion(hostRef.current, () => {
@@ -418,12 +418,7 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
 
           // Guided actions bypass the hook that normally owns sidebar handoff.
           if (internalActions.some((action) => isGrafanaDrivingHandoffNeeded(action.targetAction))) {
-            handoffRef.current = true;
-            try {
-              await requestSidebarHandoffAndWait({ targetPath: fullScreenFallbackLocation });
-            } finally {
-              handoffRef.current = false;
-            }
+            await session.handOffDuring(() => requestSidebarHandoffAndWait({ targetPath: fullScreenFallbackLocation }));
           }
 
           await session.waitForHost(run.signal);
@@ -448,7 +443,6 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
           try {
             for (let i = startIndex; i < internalActions.length; i++) {
               await session.waitForHost(run.signal);
-              session.markActionStart();
               const action = internalActions[i];
               setCurrentStepIndex(i);
               setCurrentStepStatus('waiting');
@@ -482,15 +476,18 @@ export const InteractiveGuided = forwardRef<{ executeStep: () => Promise<boolean
                   });
                 } else {
                   const navigationManager = new NavigationManager();
-                  const fixed = await dispatchFix({
-                    fixType: fixable.fixType,
-                    targetHref: fixable.targetHref,
-                    scrollContainer: action!.scrollContainer,
-                    requirements: action!.requirements,
-                    stepId: renderedStepId,
-                    navigationManager,
-                    fixNavigationRequirements: () => navigationManager.fixNavigationRequirements(),
-                  });
+                  const runFix = () =>
+                    dispatchFix({
+                      fixType: fixable.fixType,
+                      targetHref: fixable.targetHref,
+                      scrollContainer: action!.scrollContainer,
+                      requirements: action!.requirements,
+                      stepId: renderedStepId,
+                      navigationManager,
+                      fixNavigationRequirements: () => navigationManager.fixNavigationRequirements(),
+                    });
+                  // Only the location fix changes the route; the others click open menus and groups.
+                  const fixed = fixable.fixType === 'location' ? await session.handOffDuring(runFix) : await runFix();
                   if (!fixed.ok) {
                     return false;
                   }
