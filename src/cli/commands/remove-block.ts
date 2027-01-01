@@ -174,7 +174,7 @@ export async function runRemoveBlock(args: RemoveBlockInput): Promise<CommandOut
   const hints = [
     ...(orphanLines.length > 0 && !prune
       ? [
-          'Delete these entries from the sidecars by hand. On the next removal, --prune-translations deletes them for you.',
+          'If the block is gone, delete these entries from the sidecars by hand; on the next such removal, --prune-translations deletes them for you. To rebuild it, keep them and reuse the same block and step ids (add-step --id).',
         ]
       : []),
     ...(unreadable.length > 0 ? [`Could not read ${unreadable.join(', ')}, so its entries were not checked.`] : []),
